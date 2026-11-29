@@ -44,9 +44,7 @@ The API SHALL provide an endpoint to retrieve a specific lore passage by scope a
 - **THEN** server returns 404 status with RFC 9457 Problem Details format
 
 ### Requirement: Create or Update Passage
-The API SHALL provide an endpoint to create new or update existing lore passages. Before persisting, the API SHALL validate the request body's `content` field against the same Vento SSTI whitelist (`validateTemplate()`) that governs the `PUT /api/templates` write path. A `content` value containing any expression outside the whitelist (e.g. member access, function calls, `__`-prefixed identifiers, or arbitrary JavaScript) SHALL be rejected and the passage SHALL NOT be written to disk.
-
-This closes a privilege-escalation asymmetry: the same on-disk `_lore/*.md` file is writable through both `PUT /api/lore/{scope}/{path}` and `PUT /api/templates` (with a `lore:` template path), but previously only the templates route enforced the whitelist. An attacker who could reach the lore route could store an unsafe Vento body (e.g. `{{ Deno.env.toObject() |> JSON.stringify }}`) that is later executed during prompt assembly. Both write paths SHALL now enforce the identical whitelist.
+The API SHALL provide an endpoint to create new or update existing lore passages. Before persisting, it SHALL validate the body's `content` field with the same Vento SSTI whitelist (`validateTemplate()`) used by `PUT /api/templates`. A `content` value containing an expression outside that whitelist SHALL be rejected and the passage SHALL NOT be written to disk. Both write paths to the same on-disk `_lore/*.md` file SHALL enforce the identical whitelist.
 
 #### Scenario: Create new passage
 - **WHEN** client sends PUT request to `/api/lore/global/new-character.md` with valid JSON body containing `frontmatter` and a whitelist-safe `content` field
@@ -60,10 +58,13 @@ This closes a privilege-escalation asymmetry: the same on-disk `_lore/*.md` file
 - **WHEN** client sends PUT request to `/api/lore/global/pwn.md` with a `content` field containing an expression outside the SSTI whitelist (e.g. `{{ Deno.env.toObject() |> JSON.stringify }}` or `{{ constructor.constructor }}`)
 - **THEN** server SHALL return 422 status with a body listing the offending `expressions`
 - **AND** the server SHALL NOT write the passage file to disk
+- **AND** the rejected expressions SHALL include member access, function calls, `__`-prefixed identifiers, and arbitrary JavaScript
 
 #### Scenario: Reject passage body using the same whitelist as the templates route
+- **GIVEN** the same on-disk `_lore/*.md` file is writable through both `PUT /api/lore/{scope}/{path}` and `PUT /api/templates` with a `lore:` template path, and previously only the templates route enforced the whitelist
 - **WHEN** a `content` value would be rejected by `PUT /api/templates` for a `lore:` template path
 - **THEN** the identical `content` submitted to `PUT /api/lore/...` SHALL also be rejected, so neither route can be used to bypass the other's SSTI validation
+- **AND** an attacker SHALL NOT be able to store an unsafe Vento body (e.g. `{{ Deno.env.toObject() |> JSON.stringify }}`) that later executes during prompt assembly
 
 ### Requirement: Delete Passage
 The API SHALL provide an endpoint to remove lore passages.

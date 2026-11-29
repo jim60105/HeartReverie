@@ -8,7 +8,7 @@ Optional passphrase-based access control module that protects the application be
 
 ### Requirement: Passphrase verification middleware
 
-The server SHALL implement a `verifyPassphrase` Express middleware that runs before all `/api/` route handlers. The middleware SHALL read the expected passphrase from `process.env.PASSPHRASE`. If `PASSPHRASE` is not set or is empty, the middleware SHALL skip verification and allow all requests. If `PASSPHRASE` is set, the middleware SHALL extract the passphrase from the `X-Passphrase` request header and compare it using `crypto.timingSafeEqual`. If the header is missing or the value does not match, the middleware SHALL return HTTP 401 with a JSON error body and SHALL NOT pass control to downstream handlers.
+The server SHALL implement a `verifyPassphrase` Express middleware that runs before every `/api/` route handler and reads the passphrase from `process.env.PASSPHRASE`. When `PASSPHRASE` is unset or empty the middleware SHALL skip verification and allow the request. Otherwise it SHALL extract the passphrase from the `X-Passphrase` header, compare it with `crypto.timingSafeEqual`, and on a missing or non-matching value return HTTP 401 with a JSON error body without invoking downstream handlers.
 
 #### Scenario: PASSPHRASE not configured
 - **WHEN** `process.env.PASSPHRASE` is not set or is empty
@@ -48,11 +48,12 @@ The server SHALL expose `GET /api/auth/verify` as a lightweight endpoint for the
 
 ### Requirement: Frontend passphrase overlay
 
-The frontend SHALL display a `PassphraseGate.vue` component that wraps the main application content and blocks all interaction until a valid passphrase is provided. The component SHALL use Vue's conditional rendering (`v-if`) to show the passphrase overlay or the main app content based on authentication state from the `useAuth()` composable. The overlay SHALL contain a text input for the passphrase and a submit button wrapped in a `<form>` element. When the user submits, the frontend SHALL send `GET /api/auth/verify` with the entered passphrase in the `X-Passphrase` header. On success (HTTP 200), the overlay SHALL be hidden via reactive state and the main UI SHALL be revealed and initialized. On failure (HTTP 401), the overlay SHALL display an error message and remain visible. sessionStorage persistence SHALL be preserved.
+The frontend SHALL render a `PassphraseGate.vue` component wrapping the main application content and hiding it until a valid passphrase is provided. It SHALL use `v-if` to switch between overlay and app content based on `useAuth()` state. Submission SHALL send `GET /api/auth/verify` with the `X-Passphrase` header; HTTP 200 SHALL hide the overlay and initialise the main UI, while HTTP 401 SHALL show an error message and keep the overlay open. sessionStorage persistence SHALL be preserved.
 
 #### Scenario: Page load with passphrase required
 - **WHEN** the page loads and `GET /api/auth/verify` (without a passphrase header) returns HTTP 401
 - **THEN** the `PassphraseGate.vue` component SHALL render the passphrase overlay via `v-if` and the main application slot content SHALL NOT be rendered
+- **AND** the overlay SHALL contain a text input for the passphrase and a submit button, and interaction with the main application SHALL be blocked until a valid passphrase is provided
 
 #### Scenario: Page load without passphrase required
 - **WHEN** the page loads and `GET /api/auth/verify` (without a passphrase header) returns HTTP 200
@@ -84,7 +85,7 @@ The passphrase `<input>` and submit button SHALL be contained within a `<form>` 
 
 ### Requirement: Passphrase header injection
 
-All frontend modules that make API requests SHALL include the stored passphrase in the `X-Passphrase` request header. The passphrase SHALL be retrieved from a `getAuthHeaders()` function exported by the `useAuth()` composable. The `getAuthHeaders()` function SHALL return reactive headers derived from the composable's `passphrase` ref. If no passphrase is stored, the function SHALL return an empty object so that requests proceed without the header (for the case where `PASSPHRASE` is not configured on the server).
+All frontend modules that make API requests SHALL include the stored passphrase in the `X-Passphrase` header, obtained from a `getAuthHeaders()` function exported by the `useAuth()` composable. `getAuthHeaders()` SHALL derive its headers from the composable's reactive `passphrase` ref, and SHALL return an empty object when no passphrase is stored so requests proceed without the header (the case where `PASSPHRASE` is not configured on the server).
 
 #### Scenario: Fetch with stored passphrase
 - **WHEN** a frontend component or composable makes a fetch request and a passphrase is stored in the `useAuth()` composable's reactive `passphrase` ref
@@ -108,7 +109,7 @@ The server SHALL NOT log the passphrase value in any console output, error messa
 
 ### Requirement: useAuth composable
 
-The `useAuth()` composable SHALL manage authentication state using Vue's Composition API. It SHALL expose: a reactive `passphrase` ref (string) synchronized with `sessionStorage`, an `isAuthenticated` computed property that is `true` when the passphrase has been verified, a `getAuthHeaders()` function returning `{ 'X-Passphrase': passphrase }` when a passphrase is set or an empty object otherwise, and a `verify(passphrase: string): Promise<boolean>` method that calls `GET /api/auth/verify` and updates internal state. The composable SHALL use a shared singleton pattern so all components access the same reactive auth state.
+The `useAuth()` composable SHALL manage authentication state with Vue's Composition API, exposing a reactive `passphrase` ref synchronised with `sessionStorage`, an `isAuthenticated` computed that is `true` when the passphrase has been verified, a `getAuthHeaders()` function, and a `verify(passphrase: string): Promise<boolean>` method that calls `GET /api/auth/verify` and updates internal state. It SHALL use a shared singleton pattern so all components access the same reactive auth state.
 
 #### Scenario: Composable provides reactive passphrase
 - **WHEN** `useAuth()` is called from multiple components
@@ -121,3 +122,4 @@ The `useAuth()` composable SHALL manage authentication state using Vue's Composi
 #### Scenario: getAuthHeaders returns reactive headers
 - **WHEN** the `passphrase` ref changes from empty to a valid value
 - **THEN** subsequent calls to `getAuthHeaders()` SHALL return `{ 'X-Passphrase': '<the passphrase>' }`
+- **AND** with a passphrase set the function SHALL return `{ 'X-Passphrase': passphrase }`, and with no passphrase set it SHALL return an empty object

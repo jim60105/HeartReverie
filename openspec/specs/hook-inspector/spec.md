@@ -8,15 +8,8 @@ Provides developer-tools visibility into the backend and frontend hook dispatche
 
 ### Requirement: Hook introspection HTTP route
 
-The engine SHALL expose `GET /api/plugin-introspection/hooks` returning a JSON document describing the current backend hook subscription set, all manifest-declared hook entries (backend and frontend), strip-tag declarations, and the engine-owned pipeline-field allowlist. The route SHALL mount in a dedicated top-level namespace (`/api/plugin-introspection/*`) distinct from `/api/plugins/*` so it cannot be shadowed by a plugin named `_introspect` or similar. The route SHALL apply the standard passphrase middleware; requests missing or carrying an invalid `X-Passphrase` header SHALL receive HTTP 401.
 
-The response body SHALL be a JSON object with the following keys:
-
-- `backend`: `Record<HookStage, Array<{ plugin: string | null, priority: number, errorCount: number, reads: string[] | null, writes: string[] | null }>>` — one entry per registered backend handler, sorted by priority ascending. `reads`/`writes` are `null` when the plugin's manifest has no `hooks` declaration for that stage, and an array (possibly empty) when declared.
-- `manifestDeclarations`: `Array<{ plugin: string, stage: string, priority: number | null, reads: string[], writes: string[] }>` — every `hooks[]` entry from every loaded plugin manifest, flattened. Includes both backend and frontend stage names so the SPA can join client-side facts with declared metadata.
-- `stripTags`: `{ _kind: "declarative", patterns: Array<{ plugin: string, tags: string[], scope: "prompt+display" | "prompt" | "display" }> }` — surfaced from the existing strip-tag registry.
-- `pipelineFields`: `Array<{ stage: string, field: string }>` — engine-owned allowlist (from `writer/lib/hook-pipeline-fields.ts`). Plugins MUST NOT add to this list.
-- `generatedAt`: ISO-8601 timestamp of when the response was built.
+The engine SHALL expose `GET /api/plugin-introspection/hooks` behind the standard passphrase middleware (HTTP 401 when `X-Passphrase` is missing or invalid), returning backend hook subscriptions, all manifest-declared hook entries, strip-tag declarations, the engine-owned pipeline-field allowlist, and a `generatedAt` ISO-8601 timestamp. The route SHALL mount under the dedicated `/api/plugin-introspection/*` namespace, distinct from `/api/plugins/*`.
 
 #### Scenario: Authenticated request returns hook graph
 - **WHEN** a client sends `GET /api/plugin-introspection/hooks` with a valid `X-Passphrase` header
@@ -33,6 +26,20 @@ The response body SHALL be a JSON object with the following keys:
 #### Scenario: pipelineFields content matches engine module
 - **WHEN** the response is generated
 - **THEN** the `pipelineFields` array SHALL be the same set of `(stage, field)` pairs exported by `writer/lib/hook-pipeline-fields.ts`'s `PIPELINE_FIELDS` constant, and the array SHALL include at minimum `{stage: "response-stream", field: "chunk"}`, `{stage: "chat:send:before", field: "message"}`, and `{stage: "prompt-assembly", field: "previousContext"}`
+
+#### Scenario: Response fields carry the documented shapes
+
+- **WHEN** the introspection response is generated from a loaded plugin set
+- **THEN** `backend` SHALL map each hook stage to entries `{ plugin, priority, errorCount, reads, writes }` sorted by priority ascending, with `reads`/`writes` `null` when the manifest declares no `hooks` entry for that stage and an array (possibly empty) when declared
+- **AND** `manifestDeclarations` SHALL be a flattened array of `{ plugin, stage, priority, reads, writes }` covering backend and frontend stage names, with `priority` possibly `null`
+- **AND** `stripTags` SHALL be `{ _kind: "declarative", patterns: [{ plugin, tags, scope }] }` with `scope` one of `"prompt+display"`, `"prompt"`, `"display"`
+- **AND** `pipelineFields` SHALL be an array of `{ stage, field }` pairs copied from `writer/lib/hook-pipeline-fields.ts`, which plugins MUST NOT extend
+
+#### Scenario: manifestDeclarations entries carry the documented type
+
+- **WHEN** the response's `manifestDeclarations` array is inspected
+- **THEN** each element SHALL be typed `Array<{ plugin: string, stage: string, priority: number | null, reads: string[], writes: string[] }>`
+- **AND** every `hooks[]` entry from every loaded plugin manifest SHALL contribute one element
 
 ### Requirement: Engine-owned pipeline-field allowlist module
 
@@ -60,14 +67,8 @@ The engine SHALL provide a Deno task `deno task introspect:hooks` (backed by `sc
 
 ### Requirement: Hook conflict detection heuristics
 
-The frontend SHALL provide a pure function `detectConflicts(serverIntrospect, frontendIntrospect): ConflictReport[]` in `reader-src/src/lib/hook-inspector.ts` that combines the server response with the client-side frontend dispatcher state and emits conflict reports. The function SHALL implement at least the following rules:
 
-- **C1 multi-write**: For each stage, if two or more plugins declare `writes` containing the same field, emit one `{ code: "multi-write", severity: "warn", field, plugins, message }` per shared field — UNLESS the `(stage, field)` pair is present in `serverIntrospect.pipelineFields`, in which case no report SHALL be emitted.
-- **C2 stale-read**: For each stage, if plugin A `reads` field X at priority `p_a` and plugin B `writes` field X at priority `p_b > p_a`, AND `A !== B`, emit `{ code: "stale-read", severity: "error", field: X, plugins: [A, B], message }`. Same-plugin reader/writer combinations SHALL be skipped — a single plugin subscribing to a stage at multiple priorities is exercising an intentional in-plugin pipeline, not a cross-plugin conflict.
-- **C3 same-priority**: If two or more plugins on the same stage have the same numeric `priority`, emit `{ code: "same-priority", severity: "warn", plugins, message }` once per shared priority value.
-- **C4 runtime-error**: For each handler entry whose `errorCount > 0`, emit `{ code: "runtime-error", severity: "error", plugins: [plugin], message }` naming the plugin and count.
-
-`detectConflicts` SHALL be deterministic, free of side effects other than its return value, and SHALL handle handlers with `reads === null` or `writes === null` (manifest-undeclared) by skipping C1/C2 contributions for that handler without raising.
+The frontend SHALL provide a pure, deterministic function `detectConflicts(serverIntrospect, frontendIntrospect): ConflictReport[]` in `reader-src/src/lib/hook-inspector.ts` implementing four rules: multi-write (C1, `warn`), stale-read (C2, `error`), same-priority (C3, `warn`), and runtime-error (C4, `error`). It SHALL have no side effects beyond its return value and SHALL skip handlers whose `reads` or `writes` are `null` instead of raising.
 
 #### Scenario: Multi-write on pipeline field is not a conflict
 - **WHEN** two plugins both declare `writes: ["chunk"]` on stage `response-stream`
@@ -85,9 +86,33 @@ The frontend SHALL provide a pure function `detectConflicts(serverIntrospect, fr
 - **WHEN** plugin A declares two entries on the same stage — one with `reads: ["foo"]` at priority 50 and one with `writes: ["foo"]` at priority 150 — and no other plugin writes `foo` on that stage
 - **THEN** `detectConflicts` SHALL NOT emit any `stale-read` report because the reader and writer are the same plugin (note: this presupposes the dispatcher allowed two entries, which currently is rejected by the "Dispatchers reject duplicate registration per (plugin, stage)" rule in `plugin-hooks`; this scenario therefore documents the heuristic's safety net rather than a reachable state today)
 
+#### Scenario: multi-write report lists the shared field and plugins
+
+- **WHEN** two plugins both declare `writes: ["options"]` on stage `prompt-assembly`, which is not on the pipeline-fields allowlist
+- **THEN** `detectConflicts` SHALL emit one `{ code: "multi-write", severity: "warn", field: "options", plugins, message }` report for that field
+
+#### Scenario: same-priority conflict is emitted once per shared value
+
+- **WHEN** three plugins register on the same stage, two at priority 100 and one at priority 200
+- **THEN** `detectConflicts` SHALL emit exactly one `{ code: "same-priority", severity: "warn", plugins, message }` report, for priority 100
+
+#### Scenario: runtime-error conflict names the plugin and count
+
+- **WHEN** a handler entry has `errorCount: 3`
+- **THEN** `detectConflicts` SHALL emit `{ code: "runtime-error", severity: "error", plugins: [plugin], message }` naming the plugin and the count
+
+#### Scenario: rule predicates mirror the C1 and C2 definitions
+
+- **GIVEN** a reader/writer pair on one stage
+- **WHEN** `detectConflicts` evaluates them
+- **THEN** C1 SHALL emit `{ code: "multi-write", severity: "warn", field, plugins, message }` per shared field `UNLESS` the pair is listed in `serverIntrospect.pipelineFields`
+- **AND** C2 SHALL emit `{ code: "stale-read", severity: "error", field: X, plugins: [A, B], message }` when plugin A reads X at `p_a`, plugin B writes X at `p_b > p_a`, and `A !== B`
+- **AND** `C1/C2` contributions SHALL be skipped for any handler whose `reads === null` or `writes === null` without raising
+
 ### Requirement: Hook inspector settings page
 
-The writer settings area SHALL include a route at `/settings/hook-inspector` rendered by `HookInspectorPage.vue`. The page SHALL fetch `/api/plugin-introspection/hooks` using `useAuth().getAuthHeaders()` (so the `X-Passphrase` header is always present), call `frontendHooks.introspect()` to gather client-side handler entries, merge the manifest declarations onto the client-side entries by `(plugin, stage)`, run `detectConflicts`, and render one collapsible section per hook stage. Each section SHALL display handlers sorted by priority showing plugin name, priority, declared reads/writes (or an "undeclared" badge), and the in-memory `errorCount` labelled with text indicating it resets on process restart (e.g., "自上次重啟以來" in zh-TW UI). Conflict reports SHALL be rendered with severity-based coloring (info green, warn amber, error red). A manual "重新整理 / Refresh" button SHALL re-fetch and re-run detection.
+
+The writer settings area SHALL render `HookInspectorPage.vue` at `/settings/hook-inspector`. The page SHALL fetch `/api/plugin-introspection/hooks` with `useAuth().getAuthHeaders()`, call `frontendHooks.introspect()`, merge manifest declarations onto client entries by `(plugin, stage)`, run `detectConflicts`, and render one collapsible section per hook stage with priority-sorted handlers and severity-coloured conflict reports. A manual refresh SHALL re-run the whole pass.
 
 #### Scenario: Page is accessible only with valid passphrase
 - **WHEN** the user navigates to `/settings/hook-inspector` after passing the passphrase gate
@@ -101,9 +126,17 @@ The writer settings area SHALL include a route at `/settings/hook-inspector` ren
 - **WHEN** the user clicks the Refresh button
 - **THEN** the page SHALL re-fetch the introspection JSON, re-merge frontend declarations, re-run `detectConflicts`, and re-emit the `hook-inspector:report` event with the new payload
 
+#### Scenario: handler rows show declaration and error metadata
+
+- **WHEN** a stage section renders its handlers
+- **THEN** each row SHALL show the plugin name, its priority, the declared `reads/writes` annotations (or an "undeclared" badge when `null`), and the in-memory `errorCount`
+- **AND** conflict reports SHALL be coloured by severity: info green, warn amber, error red
+- **AND** the manual refresh control SHALL be labelled "重新整理 / Refresh"
+
 ### Requirement: Typed hook-inspector report event
 
-The frontend SHALL register `hook-inspector:report` as a fan-out frontend hook stage in `FrontendHookDispatcher`. After each successful conflict-detection pass on the inspector page, the page SHALL call `frontendHooks.dispatch("hook-inspector:report", payload)` where `payload` matches the `HookInspectorReport` interface exported from `reader-src/src/types/hook-inspector.ts`. The payload SHALL contain `{ generatedAt: string, backend: ..., frontend: ..., conflicts: ConflictReport[] }`. The type SHALL be re-exported from the `@/types` barrel so plugin authors can import it without referencing the internal path.
+
+The frontend SHALL register `hook-inspector:report` as a fan-out frontend hook stage in `FrontendHookDispatcher`. After each successful conflict-detection pass the page SHALL dispatch it with a payload matching the `HookInspectorReport` interface `{ generatedAt, backend, frontend, conflicts }` exported from `reader-src/src/types/hook-inspector.ts` and re-exported from the `@/types` barrel.
 
 #### Scenario: Event emitted after refresh
 - **WHEN** `detectConflicts` completes after a fetch or refresh
@@ -112,3 +145,10 @@ The frontend SHALL register `hook-inspector:report` as a fan-out frontend hook s
 #### Scenario: Subscribers receive typed payload
 - **WHEN** a plugin registers a synchronous handler on `hook-inspector:report` and the inspector emits an event
 - **THEN** the handler SHALL receive a context object matching `HookInspectorReport` and SHALL be invoked synchronously per the existing frontend dispatcher contract
+
+#### Scenario: payload type matches HookInspectorReport
+
+- **WHEN** the inspector emits a report
+- **THEN** the payload SHALL match `{ generatedAt: string, backend: ..., frontend: ..., conflicts: ConflictReport[] }`
+- **AND** that type SHALL be importable from the `@/types` barrel
+

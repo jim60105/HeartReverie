@@ -22,20 +22,7 @@ The server SHALL read a `THEME_DIR` environment variable. If unset, the value SH
 
 ### Requirement: TOML theme file format
 
-Each theme file SHALL be a valid TOML document with the following top-level structure:
-
-- `id` — non-empty kebab-case string. The value MUST equal the file basename without the `.toml` extension.
-- `label` — non-empty human-readable string used as the dropdown label.
-- `colorScheme` — optional string, one of `"light"` or `"dark"`. Defaults to `"dark"`.
-- `backgroundImage` — optional string. When non-empty, the value MUST be one of:
-  - `url('/<same-origin-path>')` — a `url()` wrapper around a single-quoted absolute path beginning with `/` (e.g. `url('/assets/heart.webp')`).
-  - `url('data:<…>')` — a `url()` wrapper around a single-quoted `data:` URL (e.g. `url('data:image/png;base64,iVBORw0KGgo')`).
-  - A CSS gradient function call: `linear-gradient(...)`, `radial-gradient(...)`, `conic-gradient(...)`, `repeating-linear-gradient(...)`, `repeating-radial-gradient(...)`, or `repeating-conic-gradient(...)`.
-
-  Empty string or missing key SHALL mean "no background image". Any other value (a bare path without the `url()` wrapper, an off-origin URL such as `http(s)://…`, protocol-relative `//…`, relative path, `file://`, an unwrapped `data:` URL, etc.) SHALL be rejected by the loader. The `url()` wrappers MUST use single quotes around the URL contents to match the project's CSP (`img-src 'self' data:`); off-origin values would be silently blocked at paint time.
-- `[palette]` — table whose keys are CSS custom-property names **without** the leading `--`, and whose values are strings applied verbatim as the property value.
-
-The server SHALL accept any string value in `[palette]`, including CSS expressions such as `linear-gradient(...)`, `rgba(...)`, `clamp(...)`, and quoted font-family lists; it SHALL NOT validate or transform palette values beyond requiring them to be strings.
+Each theme file SHALL be a valid TOML document declaring `id` (non-empty kebab-case, equal to the file basename without `.toml`), `label` (non-empty human-readable dropdown label), optional `colorScheme` (`"light"` or `"dark"`, default `"dark"`), optional `backgroundImage`, and a `[palette]` table whose keys are CSS custom-property names WITHOUT the leading `--` and whose string values are applied verbatim. The server SHALL NOT validate or transform palette values.
 
 #### Scenario: Valid TOML theme file is loaded
 - **GIVEN** a file `themes/default.toml` whose contents declare `id = "default"`, `label = "浮心夜夢"`, and a `[palette]` table with at least `panel-bg = "linear-gradient(145deg, #1a0810, #220c16)"`
@@ -56,6 +43,15 @@ The server SHALL accept any string value in `[palette]`, including CSS expressio
 - **GIVEN** the theme directory contains `default.toml`, `README.md`, and `notes.txt`
 - **WHEN** the server scans the directory
 - **THEN** only `default.toml` SHALL be parsed; the non-TOML files SHALL be ignored silently
+
+#### Scenario: palette values are passed through verbatim
+- **GIVEN** a theme file whose `[palette]` declares `panel-bg = "rgba(26, 8, 16, 0.9)"`, `font-main = "'Noto Serif TC', serif"`, and `accent = "clamp(1rem, 2vw, 1.5rem)"`
+- **WHEN** the server loads the theme
+- **THEN** every value SHALL be accepted as a string and emitted verbatim, without validation or transformation, including `linear-gradient(...)` expressions
+
+### Requirement: Theme backgroundImage value format
+
+`backgroundImage`, when non-empty, MUST be `url('/<same-origin-path>')`, `url('data:<…>')` (both single-quoted), or a CSS gradient function call (`linear-gradient`, `radial-gradient`, `conic-gradient`, or their `repeating-` variants). Empty or missing SHALL mean no background image; any other value — bare path, `http(s)://`, protocol-relative `//`, relative path, `file://`, or unwrapped `data:` — SHALL be rejected by the loader. Single quotes match the CSP `img-src 'self' data:`.
 
 #### Scenario: Off-origin backgroundImage is rejected at parse time
 - **GIVEN** a file `themes/external.toml` whose body declares `backgroundImage = "https://example.com/bg.jpg"`
@@ -81,11 +77,13 @@ The server SHALL accept any string value in `[palette]`, including CSS expressio
 - **GIVEN** a file `themes/with-path.toml` whose body declares `backgroundImage = "url('/assets/heart.webp')"`
 - **WHEN** the server starts
 - **THEN** the theme SHALL load successfully and `GET /api/themes/with-path` SHALL return `url('/assets/heart.webp')` verbatim in the `backgroundImage` field
+- **AND** the accepted form `url('/<same-origin-path>')` — a `url()` `wrapper around a single-quoted` absolute path beginning with `/` (e.g. `url('/assets/heart.webp')`) SHALL be exactly what the loader matches
 
 #### Scenario: url() with data: URL is accepted
 - **GIVEN** a file `themes/inline.toml` whose body declares `backgroundImage = "url('data:image/png;base64,iVBORw0KGgo')"`
 - **WHEN** the server starts
 - **THEN** the theme SHALL load successfully and `GET /api/themes/inline` SHALL return the wrapped value verbatim in the `backgroundImage` field
+- **AND** the accepted form `url('data:<…>')` SHALL be a `url()` `wrapper around a single-quoted` `data:` `URL (e.g.` `url('data:image/png;base64,iVBORw0KGgo')`)
 
 #### Scenario: CSS gradient backgroundImage is accepted
 - **GIVEN** a file `themes/gradient.toml` whose body declares `backgroundImage = "linear-gradient(160deg, #F5F0E6 0%, #E8E0D2 100%)"`
@@ -99,20 +97,14 @@ The server SHALL accept any string value in `[palette]`, including CSS expressio
 
 ### Requirement: Theme list endpoint
 
-The server SHALL expose `GET /api/themes` returning a JSON array `[{ "id": string, "label": string }, ...]` of every successfully loaded theme. The endpoint SHALL NOT require authentication, parity with `/api/config` historically, so the SPA can render the dropdown before the user enters the passphrase.
-
-The order SHALL be deterministic, following a three-tier priority:
-1. The theme with id `default` SHALL always appear first.
-2. Other built-in themes (ids: `light`, `dark`) SHALL appear next, sorted alphabetically by `id`.
-3. Custom themes (any theme whose id is not in the built-in set `{default, light, dark}`) SHALL appear last, sorted alphabetically by `id`.
-
-The built-in theme ID set SHALL be defined as a constant in the theme module. For ordering purposes, "built-in" is defined solely by theme id membership in this set; the loader does not distinguish repository-shipped files from operator-provided files.
+The server SHALL expose `GET /api/themes` returning a JSON array `[{ "id": string, "label": string }, ...]` of every successfully loaded theme, without requiring authentication. The order SHALL be deterministic: `default` first, then other built-in themes (`light`, `dark`) alphabetically by `id`, then custom themes alphabetically by `id`. The built-in ID set SHALL be a constant in the theme module, and "built-in" SHALL be defined solely by id membership, not by file provenance.
 
 #### Scenario: Lists themes in priority order with default first
 
 - **GIVEN** the server has loaded themes with ids `default`, `light`, `dark`
 - **WHEN** a client sends `GET /api/themes`
 - **THEN** the response SHALL be HTTP 200 with the array ordered as: `default`, `dark`, `light`
+- **AND** the built-in theme set SHALL be constant `{default, light, dark}`
 
 #### Scenario: Custom themes appear after built-in themes
 
@@ -136,6 +128,7 @@ The built-in theme ID set SHALL be defined as a constant in the theme module. Fo
 
 - **WHEN** a client sends `GET /api/themes` without an `X-Passphrase` header
 - **THEN** the server SHALL respond with HTTP 200 (not 401)
+- **AND** the SPA SHALL therefore be able to render the theme dropdown before the user enters the passphrase, matching the historical parity with `/api/config`
 
 #### Scenario: Empty index returns empty array
 
@@ -162,11 +155,7 @@ The server SHALL expose `GET /api/themes/:id` returning the parsed theme as JSON
 
 ### Requirement: Built-in themes shipped with the project
 
-The repository SHALL include three theme files under `themes/` at the project root:
-
-- `themes/default.toml` — its `[palette]` table SHALL contain a key for every CSS custom property declared in `reader-src/src/styles/theme.css` and the value of each key SHALL be byte-for-byte identical to that property's value in `theme.css`. Its `backgroundImage` SHALL be `url('/assets/heart.webp')`. Its `id` SHALL be `default`.
-- `themes/light.toml` — a light colour scheme (`colorScheme = "light"`) whose `backgroundImage` SHALL be `url('/assets/paper.webp')` (warm paper texture). Id `light`.
-- `themes/dark.toml` — a neutral dark colour scheme (`colorScheme = "dark"`) whose `backgroundImage` SHALL be a CSS `linear-gradient(...)` value (subtle dark gradient). Id `dark`.
+The repository SHALL include three theme files under `themes/` at the project root: `default.toml` (id `default`, palette covering every CSS custom property in `reader-src/src/styles/theme.css` with byte-identical values, `backgroundImage = url('/assets/heart.webp')`), `light.toml` (id `light`, `colorScheme = "light"`, warm paper texture `url('/assets/paper.webp')`), and `dark.toml` (id `dark`, `colorScheme = "dark"`, subtle dark `linear-gradient(...)` background).
 
 #### Scenario: default.toml reproduces the current palette verbatim
 - **WHEN** `themes/default.toml` is parsed and its `palette` is compared to the declarations in `reader-src/src/styles/theme.css`
@@ -175,10 +164,14 @@ The repository SHALL include three theme files under `themes/` at the project ro
 #### Scenario: Three themes ship by default
 - **WHEN** the server starts with `THEME_DIR` pointing at the repository's `themes/` directory
 - **THEN** the theme index SHALL contain exactly the ids `default`, `light`, and `dark`
+- **AND** the shipped files SHALL be `themes/default.toml`, `themes/light.toml`, and `themes/dark.toml`
+- **AND** `light.toml` SHALL declare `colorScheme = "light"` and `backgroundImage = "url('/assets/paper.webp')"`
+- **AND** `dark.toml` SHALL declare `colorScheme = "dark"` and a `linear-gradient(...)` `backgroundImage`
+- **AND** `default.toml` SHALL declare `backgroundImage = "url('/assets/heart.webp')"`
 
 ### Requirement: Frontend applies CSS variables to :root
 
-The SPA SHALL provide a `useTheme()` composable that, given a parsed theme JSON object, applies every entry in `palette` to `document.documentElement.style` via `setProperty(name, value)` (where `name` includes the leading `--`), sets `color-scheme` if `colorScheme` is present, and sets `document.body.style.backgroundImage` to the `backgroundImage` value verbatim (which is already a valid CSS `background-image` token such as `url('…')` or a gradient function call) when non-empty, or to the literal CSS keyword `none` when empty.
+The SPA SHALL provide a `useTheme()` composable that, given a parsed theme JSON object, applies every `palette` entry to `document.documentElement.style` via `setProperty(name, value)` with the leading `--`, sets `color-scheme` when `colorScheme` is present, and sets `document.body.style.backgroundImage` to the `backgroundImage` value verbatim when non-empty, or to the keyword `none` when empty.
 
 #### Scenario: Palette is applied to documentElement
 - **GIVEN** a theme with `palette["--text-main"] = "rgba(207, 207, 197, 1)"`
@@ -189,6 +182,7 @@ The SPA SHALL provide a `useTheme()` composable that, given a parsed theme JSON 
 - **GIVEN** a theme with `backgroundImage = "url('/assets/heart.webp')"`
 - **WHEN** `useTheme().applyTheme(theme)` is called
 - **THEN** `document.body.style.backgroundImage` SHALL be set to that value verbatim (the browser MAY normalise the surrounding quote style)
+- **AND** the value is already a valid CSS `background-image` token such as `url('…')` or a gradient function call
 
 #### Scenario: Gradient backgroundImage is applied to body verbatim
 - **GIVEN** a theme with `backgroundImage = "linear-gradient(160deg, #F5F0E6 0%, #E8E0D2 100%)"`
@@ -202,7 +196,7 @@ The SPA SHALL provide a `useTheme()` composable that, given a parsed theme JSON 
 
 ### Requirement: Theme selection persistence
 
-The frontend SHALL persist the user's selected theme id in `localStorage` under the key `heartReverie.themeId` and SHALL persist the most recently fetched payload of the selected theme under the key `heartReverie.themeCache.<id>` (JSON-stringified). On initial mount, `useTheme` SHALL read `heartReverie.themeId` (defaulting to `"default"`), fetch `GET /api/themes/:id`, apply the result, and refresh the cache. If the fetch returns 404, the SPA SHALL fall back to id `"default"` and clear the stale `themeId`.
+The frontend SHALL persist the selected theme id in `localStorage` under `heartReverie.themeId` and the most recently fetched payload of that theme under `heartReverie.themeCache.<id>`. On mount, `useTheme` SHALL read `heartReverie.themeId` (defaulting to `"default"`), fetch `GET /api/themes/:id`, apply the result, and refresh the cache; a 404 SHALL fall back to `"default"` and clear the stale id.
 
 #### Scenario: Selection survives reload
 - **GIVEN** the user selects the `light` theme via the dropdown
@@ -216,12 +210,22 @@ The frontend SHALL persist the user's selected theme id in `localStorage` under 
 
 ### Requirement: FOUC prevention via static boot script
 
-The project SHALL ship a static JavaScript file at `reader-src/public/theme-boot.js` (which Vite copies verbatim to the dist root, served as a same-origin asset at `/theme-boot.js`). The `reader-src/index.html` document SHALL include `<script src="/theme-boot.js"></script>` placed **before** the `<script type="module" src="/src/main.ts">` tag. The boot script SHALL synchronously read `localStorage["heartReverie.themeId"]` and `localStorage["heartReverie.themeCache.<id>"]`, parse the cached JSON, and apply the cached `palette` entries to `document.documentElement.style` plus assign the cached `backgroundImage` value verbatim to `document.body.style.backgroundImage` (or `none` when empty) — deferring the body-style write via a `DOMContentLoaded` listener if `document.body` is not yet present. The script SHALL be wrapped in a try/catch that swallows all errors so a corrupt cache cannot break page load. The script SHALL NOT be inlined into `index.html` because the project's CSP (`script-src 'self'`, no `'unsafe-inline'`, no nonce) refuses inline scripts.
+The project SHALL ship `reader-src/public/theme-boot.js` and include `<script src="/theme-boot.js"></script>` in `reader-src/index.html` before the `<script type="module" src="/src/main.ts">` tag. The script SHALL synchronously read `heartReverie.themeId` and `heartReverie.themeCache.<id>`, parse the cached JSON, and apply the cached `palette` entries to `document.documentElement.style` plus `backgroundImage` to `document.body.style.backgroundImage` (or `none` when empty).
 
 #### Scenario: Cached theme paints with the first frame
 - **GIVEN** `localStorage.heartReverie.themeId = "light"` and `localStorage["heartReverie.themeCache.light"]` contains a valid serialised theme
 - **WHEN** the page reloads
 - **THEN** before the Vue app has mounted, `document.documentElement.style.getPropertyValue("--text-main")` SHALL already reflect the `light` theme value
+- **AND** the script SHALL read `localStorage["heartReverie.themeId"]` and `localStorage["heartReverie.themeCache.<id>"]`
+
+#### Scenario: Boot script is loaded before the Vite module entry
+- **WHEN** the contents of `reader-src/index.html` are inspected
+- **THEN** the `<script src="/theme-boot.js">` tag SHALL appear in document source order before the `<script type="module" src="/src/main.ts">` tag
+- **AND** Vite SHALL copy `reader-src/public/theme-boot.js` verbatim to the dist root as a same-origin asset served at `/theme-boot.js`
+
+### Requirement: Theme boot script resilience and CSP compliance
+
+The boot script SHALL be wrapped in a try/catch that swallows all errors so a corrupt cache cannot break page load, and SHALL defer the body-style write via a `DOMContentLoaded` listener when `document.body` is not yet present. It SHALL NOT be inlined into `index.html` because the CSP (`script-src 'self'`, no `'unsafe-inline'`, no nonce) refuses inline scripts.
 
 #### Scenario: Corrupt cache does not break the page
 - **GIVEN** `localStorage["heartReverie.themeCache.default"] = "not json"`
@@ -235,10 +239,6 @@ The project SHALL ship a static JavaScript file at `reader-src/public/theme-boot
 #### Scenario: Boot script satisfies the CSP
 - **WHEN** the page loads with the populated cache and a browser enforcing the existing CSP `script-src 'self'`
 - **THEN** the browser SHALL execute `/theme-boot.js` without raising any `Refused to execute inline script` or `Refused to load the script` violation in the console
-
-#### Scenario: Boot script is loaded before the Vite module entry
-- **WHEN** the contents of `reader-src/index.html` are inspected
-- **THEN** the `<script src="/theme-boot.js">` tag SHALL appear in document source order before the `<script type="module" src="/src/main.ts">` tag
 
 ### Requirement: CSS custom property names preserved
 
@@ -294,25 +294,12 @@ The `StorySelector`, `LoreEditor`, and `LoreBrowser` components SHALL use `var(-
 
 ### Requirement: Theme system defines new accent-derived CSS variables
 
-The theme system SHALL define the following additional CSS custom properties in `theme.css` (fallback) and all three theme TOML files, with values appropriate to each theme's colour palette:
-
-| Variable | Semantic role |
-|----------|--------------|
-| `--selection-bg` | Text selection highlight background |
-| `--accent-glow` | Text-shadow glow colour for decorative headings |
-| `--accent-line` | Centre colour of decorative horizontal gradient lines |
-| `--text-hover` | Text colour on hover states (lighter than `--text-name`) |
-| `--pill-bg` | Background of variable-pill / tag badges |
-| `--pill-hover-bg` | Hover background of variable-pill badges |
-| `--accent-shadow` | Box-shadow colour for accent-coloured elements |
-| `--accent-border` | Strong accent border colour (e.g. scene boxes) |
-| `--accent-inset` | Inset glow colour for pulse animations |
-| `--accent-subtle` | Very subtle accent background (field hints, error regions) |
-| `--accent-solid` | Solid accent colour for error text and active indicators |
+The theme system SHALL define eleven additional accent-derived CSS custom properties in `theme.css` (as fallback) and in all three theme TOML files, with values appropriate to each theme's colour palette.
 
 #### Scenario: All accent variables defined in each theme TOML
 - **GIVEN** the theme files `default.toml`, `light.toml`, and `dark.toml`
 - **THEN** each SHALL define all 11 new palette keys with colours that harmonise with its existing palette
+- **AND** the keys SHALL be `--selection-bg` (text selection highlight), `--accent-glow` (text-shadow glow for decorative headings), `--accent-line` (centre colour of decorative horizontal gradient lines), `--text-hover` (hover text colour, lighter than `--text-name`), `--pill-bg` (variable-pill / tag badge background), `--pill-hover-bg` (pill hover background), `--accent-shadow` (box-shadow colour for accent elements), `--accent-border` (strong accent border, e.g. scene boxes), `--accent-inset` (inset glow for pulse animations), `--accent-subtle` (very subtle accent background for field hints and error regions), and `--accent-solid` (solid accent for error text and active indicators)
 
 #### Scenario: theme.css provides fallback definitions
 - **GIVEN** the fallback `:root` block in `theme.css`
@@ -388,23 +375,18 @@ Plugin CSS files (`status/styles.css`, `options/styles.css`) SHALL NOT contain l
 
 ### Requirement: Reader components reference only declared `--text-*` palette variables
 
-Reader Vue SFCs (`reader-src/src/**/*.vue`) and reader stylesheets (`reader-src/src/styles/*.css`, `reader-src/src/components/**/*.css`) SHALL only reference `--text-*` CSS custom properties that are declared in `reader-src/src/styles/theme.css`.
-
-The pattern `var(--text-undefined-name, literal-fallback)` SHALL NOT be used to "smuggle in" theme-aware syntax for a `--text-*` variable that is not declared. Such usage silently degrades to the literal fallback in every theme — operators switching themes will see the surrounding palette change while the affected element stays frozen on the fallback. Specifically, the following undeclared `--text-*` names SHALL NOT be referenced:
-
-- `--text-primary` (use `--text-main` for principal body text)
-- `--text-secondary` (use `--text-italic` for muted/secondary text)
-
-A literal-colour fallback MAY still be supplied as the second `var()` argument as a defensive default for themes that legitimately omit the variable, but the first argument SHALL always name a `--text-*` variable that is declared in `theme.css`.
-
-This requirement governs the `--text-*` family. Other palette families (`--bg-*`, `--border-*`, `--btn-*`, `--muted-*`, `--input-*`, `--accent-*`, etc.) are governed by the parallel requirement `Reader components reference only declared host-palette variables across all colour families`.
+Reader Vue SFCs and stylesheets under `reader-src/src/` SHALL reference only `--text-*` properties declared in `reader-src/src/styles/theme.css`, never `var(--text-undefined-name, literal-fallback)`, which silently freezes on the fallback in every theme. `--text-primary` and `--text-secondary` SHALL NOT be referenced (use `--text-main` / `--text-italic`); a literal fallback MAY be the second `var()` argument.
 
 #### Scenario: PluginSettingsPage uses declared `--text-*` palette variables
 
 - **WHEN** `reader-src/src/components/PluginSettingsPage.vue` is searched for undeclared `--text-*` palette references
 - **THEN** zero matches SHALL be found for `var(--text-secondary` or `var(--text-primary`
+- **AND** `--text-secondary` SHALL be replaced by `--text-italic` for muted/secondary text, and `--text-primary` by `--text-main` for principal body text
 - **AND** the dropdown chevron button colour SHALL reference `var(--text-italic, #888)` (base) and `var(--text-main, #fff)` (hover)
 - **AND** the dropdown-empty placeholder colour SHALL reference `var(--text-italic, #888)`
+- **AND** other palette families SHALL be governed by the parallel host-palette requirement
+- **AND** the audited sources SHALL be `reader-src/src/**/*.vue` and `reader-src/src/styles/*.css` (plus `reader-src/src/components/**/*.css`)
+- **AND** `var(--text-undefined-name, literal-fallback)` SHALL NOT be used to smuggle in a `--text-*` variable that `theme.css` does not declare
 
 #### Scenario: theme switch updates affected component's text colour
 
@@ -422,13 +404,7 @@ This requirement governs the `--text-*` family. Other palette families (`--bg-*`
 
 ### Requirement: Reader components reference only declared host-palette variables across all colour families
 
-Every CSS rule authored in a reader Vue SFC (`reader-src/src/components/**/*.vue`, `reader-src/src/views/**/*.vue`) and every reader CSS file (`reader-src/src/styles/**/*.css`, `reader-src/src/components/**/*.css`, excluding `reader-src/src/styles/plugins/` which is plugin-injected) SHALL reference CSS custom properties that are declared in `reader-src/src/styles/theme.css`.
-
-This requirement extends the `--text-*` requirement above to **every** host-palette family — `--bg-*`, `--border-*`, `--muted-*`, `--input-*`, `--accent-*`, `--panel-*`, `--btn-*`, `--header-*`, `--section-*`, `--pill-*`, `--shadow-*`, `--page-*`, `--font-*`, `--settings-*`, `--reading-*`, `--selection-*`, `--divider`, `--item-*`. The contract is uniform: no reader component may reference a host-palette name that does not exist in `theme.css`. Every `var(name, fallback)` call MUST resolve to a real variable in every theme.
-
-The reader source today declares **zero** component-local CSS variables (verified by audit). If a future change introduces a legitimate component-local var (e.g. a page-layout-scoped sizing token), that change SHALL update the catch-all scenario below to enumerate it explicitly.
-
-**Out-of-scope:** colours for which no host-palette token exists today are exempt PROVIDED the `var(--undeclared-name, literal-fallback)` pattern is replaced by inlining the literal directly. At change-application time the only such colours are status `error` and `warn`, which are pending a separate `add-status-palette-tokens` change.
+Every CSS rule in the reader tree (excluding plugin-injected `reader-src/src/styles/plugins/`) SHALL reference only custom properties declared in `reader-src/src/styles/theme.css`, across every host-palette family. The reader declares zero component-local variables today; a future legitimate one SHALL update the catch-all scenario to enumerate it. Colours without a host-palette token SHALL be inlined literally rather than wrapped in `var(--undeclared-name, literal-fallback)`.
 
 #### Scenario: PluginSettingsPage dropdown panel uses declared backgrounds
 
@@ -474,6 +450,10 @@ The reader source today declares **zero** component-local CSS variables (verifie
 
 - **WHEN** the entire reader source tree (`reader-src/src/components/**/*.vue` and `reader-src/src/views/**/*.vue` and `reader-src/src/styles/**/*.css` and `reader-src/src/components/**/*.css`, excluding `reader-src/src/styles/plugins/`) is searched for `var\(--(bg-(primary|secondary|tertiary|hover))|var\(--(text-(primary|secondary))|var\(--(border-primary)|var\(--muted-color|var\(--input-bg|var\(--accent-color|var\(--panel-bg-hover|var\(--error-color|var\(--warn-color`
 - **THEN** zero matches SHALL be found
+- **AND** the audited families SHALL include `--bg-*`, `--border-*`, `--muted-*`, `--input-*`, `--accent-*`, `--panel-*`, `--btn-*`, `--header-*`, `--section-*`, `--pill-*`, `--shadow-*`, `--page-*`, `--font-*`, `--settings-*`, `--reading-*`, `--selection-*`, `--divider`, and `--item-*`
+- **AND** every `var(name, fallback)` call SHALL resolve `name` to a variable actually declared in `theme.css`
+- **AND** colours for which no host-palette token exists SHALL be exempt `PROVIDED` the `var(--undeclared-name, literal-fallback)` pattern is replaced by inlining the literal directly
+- **AND** the only such colours pending a token SHALL be status `error` and `warn`, tracked by the separate `add-status-palette-tokens` change
 
 #### Scenario: every remaining var() in the reader tree resolves to theme.css
 

@@ -62,17 +62,18 @@ Affected files:
 
 ### Requirement: Process umask is set at startup
 
-The container `CMD` and `scripts/serve.sh` MUST set `umask 0002` at process-start time, before the Deno server begins serving requests. In the Containerfile this is done by setting `CMD` to `["sh", "-c", "umask 0002 && exec deno run --allow-net --allow-read --allow-write --allow-env --allow-run writer/server.ts"]`. In `scripts/serve.sh` it is done by inserting a `umask 0002` line at the top of the script (after `set -euo pipefail`, before `exec deno run …`). The umask discipline preserves OpenShift arbitrary-UID + shared-GID-0 group-write semantics on directories the application creates at runtime via `Deno.mkdir({ recursive: true, mode: 0o775 })`, since Deno's `mkdir` honours the inherited process umask.
+The container `CMD` and `scripts/serve.sh` MUST set `umask 0002` at process start, before the Deno server serves requests. The Containerfile SHALL do this through its final-stage `CMD`, and `scripts/serve.sh` SHALL insert a `umask 0002` line after `set -euo pipefail` and before `exec deno run …`. Because Deno's `mkdir` honours the inherited umask, directories created at runtime with `Deno.mkdir({ recursive: true, mode: 0o775 })` keep group-write semantics under OpenShift arbitrary UID + GID 0.
 
 #### Scenario: Containerfile CMD includes umask 0002
 
 - **WHEN** the root `Containerfile` final-stage `CMD` JSON array is examined
 - **THEN** the `sh -c` argument string SHALL contain the substring `umask 0002` followed by `exec deno run`
+- **AND** the final-stage `CMD` SHALL be `["sh", "-c", "umask 0002 && exec deno run --allow-net --allow-read --allow-write --allow-env --allow-run writer/server.ts"]`
 
 #### Scenario: scripts/serve.sh sets umask 0002
 
 - **WHEN** `scripts/serve.sh` is read top-to-bottom
-- **THEN** there SHALL be a `umask 0002` line that runs before the final `exec deno run …` line
+- **THEN** there SHALL be a `umask 0002` line after `set -euo pipefail` that runs before the final `exec deno run …` line
 
 #### Scenario: Runtime-created directory is group-writable
 

@@ -8,12 +8,13 @@ Defines the end-to-end contract for cancelling in-flight LLM chat generations (H
 
 ### Requirement: Abort signal propagated to upstream LLM fetch
 
-The chat execution function (`executeChat()` in `writer/lib/chat-shared.ts`) SHALL accept an optional `signal: AbortSignal` parameter and SHALL pass it directly to the upstream `fetch()` call to the LLM API URL. When the signal is aborted, the underlying TCP/HTTP connection to the LLM provider SHALL be torn down so that — for OpenRouter providers documented as supporting cancellation — the provider stops processing and stops billing for the request. The HTTP route handler SHALL provide `c.req.raw.signal` (the request signal that Hono/Deno aborts when the client disconnects). The WebSocket route handler SHALL create a per-request `AbortController` keyed by the request `id`, register it in a connection-scoped `Map`, and provide its `signal` to `executeChat()`.
+`executeChat()` in `writer/lib/chat-shared.ts` SHALL accept an optional `signal: AbortSignal` and pass it directly to the upstream `fetch()` call so an abort tears down the TCP/HTTP connection and, for providers supporting cancellation, stops processing and billing. The HTTP route SHALL provide `c.req.raw.signal`, and the WebSocket route SHALL create a per-request `AbortController` keyed by the request `id`, registered in a connection-scoped `Map`, and pass its `signal` to `executeChat()`.
 
 #### Scenario: Signal forwarded to upstream fetch
 
 - **WHEN** `executeChat()` is invoked with an `AbortSignal` that is later aborted
 - **THEN** every upstream transport attempt's `fetch()` SHALL receive the same signal in its `init` parameter, causing the connection to abort when the signal fires
+- **AND** the HTTP route signal SHALL be the request signal supplied by `Hono/Deno`, and the upstream `fetch()` target `URL` SHALL be the configured LLM API endpoint
 
 #### Scenario: HTTP client disconnect aborts upstream
 
@@ -27,21 +28,19 @@ The chat execution function (`executeChat()` in `writer/lib/chat-shared.ts`) SHA
 
 ### Requirement: Abort detection is reason-agnostic and narrowly scoped
 
-The chat execution function SHALL discriminate aborts by inspecting `signal?.aborted === true`, NOT by inspecting the thrown error's class or `name`. This SHALL apply regardless of whether `AbortController.abort()` was called with no argument (default `DOMException("AbortError")`), with a custom `Error` instance, with a `ChatAbortError` instance, or with any other reason value.
-
-For the upstream `fetch()` call, the abort discriminator SHALL guard the entire `try { await fetch(...) }` body — that `try` only awaits `fetch`, so any thrown error with `signal.aborted === true` is unambiguously the client abort.
-
-For the SSE streaming loop, the abort discriminator SHALL be narrowly scoped to the `await reader.read()` call only. File writes, JSON parsing, hook dispatch, and `onDelta` callbacks SHALL NOT be inside the `try` block whose `catch` consults `signal.aborted`; errors from those operations MUST propagate as themselves so they are not silently misclassified as aborts when a concurrent abort happens to be in flight.
-
-When `signal.aborted === true` at either catch site, the function SHALL execute the dedicated abort cleanup branch. For aborts during initial `fetch()` resolution (before the chapter file is opened), the cleanup SHALL emit one LLM-interaction-log entry of the form `{ type: "error", errorCode: "aborted", latencyMs }` and throw `ChatAbortError("Generation aborted by client")` — no chapter-file close is needed because no file was opened. For aborts during streaming (after the chapter file is opened), the cleanup SHALL close the chapter file via the existing `finally` block, emit one LLM-interaction-log entry of the form `{ type: "response", aborted: true, latencyMs, ... }`, and throw `ChatAbortError("Generation aborted by client")`.
-
-The WebSocket route handler SHALL call `controller.abort()` without a `reason` argument in both the per-request `chat:abort` handler and the on-disconnect cleanup, allowing the default `DOMException("AbortError")` to propagate. (This is a defensive simplification — the abort detection above is correct even if a reason is passed.)
+The chat execution function SHALL discriminate aborts by `signal?.aborted === true`, never the thrown error's class or name. The discriminator SHALL guard only the `await fetch(...)` and `await reader.read()` calls, leaving file writes, JSON parsing, hook dispatch, and `onDelta` callbacks outside so their errors propagate unmodified. Cleanup SHALL emit one log entry (`errorCode: "aborted"` before the file opens, `aborted: true` after) and throw `ChatAbortError("Generation aborted by client")`.
 
 #### Scenario: Abort with default DOMException reason
 
 - **GIVEN** an in-flight `executeChat()` invocation whose `signal` is from a controller created by the WebSocket route
 - **WHEN** the route handler calls `controller.abort()` with no arguments
 - **THEN** `signal.aborted` SHALL be `true`, the abort cleanup branch in `executeChat()` SHALL run, and the function SHALL throw `ChatAbortError`
+- **AND** the WebSocket route SHALL call `controller.abort()` without a `reason` in both the per-request `chat:abort` handler and the on-disconnect cleanup, letting the default `DOMException("AbortError")` propagate; detection SHALL remain correct if a reason is passed
+
+#### Scenario: Abort discriminator scope and log shapes are exact
+- **WHEN** the abort handling is implemented
+- **THEN** aborts SHALL be initiated through `AbortController.abort()`, the fetch discriminator SHALL guard the entire `try { await fetch(...) }` body, and the streaming discriminator SHALL wrap only `await reader.read()`
+- **AND** the post-open abort log entry SHALL be of the form `{ type: "response", aborted: true, latencyMs, ... }`
 
 #### Scenario: Abort with custom Error reason
 
@@ -63,56 +62,46 @@ The WebSocket route handler SHALL call `controller.abort()` without a `reason` a
 
 ### Requirement: Mid-stream provider errors detected and surfaced
 
-The SSE parser in `executeChat()` SHALL detect mid-stream errors per OpenRouter's documented format. The parser SHALL be structured so that the `try` block wrapping `JSON.parse(payload)` swallows **only** parse failures (`SyntaxError`); detection logic and the resulting `throw` SHALL run **outside** that catch so the thrown `ChatError` is not silently dropped.
-
-After successful JSON parsing into a non-null object, the parser SHALL inspect both `parsed.error` (any non-null object value) and `parsed.choices?.[0]?.finish_reason === "error"`. If either signal is present, the parser SHALL:
-
-1. Extract a human-readable message from `parsed.error.message` (string), falling back to `String(parsed.error.code)` when only `code` is present, falling back to the literal string `"Mid-stream provider error"` when both are absent.
-2. Log exactly one entry to the LLM interaction log with `type: "error"`, `errorCode: "stream-error"`, `latencyMs` set to the elapsed time since `executeChat()` started, the extracted message, and the partial content length.
-3. Close the chapter file via the existing `finally` block so that any content already written is preserved on disk.
-4. Throw `ChatError("llm-stream", <extracted message>, 502)`.
-
-The outer streaming-`try` `catch` block SHALL recognize `ChatError` instances and rethrow them WITHOUT logging a second `errorCode: "stream"` entry. The mid-stream error SHALL produce exactly one `errorCode: "stream-error"` log entry, never two.
-
-The `ChatError.code` discriminated-union literal type SHALL be extended to include `"llm-stream"`. The HTTP route's error-title map (`ERROR_TITLES` in `writer/routes/chat.ts`) SHALL include an entry for `"llm-stream"` so the RFC 9457 Problem Details response carries a meaningful `title`.
-
-The HTTP route handler SHALL convert this `ChatError` into a 502 RFC 9457 Problem Details response whose `detail` field carries the extracted provider message. The WebSocket route handler SHALL convert it into `{ type: "chat:error", id, detail: <extracted message> }`. The mid-stream error SHALL NOT be silently swallowed; the SSE loop SHALL NOT continue past the error chunk.
+The SSE parser in `executeChat()` SHALL detect mid-stream errors per OpenRouter's format by inspecting `parsed.error` and `parsed.choices?.[0]?.finish_reason === "error"`. On either signal it SHALL extract a message, log exactly one `errorCode: "stream-error"` entry, and throw `ChatError("llm-stream", <extracted message>, 502)`. The outer catch SHALL rethrow `ChatError` without a second `"stream"` log, and `ChatError.code` SHALL include `"llm-stream"`.
 
 #### Scenario: Mid-stream error chunk after partial output
 
 - **GIVEN** the upstream LLM has streamed two normal `data: {"choices":[{"delta":{"content":"…"}}]}` chunks and then a chunk `data: {"id":"…","object":"chat.completion.chunk","created":…,"error":{"message":"Provider connection lost","code":502},"choices":[{"finish_reason":"error","delta":{}}]}`
 - **WHEN** `executeChat()` parses that error chunk
 - **THEN** the function SHALL throw `ChatError("llm-stream", "Provider connection lost", 502)`, the chapter file SHALL contain the two streamed deltas, and the LLM interaction log SHALL include an entry with `errorCode: "stream-error"`
+- **AND** the log entry SHALL carry `type: "error"`, the extracted message, the partial content length, and `latencyMs` elapsed since `executeChat()` started; the chapter file SHALL be closed via the existing `finally` block, and the outer catch SHALL NOT log a second `errorCode: "stream"` entry
+- **AND** detection SHALL run outside the `try/catch` that swallows only `SyntaxError` from `JSON.parse`, so the thrown `ChatError` is not silently dropped
 
 #### Scenario: Mid-stream error without a message field falls back
 
 - **GIVEN** an SSE error chunk that contains `error: { code: 502 }` without a `message` field
 - **WHEN** `executeChat()` parses that chunk
-- **THEN** the thrown `ChatError`'s message SHALL be either the stringified `code` or the literal `"Mid-stream provider error"` (whichever the implementation selects, but it SHALL be a non-empty string)
+- **THEN** the message SHALL fall back from `parsed.error.message` (string) to `String(parsed.error.code)` when only `code` is present, and to the literal `"Mid-stream provider error"` when both are absent, and the resulting `ChatError` message SHALL be a non-empty string
 
 #### Scenario: SSE error indicated only by finish_reason
 
 - **GIVEN** an SSE chunk whose `parsed.choices[0].finish_reason === "error"` but `parsed.error` is missing
 - **WHEN** `executeChat()` parses that chunk
 - **THEN** the function SHALL still abort the stream, throw `ChatError("llm-stream", ...)`, and log `errorCode: "stream-error"`
+- **AND** the parser SHALL read the payload with `JSON.parse(payload)`, whose `try/catch` SHALL only swallow parse failures, and inspect `parsed.error` / `parsed.choices` outside it
 
 #### Scenario: HTTP client receives RFC 9457 Problem Details on mid-stream error
 
 - **GIVEN** a mid-stream error during an HTTP `POST /api/stories/:series/:name/chat` request
 - **WHEN** `executeChat()` throws `ChatError("llm-stream", <message>, 502)`
 - **THEN** the HTTP response SHALL be 502 with body `{ "type": "...", "title": "...", "status": 502, "detail": <message> }`
+- **AND** the `ERROR_TITLES` map in `writer/routes/chat.ts` SHALL include an entry for `"llm-stream"` so the body carries a meaningful `title`, and the SSE loop SHALL NOT continue past the error chunk
 
 #### Scenario: WebSocket client receives chat:error envelope on mid-stream error
 
 - **GIVEN** a mid-stream error during a WebSocket `chat:send` request
 - **WHEN** `executeChat()` throws `ChatError("llm-stream", <message>, 502)`
 - **THEN** the server SHALL send `{ type: "chat:error", id: <request-id>, detail: <message> }` and SHALL NOT send `chat:done` or `chat:aborted` for that request
+- **AND** the envelope shape SHALL be `{ type: "chat:error", id, detail: <extracted message> }`
 
 ### Requirement: Partial chapter content preserved on abort paths
 
-When an in-flight chat generation is cancelled by HTTP client disconnect, WebSocket `chat:abort`, or WebSocket close, the chapter file (if already opened — see the abort-during-initial-fetch scenario above) SHALL retain exactly the bytes already flushed to disk at the moment of cancellation, including the leading `<user_message>` block. The server SHALL NOT attempt to delete, truncate, or rewrite the partial chapter file as part of cancellation handling. (Operators or the user may delete the partial chapter manually via the existing rewind / delete-last-chapter routes.)
-
-If the abort fires before the upstream `fetch()` resolves, no chapter file is opened, and there is nothing to preserve — `executeChat()` SHALL still throw `ChatAbortError`, but the route handler SHALL NOT expect a chapter file to exist.
+When an in-flight generation is cancelled by HTTP client disconnect, WebSocket `chat:abort`, or WebSocket close, the chapter file (if already opened) SHALL retain exactly the bytes flushed at cancellation, including the leading `<user_message>` block, and the server SHALL NOT delete, truncate, or rewrite it. If the abort fires before the upstream `fetch()` resolves, no file is opened and the route handler SHALL NOT expect one.
 
 #### Scenario: Abort preserves user message block
 
@@ -125,10 +114,11 @@ If the abort fires before the upstream `fetch()` resolves, no chapter file is op
 - **GIVEN** a chat request whose signal is aborted before the upstream `fetch()` resolves (and therefore before the chapter file is opened)
 - **WHEN** `executeChat()` rejects with `ChatAbortError`
 - **THEN** the target chapter path SHALL NOT exist on disk (no file is created or opened)
+- **AND** `executeChat()` SHALL still throw `ChatAbortError`, while the route handler SHALL NOT expect a chapter file to exist
 
 ### Requirement: Partial chapter content preserved on mid-stream provider error
 
-When the upstream LLM signals a mid-stream error (per the requirement above), the chapter file SHALL retain exactly the bytes flushed before the error chunk arrived, including the leading `<user_message>` block. The server SHALL NOT delete, truncate, or rewrite the partial chapter file as part of mid-stream-error handling. (Conceptually distinct from cancellation: mid-stream provider errors yield `ChatError` / 502 / `chat:error`, while cancellation yields `ChatAbortError` / 499 / `chat:aborted`.)
+When the upstream LLM signals a mid-stream error, the chapter file SHALL retain exactly the bytes flushed before the error chunk arrived, including the leading `<user_message>` block, and the server SHALL NOT delete, truncate, or rewrite it. Mid-stream errors SHALL yield `ChatError` / 502 / `chat:error`, distinct from cancellation's `ChatAbortError` / 499 / `chat:aborted`.
 
 #### Scenario: Mid-stream error preserves streamed deltas
 
@@ -138,7 +128,7 @@ When the upstream LLM signals a mid-stream error (per the requirement above), th
 
 ### Requirement: Generation lock also guards chapter-edit and rewind mutations
 
-The per-story generation lock (the registry acquired by `runUnderGenerationLock` in `writer/lib/chat-shared.ts` and by `tryMarkGenerationActive` in the chapter-mutation routes) SHALL serve as a single mutual-exclusion domain that covers both LLM generations and chapter-file mutations (edit and rewind). A chapter edit or rewind SHALL NOT execute its filesystem mutation while a generation is streaming into the same story, and a generation SHALL NOT begin streaming into a story while a chapter edit or rewind holds the lock. The two paths SHALL use the same registry instance so neither can interleave with the other against the same `(series, story)` key. This guarantee SHALL hold even though the chat path acquires the lock late (after prompt building) and the edit/rewind paths acquire it just before their mutation — because both acquisitions go through the same atomic check-and-acquire primitive on the same registry.
+The per-story generation lock, acquired by `runUnderGenerationLock` and `tryMarkGenerationActive` in the chapter-mutation routes, SHALL be one mutual-exclusion domain covering generations and chapter mutations. Neither an edit/rewind nor a generation SHALL proceed while the other holds the lock for the same `<series>/<name>` key, and both SHALL use the same registry instance. This SHALL hold despite the chat path acquiring the lock late and mutations acquiring it just before their mutation.
 
 #### Scenario: Edit and generation cannot interleave on the same story
 - **WHEN** a chapter edit or rewind for `(series, story)` and an LLM generation for the same `(series, story)` are both attempted with overlapping timing

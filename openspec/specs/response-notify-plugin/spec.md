@@ -57,18 +57,17 @@ The plugin SHALL handle notification failures gracefully:
 
 ### Requirement: `response-notify` exposes five settings
 
-`plugins/response-notify/plugin.json` SHALL declare a `settingsSchema` block exposing:
-
-- `enabled` (boolean, default `true`).
-- `notifyTitle` (string, default reproducing today's hard-coded zh-TW title).
-- `notifyBody` (string, default reproducing today's hard-coded zh-TW body).
-- `notifyWhenVisible` (boolean, default `true`) — when `true` (the original behaviour) the plugin always fires on `chat:done`, switching channel by visibility. Set to `false` to only fire when the document is hidden.
-- `notifyLevel` (enum `"info" | "success" | "warning"`, default `"success"` — preserves today's hard-coded toast level).
+`plugins/response-notify/plugin.json` SHALL declare a `settingsSchema` block exposing five settings: `enabled`, `notifyTitle`, `notifyBody`, `notifyWhenVisible`, and `notifyLevel`. Each control SHALL use the documented type, default, and semantics.
 
 #### Scenario: Manifest renders five controls
 
 - **WHEN** the user opens the plugin settings page
 - **THEN** five form controls render with the documented defaults
+- **AND** `enabled` SHALL be a boolean defaulting to `true`
+- **AND** `notifyTitle` SHALL be a string defaulting to today's hard-coded zh-TW title
+- **AND** `notifyBody` SHALL be a string defaulting to today's hard-coded zh-TW body
+- **AND** `notifyWhenVisible` SHALL be a boolean defaulting to `true`; when `true` (the original behaviour) the plugin always fires on `chat:done`, switching channel by visibility, while `false` restricts firing to a hidden document
+- **AND** `notifyLevel` SHALL be an enum of `"info" | "success" | "warning"` defaulting to `"success"`, preserving today's hard-coded toast level
 
 ### Requirement: Plugin registers on `notification` hook filtered by `chat:done`
 

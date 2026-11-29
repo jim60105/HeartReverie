@@ -8,7 +8,7 @@ Frontend story browser panel for selecting and creating stories via the backend 
 
 ### Requirement: Series selection
 
-The frontend SHALL display a `StorySelector.vue` component containing a dropdown populated from `GET /api/stories` that allows the user to select a story series. The series list and selected series SHALL be managed as reactive state within the `useStorySelector()` composable. When a series is selected, the story selection dropdown SHALL be updated reactively to show stories within that series. All fetch requests SHALL include the `X-Passphrase` header via the `getAuthHeaders()` function from the `useAuth()` composable.
+The frontend SHALL display a `StorySelector.vue` component with a series dropdown populated from `GET /api/stories`, whose list and selection live as reactive state in the `useStorySelector()` composable. Selecting a series SHALL reactively repopulate the story dropdown for that series. Every fetch SHALL carry the `X-Passphrase` header via `getAuthHeaders()` from `useAuth()`.
 
 #### Scenario: Series dropdown population
 - **WHEN** the `StorySelector.vue` component is mounted
@@ -44,11 +44,7 @@ The `StorySelector.vue` component SHALL allow the user to create a new story by 
 
 ### Requirement: Story loading
 
-When a story is selected (either from the dropdown or after creation), the `StorySelector.vue` component SHALL load the chosen story into the backend context via `useChapterNav().loadFromBackend()` so that downstream consumers (`folderName` in the header, lore browser at `/settings/lore`, prompt preview at `/settings/prompt-editor`, per-story LLM config, etc.) reflect the selected story.
-
-The component SHALL additionally call `navigateToStory()` (which uses `router.push({ name: 'story', params: { series, story } })`) ONLY when the user is already on a reading route, as determined by `isReadingRoute(route.path)`. When the user is on a `/settings/*` or `/tools/*` route, the component SHALL NOT navigate; the user SHALL remain on their current page with the story now loaded.
-
-The composable call used from settings/tools SHALL pass `{ syncRoute: false }` so that `useChapterNav` does not call `router.replace()` to the chapter route, which would otherwise yank the user away from the settings/tools page they are configuring.
+When a story is selected (by dropdown or after creation), `StorySelector.vue` SHALL load it into the backend context via `useChapterNav().loadFromBackend()`. It SHALL call `navigateToStory()` (`router.push({ name: 'story', params: { series, story } })`) ONLY on a reading route per `isReadingRoute(route.path)`; on `/settings/*` or `/tools/*` it SHALL NOT navigate. Loads from those routes SHALL pass `{ syncRoute: false }` so `useChapterNav` does not `router.replace()` to the chapter route.
 
 #### Scenario: Load story from backend via router
 - **WHEN** the user selects a story from the story selector
@@ -65,12 +61,13 @@ The composable call used from settings/tools SHALL pass `{ syncRoute: false }` s
 #### Scenario: Load story from settings keeps user on settings page
 
 - **WHEN** the user is on `/settings/prompt-editor` and selects a series + story from `StorySelector` then clicks 載入
-- **THEN** `loadFromBackend(series, story, undefined, { syncRoute: false })` SHALL be called, the header `folderName` SHALL update to `series / story`, the URL SHALL remain `/settings/prompt-editor`, and the prompt preview SHALL be able to render with the loaded story's state
+- **THEN** `loadFromBackend(series, story, undefined, { syncRoute: false })` SHALL be called, the header `folderName` SHALL update to `series / story`, the URL SHALL remain `/settings/prompt-editor`, the prompt preview SHALL be able to render with the loaded story's state, and the per-story LLM config SHALL reflect the loaded story
 
 #### Scenario: Load story from tools keeps user on tools page
 
 - **WHEN** the user is on `/tools/<any>` and selects a story via `StorySelector` then clicks 載入
 - **THEN** `loadFromBackend(...)` SHALL be invoked with `{ syncRoute: false }`, the URL SHALL remain on the tools page, AND `navigateToStory()` SHALL NOT be called
+- **AND** `settings/tools` routes SHALL be non-reading routes, so `navigateToStory()` SHALL NOT be called from them
 
 #### Scenario: Create story from settings keeps user on settings page
 
@@ -89,7 +86,7 @@ The composable call used from settings/tools SHALL pass `{ syncRoute: false }` s
 
 ### Requirement: useStorySelector composable
 
-The `useStorySelector()` composable SHALL manage story selection state using Vue's Composition API. It SHALL expose: a reactive `seriesList` ref (string array of available series), a reactive `storyList` ref (string array of stories in selected series), a reactive `selectedSeries` ref (string), a reactive `selectedStory` ref (string), a `fetchSeries(): Promise<void>` method, a `fetchStories(series: string): Promise<void>` method, and a `createStory(series: string, name: string): Promise<void>` method. All API calls within the composable SHALL use `getAuthHeaders()` from `useAuth()`. The composable SHALL watch the route's `:series` and `:story` params and sync `selectedSeries` and `selectedStory` refs accordingly, enabling the story selector UI to reflect the current route state.
+`useStorySelector()` SHALL manage story selection state with Vue's Composition API, exposing reactive `seriesList`, `storyList`, `selectedSeries`, and `selectedStory` refs plus `fetchSeries(): Promise<void>`, `fetchStories(series: string): Promise<void>`, and `createStory(series: string, name: string): Promise<void>`. All its API calls SHALL use `getAuthHeaders()` from `useAuth()`. It SHALL watch the route's `:series` and `:story` params and sync the two selection refs accordingly.
 
 #### Scenario: Composable provides reactive state
 - **WHEN** `useStorySelector()` is called from the `StorySelector.vue` component
@@ -117,9 +114,7 @@ The `StorySelector.vue` component SHALL use `router.push()` for story navigation
 
 ### Requirement: Collapsed toggle label after story selection
 
-The `StorySelector.vue` `<summary>` element SHALL render its label dynamically based on whether a backend story is currently selected. When `selectedStory` is the empty string, the summary SHALL render the visible text `📖 故事選擇` and SHALL NOT set an `aria-label` (the visible text already labels the control). When `selectedStory` is a non-empty string (a story is selected), the summary SHALL render only the glyph `📖` and the `<summary>` element itself SHALL set `aria-label="故事選擇"` so assistive technologies still announce the control's purpose. The glyph itself MAY be marked `aria-hidden="true"` so it is not announced twice.
-
-The collapsed and expanded summary forms SHALL share the same `themed-btn selector-toggle` styling so the toggle does not visually shift between forms — only the rendered text differs.
+The `StorySelector.vue` `<summary>` SHALL render its label from `selectedStory`. When it is empty, the summary SHALL show the text `📖 故事選擇` and set no `aria-label`; when non-empty, it SHALL show only the glyph `📖` and set `aria-label="故事選擇"` on the `<summary>` itself, and the glyph MAY be marked `aria-hidden="true"`. Collapsed and expanded forms SHALL share the `themed-btn selector-toggle` styling so the toggle does not shift — only the text differs.
 
 #### Scenario: Full label when no story selected
 

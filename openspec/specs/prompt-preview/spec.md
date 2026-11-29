@@ -3,7 +3,9 @@
 ## Purpose
 
 API endpoint and frontend UI for previewing the fully rendered system prompt before sending to OpenRouter, with visibility into plugin contributions.
+
 ## Requirements
+
 ### Requirement: API endpoint
 
 The server SHALL expose `POST /api/stories/:series/:name/preview-prompt` that accepts the same JSON body as the chat endpoint (`{ message }`) and returns the fully rendered system prompt WITHOUT sending the request to OpenRouter. The endpoint SHALL execute the full prompt construction pipeline including plugin `prompt-assembly` hooks, Vento template rendering, and chapter context assembly — producing an identical prompt to what the chat endpoint would send.
@@ -46,7 +48,8 @@ The preview endpoint SHALL return a JSON response with the following structure: 
 
 ### Requirement: Frontend panel
 
-The reader UI SHALL include a `PromptPreview.vue` Single File Component for displaying the prompt preview. The component SHALL be rendered inline within `PromptEditorPage.vue` as part of a flex layout, conditionally toggled via `v-if` or `v-show`. The component SHALL NOT use fixed positioning (`left: 0`, `width: 33vw`) or be Teleported to an overlay. When triggered from the chat input context, the current message SHALL be sent as the request body. When triggered from the editor, the current textarea content SHALL be sent as a `template` override in the request body. The component SHALL NOT emit a `close` event — visibility is controlled by the parent `PromptEditorPage.vue` via a reactive toggle. No semi-transparent backdrop SHALL be rendered for the preview within the settings page. Series/story context for preview requests SHALL be obtained from `useChapterNav().getBackendContext()`.
+
+The reader UI SHALL include `PromptPreview.vue`, rendered inline in `PromptEditorPage.vue`'s flex layout behind a parent-controlled `v-if`/`v-show` toggle, with no fixed positioning, Teleport, `close` emit, or semi-transparent backdrop. Chat-input triggers SHALL send the current message; editor triggers SHALL send the textarea content as a `template` override; series/story context SHALL come from `useChapterNav().getBackendContext()`.
 
 #### Scenario: Preview rendered inline within editor page
 - **WHEN** the user toggles the preview on within the prompt editor page
@@ -90,7 +93,8 @@ The prompt preview component SHALL display which plugins contributed which promp
 
 ### Requirement: Typed response handling
 
-The prompt preview component SHALL use TypeScript interfaces to type the API response from `POST /api/stories/:series/:name/preview-prompt`. The success response type SHALL define `prompt` (string — the fully rendered system prompt), `fragments` (string[] — list of plugin variable names that contributed to the prompt), `variables` (object with `scenario`, `previous_context`, `user_input`, `status_data`, and `isFirstRound` fields — template variable metadata), and `errors` (string[] — any non-fatal warnings). The 422 error response type SHALL define `type: "vento-error"` plus Vento-specific error fields (`message`, `position`, etc.). All response data access within the component SHALL be type-checked at compile time.
+
+The component SHALL type the preview API response with TypeScript interfaces: a success type defining `prompt` (rendered system prompt), `fragments` (string[] of contributing plugin variable names), `variables` (template metadata including `scenario`, `previous_context`, `user_input`, `status_data`, `isFirstRound`), and `errors` (string[] of non-fatal warnings); and a 422 error type defining `type: "vento-error"` plus Vento error fields. All response access SHALL be compile-time checked.
 
 #### Scenario: Response is typed at compile time
 - **WHEN** the `PromptPreview.vue` component processes the API response
@@ -106,17 +110,16 @@ The prompt preview component SHALL use TypeScript interfaces to type the API res
 
 ### Requirement: Preview content is the sole scroll container for rendered prompt text
 
-Within `PromptPreview.vue`, `.preview-content` SHALL be the only scroll container for the rendered prompt text. The preview header (`.preview-header`, containing "📝 Prompt Preview"), the meta row (`.preview-meta`), and the error row (`.preview-error`, when present) SHALL remain pinned at the top of the preview pane and SHALL NOT scroll when the user scrolls the rendered content.
 
-The preview's outer flex chain (`.preview-root` → `.preview-content`) SHALL guarantee that overflow stops at `.preview-content`. `.preview-root` SHALL declare `flex: 1; min-height: 0; overflow: hidden`. `.preview-content` SHALL declare `flex: 1; overflow: auto; min-height: 0; margin: 0; box-sizing: border-box`. The `margin: 0` declaration is required because `<pre>` carries a default UA stylesheet margin that would otherwise leak through the flex clip; `min-height: 0` makes the clip contract explicit; `box-sizing: border-box` is defensive against future padding additions.
-
-The preview pane SHALL NOT cause the page itself to scroll, regardless of the length of the rendered prompt. The preview's scroll position SHALL be independent of the editor textarea's scroll position — there SHALL be no JavaScript handler that mutates one container's `scrollTop` in response to the other's scroll event.
+Within `PromptPreview.vue`, `.preview-content` SHALL be the only scroll container for rendered prompt text, with the header, meta row, and error row pinned above it. The `.preview-root` → `.preview-content` flex chain SHALL clip overflow at `.preview-content`, the page itself SHALL NOT scroll, and preview scroll position SHALL be independent of the editor textarea's.
 
 #### Scenario: Preview content declares hardened clip rules in the source
 
 - **WHEN** `PromptPreview.vue`'s scoped style block is read as text
 - **THEN** the `.preview-content` rule SHALL declare `flex: 1`, `overflow: auto`, `min-height: 0`, `margin: 0`, and `box-sizing: border-box`
 - **AND** the `.preview-root` rule SHALL declare `flex: 1`, `min-height: 0`, and `overflow: hidden`
+- **AND** the shorthand `flex: 1; min-height: 0; overflow: hidden` SHALL apply to `.preview-root`, and `flex: 1; overflow: auto; min-height: 0; margin: 0; box-sizing: border-box` SHALL apply to `.preview-content`
+- **AND** `margin: 0` SHALL neutralise the default `<pre>` UA margin, `min-height: 0` SHALL make the flex clip contract explicit, and `box-sizing: border-box` SHALL guard against future padding additions
 
 #### Scenario: Preview header stays pinned when rendered content overflows (manual smoke)
 

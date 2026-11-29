@@ -8,16 +8,16 @@ Provides a shared, always-present DOM mount point for plugin floating panels, la
 
 ### Requirement: Plugin panel slot container
 
-`MainLayout.vue` SHALL render a `<div id="plugin-panel-slot">` element as a direct child of the `.main-layout` root, positioned after the `<main>` element. This container serves as a shared mount point for plugin floating panels.
+`MainLayout.vue` SHALL render a `<div id="plugin-panel-slot">` element as a direct child of the `.main-layout` root, positioned after the `<main>` element, as a shared mount point for plugin floating panels. The container SHALL be fixed and viewport-covering, SHALL not intercept pointer events on underlying content while its direct children remain interactive, and SHALL always be present in the DOM (never conditionally rendered) so plugins can mount into it at any time after the SPA boots.
 
-The container SHALL have the following CSS properties:
+#### Scenario: Plugin panel slot styling
 
-- `position: fixed` with `inset: 0` (covering the full viewport).
-- `z-index: 100` — above content areas (z-index 10–20) and below modal-tier elements (`LoreEditor` at 1000, `ToastContainer`/`PassphraseGate` at 9999).
-- `pointer-events: none` on the container itself so it does not intercept clicks on underlying content.
-- `pointer-events: auto` on direct children (`#plugin-panel-slot > *`) so plugin panels remain interactive.
-
-The container SHALL always be present in the DOM (not conditionally rendered) so plugins can mount into it at any time after the SPA boots.
+- **WHEN** `MainLayout` is rendered
+- **THEN** the container SHALL use `position: fixed` with `inset: 0` (covering the full viewport)
+- **AND** these SHALL be the container's CSS properties
+- **AND** it SHALL use `z-index: 100`, which is above content areas (z-index 10–20) and below modal-tier elements (`LoreEditor` at 1000, `ToastContainer`/`PassphraseGate` at 9999)
+- **AND** the container itself SHALL use `pointer-events: none`
+- **AND** its direct children (`#plugin-panel-slot > *`) SHALL use `pointer-events: auto`
 
 #### Scenario: Plugin panel slot exists in the DOM
 

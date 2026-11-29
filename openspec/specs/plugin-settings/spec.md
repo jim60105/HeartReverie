@@ -25,21 +25,14 @@ Plugin settings SHALL be stored at `playground/_plugins/<pluginName>/config.json
 
 ### Requirement: Plugin settings API endpoints
 
-The server SHALL expose the following endpoints:
-
-- `GET /api/plugins/:name/settings` — returns current settings (merged defaults from schema + saved values from `config.json`), with `writeOnly` fields masked as `null` and any `x-previous-names` migration applied in-memory.
-- `PUT /api/plugins/:name/settings` — validates the request body against the plugin's `settingsSchema` using two-phase validation (see "Two-phase validation with `_changedPaths`"), then saves to `config.json`.
-- `POST /api/plugins/:name/settings/validate` — runs validation only; never writes (see "`POST /api/plugins/:name/settings/validate` endpoint").
-- `GET /api/plugins/:name/settings-schema` — returns the plugin's declared JSON Schema (including all `x-*` keywords) for frontend form generation. Unknown `x-*` keywords MUST be passed through unchanged.
-- `GET /api/plugins/:name/settings/schema-meta` — returns server-side metadata about the schema dialect (see "`GET /api/plugins/:name/settings/schema-meta` endpoint").
-
-All endpoints SHALL be protected by the passphrase authentication middleware. All endpoints SHALL return `404` if the plugin does not declare a `settingsSchema`. All endpoints SHALL return `404` when the server is running in reader-only mode. `PUT` failures SHALL use the structured error envelope (see "Structured validation error envelope").
+The server SHALL expose `GET` and `PUT /api/plugins/:name/settings`, `POST /api/plugins/:name/settings/validate`, `GET /api/plugins/:name/settings-schema`, and `GET /api/plugins/:name/settings/schema-meta`. All endpoints SHALL require passphrase authentication and SHALL return `404` when the plugin declares no `settingsSchema` or when the server runs in reader-only mode. `PUT` failures SHALL use the structured validation error envelope.
 
 #### Scenario: Settings PUT saves valid config
 
 - **GIVEN** a plugin declares `settingsSchema`
 - **WHEN** a client sends `PUT /api/plugins/:name/settings` with a body that passes schema validation (including two-phase validation)
 - **THEN** the server SHALL save the validated body (with `_changedPaths` stripped) to `playground/_plugins/<pluginName>/config.json` and respond with `200` and a body of `{ "warnings": [...] }`
+- **AND** the body SHALL be validated against the plugin's `settingsSchema` before saving
 
 #### Scenario: Settings PUT rejects invalid config with 400
 
@@ -52,13 +45,28 @@ All endpoints SHALL be protected by the passphrase authentication middleware. Al
 - **WHEN** a client sends `GET /api/plugins/:name/settings` for a plugin that does not declare `settingsSchema`
 - **THEN** the server SHALL respond with `404`
 
+#### Scenario: GET merges defaults, masks writeOnly, and migrates legacy names
+
+- **GIVEN** a schema declaring defaults, a saved `config.json`, a `writeOnly` field, and an `x-previous-names` legacy key
+- **WHEN** a client sends `GET /api/plugins/:name/settings`
+- **THEN** the response SHALL merge schema defaults with the saved values from `config.json`
+- **AND** `writeOnly` fields SHALL be masked as `null`
+- **AND** the `x-previous-names` migration SHALL be applied in memory only
+
+#### Scenario: Settings-schema returns the declared schema with x-* keywords intact
+
+- **GIVEN** a plugin declares `settingsSchema` including custom `x-*` keywords
+- **WHEN** a client sends `GET /api/plugins/:name/settings-schema`
+- **THEN** the response SHALL return the declared JSON Schema for frontend form generation, with every `x-*` keyword passed through unchanged
+
+#### Scenario: Every settings endpoint requires passphrase authentication
+
+- **WHEN** a client calls any plugin-settings endpoint without a valid passphrase
+- **THEN** the passphrase authentication middleware SHALL reject the request
+
 ### Requirement: Plugin settings schema declaration
 
-Plugins SHALL declare `settingsSchema` in `plugin.json` as a JSON Schema object defining the plugin's configurable settings. The schema SHALL declare a top-level `x-schema-version` integer (see "Mandatory `x-schema-version`"). The plugin manager SHALL validate the schema at load time, including the structural constraints from `conditional-field-visibility`, `settings-migration-aids`, and `path-typed-settings-allowlist`.
-
-The schema SHALL support the keyword set listed in "Extended JSON Schema keyword support" plus the `x-*` extensions documented in this and sibling capabilities. The validator SHALL ignore unknown `x-*` keywords without error (superset policy); the frontend MAY consume them via widget descriptors.
-
-The `description` field SHALL be plain text. The system SHALL NOT support a Markdown variant in phase 1.
+Plugins SHALL declare `settingsSchema` in `plugin.json` as a JSON Schema object defining their configurable settings. The schema SHALL declare a top-level `x-schema-version` integer, support the extended keyword set plus documented `x-*` extensions, and be validated at load time against the structural constraints of `conditional-field-visibility`, `settings-migration-aids`, and `path-typed-settings-allowlist`. Unknown `x-*` keywords SHALL be ignored by the validator (superset policy).
 
 #### Scenario: Plugin manager validates schema at load time
 
@@ -71,17 +79,24 @@ The `description` field SHALL be plain text. The system SHALL NOT support a Mark
 - **WHEN** the manifest is loaded and `GET /api/plugins/:name/settings-schema` is requested
 - **THEN** the manager SHALL accept the manifest
 - **AND** the response body SHALL include the unchanged `x-display-hint` keyword
+- **AND** the frontend MAY consume that keyword via its widget descriptors
+
+#### Scenario: `description` must be plain text
+
+- **GIVEN** a schema field declares a `description`
+- **WHEN** the plugin manager loads the manifest
+- **THEN** the `description` SHALL be treated as plain text, because the system SHALL NOT support a Markdown variant in phase 1
 
 ### Requirement: Mandatory `x-schema-version`
 
-A plugin's `settingsSchema` SHALL declare a top-level `x-schema-version` integer. Phase 1 SHALL accept only `x-schema-version: 1`. Manifests that omit the keyword SHALL be auto-migrated to `1` at load time with a warning logged once per plugin per process; manifests that declare any value other than `1` SHALL cause the plugin's settings to degrade to schema defaults (the plugin itself continues to load) with `GET /settings` returning the defaults and `PUT /settings` responding `409` with `messageKey: "schema_version_mismatch"`.
+A plugin's `settingsSchema` SHALL declare a top-level `x-schema-version` integer. Phase 1 SHALL accept only `1`. Manifests that omit the keyword SHALL be auto-migrated to `1` at load time with a warning logged once per plugin per process; manifests that declare any other value SHALL degrade the plugin's settings to schema defaults with `GET /settings` returning the defaults and `PUT /settings` responding `409` with `messageKey: "schema_version_mismatch"`.
 
 #### Scenario: Missing `x-schema-version` auto-migrates with a warning
 
 - **GIVEN** a plugin manifest's `settingsSchema` does NOT declare `x-schema-version`
 - **WHEN** the plugin manager loads the manifest
 - **THEN** the manager SHALL treat the schema as `x-schema-version: 1`
-- **AND** log a single warning identifying the plugin name and recommending explicit declaration
+- **AND** log a single warning per process identifying the plugin name and recommending explicit declaration
 
 #### Scenario: Unsupported `x-schema-version` degrades settings to defaults
 
@@ -92,22 +107,7 @@ A plugin's `settingsSchema` SHALL declare a top-level `x-schema-version` integer
 
 ### Requirement: Extended JSON Schema keyword support
 
-The validator SHALL implement the following keywords with the semantics described:
-
-- Types: `string`, `number`, `integer`, `boolean`, `array`, `object`, `null`
-- Numeric: `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`
-- String: `minLength`, `maxLength`, `pattern` (ECMAScript regex), `format` (whitelist below)
-- Array: `items`, `minItems`, `maxItems`, `uniqueItems`
-- Object: `properties`, `required`, `additionalProperties` (boolean only; phase 1 ignores schema form)
-- Composition: `enum`, `const`
-- Annotation: `title`, `description`, `default`, `writeOnly`
-- UI-only x-keywords (validator MUST ignore): `x-show-when`, `x-options-url`, `x-format`, `x-path-roots`, `x-previous-names`, `x-legacy`, `x-schema-version`
-
-`format` SHALL be limited to the whitelist `{"path", "color", "url", "email", "uuid"}`. Unknown formats SHALL be ignored (no error, no validation). The `path` format SHALL be enforced per the `path-typed-settings-allowlist` capability.
-
-`writeOnly: true` SHALL cause `GET /api/plugins/:name/settings` to mask the field's saved value with `null` in the response body. Other fields SHALL be returned unchanged.
-
-Unknown non-`x-*` keywords SHALL be ignored by the validator but emitted as `info` diagnostics in server logs.
+The validator SHALL implement the documented JSON Schema keyword set (types, numeric bounds, string, array, object, composition, and annotation keywords) plus the `x-*` extensions. UI-only `x-*` keywords SHALL be ignored by the validator. The `format` keyword SHALL be limited to the whitelist `{"path", "color", "url", "email", "uuid"}`, with unknown formats ignored; `path` SHALL be enforced per `path-typed-settings-allowlist`.
 
 #### Scenario: Unknown `format` is silently accepted
 
@@ -115,41 +115,54 @@ Unknown non-`x-*` keywords SHALL be ignored by the validator but emitted as `inf
 - **WHEN** the validator processes a value for that field
 - **THEN** the validator SHALL NOT emit a `format` error
 
+#### Scenario: Supported keyword set
+
+- **WHEN** the validator processes a plugin settings schema
+- **THEN** it SHALL support types `string`, `number`, `integer`, `boolean`, `array`, `object`, and `null`
+- **AND** numeric `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, and `multipleOf`
+- **AND** string `minLength`, `maxLength`, `pattern` (ECMAScript regex), and `format`
+- **AND** array `items`, `minItems`, `maxItems`, and `uniqueItems`
+- **AND** object `properties`, `required`, and `additionalProperties` (boolean only; phase 1 ignores schema form)
+- **AND** composition `enum` and `const`
+- **AND** annotations `title`, `description`, `default`, and `writeOnly`
+- **AND** it MUST ignore the UI-only x-keywords `x-show-when`, `x-options-url`, `x-format`, `x-path-roots`, `x-previous-names`, `x-legacy`, and `x-schema-version`
+
+#### Scenario: Unknown non-x keyword is ignored but logged
+
+- **GIVEN** a schema declares a keyword that is neither standard nor `x-*`
+- **WHEN** the validator processes the schema
+- **THEN** the validator SHALL ignore the keyword without a validation error
+- **AND** the server SHALL emit an `info` diagnostic naming the ignored keyword
+
 #### Scenario: `writeOnly` field is masked in GET response
 
 - **GIVEN** `config.json` contains `{ "apiKey": "sk-abc123" }`
 - **AND** the schema declares `properties.apiKey.writeOnly: true`
 - **WHEN** the client sends `GET /api/plugins/:name/settings`
 - **THEN** the response body SHALL contain `"apiKey": null`
+- **AND** every other field SHALL be returned unchanged
 
 ### Requirement: Structured validation error envelope
 
-`PUT /api/plugins/:name/settings` SHALL return validation failures with HTTP status `400` and a body of the shape:
-
-```
-{
-  "errors": [ { "path": string, "keyword": string, "messageKey": string, "params": object } ],
-  "warnings": [ ... same shape ... ]
-}
-```
-
-The `warnings` array SHALL always be present (possibly empty) on both `400` and `200` responses, so clients can rely on a stable envelope shape. `path` SHALL be a JSON-Pointer-shaped path within the request body (e.g., `items[0].name`). `keyword` SHALL identify the failing JSON Schema keyword (e.g., `pattern`, `minLength`, `format`, `required`, `enum`). `messageKey` SHALL be a stable identifier suitable for client-side i18n lookup. `params` SHALL contain the keyword's parameters.
-
-The frontend SHALL render the message by looking up `messageKey` in its i18n table; if missing, it SHALL fall back to a generic message including `keyword` and `params`.
+`PUT /api/plugins/:name/settings` SHALL return validation failures with HTTP status `400` and a body of the shape `{ "errors": [{ path, keyword, messageKey, params }], "warnings": [...] }`. The `warnings` array SHALL always be present (possibly empty) on both `400` and `200` responses, so clients can rely on a stable envelope shape. Each error SHALL carry a JSON-Pointer-shaped `path` within the request body, the failing `keyword`, a stable i18n `messageKey`, and the keyword's `params`.
 
 #### Scenario: Validation failure includes structured details
 
 - **WHEN** a `PUT` body contains an item whose `name` violates the schema's `pattern`
 - **THEN** the `400` response body SHALL contain at least one error with `path` pointing at the violating value, `keyword: "pattern"`, a non-empty `messageKey`, and `params.pattern` equal to the regex source
 - **AND** the body SHALL include a `warnings` array (possibly empty)
+- **AND** `path` SHALL be JSON-Pointer-shaped (e.g. `items[0].name`) and `keyword` SHALL name the failing JSON Schema keyword (e.g. `pattern`, `minLength`, `format`, `required`, `enum`)
+
+#### Scenario: Frontend renders messageKey with a generic fallback
+
+- **GIVEN** an error response carrying `messageKey`, `keyword`, and `params`
+- **WHEN** the frontend displays the failure
+- **THEN** it SHALL look up `messageKey` in its i18n table
+- **AND** if the key is missing, it SHALL fall back to a generic message including `keyword` and `params`
 
 ### Requirement: Two-phase validation with `_changedPaths`
 
-`PUT /api/plugins/:name/settings` SHALL accept an optional `_changedPaths: string[]` field at the top level of the request body. This field SHALL NOT be persisted to `config.json` and SHALL NOT be validated against the user-facing schema. The field's shape SHALL be validated as `string[]`; a malformed `_changedPaths` SHALL produce a `400` with `keyword: "type"` at `path: "_changedPaths"`.
-
-The server SHALL ALWAYS compute the actual diff between the incoming body (with `_changedPaths` stripped) and the on-disk `config.json`. The **blocking scope** SHALL be the union of the actual diff paths and any caller-supplied `_changedPaths`. An error is **blocking** when its `path` is at, or under, a path in the blocking scope (`path === scope` OR `path` starts with `scope` followed by `.` or `[`). All other errors are **warnings**.
-
-When all errors are warnings, the server SHALL persist the validated body (with `_changedPaths` stripped) and respond `200` with `{ "errors": [], "warnings": [...] }`. When any blocking error exists, the server SHALL respond `400` with `{ "errors": [...], "warnings": [...] }` (warnings may be empty) and the file SHALL NOT be written.
+`PUT /api/plugins/:name/settings` SHALL accept an optional top-level `_changedPaths: string[]`, which SHALL NOT be persisted or validated against the user-facing schema. The server SHALL always compute the actual diff against on-disk `config.json` and union it with caller-supplied `_changedPaths` into a blocking scope. With only warnings it SHALL persist the validated body and return `200`; with any blocking error it SHALL return `400` and write nothing.
 
 #### Scenario: Errors outside the changed scope are demoted to warnings
 
@@ -159,6 +172,21 @@ When all errors are warnings, the server SHALL persist the validated body (with 
 - **AND** the response body SHALL contain a `warnings` array with the `items[3].name` error
 - **AND** `errors` SHALL be empty
 - **AND** the file SHALL be written
+- **AND** the response body SHALL be `{ "errors": [], "warnings": [...] }`
+
+#### Scenario: Changed paths is not persisted or schema-validated
+
+- **GIVEN** a `PUT` body carrying `_changedPaths: ["items[0]"]`
+- **WHEN** the save succeeds
+- **THEN** `config.json` SHALL NOT contain `_changedPaths`
+- **AND** `_changedPaths` SHALL NOT be validated against the user-facing schema, only its `string[]` shape
+
+#### Scenario: Blocking containment rule
+
+- **GIVEN** a blocking scope entry `scope`
+- **WHEN** the server classifies an error at `path`
+- **THEN** the error SHALL be blocking when `path === scope` or `path` starts with `scope` followed by `.` or `[`
+- **AND** every other error `path` SHALL be a warning
 
 #### Scenario: Errors inside the caller-stated changed scope block the save
 
@@ -178,6 +206,7 @@ When all errors are warnings, the server SHALL persist the validated body (with 
 
 - **WHEN** the client sends `PUT` with `_changedPaths: "items[0]"` (string, not array)
 - **THEN** the server SHALL respond `400` with `errors[0].path = "_changedPaths"` and `errors[0].keyword = "type"`
+- **AND** the body SHALL report `keyword: "type"` at `path: "_changedPaths"`
 
 ### Requirement: `POST /api/plugins/:name/settings/validate` endpoint
 
@@ -221,9 +250,7 @@ The server SHALL expose `GET /api/plugins/:name/settings/schema-meta`. The respo
 
 ### Requirement: Legacy disk warnings on GET
 
-`GET /api/plugins/:name/settings` SHALL include an `x-legacy-warnings: ValidationError[]` sibling field whenever the on-disk `config.json` contains values that violate the current schema. The warnings SHALL use the same error shape as the PUT envelope. The presence of legacy warnings SHALL NOT block the GET (status `200`).
-
-The `x-legacy-warnings` field SHALL be omitted (or empty array) when the disk is clean. The field SHALL NOT include errors caused by `x-previous-names`-renamed values that successfully migrated in-memory.
+`GET /api/plugins/:name/settings` SHALL include an `x-legacy-warnings: ValidationError[]` sibling field whenever the on-disk `config.json` contains values violating the current schema, and SHALL still respond `200`. The field SHALL be omitted or empty when the disk is clean, and SHALL NOT include errors caused by `x-previous-names`-renamed values that successfully migrated in memory. The warnings SHALL use the same error shape as the PUT envelope.
 
 #### Scenario: Legacy disk violation is exposed but does not block GET
 
@@ -231,6 +258,8 @@ The `x-legacy-warnings` field SHALL be omitted (or empty array) when the disk is
 - **WHEN** the client sends `GET /api/plugins/:name/settings`
 - **THEN** the server SHALL respond `200`
 - **AND** the response body SHALL contain `x-legacy-warnings` with at least one error at `path: "items[2].name"`
+- **AND** each warning SHALL use the same error shape as the PUT envelope
+- **AND** warnings caused by `x-previous-names`-renamed values that migrated in memory SHALL NOT appear
 
 #### Scenario: Clean disk omits the field
 
@@ -240,9 +269,7 @@ The `x-legacy-warnings` field SHALL be omitted (or empty array) when the disk is
 
 ### Requirement: `writeOnly` rename ordering
 
-When a property declares BOTH `x-previous-names` AND `writeOnly: true`, the server SHALL apply rename migration **first** (moving the legacy key's value to the new name in-memory), then apply `writeOnly` masking (replacing the migrated value with `null` in the GET response). The on-disk file SHALL NOT be modified by GET.
-
-A `PUT` whose value for a renamed `writeOnly` field is `null` SHALL be interpreted as "keep the existing disk value": the server SHALL retain the value at either the new key or any matching `x-previous-names` key (whichever currently holds the value on disk). A subsequent successful save SHALL persist the value under the new key and clear the legacy key.
+When a property declares BOTH `x-previous-names` AND `writeOnly: true`, the server SHALL apply rename migration first, then `writeOnly` masking of the migrated value to `null` in the GET response, leaving the on-disk file unmodified. A `PUT` whose value for such a field is `null` SHALL be interpreted as "keep the existing disk value" held at either the new key or a matching `x-previous-names` key; a later successful save SHALL persist it under the new key and clear the legacy key.
 
 #### Scenario: Renamed writeOnly field is migrated then masked
 
@@ -252,6 +279,7 @@ A `PUT` whose value for a renamed `writeOnly` field is `null` SHALL be interpret
 - **THEN** the response body SHALL contain `"newApiKey": null`
 - **AND** the response body SHALL NOT contain `"oldApiKey"` or the literal secret value
 - **AND** `config.json` SHALL remain unchanged
+- **AND** the rename migration SHALL move the legacy key's value to the new name in memory before the masking is applied
 
 #### Scenario: PUT null on renamed writeOnly field keeps the legacy value
 
@@ -279,42 +307,50 @@ Backend modules MAY export a `registerRoutes(app, basePath)` function. The core 
 
 ### Requirement: Settings-aware prompt-fragment rendering
 
-`PluginManager.getPromptVariables()` SHALL consult each plugin's resolved settings before including any `manifest.promptFragments[].file` contribution. When the resolved `settings.enabled === false`, every fragment entry for that plugin SHALL resolve to the empty string, including unnamed fragments contributed to `plugin_fragments`.
-
-The same gate SHALL apply inside `PluginManager.getDynamicVariables()`: when the owning plugin's resolved `enabled` is `false`, the engine MUST NOT invoke that plugin's dynamic-variable provider, and any name that provider would have set MUST resolve to its template default (typically empty string).
+`PluginManager.getPromptVariables()` SHALL consult each plugin's resolved settings before including any `promptFragments[].file` contribution. When the resolved `settings.enabled === false`, every fragment entry for that plugin SHALL resolve to the empty string. The same gate SHALL apply in `PluginManager.getDynamicVariables()`: with `enabled === false`, the engine MUST NOT invoke the plugin's dynamic-variable provider, and any name it would have set MUST resolve to its template default.
 
 #### Scenario: Disabled plugin contributes nothing to assembled prompt
 
 - **WHEN** a plugin's resolved `enabled` is `false`
 - **AND** the engine assembles a system prompt
 - **THEN** none of the plugin's `promptFragments[]` files appear in the rendered output
+- **AND** `PluginManager.getPromptVariables()` SHALL consult each plugin's resolved settings before including any `manifest.promptFragments[].file` contribution
 - **AND** none of the plugin's `getDynamicVariables()` output appears in the rendered output
+- **AND** unnamed fragments contributed to `plugin_fragments` SHALL also resolve to the empty string
+- **AND** every name the disabled plugin's dynamic-variable provider would have set SHALL resolve to its template default (typically the empty string)
 
 ### Requirement: Frontend `register` context exposes resolved plugin settings
 
-The frontend hook-dispatcher SHALL pass a register context whose shape is `{ register, on, getSettings }` (in addition to any pre-existing fields). `getSettings(name?)` SHALL return a deep-frozen snapshot of the most recently resolved settings for the plugin (or, when called with another plugin's name, that plugin's settings).
-
-The returned snapshot SHALL be synchronous. The dispatcher SHALL update the underlying store on every `plugin-settings:changed` event so subsequent calls within new hook invocations see the latest values.
+The frontend hook-dispatcher SHALL pass a register context with shape `{ register, on, getSettings }` in addition to any pre-existing fields. `getSettings(name?)` SHALL return a deep-frozen, synchronous snapshot of the most recently resolved settings for the plugin, or another named plugin's settings when called with that name. The dispatcher SHALL update the underlying store on every `plugin-settings:changed` event so later hook invocations see the latest values.
 
 #### Scenario: Plugin reads its own settings during a frontend-render hook
 
 - **WHEN** a plugin's frontend `register()` runs and calls `context.getSettings()`
 - **THEN** the return value is the resolved settings object for that plugin
 - **AND** the object is frozen (mutation throws in strict mode / has no effect otherwise)
+- **AND** the value SHALL be returned synchronously, not as a Promise
+
+#### Scenario: `getSettings` reads another plugin by name
+
+- **WHEN** a plugin's hook calls `context.getSettings("other-plugin")`
+- **THEN** the return value SHALL be that plugin's most recently resolved settings
 
 ### Requirement: `plugin-settings:changed` broadcast
 
-A successful `PUT /api/plugins/:name/settings` SHALL cause the reader to emit a `plugin-settings:changed` event with payload `{ name, settings }` on its event bus.
-
-The settings store SHALL refresh its cached entry for `name` from the event payload (no follow-up fetch) and bump the reactive revision counter. The chapter renderer SHALL debounce 50 ms and re-dispatch `frontend-render` and `display-strip-tags` for the currently-mounted chapter when the changed plugin contributes to either hook. The action-button strip SHALL re-fetch `/api/plugins/action-buttons`.
-
-The broadcast SHALL NOT fire for non-2xx PUT responses.
+A successful `PUT /api/plugins/:name/settings` SHALL cause the reader to emit a `plugin-settings:changed` event with payload `{ name, settings }`, and SHALL NOT emit it for non-2xx responses. The settings store SHALL refresh its cached entry for `name` from the payload without a follow-up fetch. The chapter renderer SHALL debounce 50 ms and re-dispatch `frontend-render` and `display-strip-tags` for the currently-mounted chapter when the changed plugin contributes to either hook.
 
 #### Scenario: Settings save triggers re-render
 
 - **WHEN** the user saves new settings on the plugin-settings page
 - **AND** the PUT returns 2xx
 - **THEN** the chapter view updates within 100 ms without a page reload
+- **AND** the settings store SHALL refresh its cached entry from the event payload with no follow-up fetch and bump the reactive revision counter
+- **AND** the action-button strip SHALL re-fetch `/api/plugins/action-buttons`
+
+#### Scenario: Failed save does not broadcast
+
+- **WHEN** `PUT /api/plugins/:name/settings` responds with a non-2xx status
+- **THEN** no `plugin-settings:changed` event SHALL be emitted
 
 ### Requirement: Settings-aware action-button visibility
 

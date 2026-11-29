@@ -1,4 +1,8 @@
-## ADDED Requirements
+## Purpose
+
+Defines the integration points where the backend emits structured audit entries instead of ad-hoc console calls: LLM calls, file operations, template rendering, plugin hook dispatch, authentication, WebSocket lifecycle, and HTTP requests.
+
+## Requirements
 
 ### Requirement: LLM request/response logging
 

@@ -1,4 +1,8 @@
-## ADDED Requirements
+## Purpose
+
+Defines the structured logger the backend shares: its module interface, entry shape, level configuration, rotating file output, correlation IDs, dedicated LLM log target, and the sensitive-data exclusion rule every call site relies on.
+
+## Requirements
 
 ### Requirement: Logger module interface
 
@@ -78,7 +82,7 @@ The logger SHALL support request-scoped correlation IDs via an immutable derivat
 
 ### Requirement: Logger initialization
 
-The logger module SHALL export an `initLogger()` function that sets up file and console handlers based on environment configuration. This function SHALL be called once during server startup. If `LOG_FILE` is set to an empty string, file logging SHALL be disabled (console only). The function SHALL also initialize the LLM interaction log file target based on `LLM_LOG_FILE` environment variable (default: `playground/_logs/llm.jsonl`). If `LLM_LOG_FILE` is set to an empty string, LLM file logging SHALL be disabled.
+The logger module SHALL export an `initLogger()` function, called once during server startup, that wires file and console handlers from environment configuration. An empty `LOG_FILE` SHALL disable file output (console only). The LLM interaction log SHALL be initialised from `LLM_LOG_FILE` (default `playground/_logs/llm.jsonl`), and an empty value SHALL disable LLM file logging.
 
 #### Scenario: Initialization creates handlers
 - **WHEN** `initLogger()` is called during server startup
@@ -123,3 +127,7 @@ The logger module SHALL support a named LLM log target initialized at startup al
 ### Requirement: Sensitive data exclusion
 
 The logger SHALL never log authentication credentials (passphrases, API keys, Authorization headers). HTTP request logging SHALL exclude request headers containing sensitive values. LLM request logging SHALL redact the `Authorization` header from any logged request metadata.
+
+#### Scenario: Credentials are never written to the log
+- **WHEN** a request carrying an `Authorization` header triggers HTTP request logging and a `debug`-level LLM request entry that includes request metadata
+- **THEN** neither entry SHALL contain the `Authorization` header value, a passphrase, or an API key

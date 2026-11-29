@@ -42,14 +42,13 @@ The backend SHALL persist the user's custom prompt template to a file at the pat
 
 ### Requirement: readTemplate prompt-file helper canonical home is a library module
 
-The `readTemplate` helper — which reads the custom prompt file at `PROMPT_FILE` and falls back to `system.md` under `ROOT_DIR` when the custom file does not exist (returning `{ content, source: "custom" | "default" }`) — SHALL reside canonically in the library module `writer/lib/prompt-file.ts`. Its signature and read-with-fallback behavior SHALL be unchanged from the prior implementation: it SHALL read `config.PROMPT_FILE`; on `Deno.errors.NotFound` it SHALL read `system.md` under `config.ROOT_DIR` and report `source: "default"`; any other error SHALL be rethrown.
-
-A re-export `export { readTemplate } from "../lib/prompt-file.ts";` SHALL be retained from `writer/routes/prompt.ts` so existing importers (including the prompt GET/PUT route handlers) continue to resolve `readTemplate` without call-site changes.
+`readTemplate` SHALL reside canonically in the library module `writer/lib/prompt-file.ts` and keep its prior signature and read-with-fallback behaviour: read `config.PROMPT_FILE`, fall back to `system.md` under `config.ROOT_DIR` on `Deno.errors.NotFound` reporting `source: "default"`, and rethrow any other error. `writer/routes/prompt.ts` SHALL retain a re-export so existing importers resolve it without call-site changes.
 
 #### Scenario: Custom prompt file is read when present
 
 - **WHEN** `readTemplate` is called and a file exists at `config.PROMPT_FILE`
 - **THEN** it SHALL return `{ content: <file content>, source: "custom" }`
+- **AND** its return shape SHALL be `{ content, source: "custom" | "default" }`
 
 #### Scenario: Fallback to system.md when custom file missing
 
@@ -65,6 +64,7 @@ A re-export `export { readTemplate } from "../lib/prompt-file.ts";` SHALL be ret
 
 - **WHEN** a module imports `readTemplate` from `writer/routes/prompt.ts`
 - **THEN** the import SHALL resolve via the re-export to the implementation in `writer/lib/prompt-file.ts`, and the prompt GET/PUT route handlers SHALL continue to call `readTemplate` unchanged
+- **AND** the re-export line SHALL be `export { readTemplate } from "../lib/prompt-file.ts";`
 
 ### Requirement: Chat route uses server-side prompt
 
@@ -125,13 +125,7 @@ The templates route SHALL refuse any `PUT /api/templates` whose `templatePath` b
 
 ### Requirement: Lore passage paths are writable via lore: prefix
 
-The templates route SHALL accept writes targeting `templatePath: "lore:global:<rel>"`, `"lore:series:<series>:<rel>"`, or `"lore:story:<series>:<story>:<rel>"`. The resolved absolute path SHALL be:
-
-- `lore:global:<rel>` → `${PLAYGROUND_DIR}/_lore/<rel>`
-- `lore:series:<series>:<rel>` → `${PLAYGROUND_DIR}/<series>/_lore/<rel>`
-- `lore:story:<series>:<story>:<rel>` → `${PLAYGROUND_DIR}/<series>/<story>/_lore/<rel>`
-
-Each `<series>` and `<story>` segment SHALL be validated (no path separators, no `..`). The final path SHALL pass `isPathContained` + `Deno.realPath` containment under the corresponding scope root and SHALL reject `..` traversal. Writes SHALL follow the same atomic write + backup + symlink rejection pattern.
+The templates route SHALL accept `templatePath` writes prefixed `lore:global:<rel>`, `lore:series:<series>:<rel>`, or `lore:story:<series>:<story>:<rel>`, resolving each to its scope path as the scenarios define. `<series>` and `<story>` segments SHALL be validated (no path separators, no `..`), and the final path SHALL pass `isPathContained` + `Deno.realPath` containment under the scope root. Writes SHALL use the same atomic write + backup + symlink rejection pattern.
 
 #### Scenario: Series-scoped lore write succeeds
 
@@ -139,6 +133,13 @@ Each `<series>` and `<story>` segment SHALL be validated (no path separators, no
 - **WHEN** the caller posts `PUT /api/templates` with `templatePath: "lore:series:demo:character/alice.md"` and valid source
 - **THEN** the file is updated atomically
 - **AND** the `.bak` backup is created
+
+#### Scenario: Lore prefix path resolution
+
+- **GIVEN** the `${PLAYGROUND_DIR}` root
+- **WHEN** a write targets each lore prefix
+- **THEN** `lore:global:<rel>` SHALL resolve to `${PLAYGROUND_DIR}/_lore/<rel>`, `lore:series:<series>:<rel>` to `${PLAYGROUND_DIR}/<series>/_lore/<rel>`, and `lore:story:<series>:<story>:<rel>` to `${PLAYGROUND_DIR}/<series>/<story>/_lore/<rel>`
+- **AND** the accepted `templatePath` values SHALL be `templatePath: "lore:global:<rel>"`, `"lore:series:<series>:<rel>"`, and `"lore:story:<series>:<story>:<rel>"`
 
 #### Scenario: Story-scoped lore write succeeds
 

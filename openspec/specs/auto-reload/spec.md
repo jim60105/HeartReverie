@@ -8,7 +8,7 @@ Provides automatic detection of new chapter files through directory polling and 
 
 ### Requirement: Automatic directory polling
 
-The `useChapterNav()` composable SHALL receive chapter updates via two channels: WebSocket push notifications when a WebSocket connection is active, and a 3-second HTTP polling fallback when the WebSocket connection is unavailable or disconnected. When new `.md` files matching the chapter naming pattern are detected (via either WebSocket push or polling), the internal reactive file list SHALL be updated and the navigation UI SHALL reflect the new chapter count without disrupting the current chapter being displayed. The polling logic SHALL be encapsulated within the composable using Vue's `onMounted()` / `onUnmounted()` lifecycle hooks for setup and teardown.
+The `useChapterNav()` composable SHALL receive chapter updates via WebSocket push when a connection is active and via a 3-second HTTP polling fallback when it is unavailable or disconnected, encapsulated with Vue's `onMounted()` / `onUnmounted()` lifecycle hooks. When new `.md` files matching the chapter naming pattern are detected, the reactive file list SHALL update and the navigation UI SHALL reflect the new chapter count without disrupting the displayed chapter.
 
 #### Scenario: New chapter file appears during reading
 - **WHEN** the user is reading chapter 3 of 5 and a new file `006.md` is written to the backend's story directory by an external process

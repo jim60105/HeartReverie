@@ -10,7 +10,7 @@ This specification covers the frontend (`reader-src/`) dependency management and
 
 ### Requirement: Deno-managed frontend dependencies
 
-All frontend npm packages SHALL be declared in the root `deno.json` imports using `npm:` specifiers. The following packages MUST be present in the `deno.json` imports map: `npm:vue`, `npm:vue-router`, `npm:marked`, `npm:dompurify`, `npm:@types/dompurify`, `npm:vite`, `npm:vitest`, `npm:vue-tsc`, `npm:@vitejs/plugin-vue`, `npm:@vue/test-utils`, `npm:autoprefixer`, `npm:postcss`, `npm:tailwindcss`, `npm:happy-dom`, `npm:typescript`. The `reader-src/package.json` and `reader-src/package-lock.json` files SHALL be deleted and MUST NOT exist in the repository.
+All frontend npm packages SHALL be declared in the root `deno.json` imports using `npm:` specifiers, and every package enumerated in the scenarios below MUST be present in that imports map. The `reader-src/package.json` and `reader-src/package-lock.json` files SHALL be deleted and MUST NOT exist in the repository.
 
 #### Scenario: All frontend packages declared in deno.json
 - **WHEN** the root `deno.json` imports map is examined
@@ -22,7 +22,7 @@ All frontend npm packages SHALL be declared in the root `deno.json` imports usin
 
 ### Requirement: Deno task commands
 
-The `deno.json` tasks SHALL replace `npx` invocations with version-pinned `deno run` commands. CLI invocations MUST include explicit version ranges because `deno run npm:<pkg>` resolves independently from `deno.json` imports. The `dev:reader` task SHALL execute `deno run -A npm:vite@^6.3.2` in the `reader-src/` directory. The `build:reader` task SHALL execute `deno run -A npm:vue-tsc@^2.2.8 --noEmit && deno run -A npm:vite@^6.3.2 build --outDir ../reader-dist` in the `reader-src/` directory. The `test:frontend` task SHALL execute `deno run -A npm:vitest@^3.1.2 run` in the `reader-src/` directory. The root `test` task SHALL also be updated to use `deno run -A npm:vitest@^3.1.2 run` instead of `npx vitest run`.
+The `deno.json` tasks for `dev:reader`, `build:reader`, `test:frontend`, and the root `test` task SHALL replace `npx` invocations with version-pinned `deno run` commands, executing in the `reader-src/` directory where applicable. CLI invocations MUST include explicit version ranges because `deno run npm:<pkg>` resolves independently from `deno.json` imports.
 
 #### Scenario: dev:reader task uses deno run
 - **WHEN** `deno task dev:reader` is executed
@@ -31,6 +31,7 @@ The `deno.json` tasks SHALL replace `npx` invocations with version-pinned `deno 
 #### Scenario: build:reader task uses deno run for type check and build
 - **WHEN** `deno task build:reader` is executed
 - **THEN** it SHALL first run `deno run -A npm:vue-tsc@^2.2.8 --noEmit` for type checking, then run `deno run -A npm:vite@^6.3.2 build --outDir ../reader-dist` for the production build, both in the `reader-src/` directory
+- **AND** the full command SHALL be `deno run -A npm:vue-tsc@^2.2.8 --noEmit && deno run -A npm:vite@^6.3.2 build --outDir ../reader-dist`
 
 #### Scenario: test:frontend task uses deno run
 - **WHEN** `deno task test:frontend` is executed
@@ -78,7 +79,7 @@ The `deno.lock` file SHALL contain all dependency versions for both backend JSR 
 
 ### Requirement: Deno-managed node_modules
 
-The `reader-src/node_modules/` directory SHALL NOT exist as a standalone npm artifact. The root `deno.json` SHALL set `"nodeModulesDir": "auto"` which causes Deno to auto-create a root `node_modules/` directory with symlinks into the Deno cache. This is required because `vue-tsc` (TypeScript's type checker) uses standard TypeScript module resolution to find type definitions like `vitest/globals`, which expects a `node_modules/` directory. The root `node_modules/` is Deno-managed, gitignored, and requires no `npm install` step. No `npm install` step SHALL be required to resolve frontend dependencies.
+The `reader-src/node_modules/` directory SHALL NOT exist as a standalone npm artifact. The root `deno.json` SHALL set `"nodeModulesDir": "auto"` so Deno auto-creates a root `node_modules/` directory with symlinks into the Deno cache; this is required because `vue-tsc` uses standard TypeScript module resolution to find type definitions like `vitest/globals`. The root `node_modules/` SHALL be Deno-managed and gitignored, and no `npm install` step SHALL be required to resolve frontend dependencies.
 
 #### Scenario: reader-src/node_modules absent
 - **WHEN** the `reader-src/` directory is examined

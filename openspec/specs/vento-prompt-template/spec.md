@@ -6,22 +6,18 @@ Defines the template variable contract and prompt structure requirements for the
 ## Requirements
 ### Requirement: Template variables
 
-The system prompt template (`system.md`) SHALL receive the following variables from the server:
-- `previous_context` (array of strings): Chapter context entries in numerical order. Each element is either full chapter text (for recent chapters, after tag stripping) or a formatted summary string (for older chapters processed by context compaction). When context compaction is active, the array MAY be prefixed with a global story summary element wrapped in `<story_summary>` tags containing all extracted chapter summaries concatenated in chronological order, followed by full text for chapters without summaries (fallback), and full chapter text for recent chapters. When context compaction is not active, each element is stripped chapter content identical to legacy behavior.
-- `user_input` (string): The raw user message.
-- `isFirstRound` (boolean): `true` when no chapters with non-empty content exist, `false` otherwise.
-- `plugin_prompts` (array of `{name, content}` objects): Prompt fragments contributed by plugins via the `prompt-assembly` hook. Each object contains the plugin `name` (string) and the prompt fragment `content` (string). The array is ordered by hook handler priority. After plugin consolidation, the `threshold-lord` plugin contributes prompt fragments under its own name (unchanged), absorbing the former `disclaimer` plugin's functionality.
-- `series_name` (string): The display name of the current series (directory name of the series folder).
-- `story_name` (string): The display name of the current story (directory name of the story folder).
-- `lore_all` (string): Concatenated content of all in-scope lore passages.
-- `lore_<tag>` (string): Concatenated content of passages matching a specific tag (dynamic — one per unique tag).
-- `lore_tags` (string[]): Array of all unique effective tags across in-scope passages.
-- Plugin-provided dynamic variables: Variables returned by plugins' `getDynamicVariables()` functions (e.g., `status_data` from the `state` plugin). These are spread into the template context alongside core variables.
+The system prompt template (`system.md`) SHALL receive these variables from the server: `previous_context` (array of strings), `user_input` (string), `isFirstRound` (boolean), `plugin_prompts` (array of `{name, content}` objects), `series_name` and `story_name` (strings), `lore_all` (string), dynamic `lore_<tag>` (string, one per unique tag), `lore_tags` (string[]), and plugin-provided dynamic variables from `getDynamicVariables()`.
 
 #### Scenario: All variables passed to template
 - **WHEN** the system prompt is rendered
 - **THEN** the Vento template SHALL receive all variable categories: `previous_context`, `user_input`, `isFirstRound`, `plugin_prompts`, `series_name`, `story_name`, `lore_all`, dynamic `lore_<tag>` variables, `lore_tags`, and plugin-provided dynamic variables (including `status_data` from the state plugin)
 - **AND** `status_data` SHALL NOT appear in the core variable enumeration
+- **AND** plugin-provided dynamic variables SHALL be spread into the template context alongside the core variables
+
+#### Scenario: user_input is the raw user message
+
+- **WHEN** the system prompt is rendered for a user turn
+- **THEN** `user_input` SHALL contain the raw user message, unmodified
 
 #### Scenario: status_data provided by plugin
 - **WHEN** the system prompt is rendered and the `state` plugin is loaded
@@ -34,20 +30,25 @@ The system prompt template (`system.md`) SHALL receive the following variables f
 - **AND** the `{{ if status_data }}` conditional in `system.md` SHALL cause the `<status_current_variable>` block to be omitted from the rendered output
 
 #### Scenario: previous_context is empty on first round
-- **WHEN** `isFirstRound` is `true`
-- **THEN** `previous_context` SHALL be an empty array
+- **GIVEN** no chapters with non-empty content exist
+- **WHEN** the system prompt template is rendered
+- **THEN** `isFirstRound` SHALL be `true` and `previous_context` SHALL be an empty array
 
 #### Scenario: previous_context contains stripped chapters without compaction
 - **WHEN** chapters with content exist and the context-compaction plugin is not active
 - **THEN** `previous_context` SHALL contain one string per chapter, ordered numerically, with tags registered by all active plugins' `promptStripTags` (including `state` for `UpdateVariable`, `threshold-lord` for `disclaimer`, and `user-message` for `user_message`) already removed
+- **AND** each element SHALL be full stripped chapter content identical to legacy behavior
 
 #### Scenario: previous_context contains tiered content with compaction
 - **WHEN** chapters with content exist and the context-compaction plugin is active with summaries available
 - **THEN** `previous_context` SHALL contain: an optional global summary element (wrapped in `<story_summary>` tags containing concatenated chapter summaries), full stripped text for chapters without summaries as fallback, and full stripped text for recent chapters within the L2 window — all ordered numerically
+- **AND** each element SHALL be either full chapter text (for recent chapters, after tag stripping) or a formatted summary string (for older chapters processed by context compaction)
+- **AND** the global summary element SHALL concatenate all extracted chapter summaries in chronological order
 
 #### Scenario: plugin_prompts contains plugin contributions
 - **WHEN** plugins have registered `prompt-assembly` handlers
 - **THEN** `plugin_prompts` SHALL contain one `{name, content}` object per contributing plugin, ordered by handler priority
+- **AND** after plugin consolidation, `threshold-lord` SHALL contribute prompt fragments under its own name unchanged, absorbing the former `disclaimer` plugin's functionality
 
 #### Scenario: plugin_prompts is empty when no plugins contribute
 - **WHEN** no plugins have registered `prompt-assembly` handlers
@@ -60,10 +61,12 @@ The system prompt template (`system.md`) SHALL receive the following variables f
 #### Scenario: series_name available in template context
 - **WHEN** the system prompt is rendered for series "fantasy" and story "quest"
 - **THEN** `series_name` SHALL be the string "fantasy"
+- **AND** it SHALL be the display name of the series, i.e. the directory name of the series folder
 
 #### Scenario: story_name available in template context
 - **WHEN** the system prompt is rendered for series "fantasy" and story "quest"
 - **THEN** `story_name` SHALL be the string "quest"
+- **AND** it SHALL be the display name of the story, i.e. the directory name of the story folder
 
 #### Scenario: series_name and story_name are empty strings when not applicable
 - **WHEN** the system prompt is rendered without a selected story context (e.g., no story selected)
@@ -99,13 +102,7 @@ The Vento error handler (`buildVentoError()` in `errors.ts`) SHALL accept an opt
 
 ### Requirement: Template prompt structure
 
-The `system.md` template SHALL use Vento syntax to control all prompt structure. The template SHALL iterate over the `previous_context` array and wrap each entry in `<previous_context>` tags. The template SHALL conditionally render `<start_hints>` content when `isFirstRound` is `true`. The template SHALL include `status_data` content wrapped in `<status_current_variable>` tags.
-
-The template SHALL produce the **complete `messages` array** sent to the upstream LLM API by emitting one or more `{{ message <role> }} … {{ /message }}` blocks (see the `vento-message-tag` capability). Top-level template content (anything outside any `{{ message }}` block) SHALL be assembled into one or more `system`-role messages, interleaved in lexical source order with the author-emitted role-tagged messages. The template SHALL include a final `{{ message "user" }}{{ user_input }}{{ /message }}` (or some equivalent placement of `{{ user_input }}` inside a `{{ message "user" }}` block) so that the request always ends on a user turn; the server SHALL NOT auto-append a user message outside the template.
-
-The template SHALL use lore variables instead of a scenario variable for world-building content injection. The template MAY use `{{ lore_all }}` for comprehensive lore inclusion or selective `{{ lore_<tag> }}` variables for topic-specific injection based on the story's needs. The template MAY iterate over `{{ lore_tags }}` to dynamically process tag-specific content.
-
-The template SHALL gain a plugin prompt injection section where plugin-contributed prompt fragments are assembled. The template SHALL iterate over the `plugin_fragments` array and render each plugin's prompt fragment. Each plugin prompt fragment SHALL be clearly delimited in the rendered output (e.g., wrapped in a comment or section marker identifying the contributing plugin name). The plugin prompt injection section SHALL appear at a designated location in the template (after core prompt sections but before the final user turn). Authors MAY wrap the plugin-fragments loop in a `{{ message "<role>" }}` block to bind plugin fragments to a specific role, or leave it at the top level so fragments are absorbed into the surrounding system content.
+The `system.md` template SHALL use Vento syntax to control all prompt structure: iterating `previous_context` into `<previous_context>` tags, conditionally rendering `<start_hints>` when `isFirstRound` is `true`, and wrapping `status_data` in `<status_current_variable>`. It SHALL produce the complete `messages` array sent upstream via `{{ message <role> }}` blocks, SHALL inject world-building through lore variables, and SHALL render plugin fragments in a delimited injection section.
 
 #### Scenario: Previous context rendering
 - **WHEN** `previous_context` contains chapter entries
@@ -138,6 +135,7 @@ The template SHALL gain a plugin prompt injection section where plugin-contribut
 #### Scenario: Lore content injection using lore_all
 - **WHEN** the template uses `{{ lore_all }}` for world-building content
 - **THEN** the rendered template SHALL include all concatenated lore passage content at the specified location
+- **AND** world-building content SHALL be injected through lore variables, not through a `scenario` variable
 
 #### Scenario: Selective lore injection using tag-specific variables
 - **WHEN** the template uses `{{ lore_<tag> }}` variables for specific topics
@@ -154,6 +152,26 @@ The template SHALL gain a plugin prompt injection section where plugin-contribut
 #### Scenario: Template emits multi-turn messages
 - **WHEN** the template emits a `{{ message "system" }}…{{ /message }}` followed by a `{{ message "assistant" }}…{{ /message }}` followed by `{{ message "user" }}{{ user_input }}{{ /message }}`
 - **THEN** the assembled `messages` array SHALL contain exactly three messages in that role order, with their respective rendered contents
+- **AND** the template SHALL emit its message blocks via the `{{ message <role> }} … {{ /message }}` syntax defined by the `vento-message-tag` capability
+
+#### Scenario: Top-level content becomes system messages
+
+- **GIVEN** a template whose content outside any `{{ message }}` block is interleaved with author-emitted role-tagged message blocks
+- **WHEN** the prompt is assembled
+- **THEN** the top-level content SHALL become one or more `system`-role messages, interleaved in lexical source order with the author-emitted role-tagged messages
+
+#### Scenario: Request always ends on a user turn
+
+- **WHEN** the template renders a final `{{ message "user" }}{{ user_input }}{{ /message }}` block (or places `{{ user_input }}` inside an equivalent `{{ message "user" }}` block)
+- **THEN** the assembled `messages` array SHALL end with that user-role message
+- **AND** the server SHALL NOT auto-append a user message outside the template
+
+#### Scenario: Plugin prompt section placement and role binding
+
+- **GIVEN** the template's plugin prompt injection section, which iterates over the `plugin_fragments` array
+- **WHEN** the prompt is assembled
+- **THEN** the section SHALL appear after the core prompt sections and before the final user turn
+- **AND** the author MAY wrap the plugin-fragments loop in a `{{ message "<role>" }}` block to bind the fragments to that role, or leave it at top level so fragments are absorbed into the surrounding system content
 
 #### Scenario: Template missing user message produces error
 - **WHEN** the rendered template emits no `user`-role message anywhere (neither inside a `{{ message "user" }}` block nor as auto-appended content)
@@ -161,39 +179,52 @@ The template SHALL gain a plugin prompt injection section where plugin-contribut
 
 ### Requirement: Core prompt sections MUST NOT be extracted into plugins
 
-The `system.md` template defines the system's identity as a Traditional Chinese interactive fiction engine. The following sections are **core** to this identity and SHALL remain hardcoded in `system.md` — they MUST NOT be extracted into plugins, now or in the future:
-
-1. **Formatting rules** (currently lines 16-20): Defines the output format conventions (emphasis, dialogue, thoughts, narration). Without these, the LLM does not know how to format fiction output with distinct dialogue/thoughts/narration styling.
-2. **Language instructions** (currently lines 22-24): Specifies Traditional Chinese (`正體中文`) as the output language and punctuation width rules. Without these, the LLM defaults to English, completely breaking the experience for a Chinese fiction engine.
-3. **Game instructions** (currently line 41): Defines the core operating mode as an interactive fiction/text adventure game. Without this, the system is a generic chatbot rather than an interactive fiction engine.
-4. **Writing guidelines** (currently lines 48-56): Establishes the minimum fiction quality standard (literary style, scene transitions, show-don't-tell, dialogue-driven narrative). Without these, the output quality degrades below acceptable standards for literary fiction.
-
-**Rationale**: When the `plugins/` directory does not exist or is empty, the system must still produce a meaningful Traditional Chinese interactive fiction response. Only optional/creative-direction sections (content-freedom, think-before-reply, start-hints) may be extracted into plugins because disabling them does not break the system's core function.
+The `system.md` template defines the system's identity as a Traditional Chinese interactive fiction engine. Its formatting rules (currently lines 16-20), language instructions (currently lines 22-24), game instructions (currently line 41), and writing guidelines (currently lines 48-56) SHALL remain hardcoded in `system.md` and MUST NOT be extracted into plugins. Only optional/creative-direction sections (content-freedom, think-before-reply, start-hints) MAY be extracted into plugins.
 
 #### Scenario: System functions without plugins
 - **WHEN** `plugins/` directory does not exist or contains no plugins
 - **THEN** `system.md` SHALL still contain all 4 core sections (formatting, language, game instructions, writing guidelines) as hardcoded prose
 - **AND** the rendered prompt SHALL be sufficient for the LLM to produce a Traditional Chinese interactive fiction response with proper formatting, correct language, game-appropriate behavior, and acceptable literary quality
 
+#### Scenario: Each core section is load-bearing
+
+- **GIVEN** the four core sections in `system.md`
+- **WHEN** the LLM renders a response
+- **THEN** the formatting rules (lines 16-20) SHALL define the output conventions for emphasis, dialogue, thoughts, and narration, so fiction output has distinct `dialogue/thoughts/narration` styling
+- **AND** the language instructions (lines 22-24) SHALL specify Traditional Chinese (`正體中文`) and punctuation width, so the LLM does not default to English
+- **AND** the game instructions (line 41) SHALL define the interactive fiction/text adventure mode, so the system is not a generic chatbot
+- **AND** the writing guidelines (lines 48-56) SHALL establish the minimum fiction quality standard (literary style, scene transitions, show-don't-tell, dialogue-driven narrative)
+
+#### Scenario: Only creative-direction sections are optional
+
+- **GIVEN** the optional/creative-direction sections (content-freedom, think-before-reply, start-hints)
+- **WHEN** they are extracted into plugins and disabled
+- **THEN** disabling them SHALL NOT break the system's core function, and a meaningful Traditional Chinese interactive fiction response SHALL still be produced
+
 ### Requirement: Template variable references for extracted prompt sections
 
-The `system.md` Vento template SHALL replace 3 hardcoded optional/creative-direction prompt sections with plugin-provided template variables:
-
-1. Lines 3-14 (content-freedom prose) → `{{ content_freedom }}` (provided by `threshold-lord` plugin)
-2. Lines 43-44 (think before reply) → `{{ think_before_reply }}` (provided by `thinking` plugin)
-3. Lines 67-76 (start hints content) → `{{ start_hints }}` (provided by `start-hints` plugin)
-
-The following sections SHALL remain hardcoded in `system.md` as they are **core** to the system's function as a Traditional Chinese interactive fiction engine (the system must produce meaningful output even when no plugins are loaded):
-- Lines 16-20: Formatting rules (output format definition), enclosed in `<formatting>...</formatting>`
-- Lines 22-24: Language instructions (Traditional Chinese locale), enclosed in `<language>...</language>`
-- Line 41: Game instructions (interactive fiction mode definition), enclosed in `<game_instructions>...</game_instructions>` (without the legacy `[GAME INSTRUCTIONS: ` prefix and trailing `]`, which are subsumed by the wrapper)
-- Lines 48-56: Writing guidelines (minimum fiction quality standard), enclosed in `<writing_guidelines>...</writing_guidelines>`
-
-The template structure (section ordering, `{{ if isFirstRound }}` conditional, `[Details of the fictional world...]` wrapper, `<inputs>`, `<status_current_variable>`, plugin variable references, and the four named XML containers around the core sections) SHALL remain unchanged from the post-`name-system-prompt-blocks` baseline.
+The `system.md` Vento template SHALL replace 3 hardcoded optional prompt sections with plugin-provided template variables: content-freedom prose with `{{ content_freedom }}` (from `threshold-lord`), think-before-reply with `{{ think_before_reply }}` (from `thinking`), and start hints with `{{ start_hints }}` (from `start-hints`). The four core sections SHALL stay hardcoded in their named XML containers, and other template structure SHALL remain unchanged from the baseline.
 
 #### Scenario: Template uses content_freedom variable
 - **WHEN** `system.md` is rendered
 - **THEN** the `{{ content_freedom }}` variable SHALL appear after `{{ threshold_lord_start }}` and before the `<formatting>` opening tag (the `<formatting>` wrapper sits immediately above the `# Formatting:` heading that previously delimited this position)
+
+#### Scenario: Extracted sections replace their baseline line ranges
+
+- **GIVEN** the post-`name-system-prompt-blocks` baseline of `system.md`
+- **WHEN** the template is compared against it
+- **THEN** lines 3-14 (content-freedom prose) SHALL be replaced by `{{ content_freedom }}`
+- **AND** lines 43-44 (think before reply) SHALL be replaced by `{{ think_before_reply }}`
+- **AND** lines 67-76 (start hints content) SHALL be replaced by `{{ start_hints }}`
+
+#### Scenario: Core sections stay hardcoded in their XML containers
+
+- **WHEN** `system.md` is rendered
+- **THEN** lines 16-20 (formatting rules) SHALL stay hardcoded inside `<formatting>...</formatting>`
+- **AND** lines 22-24 (language instructions, Traditional Chinese locale) SHALL stay hardcoded inside `<language>...</language>`
+- **AND** line 41 (game instructions) SHALL stay hardcoded inside `<game_instructions>...</game_instructions>`, without the legacy `[GAME INSTRUCTIONS: ` prefix and trailing `]` that the wrapper subsumes
+- **AND** lines 48-56 (writing guidelines) SHALL stay hardcoded inside `<writing_guidelines>...</writing_guidelines>`
+- **AND** section ordering, the `{{ if isFirstRound }}` conditional, the `[Details of the fictional world...]` wrapper, `<inputs>`, `<status_current_variable>`, plugin variable references, and the four named XML containers SHALL remain unchanged from the baseline
 
 #### Scenario: Template uses start_hints with conditional
 - **WHEN** `system.md` is rendered and `isFirstRound` is true
@@ -232,33 +263,31 @@ Two existing plugins SHALL be enhanced with additional `promptFragments` entries
 
 ### Requirement: Core prose sections are wrapped in named XML containers
 
-The four "core" prose sections of `HeartReverie/system.md` (the formatting rules, the language instructions, the game-instructions paragraph, and the writing guidelines bullets) SHALL each be wrapped in a same-named open/close XML tag pair so that each section becomes individually addressable by name. Specifically:
-
-- The Formatting section SHALL be enclosed by `<formatting>` … `</formatting>`. The original `# Formatting:` heading and its body (the four convention lines covering `***Emphasize***`, `**\"Dialogue\"**`, `*Thoughts*`, plain narration) SHALL remain inside the wrapper unchanged.
-- The Language section SHALL be enclosed by `<language>` … `</language>`. The original `# Language:` heading and its two body lines (the `總是使用正體中文。` directive and the punctuation-width rule) SHALL remain inside the wrapper unchanged.
-- The Game Instructions block SHALL be enclosed by `<game_instructions>` … `</game_instructions>`. The original `[GAME INSTRUCTIONS: ` opening literal and the closing `]` SHALL be removed (their role as a poor-man's name is fully subsumed by the new XML tag pair); every other character of the original block SHALL be preserved byte-identically.
-- The Writing Guidelines section SHALL be enclosed by `<writing_guidelines>` … `</writing_guidelines>`. The original `# Writing guidelines:` heading and its bullet list (the eight `- ALWAYS …` / `- Craft …` / etc. items) SHALL remain inside the wrapper unchanged.
-
-The four wrapped sections SHALL appear in the same order as before (`<formatting>` first, then `<language>`, then `<game_instructions>`, then `<writing_guidelines>`) and at the same positions inside the same outer `{{ message "system" }}` … `{{ /message }}` block. The dynamic-content sections `# STORY SERIES`, `# SCENARIO`, and `# CHARACTER DESCRIPTION` (and the existing `<scenario>...</scenario>` wrapper around character description) SHALL NOT receive new XML wrappers.
+The four core prose sections of `HeartReverie/system.md` (formatting rules, language instructions, game-instructions paragraph, writing guidelines bullets) SHALL each be wrapped in a same-named open/close XML tag pair — `<formatting>`, `<language>`, `<game_instructions>`, `<writing_guidelines>`. They SHALL keep their previous order and positions inside the same outer `{{ message "system" }}` block. Dynamic-content sections SHALL NOT receive new wrappers.
 
 #### Scenario: All four wrappers present in default `system.md`
 
 - **WHEN** the default `HeartReverie/system.md` template is read
 - **THEN** it SHALL contain matching open/close pairs for every one of `<formatting>`, `<language>`, `<game_instructions>`, `<writing_guidelines>` (one of each), with the open tag preceding its close tag, and the four pairs SHALL appear in the listed order
+- **AND** each pair SHALL make its section individually addressable by name
+- **AND** all four pairs SHALL sit at their previous positions inside the same outer `{{ message "system" }}` … `{{ /message }}` block
 
 #### Scenario: Wrapped prose is preserved verbatim
 
 - **WHEN** the substring between each open/close pair is extracted
 - **THEN** for `<formatting>`, the substring SHALL contain the literal text `***Emphasize***`, `**\"Dialogue\"**`, `*Thoughts*`, and a line stating the narration has no styling
-- **AND** for `<language>`, the substring SHALL contain the literal `總是使用正體中文。`
-- **AND** for `<game_instructions>`, the substring SHALL contain the prose that was previously inside the `[GAME INSTRUCTIONS: ...]` line, with no surrounding `[GAME INSTRUCTIONS: ` prefix and no trailing `]`
-- **AND** for `<writing_guidelines>`, the substring SHALL contain at least the bullet `- ALWAYS make sure your response to extended over 20 lines, and pause the story at an appropriate point as it unfolds.`
+- **AND** for `<formatting>`, the original `# Formatting:` heading SHALL remain inside the wrapper
+- **AND** for `<language>`, the substring SHALL contain the original `# Language:` heading, the literal `總是使用正體中文。`, and the punctuation-width rule
+- **AND** for `<game_instructions>`, the substring SHALL contain the prose that was previously inside the `[GAME INSTRUCTIONS: ...]` line, with no surrounding `[GAME INSTRUCTIONS: ` prefix and no trailing `]`, and every other character preserved byte-identically
+- **AND** for `<writing_guidelines>`, the substring SHALL contain the original `# Writing guidelines:` heading and its eight `- ALWAYS …` / `- Craft …` bullets, including at least `- ALWAYS make sure your response to extended over 20 lines, and pause the story at an appropriate point as it unfolds.`
 
 #### Scenario: Dynamic-content sections remain un-wrapped
 
 - **WHEN** the default `HeartReverie/system.md` template is read
 - **THEN** the lines containing `# STORY SERIES` and `{{ series_name }}` SHALL NOT be enclosed by any new XML wrapper introduced by this change
-- **AND** the existing `<scenario>` … `</scenario>` wrapper that surrounds the character description block SHALL remain present and unmodified
+- **AND** the lines containing `# SCENARIO` and `# CHARACTER DESCRIPTION` SHALL NOT receive new XML wrappers either
+- **AND** the existing `<scenario>` … `</scenario>` wrapper around the character description SHALL remain present and unmodified
+- **AND** the existing `<scenario>...</scenario>` wrapper around the character description SHALL NOT receive a new XML wrapper
 
 ### Requirement: Strict SSTI whitelist forbids set, /set, include, and JS-escape tokens
 

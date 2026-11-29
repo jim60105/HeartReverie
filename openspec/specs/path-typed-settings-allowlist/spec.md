@@ -30,11 +30,7 @@ A path is considered "within a root" when, after resolution to an absolute realp
 
 ### Requirement: Plugin-narrowed `x-path-roots` intersects the hard-coded set
 
-A `format: "path"` field MAY declare an `x-path-roots: string[]` array specifying which subset of roots the field is allowed to reference. The effective root set for that field SHALL be the **intersection** of the hard-coded set and `x-path-roots`. `x-path-roots` SHALL NOT widen the allowlist.
-
-The plugin manager SHALL reject a manifest at load time when `x-path-roots` is declared but is not an array of strings.
-
-When the intersection is empty, the plugin manager SHALL reject the manifest at load time with an error identifying the offending field.
+A `format: "path"` field MAY declare an `x-path-roots: string[]` array naming which roots it may reference. The effective root set SHALL be the **intersection** of the hard-coded set and `x-path-roots`; `x-path-roots` SHALL NOT widen the allowlist. The plugin manager SHALL reject a manifest at load time when `x-path-roots` is not an array of strings or when the intersection is empty, citing the offending field.
 
 #### Scenario: `x-path-roots` narrows to a subset
 
@@ -48,11 +44,15 @@ When the intersection is empty, the plugin manager SHALL reject the manifest at 
 - **WHEN** the plugin manager loads the manifest
 - **THEN** the manager SHALL reject the manifest with an error citing the empty intersection for that field
 
+#### Scenario: Non-string `x-path-roots` is rejected at manifest load
+
+- **GIVEN** a field declares `x-path-roots: [42]`
+- **WHEN** the plugin manager loads the manifest
+- **THEN** the manager SHALL reject the manifest with an error citing the offending field
+
 ### Requirement: Schema-meta exposes hard-coded roots; widgets intersect per-field
 
-`GET /api/plugins/:name/settings/schema-meta` SHALL return the hard-coded path root list as `pathRoots: string[]`. It SHALL NOT enumerate per-field narrowing.
-
-The frontend `PathPickerWidget` SHALL compute the effective allowlist for each field as the intersection of `schemaMeta.pathRoots` with the field's `x-path-roots` (when declared). When `x-path-roots` is absent, the effective list equals `schemaMeta.pathRoots`. The widget's file/directory picker UI SHALL constrain navigation to this intersected set.
+`GET /api/plugins/:name/settings/schema-meta` SHALL return the hard-coded path root list as `pathRoots: string[]` and SHALL NOT enumerate per-field narrowing. The frontend `PathPickerWidget` SHALL compute each field's effective allowlist as the intersection of `schemaMeta.pathRoots` with that field's `x-path-roots` when declared, falling back to `schemaMeta.pathRoots` when absent, and SHALL constrain its picker navigation to that set.
 
 #### Scenario: Widget restricts picker to field's narrowed roots
 
@@ -60,6 +60,7 @@ The frontend `PathPickerWidget` SHALL compute the effective allowlist for each f
 - **AND** the field declares `x-path-roots: ["playground/lore/"]`
 - **WHEN** the `PathPickerWidget` renders
 - **THEN** its navigable root list SHALL be exactly `["playground/lore/"]`
+- **AND** the widget's `file/directory` picker UI SHALL constrain navigation to this intersected set
 
 ### Requirement: Realpath check at PUT-time
 

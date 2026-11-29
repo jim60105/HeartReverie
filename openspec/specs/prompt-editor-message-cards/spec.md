@@ -6,22 +6,13 @@ Defines the structured "cards" UI for the Prompt Editor — a per-message visual
 ## Requirements
 ### Requirement: Message card model
 
-The frontend SHALL define a `MessageCard` type in `reader-src/src/types/index.ts` shaped exactly:
-
-```ts
-type MessageCard = {
-  id: string;          // frontend-only stable key for v-for; never persisted
-  role: "system" | "user" | "assistant";
-  body: string;        // raw Vento source between {{ message }} and {{ /message }}
-};
-```
-
-`id` SHALL be generated client-side via `crypto.randomUUID()` when a card is created (either by the parser or by `addCard()`). The `id` field SHALL NOT be written to disk by `serializeMessageCards()`. The `role` field SHALL be constrained at the type level to the same allow-list used by the `{{ message }}` Vento tag.
+The frontend SHALL define a `MessageCard` type in `reader-src/src/types/index.ts` with a frontend-only `id`, a `role` constrained at the type level to the same allow-list as the `{{ message }}` Vento tag, and the raw Vento `body`. `id` SHALL be generated client-side via `crypto.randomUUID()` when a card is created, either by the parser or by `addCard()`, and SHALL NOT be written to disk by `serializeMessageCards()`.
 
 #### Scenario: Card type declared
 
 - **WHEN** `reader-src/src/types/index.ts` is inspected
 - **THEN** it SHALL export a `MessageCard` type with exactly the fields `id` (string), `role` (the union `"system" | "user" | "assistant"`), and `body` (string)
+- **AND** the shape SHALL be `{ id: string; role: "system" | "user" | "assistant"; body: string }`, where `id` is a frontend-only stable key for `v-for` never persisted and `body` is the raw Vento source between `{{ message }}` and `{{ /message }}`
 
 #### Scenario: Card id is a UUID assigned at creation
 
@@ -30,34 +21,29 @@ type MessageCard = {
 
 ### Requirement: Template parser
 
-The frontend SHALL provide a pure function `parseSystemTemplate(source: string): { cards: MessageCard[] | null; parseError: string | null; topLevelContentDropped: boolean }` in `reader-src/src/lib/template-parser.ts`.
+The frontend SHALL provide a pure, conservative scanner `parseSystemTemplate(source)` in `reader-src/src/lib/template-parser.ts` returning `{ cards, parseError, topLevelContentDropped }`. It SHALL recognise top-level `{{ message "<role>" }}` / `{{ /message }}` pairs only, capturing the double-quoted allow-listed role. Unsupported constructs SHALL fail fast with a zh-TW `parseError`, and top-level text is lossy-normalised into a leading `system` card or dropped and flagged.
 
-The parser SHALL walk the source character-by-character, tracking lexer states for: outside any expression, inside a Vento expression (`{{` … `}}`), inside a Vento comment (`{{# … #}}`), and inside a single- or double-quoted string literal that appears within an expression. The parser SHALL recognise `{{ message "<role>" }}` openers and `{{ /message }}` closers ONLY at the top level (i.e. not inside an already-open `{{ message }}` block).
+#### Scenario: Parser is a minimal lexer, not a Vento interpreter
 
-The parser is intentionally a minimal, conservative scanner — NOT a full Vento parser. It therefore SHALL NOT attempt to interpret arbitrary JavaScript inside expressions. To avoid silently mis-parsing valid Vento templates that exceed its lexer's coverage, the parser SHALL detect the following unsupported constructs and SHALL fail fast with a parse error (which the editor surfaces as raw-text fallback):
+- **GIVEN** a template source
+- **WHEN** `parseSystemTemplate()` walks it
+- **THEN** it SHALL track states for outside any expression, inside a `{{` … `}}` expression, inside a `{{# … #}}` comment, and inside a single- or double-quoted string literal within an expression, recognising `{{ message "<role>" }}` openers and `{{ /message }}` closers only at the top level
+- **AND** the tracked message tokens SHALL be limited to that `opener/closer` pair, so any other construct stays plain body text or fails fast as below
+- **AND** it SHALL NOT interpret arbitrary JavaScript; a `{{> …` JS-expression opener, an `{{ echo }}` raw block, or an identifier-role opener such as `{{ message dynamic_role }}` SHALL cause a fast parse error that the editor surfaces as raw-text fallback
 
-- A JS-expression escape opener `{{> ` (Vento's "JavaScript expression" mode, where the body is JavaScript that the simple scanner cannot tokenise without backtick / regex / nested-brace handling).
-- An `{{ echo }}` opener (Vento's raw-block mode, in which the contents until `{{ /echo }}` are NOT parsed and could legally contain `{{ message }}`-shaped text that must not be treated as a tag).
-- An identifier-role message opener (e.g. `{{ message dynamic_role }}` — valid per the `multi-message-prompt-template` spec but unrepresentable in cards mode).
+#### Scenario: Canonical delimiter, line-ending and trim-marker rules
 
-For each balanced top-level message pair, the parser SHALL capture the role string literal (the only role form supported in cards mode is a double-quoted string literal `"system" | "user" | "assistant"`) and the body. **Body extraction follows the canonical-delimiter model**: the parser SHALL strip exactly one leading `\n` (or `\r\n`) immediately after the opener's `}}` if present, and exactly one trailing `\n` (or `\r\n`) immediately before the closer's `{{` if present. All other content between opener and closer (including additional newlines, leading/trailing spaces, and the full body) SHALL be captured verbatim into `card.body`. Bodies retain their internal line endings (LF or CRLF) byte-for-byte; the serialiser (see "Template serialiser") always uses LF for delimiter newlines but preserves whatever line endings the body carries. The parser SHALL accept Vento trim markers on message tags (`{{- message "..." -}}` and `{{- /message -}}`) — they are parsed as ordinary openers/closers; the serialiser does NOT re-emit them (lossy normalisation).
+- **WHEN** a balanced top-level message pair is parsed
+- **THEN** the parser SHALL strip exactly one leading `\n` or `\r\n` after the opener's `}}` and exactly one trailing `\n` or `\r\n` before the closer's `{{`, capturing all other content verbatim in `card.body` with its internal LF/CRLF line endings preserved byte-for-byte
+- **AND** trim markers (`{{- message "..." -}}` and `{{- /message -}}`) SHALL be accepted as ordinary openers/closers without being re-emitted by the serialiser
 
-Top-level content (text outside any `{{ message }}` block) SHALL be handled per the lossy-normalize rule:
-- Any non-whitespace text appearing BEFORE the first `{{ message }}` block SHALL be coalesced (trimmed of outer whitespace) into a single leading `system` card, prepended to the cards array.
-- Any non-whitespace text appearing BETWEEN or AFTER `{{ message }}` blocks SHALL be discarded; the parser SHALL set `topLevelContentDropped = true`.
-- A source that contains NO `{{ message }}` blocks AND non-whitespace top-level content SHALL produce exactly one leading `system` card with that content as its body, and `topLevelContentDropped` SHALL be `false` (no content was lost — it became the system card).
-- A source that is empty or whitespace-only SHALL produce `cards: []` with `topLevelContentDropped: false` and `parseError: null`.
+#### Scenario: Error results enumerate every rejected construct
 
-The parser SHALL return `{ cards: null, parseError: <zh-TW reason>, topLevelContentDropped: false }` on any of:
-- An unbalanced opener/closer pair.
-- A role string outside the allow-list `{ "system", "user", "assistant" }`.
-- A nested `{{ message }}` opener inside another `{{ message }}` block.
-- An opener with malformed syntax that the scanner cannot recover from.
-- An identifier-role opener (per the unsupported-constructs list above) — error reason "動態角色訊息標籤需使用純文字模式編輯".
-- A JS-expression escape (`{{> …`) anywhere in the source — error reason "偵測到 JavaScript 表達式（{{> ...}}），需使用純文字模式編輯".
-- An `{{ echo }}` block anywhere in the source — error reason "偵測到 echo 區塊，需使用純文字模式編輯".
-
-When the parser succeeds with `cards: []` (empty/whitespace source), the editor SHALL render an empty placeholder card per the Editor UI requirement.
+- **WHEN** the parser fails
+- **THEN** it SHALL return `{ cards: null, parseError: <zh-TW reason>, topLevelContentDropped: false }` for an unbalanced pair, a role outside `{ "system", "user", "assistant" }`, a nested `{{ message }}` opener, unrecoverable malformed opener syntax, an identifier-role opener ("動態角色訊息標籤需使用純文字模式編輯"), a `{{> …` escape ("偵測到 JavaScript 表達式（{{> ...}}），需使用純文字模式編輯"), or an `{{ echo }}` block ("偵測到 echo 區塊，需使用純文字模式編輯")
+- **AND** an empty or whitespace-only source SHALL instead return `cards: []` with `parseError: null` and `topLevelContentDropped: false`, while a source with no message blocks but non-whitespace content becomes a single leading `system` card with `topLevelContentDropped: false`
+- **AND** the `empty/whitespace` case SHALL be distinguished from a no-message non-whitespace source, and any successful parse that discards top-level text SHALL report `topLevelContentDropped = true`
+- **AND** when the parser succeeds with `cards: []`, the editor SHALL render an empty placeholder card per the Editor UI requirement
 
 #### Scenario: Round-trip stability for canonical templates
 
@@ -113,6 +99,7 @@ When the parser succeeds with `cards: []` (empty/whitespace source), the editor 
 
 - **WHEN** the source contains `'{{ message "system" }}\nS\n{{ /message }}'`
 - **THEN** the produced card SHALL have `body: "S"` (one leading and one trailing newline stripped per the canonical-delimiter model)
+- **AND** exactly one `leading/trailing` newline pair SHALL be removed, leaving any additional newlines in the body untouched
 
 #### Scenario: Parser preserves body line endings beyond the canonical boundary newlines
 
@@ -133,6 +120,7 @@ When the parser succeeds with `cards: []` (empty/whitespace source), the editor 
 
 - **WHEN** the source contains non-whitespace text AFTER a `{{ /message }}` closer (e.g. `"{{ message \"system\" }}…{{ /message }}\n\nleftover-text"`)
 - **THEN** the parser SHALL discard the trailing text from the produced cards AND SHALL set `topLevelContentDropped` to `true`
+- **AND** the warning SHALL be carried by the returned `topLevelContentDropped = true` flag
 
 #### Scenario: Parser drops inter-block top-level content with the warning flag
 
@@ -151,16 +139,14 @@ When the parser succeeds with `cards: []` (empty/whitespace source), the editor 
 
 ### Requirement: Template serialiser
 
-The frontend SHALL provide a pure function `serializeMessageCards(cards: MessageCard[]): string` in `reader-src/src/lib/template-parser.ts`. The serialiser SHALL emit one Vento block per card in array order, using the exact format `{{ message "<role>" }}\n<body>\n{{ /message }}`. Adjacent blocks SHALL be joined by a single blank line (i.e. `"\n\n"` between the closer of one block and the opener of the next). The output SHALL end with a trailing newline.
-
-The serialiser SHALL NOT mutate or escape the body — it is written verbatim. The serialiser SHALL ALWAYS double-quote the role literal. If any card has a `role` outside the allow-list, the serialiser SHALL throw a `RangeError` with a message identifying the offending card index; the caller is expected to catch this and surface an inline error in the UI rather than swallowing it.
-
-The serialiser SHALL NOT emit any wrapping prelude or coda — the output represents the entire `system.md` content.
+The frontend SHALL provide a pure `serializeMessageCards(cards)` in `reader-src/src/lib/template-parser.ts` emitting one `{{ message "<role>" }}\n<body>\n{{ /message }}` block per card in array order, joined by a blank line and ending with a trailing newline. Bodies SHALL be written verbatim without escaping and roles always double-quoted; a role outside the allow-list SHALL throw a `RangeError` naming the offending index for the caller to surface inline.
 
 #### Scenario: Serialiser emits canonical block format
 
 - **WHEN** `serializeMessageCards([{id, role: "system", body: "S"}, {id, role: "user", body: "U"}])` is called
 - **THEN** the returned string SHALL equal `'{{ message "system" }}\nS\n{{ /message }}\n\n{{ message "user" }}\nU\n{{ /message }}\n'` exactly (a single trailing newline)
+- **AND** the signature SHALL be `serializeMessageCards(cards: MessageCard[]): string`, joining consecutive blocks with `"\n\n"`
+- **AND** no wrapping prelude or coda SHALL be emitted, since the output represents the entire `system.md` content
 
 #### Scenario: Serialiser preserves bodies verbatim
 
@@ -179,13 +165,21 @@ The serialiser SHALL NOT emit any wrapping prelude or coda — the output repres
 
 ### Requirement: Message card component UI
 
-The frontend SHALL provide a `PromptEditorMessageCard.vue` Single File Component rendered by `PromptEditor.vue` for each card in cards mode. Each card SHALL render in a visually distinct container with:
+The frontend SHALL provide a `PromptEditorMessageCard.vue`, rendered by `PromptEditor.vue` for each card in cards mode. Each card SHALL show a "傳送者" header with a `card.role` `<select>`, right-aligned up/down/delete actions, a shared `VentoCodeEditor.vue` body editor bound through `update:source`, and an "插入變數" helper invoking `insertAtCursor("{{ <name> }}")`. The component SHALL emit (or `defineModel`) role, body, move and delete events, leaving the `cards` array to the parent.
 
-- A header row containing a "傳送者" (Sender) label, a `<select>` element bound via `v-model` to `card.role` whose options are exactly `system | user | assistant` (option text in zh-TW: "系統" / "使用者" / "助理"; underlying value is the English keyword), and the up/down/delete action buttons aligned to the right.
-- A body editor: an instance of the shared `VentoCodeEditor.vue` component (the same component used by `/settings/template-editor` and `/settings/lore`). The editor SHALL be bound such that `update:source` propagates back into `card.body`. The editor SHALL be supplied with a variable catalog computed for the `kind: "prompt-message-body"` scope (the system-prompt catalog: `previous_context`, `user_input`, `isFirstRound`, `plugin_fragments`, every plugin-fragment-declared variable). The editor SHALL request lint diagnostics via the source-form lint request `{ kind: "prompt-message-body", role: <card.role>, source: <card.body> }`, so the backend wraps the body in `{{ message "<role>" }}` … `{{ /message }}` before parsing and the resulting diagnostics include nested-message errors (`vento.message-nested`). The editor SHALL expose the CodeMirror token highlighting and the theme-tokenised gutter colours described by the `template-editor` capability. A `<textarea>` SHALL NOT be used for the body — all body editing goes through the shared `VentoCodeEditor`. The `Mod-s` save shortcut SHALL be disabled in this mount (the card uses the existing autosave debounce, no explicit save action).
-- An "插入變數" (Insert variable) helper above the editor: a small dropdown/button trigger that, when activated, displays the variable list (same catalog the editor uses for autocomplete) and on selection invokes the editor's exposed `insertAtCursor("{{ <name> }}")` method. After insertion the editor SHALL retain focus and the caret SHALL be positioned immediately after the inserted text.
+#### Scenario: Body editor wiring, catalog and lint request
 
-The component SHALL emit named events (or use `defineModel`) for: role change, body change, request-up, request-down, request-delete. The parent (`PromptEditor.vue`) maintains the `cards` array.
+- **WHEN** a card body editor mounts
+- **THEN** it SHALL be the shared `VentoCodeEditor.vue` (the one used by `/settings/template-editor` and `/settings/lore`), never a `<textarea>`, exposing CodeMirror token highlighting and theme-tokenised gutter colours per the `template-editor` capability
+- **AND** its variable catalog SHALL be computed for `kind: "prompt-message-body"` (`previous_context`, `user_input`, `isFirstRound`, `plugin_fragments`, and every plugin-fragment-declared variable), and lint SHALL be requested as `{ kind: "prompt-message-body", role: <card.role>, source: <card.body> }` so the backend wraps the body in `{{ message "<role>" }}` … `{{ /message }}` and reports `vento.message-nested`
+- **AND** the `Mod-s` save shortcut SHALL be disabled for this mount, since the card relies on the existing autosave debounce
+
+#### Scenario: Header select labels and insert-variable focus
+
+- **WHEN** the card header renders
+- **THEN** the "傳送者" `<select>` SHALL offer exactly `system | user | assistant` with zh-TW labels "系統" / "使用者" / "助理" and English values, bound via `v-model` to `card.role`, with the action buttons aligned right
+- **AND** the role selector SHALL be presented as a `dropdown/button` control in the card header
+- **AND** selecting a variable from the "插入變數" helper SHALL call `insertAtCursor("{{ <name> }}")`, keep focus on the editor, and place the caret immediately after the inserted text
 
 #### Scenario: Card renders role select with three options
 
@@ -256,14 +250,7 @@ The component SHALL emit named events (or use `defineModel`) for: role change, b
 
 ### Requirement: Card actions
 
-The `usePromptEditor` composable SHALL implement the card-list manipulation helpers as follows. Each helper SHALL operate on the in-memory `cards` array (no network calls) and SHALL leave dirty tracking to recompute reactively.
-
-- `addCard()`: appends a new `MessageCard` to the end of the array with `id = crypto.randomUUID()`, `role = "system"`, and `body = ""`.
-- `deleteCard(id)`: removes the card whose `id` matches; this helper is called only after the per-card confirmation flow has resolved positively.
-- `moveCardUp(id)`: swaps the card with its immediate predecessor; no-op if the card is at index 0.
-- `moveCardDown(id)`: swaps the card with its immediate successor; no-op if the card is at the last index.
-
-Reorder helpers SHALL preserve all card fields (including `id`) — only the array position changes.
+The `usePromptEditor` composable SHALL implement `addCard()`, `deleteCard(id)`, `moveCardUp(id)` and `moveCardDown(id)` purely on the in-memory `cards` array with no network calls, leaving dirty tracking to recompute reactively. `addCard()` SHALL append a card with `id = crypto.randomUUID()`, `role = "system"` and `body = ""`; moves SHALL swap with the neighbour and SHALL be no-ops at the array ends, preserving all fields including `id`.
 
 #### Scenario: Add card appends with default role system
 
@@ -316,23 +303,13 @@ Before a card is removed, the editor SHALL display a per-card inline confirmatio
 
 ### Requirement: Pre-save validity guard
 
-The editor SHALL block save in cards mode when the cards array would, after serialisation, fail the backend's `multi-message:no-user-message` or `multi-message:empty-message` checks. Specifically, the "儲存" button SHALL be disabled in cards mode unless ALL of the following hold:
-
-- `cards.length >= 1`.
-- At least one card has `role === "user"`.
-- Every card has `body.trim().length > 0` (no card whose body is empty or contains only whitespace — these would assemble into empty messages and trip `multi-message:empty-message` at render time).
-
-When the guard blocks save, the disabled button SHALL display a context-appropriate zh-TW tooltip:
-- `cards.length === 0` → "請至少新增一則訊息".
-- No user-role card → "請至少包含一則使用者訊息（傳送者：使用者）".
-- One or more empty-body cards → "請填入所有訊息的內容".
-
-The guard does NOT apply in raw-text fallback mode (the user is editing source directly and may legitimately rely on Vento control flow / runtime-resolved roles to satisfy the backend rules; the backend re-runs its own validation on save and on render).
+In cards mode the editor SHALL disable the "儲存" button unless `cards.length >= 1`, at least one card has `role === "user"`, and every card has `body.trim().length > 0`, mirroring the backend's `multi-message:no-user-message` and `multi-message:empty-message` checks. Each blocking condition SHALL show its context-appropriate zh-TW tooltip on the disabled button. The guard SHALL NOT apply in raw-text fallback mode, where the backend re-validates on save and render.
 
 #### Scenario: Empty cards array disables save
 
 - **WHEN** the cards array is `[]` in cards mode
 - **THEN** the "儲存" button SHALL be disabled with the zh-TW tooltip "請至少新增一則訊息"
+- **AND** the empty case SHALL be detected as `cards.length === 0`
 
 #### Scenario: No user-role card disables save
 

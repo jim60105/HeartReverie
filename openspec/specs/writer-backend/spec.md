@@ -8,7 +8,8 @@ Deno application using Hono framework with TypeScript that serves the reader fro
 
 ### Requirement: Server initialization
 
-The writer backend SHALL be a Deno application using Hono framework with TypeScript ESM modules. Route handlers SHALL be organized into separate module files under `writer/routes/`. Middleware functions SHALL be extracted into `writer/lib/middleware.ts`. Configuration SHALL be centralized in `writer/lib/config.ts`. Error response construction SHALL use a shared `problemJson()` helper from `writer/lib/errors.ts`. The server SHALL also register the lore CRUD routes from `writer/routes/lore.ts` alongside other core routes during initialization. The server SHALL listen on plain HTTP with no in-application TLS support; operators are expected to terminate TLS at an upstream reverse proxy or ingress controller.
+The writer backend SHALL be a Deno application using the Hono framework with TypeScript ESM modules. Route handlers SHALL live in separate module files under `writer/routes/`, middleware in `writer/lib/middleware.ts`, configuration in `writer/lib/config.ts`, and error responses SHALL be built with the shared `problemJson()` helper from `writer/lib/errors.ts`. 
+
 
 #### Scenario: Server starts and serves static frontend
 - **WHEN** the server process is started via `deno run`
@@ -45,11 +46,13 @@ The dependency bag passed to `createApp()` and route registrars SHALL conform to
 
 ### Requirement: Story directory listing
 
-The server SHALL expose `GET /api/stories` to list story series directories under `playground/`. The server SHALL expose `GET /api/stories/:series` to list story name directories under `playground/:series/`. Directory listings SHALL exclude hidden files/directories (those starting with `.`), non-directory entries, and system-reserved directories (underscore-prefixed directories such as `_lore`/`_prompts`, plus the exact literals `lost+found`, `$RECYCLE.BIN`, `System Volume Information`, `.Spotlight-V100`, `.Trashes`, and `.fseventsd`).
+The server SHALL expose `GET /api/stories` to list series directories under `playground/` and `GET /api/stories/:series` to list story directories under `playground/:series/`. Listings SHALL exclude hidden entries (those starting with `.`), non-directory entries, and system-reserved directories: underscore-prefixed names plus the exact literals `lost+found`, `$RECYCLE.BIN`, `System Volume Information`, `.Spotlight-V100`, `.Trashes`, and `.fseventsd`.
+
 
 #### Scenario: List all story series
 - **WHEN** a client sends `GET /api/stories`
 - **THEN** the server SHALL return a JSON array of directory names found directly under `playground/`, excluding hidden directories, underscore-prefixed directories (e.g., `_lore/`, `_prompts/`), and reserved platform directories (e.g., `lost+found/`, `$RECYCLE.BIN/`, `System Volume Information/`)
+- **AND** directory listings SHALL exclude hidden `files/directories` (those starting with `.`), non-directory entries, and system-reserved directories
 
 #### Scenario: List stories within a series
 - **WHEN** a client sends `GET /api/stories/:series` with a valid series name
@@ -116,31 +119,28 @@ The server SHALL expose endpoints to list, read, and create numbered `.md` chapt
 
 ### Requirement: Prompt construction pipeline
 
-The server SHALL construct the LLM messages array using a template-driven prompt rendering pipeline. The `renderSystemPrompt()` function SHALL accept the following parameters to pass as Vento template variables: `previous_context` (array of strings, each being a stripped chapter content), `user_input` (string, the raw user message), `isFirstRound` (boolean, true when no chapters with content exist), and `plugin_fragments` (array of strings — fragment bodies contributed by plugins via the prompt-assembly hook, ordered by handler priority). Additionally, `renderSystemPrompt()` SHALL call `pluginManager.getDynamicVariables({ series, name, storyDir })` and spread the returned variables into the Vento template context. It SHALL also call the lore retrieval engine in `writer/lib/lore.ts` directly with the active series and story context, and spread the returned lore variables (`lore_all`, `lore_<tag>`, `lore_tags`) into the Vento template render context. `renderSystemPrompt()` SHALL return `{ messages: ChatMessage[]; error: VentoError | null }` — never a single `prompt: string`. See the `vento-prompt-template` spec for template variable definitions and template-level rendering requirements.
+The server SHALL construct the LLM messages array with a template-driven `renderSystemPrompt()` pipeline receiving `previous_context` (stripped chapter contents), `user_input` (the raw user message), `isFirstRound`, and `plugin_fragments` (plugin bodies from the prompt-assembly hook, in handler priority order). It SHALL spread `pluginManager.getDynamicVariables({ series, name, storyDir })` and the lore variables produced by `writer/lib/lore.ts` into the Vento template context.
 
-`renderSystemPrompt()` SHALL install a custom Vento plugin (the `vento-message-tag` capability) on the shared `Environment` that registers the `{{ message }}` / `{{ /message }}` tag pair. Before calling `runString`, the server SHALL generate a fresh per-render UUID nonce via `crypto.randomUUID()`, build a fresh `__messages: []` array, and inject both `__msgNonce` and `__messages` into the data context passed to `runString`. After `runString` resolves, the server SHALL invoke `splitRenderedMessages()` to assemble the final `ChatMessage[]` from the rendered string and the side-channel buffer (see the `vento-message-tag` capability for assembly semantics).
-
-`renderSystemPrompt()` SHALL return `{ messages: ChatMessage[], error: VentoError | null }` (a discriminated union — when `error` is non-null, `messages` is an empty array; when `error` is null, `messages` is non-empty). `BuildPromptResult` SHALL replace its previous `prompt: string` field with `messages: ChatMessage[]`. The `ChatMessage` type SHALL be `{ role: "system" | "user" | "assistant"; content: string }` and SHALL be exported from `writer/types.ts`.
-
-Before rendering the template, the server SHALL invoke the `prompt-assembly` hook stage. Each registered plugin handler SHALL return a string (the fragment body). The server SHALL collect all returned fragment strings into the `plugin_fragments` array, ordered by handler priority. The `plugin_fragments` array SHALL be passed to the Vento template alongside the existing variables.
-
-The Vento template rendering call SHALL pass all variables to the `system.md` template, including plugin variables collected from the prompt-assembly hook and lore variables computed directly by the lore retrieval engine.
-
-The content previously delivered via `after_user_message.md` as a separate system message SHALL be incorporated into the `system.md` template. The server SHALL NOT load or send `after_user_message.md` as a separate system message.
-
-The upstream `messages` array SHALL be the assembled `ChatMessage[]` returned by `renderSystemPrompt()`, used verbatim. The server SHALL NOT append, prepend, or otherwise inject any message that the template did not produce. In particular, the prior behaviour of auto-appending `{role: "user", content: <request.message>}` is REMOVED — the template is the single source of truth for the message sequence.
-
-Before including chapter content in the `previous_context` array, the server SHALL strip tags declared in each plugin's `promptStripTags` manifest field from the chapter text, rather than using a hardcoded list. The stripping SHALL be applied per-chapter using a multiline-aware regex. The result SHALL be trimmed to remove leading/trailing whitespace left by the removed tags.
 
 #### Scenario: First round prompt construction
 - **WHEN** a chat request is made and no chapters with content exist yet
 - **THEN** the server SHALL invoke the `prompt-assembly` hook to collect `plugin_fragments`, pass `previous_context` as an empty array, `user_input` as the raw user message, `isFirstRound` as `true`, and `plugin_fragments` as the collected array to the template
 - **AND** the upstream `messages` array sent to the LLM API SHALL be exactly the `ChatMessage[]` returned by the template (no automatically-appended user message)
+- **AND** the prior behaviour of auto-appending `{role: "user", content: <request.message>}` is REMOVED, so the template remains the single source of truth for the message sequence
 
 #### Scenario: Subsequent round prompt construction
 - **WHEN** a chat request is made and chapters with content already exist
 - **THEN** the server SHALL invoke the `prompt-assembly` hook to collect `plugin_fragments`, pass `previous_context` as an array of stripped chapter contents in numerical order, `user_input` as the raw user message, `isFirstRound` as `false`, and `plugin_fragments` as the collected array to the template
 - **AND** the upstream `messages` array SHALL be exactly the `ChatMessage[]` returned by the template
+
+#### Scenario: Prompt pipeline returns messages instead of a prompt string
+- **WHEN** `renderSystemPrompt()` resolves
+- **THEN** it SHALL return `{ messages: ChatMessage[], error: VentoError | null }`, `BuildPromptResult` SHALL carry `messages: ChatMessage[]` instead of `prompt: string`, and `ChatMessage` SHALL be `{ role: "system" | "user" | "assistant"; content: string }` exported from `writer/types.ts`
+- **AND** the return type SHALL be declared as `{ messages: ChatMessage[]; error: VentoError | null }` and see the `vento-prompt-template` spec for template variable definitions
+
+### Requirement: Prompt assembly fragments and chapter tag stripping
+
+The server SHALL invoke the `prompt-assembly` hook stage before rendering: each registered plugin handler SHALL return a fragment body string, and all fragments SHALL be collected into `plugin_fragments` ordered by handler priority and passed to the Vento template alongside the existing variables. Before chapter content enters `previous_context`, tags declared in each plugin's `promptStripTags` manifest field SHALL be removed with a multiline-aware regex and the result SHALL be trimmed.
 
 #### Scenario: Plugin-contributed prompt fragments assembled
 - **WHEN** the `prompt-assembly` hook is invoked and multiple plugins have registered handlers
@@ -157,10 +157,16 @@ Before including chapter content in the `previous_context` array, the server SHA
 #### Scenario: Chapter without special tags
 - **WHEN** a chapter's content does not contain any tags declared in any plugin's `promptStripTags`
 - **THEN** the chapter content SHALL be included in `previous_context` unchanged (aside from trimming)
+- **AND** the content SHALL still be trimmed to remove `leading/trailing` whitespace left by removed tags
+
+### Requirement: Vento message-tag rendering and buffer isolation
+
+`renderSystemPrompt()` SHALL install the message-tag Vento plugin registering the `{{ message }}` / `{{ /message }}` pair on the shared `Environment`, generate a fresh per-render UUID nonce via `crypto.randomUUID()` plus a fresh `__messages: []` buffer, and inject `__msgNonce` and `__messages` into the render context before calling `runString`. After `runString` resolves it SHALL call `splitRenderedMessages()` to assemble the final `ChatMessage[]`.
 
 #### Scenario: Vento template rendering
 - **WHEN** the system prompt is constructed
 - **THEN** the server SHALL use the ventojs engine to render `system.md` with variables collected from the prompt-assembly hook and from the lore retrieval engine as the template data, with the message-tag Vento plugin installed on the environment
+- **AND** the installed tag pair is the one defined by the `vento-message-tag` capability
 
 #### Scenario: after_user_message.md elimination
 - **WHEN** the messages array is constructed
@@ -173,6 +179,10 @@ Before including chapter content in the `previous_context` array, the server SHA
 #### Scenario: Per-render isolation of message buffer
 - **WHEN** two `renderSystemPrompt()` calls run concurrently
 - **THEN** each call SHALL receive its own `__msgNonce` and its own `__messages` buffer, and the assembled message arrays SHALL be independent
+
+### Requirement: Prompt construction error contract
+
+`renderSystemPrompt()` SHALL return a discriminated union `{ messages: ChatMessage[], error: VentoError | null }`: with a non-null `error` the messages array SHALL be empty, and with a null `error` it SHALL be non-empty. A rendered template that emits no `user`-role message SHALL produce an error of type `multi-message:no-user-message`, and the chat handler SHALL answer with a 422 RFC 9457 Problem Details error without calling the upstream LLM API.
 
 #### Scenario: Template missing user-role message
 - **WHEN** the rendered template emits no `user`-role message
@@ -192,46 +202,8 @@ The server SHALL register lore CRUD routes as a core route module at `writer/rou
 
 ### Requirement: LLM API proxy
 
-The server SHALL expose `POST /api/stories/:series/:name/chat` that accepts a JSON body with a `message` field. The server SHALL construct the prompt using the pipeline above, send it to the upstream endpoint selected per the `llm-api-transport` capability (`<LLM_API_BASE_URL>/responses` by default with fallback to `<LLM_API_BASE_URL>/chat/completions`, where the `LLM_API_BASE_URL` environment variable defaults to `https://openrouter.ai/api/v1`) using native `fetch` with `stream: true` in the request body, and write the assistant's response incrementally as the next numbered chapter file. When the `LLM_API_KEY` environment variable is set to a non-empty value, the server SHALL attach an `Authorization: Bearer <key>` header to the upstream request. When `LLM_API_KEY` is unset or empty, the `Authorization` header SHALL be omitted entirely so that keyless local or private LLM providers (e.g. Ollama, vLLM, LM Studio) work without a key, and the chat flow SHALL NOT fail with HTTP 500 for the missing key.
+The server SHALL expose `POST /api/stories/:series/:name/chat` and SHALL build the prompt with the pipeline above and stream it from the endpoint selected by the `llm-api-transport` capability using native `fetch` with `stream: true`. The user message SHALL be written first to the next numbered chapter file wrapped in `<user_message>` tags, content deltas SHALL be appended there in real time, and the completed chapter SHALL be returned in the HTTP response.
 
-The server SHALL resolve the effective LLM configuration for each chat request by merging an env-derived `llmDefaults` object with the target story's validated `_config.json` overrides using `Object.assign({}, llmDefaults, storyOverrides)`. Merging SHALL happen per request so that edits to a story's `_config.json` take effect on the next chat without a server restart.
-
-The `llmDefaults` object SHALL be built from the following environment variables (applied when the variable is unset or fails parsing, the field SHALL use the stated default): `LLM_MODEL` (default `deepseek/deepseek-v4-pro`), `LLM_TEMPERATURE` (default `0.7`), `LLM_FREQUENCY_PENALTY` (default `0`), `LLM_PRESENCE_PENALTY` (default `1.5`), `LLM_TOP_K` (default `20`), `LLM_TOP_P` (default `0.8`), `LLM_REPETITION_PENALTY` (default `1`), `LLM_MIN_P` (default `0`), `LLM_TOP_A` (default `1`), `LLM_REASONING_ENABLED` (default `true`), `LLM_REASONING_EFFORT` (default `"medium"`), `LLM_MAX_COMPLETION_TOKENS` (**default `null`** — meaning "no application-level limit; let the provider decide").
-
-`LLM_MAX_COMPLETION_TOKENS` SHALL be parsed by a dedicated positive-safe-integer-or-null parser. The rule SHALL be: trim the raw string; if the trimmed value is empty (i.e. unset / empty / whitespace-only), the parsed result SHALL be `null` with no warning. Otherwise, the trimmed string SHALL be required to fully match `^[1-9]\d*$` (no leading zeros, no sign, no decimal point, no exponent), and `Number(...)` of the matched string SHALL satisfy `Number.isSafeInteger(parsed) && parsed > 0`; on success the parsed result SHALL be that positive safe integer. On *any* validation failure for a non-empty value (including `"abc"`, `"4096abc"`, `"1e3"`, `"0"`, `"-100"`, `"3.14"`, `"01024"`, and any decimal string ≥ `2^53`) the parsed result SHALL fall back to `null` AND the server SHALL emit a warning to the operational log naming the variable and the offending value. The resulting `llmDefaults.maxCompletionTokens` field SHALL therefore be of type `number | null`, with `null` meaning "no application-level limit".
-
-The server SHALL also read a separate, non-merged env var `LLM_REASONING_OMIT` (default `false`, parsed as a boolean per the rules below). When `LLM_REASONING_OMIT` resolves to `true`, the server SHALL omit the entire `reasoning` block from the upstream chat/completions request body, regardless of the merged `reasoningEnabled` / `reasoningEffort` values. This env var SHALL NOT be exposed in `_config.json`; it is a deployment-level switch only.
-
-`LLM_REASONING_ENABLED` and `LLM_REASONING_OMIT` SHALL be parsed by a shared boolean parser with the rule: `"true" | "1" | "yes" | "on"` (case-insensitive, trimmed) → `true`; `"false" | "0" | "no" | "off"` (case-insensitive, trimmed) → `false`; the empty string or unset → the documented default; **any other non-empty string** SHALL fall back to the default AND the server SHALL emit a warning to the operational log naming the variable and the unrecognized value. `LLM_REASONING_EFFORT` SHALL be validated against the exact set `{"none", "minimal", "low", "medium", "high", "xhigh", "max"}` (case-sensitive); any other value SHALL fall back to the default `"medium"` and the server SHALL emit a warning log on startup.
-
-`storyOverrides` SHALL be the validated partial subset of those same fields read from `playground/<series>/<story>/_config.json` (absent file ⇒ empty overrides). Only the whitelisted keys `model`, `temperature`, `frequencyPenalty`, `presencePenalty`, `topK`, `topP`, `repetitionPenalty`, `minP`, `topA`, `reasoningEnabled`, `reasoningEffort`, `maxCompletionTokens` SHALL be honoured; unknown keys SHALL be ignored. Values whose type does not match the whitelist SHALL cause the request to fail with an RFC 9457 Problem Details error. For `maxCompletionTokens` specifically the validator SHALL accept `null` as a valid value carrying the explicit meaning "no application-level limit"; non-null values SHALL still be required to be a positive finite safe integer.
-
-The merged configuration SHALL be used to populate the upstream request body (mapping camelCase fields to their OpenAI-compatible snake_case equivalents: `frequencyPenalty` → `frequency_penalty`, `presencePenalty` → `presence_penalty`, `topK` → `top_k`, `topP` → `top_p`, `repetitionPenalty` → `repetition_penalty`, `minP` → `min_p`, `topA` → `top_a`, `maxCompletionTokens` → `max_completion_tokens`). The `max_completion_tokens` field SHALL appear in the upstream chat/completions request body **only when the merged `maxCompletionTokens` is a positive safe integer**; when the merged value is `null`, the `max_completion_tokens` key SHALL be omitted entirely from the request body so that the upstream provider applies its own default.
-
-For `maxCompletionTokens` only, the merge step SHALL treat `null` in `storyOverrides` as an *explicit* override that replaces any non-null env default with `null`, in contrast to the default `Object.assign(...)` semantics where a `null` override would normally fall through to the env default. All other fields keep the existing fall-through-on-null merge semantics.
-
-Additionally, the upstream request body SHALL include a `reasoning` object on every chat/completions request **except** when `LLM_REASONING_OMIT` is `true`, populated as follows:
-- When the merged `reasoningEnabled` is `true`: `reasoning: { enabled: true, effort: <reasoningEffort> }`.
-- When the merged `reasoningEnabled` is `false`: `reasoning: { enabled: false }` (the `effort` property SHALL be omitted).
-- When `LLM_REASONING_OMIT` is `true`: the `reasoning` key SHALL NOT appear in the request body at all.
-
-The upstream `fetch` call SHALL additionally attach three hard-coded OpenRouter app-attribution HTTP headers — `HTTP-Referer: https://github.com/jim60105/HeartReverie`, `X-OpenRouter-Title: HeartReverie`, and `X-OpenRouter-Categories: roleplay,creative-writing` — alongside `Content-Type` and (when `LLM_API_KEY` is set) the `Authorization` header, on every chat request, regardless of the configured `LLM_API_BASE_URL`. The header values SHALL come from a single module-level frozen constant in `writer/lib/chat-llm-fetch.ts` and SHALL NOT be configurable at runtime (no env vars, no `_config.json` keys, no API surface). See the `openrouter-app-attribution` capability for the complete specification.
-
-The upstream `fetch` call SHALL also accept an optional `signal: AbortSignal` parameter that is forwarded directly to `fetch()`. When the signal is aborted, both the initial fetch resolution and any in-flight SSE stream read SHALL be cancellable. The server SHALL discriminate aborts by inspecting `signal?.aborted === true` rather than by inspecting the thrown error's class or `name`, so that the dedicated abort branch (close chapter file → log abort → throw `ChatAbortError`) runs regardless of whether the abort reason is a `DOMException`, a custom `Error`, a `ChatAbortError`, or undefined. The HTTP route SHALL pass `c.req.raw.signal`; the WebSocket route SHALL pass a per-request `AbortController.signal`. See the `streaming-cancellation` capability for the complete cancellation contract.
-
-The SSE parser SHALL detect mid-stream provider errors per OpenRouter's documented format: after parsing each `data:` payload as a JSON object, the parser SHALL inspect `parsed.error` (any non-null object value) and `parsed.choices?.[0]?.finish_reason === "error"`. If either signal is present, the parser SHALL log one LLM-interaction-log entry with `errorCode: "stream-error"`, close the chapter file via the existing `finally` block (preserving any partial content), and throw `ChatError("llm-stream", <provider message>, 502)`. The HTTP route SHALL convert this into a 502 RFC 9457 Problem Details response; the WebSocket route SHALL convert it into `{ type: "chat:error", id, detail }`. Mid-stream errors SHALL NOT be silently swallowed.
-
-When the upstream provider returns a non-2xx status, the server SHALL include the upstream response body (truncated if very large) in both the operational log entry AND in the `detail` field of the RFC 9457 Problem Details response returned to the client, so that a strict provider rejecting the `reasoning` field is diagnosable end-to-end.
-
-The server SHALL stream the response using SSE and write content deltas to the chapter file in real time.
-
-Before streaming the AI response, the server SHALL write the user's chat message to the chapter file wrapped in `<user_message>` and `</user_message>` tags, followed by a blank line. The user message block SHALL appear at the beginning of the chapter file, before any AI-generated content. The `<user_message>` block SHALL also be included in the full content returned in the HTTP response.
-
-When the Responses transport serves the request, the SSE payloads SHALL be parsed per the `llm-api-transport` capability; the remainder of this paragraph and the next describe the Chat Completions transport. The server SHALL parse the SSE response by reading `data:` lines from the response body stream. Each line with a JSON payload SHALL have `choices[0].delta.content` extracted and appended to the chapter file immediately. The `data: [DONE]` sentinel SHALL signal end of stream. The server SHALL open the chapter file before streaming begins and write each content delta as it arrives, allowing the frontend auto-reload polling to display partial content during generation. After the stream completes, the server SHALL return the complete chapter content in the HTTP response.
-
-In addition to `delta.content`, the SSE parser SHALL inspect each parsed chunk for upstream reasoning text via `choices[0].delta.reasoning` (preferred), `choices[0].delta.reasoning_content` (second), and `choices[0].delta.reasoning_details[].text` (fallback), and SHALL stream that reasoning text into the chapter file framed by `<think>` and `</think>` tags placed between the `<user_message>` block and the model content. Reasoning text SHALL NOT be appended to the `aiContent` accumulator returned in the HTTP response body's `content` field, and SHALL NOT be passed through the `response-stream` plugin hook. The chapter file on disk SHALL therefore contain a superset of the response envelope's `content` field for any turn that emitted reasoning. See the `reasoning-think-block` capability for the complete state-machine and field-extraction contract.
-
-The operational debug log entry and the LLM interaction log entry produced for each chat request SHALL include the resolved values of `reasoningEnabled`, `reasoningEffort`, and `maxCompletionTokens` alongside the existing sampler parameters. The `maxCompletionTokens` value SHALL be either a positive safe integer or the JSON literal `null` (matching the merged `LlmConfig` field type). The LLM interaction log entry SHALL additionally carry an optional `reasoningLength` field whose value is the total character count of reasoning text streamed during the turn (success, abort, and mid-stream-error log entries alike), per the `reasoning-think-block` capability.
 
 #### Scenario: Successful streaming chat completion
 
@@ -264,6 +236,39 @@ The operational debug log entry and the LLM interaction log entry produced for e
 - **WHEN** the LLM API returns an error status
 - **THEN** the server SHALL return an appropriate HTTP error status with the error details and SHALL NOT create a new chapter file
 
+#### Scenario: Upstream endpoint selection and base URL default
+- **WHEN** a chat request is dispatched upstream
+- **THEN** it SHALL be sent to `<LLM_API_BASE_URL>/responses` by default, with fallback to `<LLM_API_BASE_URL>/chat/completions`, where the `LLM_API_BASE_URL` environment variable defaults to `https://openrouter.ai/api/v1`
+- **AND** the upstream base therefore defaults to `openrouter.ai/api/v1`, and the request body SHALL carry `stream: true`
+
+#### Scenario: Effective configuration merge and env default table
+- **WHEN** the per-request configuration is resolved
+- **THEN** it SHALL merge `llmDefaults` with the target story's `storyOverrides` using `Object.assign({}, llmDefaults, storyOverrides)`, i.e. the default `Object.assign(...)` semantics
+- **AND** `LLM_MAX_COMPLETION_TOKENS` SHALL be documented with `(**default` `null`** — meaning "no application-level limit; let the provider decide"), making the resulting `llmDefaults.maxCompletionTokens` field of type `number | null`
+
+#### Scenario: Completion-token and reasoning env parsing rules
+- **WHEN** `LLM_MAX_COMPLETION_TOKENS` is set to a non-empty value
+- **THEN** the trimmed string SHALL be required to fully match `^[1-9]\d*$` and `Number(...)` of the matched string SHALL satisfy `Number.isSafeInteger(parsed) && parsed > 0`
+- **AND** `LLM_REASONING_ENABLED` and `LLM_REASONING_OMIT` SHALL treat `"false" | "0" | "no" | "off"` (case-insensitive, trimmed) as `false`
+- **AND** `LLM_REASONING_EFFORT` SHALL be validated against the exact set `{"none", "minimal", "low", "medium", "high", "xhigh", "max"}` (case-sensitive)
+
+#### Scenario: SSE content and reasoning extraction
+- **WHEN** the SSE response is parsed
+- **THEN** each JSON payload's `choices[0].delta.content` (that is, `delta.content`) SHALL be appended to the chapter file immediately, and the `data: [DONE]` sentinel (`DONE`) SHALL signal end of stream
+- **AND** reasoning text SHALL be read from `choices[0].delta.reasoning` (preferred), `choices[0].delta.reasoning_content` (second), and `choices[0].delta.reasoning_details[].text` (fallback), per the `reasoning-think-block` capability
+- **AND** reasoning SHALL NOT be appended to the `aiContent` accumulator returned in the response body's `content` field and SHALL NOT be passed through the `response-stream` hook
+- **AND** the request body SHALL populate `reasoning: { enabled: true, effort: <reasoningEffort> }` when reasoning is enabled and `reasoning: { enabled: false }` (no `effort`) when disabled, with headers documented by the `openrouter-app-attribution` capability
+
+#### Scenario: Abort and mid-stream error surfacing
+- **WHEN** the request signal is aborted or the provider signals a mid-stream error
+- **THEN** the abort branch SHALL run regardless of whether the abort reason is a `DOMException`, a custom `Error`, a `ChatAbortError`, or undefined, closing the chapter file via the existing `finally` block
+- **AND** the WebSocket route SHALL convert a mid-stream error into `{ type: "chat:error", id, detail }`
+- **AND** see the `streaming-cancellation` capability for the complete cancellation contract
+
+### Requirement: LLM request authentication
+
+An `Authorization: Bearer <key>` header SHALL be attached to the upstream request only when the `LLM_API_KEY` environment variable is set to a non-empty value. When it is unset or empty the header SHALL be omitted entirely so keyless local or private providers (e.g. Ollama, vLLM, LM Studio) work without a key, and the chat flow SHALL NOT fail with HTTP 500 for the missing key.
+
 #### Scenario: Missing API key
 
 - **WHEN** the `LLM_API_KEY` environment variable is not set
@@ -273,6 +278,15 @@ The operational debug log entry and the LLM interaction log entry produced for e
 
 - **WHEN** `LLM_API_BASE_URL` is set to a non-default value (e.g., `http://vllm.internal:8000/v1`)
 - **THEN** the server SHALL send every upstream request to that base URL plus the transport path (`/responses` or `/chat/completions`) instead of the OpenRouter default
+
+#### Scenario: llmDefaults values and per-request merge
+- **WHEN** the server builds `llmDefaults` from an environment with the `LLM_*` variables unset or unparsable
+- **THEN** it SHALL use `LLM_MODEL` default `deepseek/deepseek-v4-pro`, `LLM_TEMPERATURE` default `0.7`, `LLM_FREQUENCY_PENALTY` default `0`, `LLM_PRESENCE_PENALTY` default `1.5`, `LLM_TOP_K` default `20`, `LLM_TOP_P` default `0.8`, `LLM_REPETITION_PENALTY` default `1`, `LLM_MIN_P` default `0`, `LLM_TOP_A` default `1`, `LLM_REASONING_ENABLED` default `true`, `LLM_REASONING_EFFORT` default `"medium"`, and `LLM_MAX_COMPLETION_TOKENS` default `null`
+- **AND** merging SHALL happen per request, so an edited `_config.json` takes effect on the next chat without a server restart
+
+### Requirement: LLM configuration resolution
+
+The server SHALL resolve the effective LLM configuration for each chat request by merging an env-derived `llmDefaults` object with the target story's validated `_config.json` overrides, per request. Only the whitelisted keys SHALL be honoured, a value whose type does not match the whitelist SHALL fail the request with an RFC 9457 Problem Details error, and a per-story `maxCompletionTokens: null` SHALL explicitly override a non-null env default.
 
 #### Scenario: Custom env sampling parameters apply as defaults
 
@@ -306,6 +320,10 @@ The operational debug log entry and the LLM interaction log entry produced for e
 
 - **WHEN** a client sends a request with path parameters containing `..` or other traversal sequences
 - **THEN** the server SHALL reject the request with HTTP 400
+
+### Requirement: Reasoning request configuration
+
+The upstream chat/completions request body SHALL include a `reasoning` object unless `LLM_REASONING_OMIT` is `true`, in which case the key SHALL be absent entirely and the deployment-level switch SHALL NOT be exposed in `_config.json`. With `reasoningEnabled` true the body SHALL carry `{ enabled: true, effort: <reasoningEffort> }`, and with it false `{ enabled: false }` with no `effort` property.
 
 #### Scenario: Reasoning block defaults applied when no overrides are present
 
@@ -363,6 +381,14 @@ The operational debug log entry and the LLM interaction log entry produced for e
 - **GIVEN** env defaults `reasoningEnabled = true` and `reasoningEffort = "xhigh"`, and the target story's `_config.json` contains `{ "reasoningEnabled": null, "reasoningEffort": null }`
 - **WHEN** a chat request targets that story
 - **THEN** the upstream chat completion request body SHALL contain `reasoning: { "enabled": true, "effort": "xhigh" }` (both nulls are dropped during validation, falling through to the defaults)
+
+#### Scenario: camelCase fields map to OpenAI snake_case
+- **WHEN** the merged configuration is serialized into the upstream request body
+- **THEN** `frequencyPenalty` SHALL become `frequency_penalty`, `presencePenalty` → `presence_penalty`, `topK` → `top_k`, `topP` → `top_p`, `repetitionPenalty` → `repetition_penalty`, `minP` → `min_p`, `topA` → `top_a`, and `maxCompletionTokens` → `max_completion_tokens`
+
+### Requirement: Request body mapping and request logging
+
+The merged configuration SHALL populate the upstream request body, and `max_completion_tokens` SHALL appear only when the merged `maxCompletionTokens` is a positive safe integer, being omitted entirely when it is `null` so the provider applies its own default. The operational debug log and LLM interaction log SHALL record the resolved `reasoningEnabled`, `reasoningEffort`, and `maxCompletionTokens` together with an optional `reasoningLength` character count of streamed reasoning.
 
 #### Scenario: Default model is deepseek-v4-pro when LLM_MODEL is unset
 
@@ -422,6 +448,10 @@ The operational debug log entry and the LLM interaction log entry produced for e
 - **THEN** both the operational debug log entry (`LLM request payload`) and the LLM interaction log entry (`LLM request`, with the value nested under `parameters`) SHALL include the resolved `maxCompletionTokens` value alongside the existing sampler parameters
 - **AND** that value SHALL be either a positive safe integer or the JSON literal `null`, matching the merged `LlmConfig` field type
 
+### Requirement: Upstream error diagnostics and app attribution
+
+A non-2xx upstream status SHALL be reported with the upstream response body (truncated when very large) in both the operational log entry and the `detail` field of the RFC 9457 Problem Details response, so a strict provider rejecting the `reasoning` field is diagnosable end to end. Every chat request SHALL also carry the hard-coded OpenRouter app-attribution headers from a single module-level frozen constant in `writer/lib/chat-llm-fetch.ts`, which SHALL NOT be configurable at runtime.
+
 #### Scenario: Upstream provider rejection surfaces the response body
 
 - **GIVEN** a custom `LLM_API_BASE_URL` whose backend rejects the `reasoning` field with HTTP 400 and a JSON body `{"error":"unknown field: reasoning"}`
@@ -439,6 +469,10 @@ The operational debug log entry and the LLM interaction log entry produced for e
 - **WHEN** a chat request is dispatched
 - **THEN** the upstream `fetch` call SHALL still carry the three hard-coded attribution headers with the documented values
 
+### Requirement: Request cancellation via AbortSignal
+
+The upstream `fetch` call SHALL accept an optional `signal: AbortSignal` forwarded directly to `fetch()`. Aborts SHALL be discriminated by inspecting `signal?.aborted === true` rather than the thrown error's class or `name`, so the abort branch (close chapter file, log, throw `ChatAbortError`) runs for any reason value. The HTTP route SHALL pass `c.req.raw.signal` and the WebSocket route a per-request `AbortController.signal`.
+
 #### Scenario: Abort during initial fetch resolution returns 499 (HTTP)
 
 - **GIVEN** an HTTP `POST /api/stories/:series/:name/chat` request whose underlying TCP connection is closed by the client before the upstream `fetch()` resolves
@@ -450,6 +484,10 @@ The operational debug log entry and the LLM interaction log entry produced for e
 - **GIVEN** an HTTP chat request that has streamed N content deltas to the chapter file
 - **WHEN** the request signal is aborted while `await reader.read()` is pending in the SSE loop
 - **THEN** `executeChat()` SHALL throw `ChatAbortError`, the chapter file SHALL retain the leading user-message block plus exactly the N deltas already written, and the LLM interaction log SHALL include one entry with `aborted: true`
+
+### Requirement: Mid-stream provider error detection
+
+The SSE parser SHALL detect mid-stream provider errors by inspecting `parsed.error` (any non-null object) and `parsed.choices?.[0]?.finish_reason === "error"` on each `data:` payload. On either signal it SHALL log one LLM-interaction-log entry with `errorCode: "stream-error"`, close the chapter file preserving partial content, and throw `ChatError("llm-stream", <provider message>, 502)`. Such errors SHALL NOT be silently swallowed.
 
 #### Scenario: Mid-stream error chunk surfaces as RFC 9457 502
 
@@ -506,13 +544,9 @@ The writer backend SHALL expose `GET /api/auth/verify` that returns `{ "ok": tru
 - **THEN** the server SHALL return HTTP 200 with `{ "ok": true }`
 
 ### Requirement: Rate limiting
-The server SHALL enforce request rate limits on API routes using fixed-window counters. Rate limits are relaxed for single-user deployment scenarios. Four rate-limit tiers SHALL be configured:
-- **Global API**: 300 requests per minute on all `/api` routes
-- **Auth verify**: 30 requests per minute on `/api/auth/verify`
-- **Chat endpoint**: 30 requests per minute on `/api/stories/:series/:name/chat`
-- **Preview prompt**: 60 requests per minute on `/api/stories/:series/:name/preview-prompt`
 
-Stricter per-endpoint limits SHALL take precedence over the global limit. When a rate limit is exceeded, the server SHALL return HTTP 429 with a Problem Details JSON body.
+The server SHALL enforce request rate limits on API routes using fixed-window counters across four tiers: a global limit of 300 requests per minute on all `/api` routes, 30 per minute on `/api/auth/verify`, 30 per minute on `/api/stories/:series/:name/chat`, and 60 per minute on `/api/stories/:series/:name/preview-prompt`. Stricter per-endpoint limits SHALL take precedence over the global limit, and an exceeded limit SHALL return HTTP 429 with a Problem Details JSON body.
+
 
 #### Scenario: Global rate limit enforced
 - **WHEN** a client exceeds 300 requests per minute to `/api` routes
@@ -573,7 +607,8 @@ The server SHALL log security-relevant events including: failed authentication a
 
 ### Requirement: Plugin loader initialization
 
-The writer backend SHALL initialize the plugin loader at server startup, before any HTTP routes are mounted. The loader SHALL scan the built-in plugin directory (`plugins/`) and an optional external plugin directory specified by the `PLUGIN_DIR` environment variable. For each discovered plugin, the loader SHALL read the plugin manifest (JSON or YAML), validate its structure, register the plugin in the plugin registry, and call the plugin's `init` lifecycle hook. If a plugin fails to load (invalid manifest, missing required fields, init error), the server SHALL log a warning and continue loading remaining plugins. The server SHALL NOT crash due to a single plugin failure.
+The writer backend SHALL initialize the plugin loader at server startup. The loader SHALL scan the built-in `plugins/` directory and an optional external directory named by the `PLUGIN_DIR` environment variable, and for each discovered plugin SHALL read its JSON or YAML manifest, validate its structure, register it in the plugin registry, and call its `init` lifecycle hook. A plugin that fails to load SHALL NOT crash the server.
+
 
 #### Scenario: Built-in plugins loaded at startup
 - **WHEN** the server starts and the `plugins/` directory contains valid plugin manifests
@@ -597,22 +632,8 @@ The writer backend SHALL initialize the plugin loader at server startup, before 
 
 ### Requirement: Dynamic template variable collection from plugins
 
-The `PluginManager` SHALL support collecting dynamic template variables from plugin backend modules. Plugin modules MAY export a `getDynamicVariables(context)` function. During template rendering, the `PluginManager` SHALL call each module's `getDynamicVariables` with a `DynamicVariableContext` object and merge the returned `Record<string, unknown>` into the Vento template context.
+The `PluginManager` SHALL collect dynamic template variables from plugin backend modules that export `getDynamicVariables(context)`, calling each during template rendering with a `DynamicVariableContext` and merging the returned `Record<string, unknown>` into the Vento template context. The context SHALL be derived from data already materialized by `buildPromptFromStory()` in `writer/lib/story.ts` and SHALL be a plain serializable object.
 
-The `DynamicVariableContext` SHALL include the following read-only fields, all derived from data already materialized by `buildPromptFromStory()` in `writer/lib/story.ts`:
-
-- `series: string` — the series identifier for the current request.
-- `name: string` — the story identifier for the current request.
-- `storyDir: string` — the absolute path to the story directory on disk.
-- `userInput: string` — the raw user message that triggered this prompt build (the `message` argument of `buildPromptFromStory`); the empty string when the caller is the preview route and no message was supplied.
-- `chapterNumber: number` — the 1-based number of the chapter that a subsequent write would target, computed by the shared `resolveTargetChapterNumber()` helper using the "reuse the last empty chapter file, otherwise use max(existing) + 1" rule; `1` when the story directory has no chapter files.
-- `previousContent: string` — the unstripped content of the chapter immediately preceding `chapterNumber`; the empty string when no such chapter exists.
-- `isFirstRound: boolean` — `true` when every existing chapter on disk is blank (matches the existing `isFirstRound` value already computed in `buildPromptFromStory`).
-- `chapterCount: number` — the total number of `NNN.md` chapter files on disk, including any empty trailing file.
-
-The context SHALL be a plain serializable object: it SHALL NOT contain functions, file handles, streams, API keys, or `AppConfig`.
-
-The collision policy is unchanged: variables whose names collide with `#CORE_TEMPLATE_VARS` (`previous_context`, `user_input`, `isFirstRound`, `series_name`, `story_name`, `plugin_fragments`) are rejected with a warning, and for inter-plugin collisions the first-loaded plugin's value wins.
 
 #### Scenario: Plugin provides dynamic variables with rich context
 - **WHEN** a plugin backend module exports `getDynamicVariables`
@@ -644,11 +665,19 @@ The collision policy is unchanged: variables whose names collide with `#CORE_TEM
 - **WHEN** two or more plugins export `getDynamicVariables` returning overlapping variable names
 - **THEN** the first-loaded plugin's value SHALL be kept for the conflicting key
 - **AND** a warning SHALL be logged for the conflict
+- **AND** conflicts with `#CORE_TEMPLATE_VARS` (`CORE_TEMPLATE_VARS`) SHALL be rejected with a warning instead of being merged
 
 #### Scenario: Context excludes infrastructure objects
 - **WHEN** a plugin's `getDynamicVariables` is invoked
 - **THEN** the context object SHALL contain only the eight documented string/number/boolean fields
 - **AND** it SHALL NOT expose `AppConfig`, environment variables, `AbortSignal`, the Hono `Context`, file handles, or any function reference
+
+#### Scenario: DynamicVariableContext field contract
+- **WHEN** the `PluginManager` calls a plugin's `getDynamicVariables(context)`
+- **THEN** the context object SHALL expose `series: string`, `name: string`, `storyDir: string`, `userInput: string`, `chapterNumber: number`, `previousContent: string`, `isFirstRound: boolean`, and `chapterCount: number` as read-only fields
+- **AND** `chapterNumber` SHALL be computed by the shared `resolveTargetChapterNumber()` helper using the "reuse the last empty chapter file, otherwise use max(existing) + 1" rule, and `userInput` SHALL be the empty string when the preview route supplies no message
+- **AND** a plugin module `MAY` export `getDynamicVariables(context)`; during template rendering the `PluginManager` SHALL call each such module with the `DynamicVariableContext` and merge the returned `Record<string, unknown>` into the Vento template context
+- **AND** variable names colliding with `#CORE_TEMPLATE_VARS` (`previous_context`, `user_input`, `isFirstRound`, `series_name`, `story_name`, `plugin_fragments`) SHALL be rejected with a warning, the collision list being the `CORE_TEMPLATE_VARS` constant
 
 ### Requirement: Core parameter declarations
 
@@ -702,7 +731,8 @@ The `PluginModule` interface in `writer/types.ts` SHALL declare `getDynamicVaria
 
 ### Requirement: Prompt preview endpoint
 
-The writer backend SHALL expose `POST /api/stories/:series/:name/preview-prompt` that returns the fully rendered prompt without sending it to the LLM API. The request body SHALL accept an optional `message` field (the simulated user message; empty string if absent) and an optional `template` field (an unsaved template override from the Prompt Editor; falls back to the file at `PROMPT_FILE` when absent). The endpoint SHALL execute the same prompt construction pipeline (including the `prompt-assembly` hook for plugin prompt fragments and dynamic plugin variables) and return the assembled `messages: ChatMessage[]` array as JSON. This endpoint is protected by the same `verifyPassphrase` middleware as all other API routes. The `variables` response field SHALL NOT contain `status_data` as a separate core variable; if the state plugin is loaded, `status_data` will be present in the rendered output via the plugin's dynamic variables. The legacy `prompt: string` response field is REMOVED.
+The writer backend SHALL expose `POST /api/stories/:series/:name/preview-prompt` behind the same `verifyPassphrase` middleware as the other API routes, returning the fully rendered prompt without sending it to the LLM API. The body SHALL accept an optional `message` field (the simulated user message, empty string when absent) and an optional `template` override, falling back to the file at `PROMPT_FILE`. The endpoint SHALL return the assembled `messages: ChatMessage[]` array as JSON.
+
 
 #### Scenario: Preview prompt for a story
 - **WHEN** a client sends `POST /api/stories/:series/:name/preview-prompt` with a valid passphrase
@@ -726,9 +756,8 @@ The writer backend SHALL expose `POST /api/stories/:series/:name/preview-prompt`
 
 ### Requirement: Plugin API endpoints
 
-The writer backend SHALL expose `GET /api/plugins` that returns a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `type` (full-stack, prompt-only, frontend-only, hook-only), `enabled` status, and the verbatim `hooks` declaration array from the plugin's manifest (an array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability). When the plugin's manifest omits the `hooks` field entirely, the entry SHALL include `hooks: []`. This endpoint is protected by the same `verifyPassphrase` middleware as all other API routes.
+The writer backend SHALL expose `GET /api/plugins`, protected by the same `verifyPassphrase` middleware as all other API routes, returning a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `type` (full-stack, prompt-only, frontend-only, or hook-only), `enabled` status, and the verbatim manifest `hooks` declaration array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability, defaulting to `hooks: []` when the manifest omits that field.
 
-The `hooks` field in this response SHALL represent the plugin's manifest declarations, NOT the runtime-registered handler set. Runtime registration facts (per-handler priority, `errorCount`, the actual set of stages on which the plugin called `register(...)`) are exposed only via `GET /api/plugin-introspection/hooks` in the `hook-inspector` capability. Consumers comparing manifest declarations against runtime facts SHALL fetch both endpoints.
 
 #### Scenario: List all loaded plugins
 - **WHEN** a client sends `GET /api/plugins` with a valid passphrase
@@ -745,6 +774,7 @@ The `hooks` field in this response SHALL represent the plugin's manifest declara
 #### Scenario: hooks field is NOT runtime registration data
 - **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}]` and the plugin's `register(ctx)` registers a `prompt-assembly` handler at runtime priority 75
 - **THEN** the `/api/plugins` entry for this plugin SHALL show only the manifest declaration; runtime priority and `errorCount` SHALL only be discoverable via `GET /api/plugin-introspection/hooks`
+- **AND** runtime facts such as per-handler priority, `errorCount`, and the actual stages on which the plugin called `register(...)` SHALL be exposed only via `GET /api/plugin-introspection/hooks` in the `hook-inspector` capability
 
 #### Scenario: No plugins loaded
 - **WHEN** no plugins are loaded (empty `plugins/` directory and no `PLUGIN_DIR`)
@@ -752,12 +782,8 @@ The `hooks` field in this response SHALL represent the plugin's manifest declara
 
 ### Requirement: Per-story LLM config REST endpoints
 
-The server SHALL expose two authenticated routes for managing per-story LLM overrides:
+The server SHALL expose two authenticated routes for managing per-story LLM overrides: `GET /api/:series/:name/config`, returning the story's validated overrides or `{}` when `_config.json` is absent, and `PUT /api/:series/:name/config`, which validates a JSON body against the LLM parameter whitelist and persists it to `playground/<series>/<story>/_config.json`. Both routes SHALL be authenticated, rate limited, and resolved through `safePath()`.
 
-- `GET /api/:series/:name/config` SHALL return the story's validated overrides as a JSON object, or `{}` when `_config.json` does not exist.
-- `PUT /api/:series/:name/config` SHALL accept a JSON object body, validate it against the LLM parameter whitelist (`model`, `temperature`, `frequencyPenalty`, `presencePenalty`, `topK`, `topP`, `repetitionPenalty`, `minP`, `topA`, `reasoningEnabled`, `reasoningEffort`), strip unknown keys as well as `null` / `undefined` values, and persist the normalised object to `playground/<series>/<story>/_config.json`. The target story directory MUST already exist before the PUT; if it does not, the server SHALL respond with HTTP 404 Problem Details and SHALL NOT create the directory or the file.
-
-Both routes SHALL sit behind the existing `X-Passphrase` auth middleware, SHALL be subject to the existing global rate limiter, and SHALL resolve `:series` and `:name` through the existing `safePath()` helper. Error responses SHALL use RFC 9457 Problem Details. These routes SHALL NOT collide with the existing public `GET /api/config` endpoint.
 
 #### Scenario: GET returns empty object when file is absent
 
@@ -769,6 +795,7 @@ Both routes SHALL sit behind the existing `X-Passphrase` auth middleware, SHALL 
 
 - **WHEN** an authenticated client issues `PUT /api/:series/:name/config` with body `{ "temperature": 0.9, "topK": 5, "unknown": "x" }`
 - **THEN** the server SHALL write `{ "temperature": 0.9, "topK": 5 }` to `_config.json` and respond HTTP 200 with the persisted object
+- **AND** unknown keys as well as `null` / `undefined` values SHALL be stripped before persisting
 
 #### Scenario: PUT rejects wrong-type value
 
@@ -803,7 +830,8 @@ Both routes SHALL sit behind the existing `X-Passphrase` auth middleware, SHALL 
 
 ### Requirement: Token usage persistence in chat execution
 
-`executeChat()` in `writer/lib/chat-shared.ts` SHALL, on successful completion, append a `TokenUsageRecord` (shape defined in the `token-usage-tracking` capability) to `playground/<series>/<story>/_usage.json` via the helper `appendUsage()` in a new `writer/lib/usage.ts` module, provided the captured `tokenUsage` has non-null `prompt`, `completion`, and `total` values. Aborted or errored generations SHALL NOT append records. Failures during the append SHALL be logged and swallowed so the chat result is still returned to the client. The returned `ChatResult` SHALL gain an optional field `usage: TokenUsageRecord | null` populated from the appended record (or `null` when none was appended).
+`executeChat()` in `writer/lib/chat-shared.ts` SHALL, on successful completion, append a `TokenUsageRecord` (shape defined in `token-usage-tracking`) to `playground/<series>/<story>/_usage.json` via the helper `appendUsage()` in a new `writer/lib/usage.ts`, provided the captured `tokenUsage` has non-null `prompt`, `completion`, and `total` values. The returned `ChatResult` SHALL gain an optional `usage: TokenUsageRecord | null` field.
+
 
 #### Scenario: Successful generation appends a record and returns it
 - **GIVEN** `executeChat()` runs with upstream usage `{ prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }`
@@ -822,7 +850,8 @@ Both routes SHALL sit behind the existing `X-Passphrase` auth middleware, SHALL 
 
 ### Requirement: `GET /api/stories/:series/:name/usage` route registration
 
-The backend SHALL register `GET /api/stories/:series/:name/usage` via a new `registerUsageRoutes(app, deps)` in `writer/routes/usage.ts`, wired from `writer/app.ts` behind the existing auth + rate-limit middleware. The handler SHALL validate `:series`/`:name` via `safePath()` (rejecting underscore-prefixed and traversing paths), read the ledger via `readUsage()`, compute totals via `computeTotals()`, and return `{ records, totals }` as HTTP 200 JSON. Absent ledger SHALL yield an empty-but-valid response; malformed ledger SHALL be treated as empty (the backup behaviour in `appendUsage()` is the single source of truth for recovery).
+The backend SHALL register `GET /api/stories/:series/:name/usage` via a new `registerUsageRoutes(app, deps)` in `writer/routes/usage.ts`, wired from `writer/app.ts` behind the existing auth and rate-limit middleware. The handler SHALL validate `:series` and `:name` via `safePath()`, read the ledger via `readUsage()`, compute totals via `computeTotals()`, and return `{ records, totals }` as HTTP 200 JSON. An absent or malformed ledger SHALL be treated as empty.
+
 
 #### Scenario: Route is mounted behind auth
 - **WHEN** a client calls `GET /api/stories/<series>/<name>/usage` without a valid `X-Passphrase`
@@ -839,17 +868,15 @@ The backend SHALL register `GET /api/stories/:series/:name/usage` via a new `reg
 
 ### Requirement: LLM defaults exposure endpoint
 
-The server SHALL register an authenticated `GET /api/llm-defaults` route that returns the env-derived `llmDefaults` filtered to exactly the keys allowed in the per-story `_config.json` whitelist. The route SHALL be registered under the same `X-Passphrase`-checking middleware as the per-story config routes; an unauthenticated request SHALL be rejected with HTTP 401 and a Problem Details body, exactly mirroring the existing per-story config route's auth behaviour.
+The server SHALL register an authenticated `GET /api/llm-defaults` route that returns the env-derived `llmDefaults` filtered to exactly the keys allowed in the per-story `_config.json` whitelist. Every whitelisted key SHALL be present and well-typed, and the response SHALL include no other key, so the full `LlmConfig` object and its secrets are never serialized. The endpoint SHALL take no URL parameters and SHALL not consult per-story config.
 
-The response body SHALL be a JSON object whose top-level keys are exactly the per-story `_config.json` whitelist: `model`, `temperature`, `frequencyPenalty`, `presencePenalty`, `topK`, `topP`, `repetitionPenalty`, `minP`, `topA`, `reasoningEnabled`, `reasoningEffort` (and `maxCompletionTokens` once that field is added to the whitelist by the `update-llm-defaults-and-completion-tokens` change). Every key SHALL be present and well-typed: `model` SHALL be a non-empty string, `reasoningEnabled` SHALL be a boolean, `reasoningEffort` SHALL be one of the literal `REASONING_EFFORTS` values, every other listed key SHALL be a finite number (positive safe integer for `maxCompletionTokens` once added). The response SHALL NOT include any other key — in particular the route handler SHALL NOT serialize the entire `LlmConfig` object, and SHALL NOT leak `LLM_API_BASE_URL`, `LLM_API_KEY`, `PASSPHRASE`, `BACKGROUND_IMAGE`, `PROMPT_FILE`, `LOG_LEVEL`, `LOG_FILE`, `LLM_LOG_FILE`, or any other non-whitelist field.
-
-The endpoint SHALL NOT depend on any URL parameters and SHALL NOT consult any per-story config — it returns the env defaults only, identical for every authenticated client.
 
 #### Scenario: Authenticated client receives whitelist-shaped defaults
 
 - **GIVEN** the server is started with `LLM_MODEL=deepseek/deepseek-v4-pro`, `LLM_TEMPERATURE=0.1`, `LLM_REASONING_ENABLED=true`, `LLM_REASONING_EFFORT=high`, and the remaining `LLM_*` env vars at their defaults
 - **WHEN** an authenticated client sends `GET /api/llm-defaults` with a valid `X-Passphrase` header
 - **THEN** the server SHALL respond `200 OK` with a JSON body containing exactly the per-story whitelist keys, including `model: "deepseek/deepseek-v4-pro"`, `temperature: 0.1`, `reasoningEnabled: true`, `reasoningEffort: "high"`, AND no other keys
+- **AND** `reasoningEffort` SHALL be one of the literal `REASONING_EFFORTS` values
 
 #### Scenario: Unauthenticated request is rejected
 
@@ -874,25 +901,24 @@ The endpoint SHALL NOT depend on any URL parameters and SHALL NOT consult any pe
 
 ### Requirement: Continue endpoint resumes generation in place
 
-The server SHALL expose `POST /api/stories/:series/:name/chat/continue` as a sibling route to the existing `POST /api/stories/:series/:name/chat`. The endpoint SHALL:
+The server SHALL expose `POST /api/stories/:series/:name/chat/continue` as a sibling of the chat route. The endpoint SHALL invoke `executeContinue()` from `writer/lib/chat-shared.ts`, passing `c.req.raw.signal` as the abort signal. It SHALL append each delta to the existing chapter tail and return the JSON `{ chapter, content, usage }` envelope, where `content` is the full updated chapter taken from `chapterContentAfter` and `chapter` is the extended chapter number.
 
-1. Apply the existing `validateParams` middleware for path-traversal safety on `:series` and `:name`.
-2. Apply the existing per-passphrase rate limiter that already guards `POST /chat`.
-3. Require no JSON body fields. The endpoint SHALL accept (and ignore) any JSON body, including empty (`{}`) or absent.
-4. Invoke `executeContinue()` from `writer/lib/chat-shared.ts` (see the `continue-last-chapter` capability for the full contract), passing `c.req.raw.signal` as the abort signal so that HTTP client disconnect propagates to the upstream LLM fetch.
-5. Stream the response identically to `POST /chat`: the chapter file SHALL receive each delta in real time (appended to the existing tail), and the HTTP response body SHALL be the JSON `{ chapter, content, usage }` envelope used by the existing chat route. The response `content` field SHALL be **the full updated chapter** — semantically equal to the original pre-continue chapter bytes concatenated with all bytes appended during this stream (post-transform, e.g. after `<think>` framing). Implementations SHALL produce this value by reading `chapterContentAfter` from the `streamLlmAndPersist()` return value (which is itself populated by re-reading the chapter file from disk after the stream completes), and SHALL NOT use the `content` field of that return value (which contains only the newly generated bytes by the existing `streamLlmAndPersist` contract). `chapter` is the chapter number that was extended.
-6. Translate `executeContinue()` errors to HTTP responses identically to `POST /chat`:
-   - `ChatAbortError` → HTTP 499 RFC 9457 Problem Details `{ title: "Client Closed Request", status: 499, detail: "Generation aborted by client" }`.
-   - `ChatError` → HTTP `httpStatus` with Problem Details `{ title: ERROR_TITLES[code] | "Internal Server Error", status: httpStatus, detail: <ChatError.message> }`. The existing `ERROR_TITLES` map already covers `"no-chapter"` (`"Bad Request"`), `"no-content"` (`"Bad Gateway"`), `"concurrent"` (`"Conflict"`), and `"llm-stream"` (`"Bad Gateway"`); no new entries are required for the continue route. **However**, when `executeContinue()` raises `ChatError("no-content", "Latest chapter is empty; nothing to continue", 400)`, the HTTP route SHALL respond with status 400 (carried by `ChatError.httpStatus`), which means the existing 400 status SHALL pair with the existing `"Bad Gateway"` title. Clients MUST treat the `detail` field as authoritative; the title is a coarse classification.
-   - Unknown errors → HTTP 500 Problem Details (existing fallback).
-
-The continue route SHALL NOT pass a `template` field to `executeContinue()`. The server-side prompt build SHALL always use the resolved `playground/_prompts/system.md` (or default `system.md`) — there is no per-request template override for the continue path. (Rationale: the Continue button is invoked from the reading flow, not from the prompt-editor preview flow, and the existing prompt-editor preview uses the dedicated `POST /api/prompt` endpoint rather than the chat route.)
 
 #### Scenario: Successful continue via HTTP
 
 - **GIVEN** a story whose latest chapter is non-empty with on-disk bytes `B0`
 - **WHEN** the client sends `POST /api/stories/s1/n1/chat/continue` with auth headers (and any body, including empty), and the upstream LLM streams continuation bytes that, after server-side transforms, are appended to the chapter as `B1`
 - **THEN** the server SHALL stream the LLM continuation, append each delta to the latest chapter file, AND respond HTTP 200 with body `{ chapter: <n>, content: C, usage: <TokenUsageRecord | null> }` where `C` is byte-for-byte equal to the chapter file contents read from disk after the stream completes (i.e. `C === B0 + B1`)
+
+#### Scenario: Continue dispatch reuses shared helpers and error taxonomy
+- **WHEN** the continue route handles `POST /api/stories/:series/:name/chat/continue`
+- **THEN** it SHALL invoke `executeContinue()` from `writer/lib/chat-shared.ts` (see the `continue-last-chapter` capability) and read `chapterContentAfter` from the `streamLlmAndPersist()` return value rather than its `content` field, which holds only the newly generated bytes
+- **AND** a `ChatError` SHALL be serialized as `{ title: ERROR_TITLES[code] | "Internal Server Error", status: httpStatus, detail: <ChatError.message> }`, using `ChatError.httpStatus` for the status
+- **AND** the existing `ERROR_TITLES` map SHALL already cover `"no-chapter"` (`"Bad Request"`), `"no-content"` (`"Bad Gateway"`), `"concurrent"` (`"Conflict"`), and `"llm-stream"` (`"Bad Gateway"`), so no new titles are required
+
+### Requirement: Continue endpoint error translation
+
+Continue-route failures SHALL be translated exactly like `POST /chat`: `ChatAbortError` SHALL become HTTP 499 with Problem Details `{ title: "Client Closed Request", status: 499, detail: "Generation aborted by client" }`, a `ChatError` SHALL respond with its `httpStatus` and `{ title: ERROR_TITLES[code] | "Internal Server Error", status, detail: <ChatError.message> }`, and unknown errors SHALL become HTTP 500 Problem Details. No new `ERROR_TITLES` entries SHALL be required.
 
 #### Scenario: Continue refused with no chapters
 
@@ -924,6 +950,10 @@ The continue route SHALL NOT pass a `template` field to `executeContinue()`. The
 - **WHEN** the SSE parser detects the error chunk
 - **THEN** the server SHALL respond HTTP 502 with Problem Details `{ title: "Bad Gateway", status: 502, detail: "<provider message>" }`, AND the chapter file SHALL retain the bytes appended before the error chunk
 
+### Requirement: Continue endpoint middleware and template policy
+
+The continue route SHALL apply the existing `validateParams` middleware for path-traversal safety on `:series` and `:name` and the existing per-passphrase rate limiter that already guards `POST /chat`. It SHALL NOT pass a `template` field to `executeContinue()`: the prompt build SHALL always use the resolved `playground/_prompts/system.md` (or the default `system.md`), because Continue is invoked from the reading flow rather than the prompt-editor preview flow.
+
 #### Scenario: Path traversal on continue is rejected
 
 - **GIVEN** a request `POST /api/stories/..%2F..%2Fetc/chat/continue` (or any series / name that fails `validateParams`)
@@ -952,3 +982,12 @@ The writer backend SHALL register `GET /api/themes` and `GET /api/themes/:id` fr
 - **GIVEN** `THEME_DIR` points at a directory containing `default.toml`, `light.toml`, `dark.toml`
 - **WHEN** the server has finished initialising
 - **THEN** the in-memory theme index SHALL contain three entries keyed by id, and `GET /api/themes` SHALL return all three
+
+#### Scenario: Continue accepts any request body
+- **WHEN** a client sends `POST /api/stories/:series/:name/chat/continue` with no body, `{}`, or arbitrary JSON
+- **THEN** the server SHALL ignore the body and proceed with the continue, because no request fields are required
+
+#### Scenario: Continue ignores template overrides
+- **WHEN** a client sends a `template` field in the continue request body
+- **THEN** the server SHALL ignore it and build the prompt from the resolved `playground/_prompts/system.md` (or the default `system.md`)
+- **AND** the prompt-editor preview SHALL keep using the dedicated `POST /api/prompt` endpoint rather than the chat route, which is why the continue path has no per-request template override

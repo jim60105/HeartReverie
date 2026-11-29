@@ -8,24 +8,7 @@ Hook system architecture that allows plugins to subscribe to ordered lifecycle s
 
 ### Requirement: Hook stages
 
-The hook system SHALL define the following ordered hook stages that plugins can subscribe to:
-- `prompt-assembly`: Invoked during prompt construction — plugins can modify the `previousContext` array (e.g., replace full chapter text with summaries). The context object SHALL include a mutable `previousContext` (array of strings) field, a `rawChapters` (array of strings containing unstripped chapter content) field, `storyDir` (string), `series` (string), `name` (string), and `correlationId` (non-empty string — a UUID generated at the entry of `executeChat()` / `executeContinue()` and threaded through `buildPromptFromStory()` / `buildContinuePromptFromStory()`; this same UUID SHALL be reused unchanged for the eventual `pre-llm-fetch` dispatch produced by the same chat request).
-- `pre-llm-fetch`: Invoked once per generation, dispatched from `streamLlmAndPersist()` in `writer/lib/chat-shared.ts` immediately before the first upstream transport attempt's `fetch(...)` (URL built from `config.LLM_API_BASE_URL` per the `llm-api-transport` capability), after the request body has been fully constructed. The context object SHALL include `correlationId` (non-empty string — **the same** UUID that was passed into the `prompt-assembly` context for this request, propagated from `executeChat()` / `executeContinue()` through to `streamLlmAndPersist()`), `messages` (the final `ChatMessage[]` to be serialised), `model` (string), `requestMetadata` (`Readonly<Record<string, unknown>>` carrying the upstream sampler/control knobs including `stream`, `model`, and the same keys as the first attempt's request body minus `messages`/`input`), `transport` (`"responses" | "chat-completions"`, the first planned attempt's transport), `storyDir` (string), `series` (string), `name` (string), and `writeMode` (`{ kind: string }` discriminating `"write-new-chapter"`, `"append-to-existing-chapter"`, `"continue-last-chapter"`, or `"replace-last-chapter"`). The stage is **observation-only** — handlers SHALL NOT influence the outgoing HTTP request; mutating any field of `context` SHALL NOT change the bytes posted upstream. Only the `messages` array and the `requestMetadata` object SHALL be deep-cloned and deep-frozen (`deepFreeze(structuredClone(...))`) at the dispatch site; any handler attempt to mutate either of those two fields (including any nested element/property) SHALL therefore throw a `TypeError` under strict mode. The remaining top-level context fields (`model`, `writeMode`, `correlationId`, `storyDir`, `series`, `name`) SHALL NOT be deep-frozen; handlers MAY reassign them locally, but such reassignment is purely observational — it SHALL NOT change the bytes posted upstream, and the dispatcher provides NO peer-isolation guarantee for these fields between parallel handlers (handlers MUST NOT depend on peer handlers leaving them untouched). This freeze invariant on `messages` and `requestMetadata` makes the `readOnly: true` contract runtime-enforced rather than convention-only for the fields that govern the outgoing request, and consequently the stage is **parallel-eligible** — the dispatcher SHALL accept `{ parallel: true, readOnly: true }` registrations for this stage (subject to the same `PARALLEL_ALLOWED` and `readOnly:true` rules that govern other parallel-eligible stages defined in the `hook-parallel-dispatch` capability). There is exactly one dispatch site; the hook is not re-dispatched on retry or transport fallback.
-- `response-stream`: Invoked once per content delta during streaming — plugins can observe or transform stream chunks as they arrive from the LLM. The context object SHALL include a mutable `chunk` (string) field, plus `correlationId`, `series`, `name`, `storyDir`, `chapterPath`, and `chapterNumber`. Handlers mutate `context.chunk` to transform or (by assigning `""`) drop the chunk.
-- `pre-write`: Invoked after OpenRouter response is confirmed but before chapter file writing — plugins can inject content to prepend to the chapter file (e.g., user message wrappers)
-- `post-response`: Invoked after the response stream completes — plugins can run side effects (e.g., state status update). The context object SHALL include `content`, `storyDir`, `series`, `name`, `rootDir`, an optional `source` (string discriminating the trigger; `"chat"` for normal chat completions and `"plugin-action"` for plugin-action runs), an optional `pluginName` (set when `source === "plugin-action"`), an optional `chapterPath` (set whenever a chapter file was written or appended to), an optional `chapterNumber` (number, set alongside `chapterPath`), and an optional `appendedTag` (set when `source === "plugin-action"` and the run appended a wrapped block). For `source === "plugin-action"` runs, `content` SHALL be the FULL chapter file content after the append (not the bare LLM response) so consumers see identical semantics whether the patch came from a normal chat completion or a plugin-action append.
-- `frontend-render`: Invoked during frontend rendering — plugins register tag extractors and custom renderers for LLM output tags
-- `notification`: Invoked when a WebSocket event or frontend action triggers a notification opportunity — plugins can call the notification composable to emit notifications to the user
-- `strip-tags`: Invoked during server-side chapter content stripping — plugins register tag names to strip from `previous_context` before prompt assembly
-- `chat:send:before`: Invoked in the frontend before a chat message leaves the browser — plugins can inspect and transform the outgoing message text by returning a replacement string from the handler. Dispatched from `useChatApi.sendMessage()` and `useChatApi.resendMessage()` strictly before the WebSocket `chat:send`/`chat:resend` message is sent OR before the HTTP POST body is serialised on the fallback path.
-- `chapter:render:after`: Invoked in the frontend at the end of `useMarkdownRenderer.renderChapter()`, after markdown parsing, DOMPurify sanitization, and placeholder reinjection have produced the final `RenderToken[]`. Plugins receive the tokens array by reference and can mutate it in place to add, remove, or decorate tokens. Dispatched once per chapter render, for every chapter (not just the last).
-- `chapter:dom:ready`: Invoked in the frontend AFTER Vue commits a chapter's `v-html` token render to the live DOM. Plugins receive a context object containing `container` (the chapter's root `HTMLElement`, e.g. `div.chapter-content`), `tokens` (the same `RenderToken[]` passed through `chapter:render:after`), `rawMarkdown` (the original chapter string), and `chapterIndex` (number, zero-based). Dispatched once on mount and on every subsequent render commit (e.g., when `tokens` change or `renderEpoch` bumps), for every chapter (not just the last). This stage is the canonical entry point for plugins that need to inspect, measure, or annotate live rendered DOM nodes (`Range` construction, `IntersectionObserver` attachment, computed-style reads, etc.) and MUST NOT be used for content mutation that would re-trigger a render commit cycle.
-- `chapter:dom:dispose`: Invoked in the frontend right before a `ChapterContent` instance is unmounted (e.g., navigation to a different route, story switch, or component teardown). Plugins receive a context object containing `container` (the same `HTMLElement` previously passed via `chapter:dom:ready`) and `chapterIndex` (number). Plugins SHALL use this to release any references they hold keyed by the container (e.g., `Range` objects registered against `Highlight` instances), preventing detached-DOM leaks across long sessions.
-- `story:switch`: Invoked in the frontend when the active story changes — dispatched from `useChapterNav.loadFromBackend()` after the new story's metadata is committed to module state but before chapter content is displayed. Plugins can reset or initialise per-story state.
-- `chapter:change`: Invoked in the frontend whenever the currently displayed chapter index changes — dispatched from `useChapterNav.navigateTo()`, `reloadToLast()`, and the route-watcher branches inside `initRouteSync()`. The hook SHALL also be dispatched once during initial story load (with `previousIndex: null`).
-- `action-button:click`: Invoked in the frontend when the user clicks a plugin-contributed button in `PluginActionBar`. The context object SHALL contain `buttonId` (string), `pluginName` (string identifying the plugin that owns the button), `series` (string), `name` (story name), `storyDir` (string), `lastChapterIndex` (number or null), and the curried helper functions `runPluginPrompt(promptFile, opts?)`, `notify(input)`, and `reload()`. The dispatcher SHALL only invoke handlers whose owning plugin matches `context.pluginName`, treat the stage as async (await all handler return values in priority order), keep the clicked button's qualified `pendingKey` (`${pluginName}:${buttonId}`) until the aggregate dispatch promise settles, and on any handler rejection surface a default error notification via the toast system unless the handler already emitted one.
-
-Each stage SHALL have a well-defined context object that handlers receive and can modify.
+The hook system SHALL define these backend hook stages: `prompt-assembly` (modify `previousContext` during prompt construction), `pre-llm-fetch` (observe the outgoing request once per generation), `response-stream` (transform each content delta), `pre-write` (prepend content before chapter writing), `post-response` (run side effects after the stream), and `strip-tags` (declare tag names to strip). Each stage SHALL pass handlers a well-defined context object.
 
 #### Scenario: Prompt-assembly stage invocation
 - **WHEN** the server constructs the system prompt for an LLM request
@@ -45,11 +28,12 @@ Each stage SHALL have a well-defined context object that handlers receive and ca
 
 #### Scenario: Pre-llm-fetch stage invocation
 - **WHEN** `streamLlmAndPersist()` has built the first attempt's `requestBody` (containing `messages` for Chat Completions or `input` for Responses, `model`, sampler knobs, and `stream: true`) and is about to call `fetch(<attempt URL>, { method: "POST", body: JSON.stringify(requestBody), ... })`
-- **THEN** the hook system SHALL invoke all `pre-llm-fetch` handlers via the standard two-bucket serial-first dispatch (serial-bucket entries in priority order, followed by the parallel bucket per the `hook-parallel-dispatch` contract), passing a context object containing `correlationId`, `messages`, `model`, `requestMetadata`, `storyDir`, `series`, `name`, and `writeMode`, and SHALL await both buckets before issuing the upstream `fetch(...)` call
+- **THEN** the hook system SHALL invoke all `pre-llm-fetch` handlers via the standard two-bucket serial-first dispatch (serial-bucket entries in priority order, followed by the parallel bucket per the `hook-parallel-dispatch` contract), passing a context object containing `correlationId`, `messages`, `model`, `requestMetadata`, `transport`, `storyDir`, `series`, `name`, and `writeMode`, and SHALL await both buckets before issuing the upstream `fetch(...)` call
+- **AND** `transport` SHALL be the first planned attempt's `"responses"` or `"chat-completions"`, and the dispatch SHALL occur immediately before the first upstream attempt, after the request body is fully constructed, with the attempt URL built from `config.LLM_API_BASE_URL` per the `llm-api-transport` capability
 
 #### Scenario: Pre-llm-fetch is observation-only
 - **WHEN** a `pre-llm-fetch` handler mutates `context.messages` (e.g., `context.messages.push(...)` or `context.messages = []`) or `context.requestMetadata`
-- **THEN** the bytes posted upstream SHALL be byte-for-byte identical to the no-handler case for that request, because (a) the engine uses the locally-built `requestBody` (not the dispatched context) for the actual fetch, and (b) the dispatched `messages` and `requestMetadata` are deep-frozen so the mutation itself throws a `TypeError` under strict mode
+- **THEN** the bytes posted upstream SHALL be byte-for-byte identical to the no-handler case for that request, because (a) the engine uses the locally-built `requestBody` (not the dispatched context) for the actual fetch, and (b) the dispatched `messages` and `requestMetadata` are deep-cloned and deep-frozen via `deepFreeze(structuredClone(...))` at the dispatch site, so the mutation itself throws a `TypeError` under strict mode
 
 #### Scenario: Pre-llm-fetch is parallel-eligible under readOnly contract
 - **WHEN** a plugin manifest declares `hooks: [{ stage: "pre-llm-fetch", parallel: true, readOnly: true }]` or a plugin calls `hooks.register("pre-llm-fetch", h, { parallel: true, readOnly: true })`
@@ -59,6 +43,24 @@ Each stage SHALL have a well-defined context object that handlers receive and ca
 #### Scenario: Pre-llm-fetch correlationId is non-empty
 - **WHEN** any `pre-llm-fetch` dispatch occurs
 - **THEN** `context.correlationId` SHALL be a non-empty string (the UUID generated on entry to `streamLlmAndPersist()`)
+
+#### Scenario: Pre-llm-fetch writeMode kinds
+- **WHEN** `pre-llm-fetch` dispatches
+- **THEN** `context.writeMode.kind` SHALL discriminate `"write-new-chapter"`, `"append-to-existing-chapter"`, `"continue-last-chapter"`, and `"replace-last-chapter"`
+
+#### Scenario: Hook stage context types are exactly specified
+- **WHEN** a backend handler receives a `pre-llm-fetch` context
+- **THEN** `messages` SHALL be the final `ChatMessage[]`, `requestMetadata` SHALL be `Readonly<Record<string, unknown>>` carrying the `sampler/control` knobs, `transport` SHALL be `"responses" | "chat-completions"`, and `writeMode` SHALL be `{ kind: string }`
+- **AND** the stage SHALL accept parallel registrations only where `PARALLEL_ALLOWED` permits, with `readOnly:true` registrations subject to the `hook-parallel-dispatch` rules
+- **AND** mutating a nested `element/property` of a frozen field SHALL throw just as mutating the top-level field does
+
+#### Scenario: Pre-llm-fetch has a single dispatch site
+- **WHEN** a generation is retried or falls back to another transport
+- **THEN** `pre-llm-fetch` SHALL NOT be re-dispatched; there SHALL be exactly one dispatch site per generation
+
+#### Scenario: Pre-llm-fetch top-level fields are observational and not peer-isolated
+- **WHEN** a `pre-llm-fetch` handler reassigns `context.model`, `context.writeMode`, `context.correlationId`, `context.storyDir`, `context.series`, or `context.name`
+- **THEN** the reassignment SHALL succeed locally without changing the bytes posted upstream, and the dispatcher SHALL provide NO peer-isolation guarantee for these fields between parallel handlers
 
 #### Scenario: Pre-write stage invocation
 - **WHEN** the OpenRouter API returns a valid streaming response and the server is about to write to the chapter file
@@ -75,26 +77,36 @@ Each stage SHALL have a well-defined context object that handlers receive and ca
 #### Scenario: Post-response stage invocation
 - **WHEN** the OpenRouter SSE stream completes and the full chapter content is available
 - **THEN** the hook system SHALL invoke all `post-response` handlers in priority order, passing `{ content, storyDir, series, name, rootDir, source, pluginName? }` for side effects such as status patching
+- **AND** `source` SHALL be `"chat"` for normal chat completions, `chapterPath` SHALL be set whenever a chapter file was written or appended to with `chapterNumber` set alongside it, and `appendedTag` SHALL be set when `source === "plugin-action"` and the run appended a wrapped block; for plugin-action runs, `content` SHALL be the FULL chapter file content after the append rather than the bare LLM response
 
 #### Scenario: Post-response source distinguishes plugin-action runs
 - **WHEN** the plugin-action route completes a streaming response and dispatches `post-response`
 - **THEN** the context SHALL set `source: "plugin-action"` and `pluginName` SHALL be set to the plugin name from the route URL so handlers can branch on the trigger
+
+#### Scenario: Post-response context for plugin-action append
+- **WHEN** a plugin-action run with `append: true` and `appendTag: "UpdateVariable"` completes successfully
+- **THEN** the `post-response` context SHALL include `source: "plugin-action"`, `pluginName`, `chapterPath`, `chapterNumber`, `appendedTag: "UpdateVariable"`, and `content` set to the full chapter file content AFTER the append
+
+#### Scenario: Strip-tags stage invocation
+- **WHEN** chapter content is loaded for prompt assembly and tag stripping is performed
+- **THEN** the hook system SHALL invoke `strip-tags` handlers to collect the union of tag names to strip before re-rendering chapter text into `previous_context`
+
+### Requirement: Frontend hook stages
+
+The hook system SHALL define these frontend hook stages: `frontend-render` (tag extractors and renderers), `chapter:render:after` (mutate the final `RenderToken[]`), `chapter:dom:ready` (inspect committed DOM), `chapter:dom:dispose` (release container-keyed state), `chat:send:before` (transform the outgoing message), `story:switch`, `chapter:change`, `notification`, and `action-button:click`. Each stage SHALL pass handlers a well-defined context object.
 
 #### Scenario: Frontend-render stage invocation
 - **WHEN** the frontend `md-renderer` processes chapter content for display
 - **THEN** the hook system SHALL invoke all `frontend-render` handlers to register tag extractors and renderers before the rendering pipeline executes
 
 #### Scenario: Notification stage invocation
-- **WHEN** the frontend receives a WebSocket event that warrants user notification (e.g., `chat:done`)
+- **WHEN** the frontend receives a WebSocket event that warrants user notification (e.g., `'chat:done'`, `'chat:error'`)
 - **THEN** the hook system SHALL invoke all `notification` handlers in priority order, passing a context object containing `event` (string event type), `data` (event payload), and `notify` (the notification composable's notify function)
-
-#### Scenario: Strip-tags stage invocation
-- **WHEN** chapter content is loaded for prompt assembly and tag stripping is performed
-- **THEN** the hook system SHALL invoke `strip-tags` handlers to collect the union of tag names to strip before re-rendering chapter text into `previous_context`
 
 #### Scenario: Action-button:click stage invocation
 - **WHEN** the user clicks a plugin-contributed button in `PluginActionBar` whose owning plugin is `state` and whose `buttonId` is `recompute-state`
 - **THEN** the dispatcher SHALL invoke only handlers registered by the `state` plugin for the `action-button:click` stage, in priority order, passing a context with `buttonId: "recompute-state"`, `pluginName: "state"`, `series`, `name`, `storyDir`, `lastChapterIndex`, and the curried helpers `runPluginPrompt`, `notify`, `reload`
+- **AND** the curried helper functions SHALL be `runPluginPrompt(promptFile, opts?)`, `notify(input)`, and `reload()`
 
 #### Scenario: Action-button:click handlers are filtered by owning plugin
 - **WHEN** plugin A and plugin B both register `action-button:click` handlers and the user clicks a button owned by plugin A
@@ -108,24 +120,42 @@ Each stage SHALL have a well-defined context object that handlers receive and ca
 - **WHEN** an `action-button:click` handler rejects without itself emitting a notification
 - **THEN** the dispatcher SHALL emit a default error toast via the notification system referencing the failed button's label and the error message, and SHALL still resolve the dispatch (no unhandled rejection)
 
-#### Scenario: Post-response context for plugin-action append
-- **WHEN** a plugin-action run with `append: true` and `appendTag: "UpdateVariable"` completes successfully
-- **THEN** the `post-response` context SHALL include `source: "plugin-action"`, `pluginName`, `chapterPath`, `chapterNumber`, `appendedTag: "UpdateVariable"`, and `content` set to the full chapter file content AFTER the append
+#### Scenario: chapter:render:after stage invocation
+- **WHEN** `useMarkdownRenderer.renderChapter()` has finished markdown parsing, DOMPurify sanitization, and placeholder reinjection
+- **THEN** it SHALL dispatch `chapter:render:after` once per chapter render with the final `RenderToken[]` passed by reference, so handlers may mutate it in place to add, remove, or decorate tokens, for every chapter (not just the last)
+
+#### Scenario: chapter:dom:ready stage invocation
+- **WHEN** Vue commits a chapter's `v-html` token render to the live DOM
+- **THEN** the hook SHALL dispatch once on mount and on every subsequent render commit (e.g. when `tokens` change or `renderEpoch` bumps) for every chapter, passing `container` (the chapter's root `HTMLElement`, e.g. `div.chapter-content`), `tokens` (the same `RenderToken[]` passed through `chapter:render:after`), `rawMarkdown` (the original chapter string), and `chapterIndex` (zero-based)
+- **AND** the stage SHALL be the canonical entry point for inspecting, measuring, or annotating live DOM nodes (`Range` construction, `IntersectionObserver` attachment, computed-style reads) and MUST NOT be used for content mutation that would re-trigger a render commit cycle
+
+#### Scenario: chapter:dom:dispose stage invocation
+- **WHEN** a `ChapterContent` instance is about to unmount (route navigation, story switch, or component teardown)
+- **THEN** the hook SHALL dispatch with `container` (the same `HTMLElement` previously passed via `chapter:dom:ready`) and `chapterIndex`, so plugins release container-keyed references (e.g. `Range` objects registered against `Highlight` instances) and prevent detached-DOM leaks across long sessions
+
+#### Scenario: chat:send:before dispatch timing
+- **WHEN** `useChatApi.sendMessage()` or `useChatApi.resendMessage()` sends a chat message
+- **THEN** the hook SHALL dispatch strictly before the WebSocket `chat:send`/`chat:resend` message is sent or, on the fallback path, before the HTTP POST body is serialised
+
+#### Scenario: story:switch stage invocation
+- **WHEN** the active story changes
+- **THEN** the hook SHALL dispatch from `useChapterNav.loadFromBackend()` after the new story's metadata is committed to module state but before chapter content is displayed, so plugins can reset or initialise per-story state
+
+#### Scenario: chapter:change stage invocation
+- **WHEN** the currently displayed chapter index changes
+- **THEN** the hook SHALL dispatch from `useChapterNav.navigateTo()`, `reloadToLast()`, and the route-watcher branches inside `initRouteSync()`, and SHALL also dispatch once during initial story load with `previousIndex: null`
 
 ### Requirement: Notification hook context
 
-The `notification` frontend hook stage SHALL pass a context object with the following shape:
-- `event: string` — the WebSocket event type that triggered the notification opportunity (e.g., `'chat:done'`, `'chat:error'`)
-- `data: Record<string, unknown>` — the event payload data
-- `notify: (options: NotifyOptions) => string` — the notification composable's `notify` function for emitting notifications
-
-Handlers SHALL call `context.notify()` to emit notifications. The hook dispatcher SHALL NOT emit any notification by itself — it only provides the opportunity and the API.
-
-**Dispatch ownership**: Core application code (e.g., `useChatApi.ts`) SHALL be responsible for dispatching the `notification` hook via `frontendHooks.dispatch('notification', ctx)` when relevant events occur (both WebSocket `chat:done`/`chat:error` and HTTP fallback completion). Plugins SHALL only `register('notification', handler)` and call `ctx.notify(...)` — they do NOT dispatch the hook themselves.
+The `notification` frontend stage SHALL pass `{ event: string, data: Record<string, unknown>, notify: (options: NotifyOptions) => string }`, where `event` is the triggering WebSocket event type. Handlers SHALL emit notifications by calling `context.notify()`; the dispatcher itself SHALL NOT emit any notification. Core code SHALL dispatch the stage for WebSocket and HTTP-fallback completions; plugins SHALL only register handlers.
 
 #### Scenario: Plugin receives notify function in context
 - **WHEN** a `notification` hook handler is invoked
 - **THEN** the context SHALL contain a callable `notify` function with the same signature as `useNotification().notify`
+
+#### Scenario: Core code owns dispatch across transport paths
+- **WHEN** a WebSocket `chat:done`/`chat:error` event arrives or an HTTP fallback chat completes
+- **THEN** core application code (e.g. `useChatApi.ts`) SHALL dispatch `notification` via `frontendHooks.dispatch('notification', ctx)`, and plugins SHALL only call `register('notification', handler)` and `ctx.notify(...)`, never dispatching the hook themselves
 
 #### Scenario: Multiple plugins can emit different notifications
 - **WHEN** two plugins both have `notification` handlers for the same event
@@ -137,19 +167,15 @@ Handlers SHALL call `context.notify()` to emit notifications. The hook dispatche
 
 ### Requirement: Pre-write hook stage
 
-The hook system SHALL define a `pre-write` hook stage that is dispatched after the OpenRouter API response is confirmed valid but before any content is written to the chapter file. The `pre-write` context object SHALL include:
-- `message` (string): the raw user input
-- `chapterPath` (string): the target chapter file path
-- `storyDir` (string): the story directory path
-- `series` (string): the series name
-- `name` (string): the story name
-- `preContent` (string): initially empty, handlers MAY append to this field
-
-After all `pre-write` handlers have executed, the server SHALL write `context.preContent` to the chapter file before streaming AI response content. If no handlers modify `preContent`, the server SHALL write nothing before the AI content.
+The hook system SHALL define a `pre-write` stage dispatched after the OpenRouter response is confirmed valid and before any content is written to the chapter file. Its context SHALL include `message` (raw user input), `chapterPath`, `storyDir`, `series`, `name`, and `preContent` (initially empty, which handlers MAY append to). After all handlers run, the server SHALL write `context.preContent` before streaming AI content; when no handler modifies it, nothing is written.
 
 #### Scenario: Pre-write stage dispatched before file writing
 - **WHEN** the OpenRouter API returns a valid streaming response and the chapter file is opened for writing
 - **THEN** the server SHALL dispatch the `pre-write` hook stage with the context object before writing any content to the file
+
+#### Scenario: Pre-write context fields
+- **WHEN** `pre-write` dispatches
+- **THEN** the context SHALL contain `message` (the raw user input), `chapterPath` (the target chapter file path), `storyDir`, `series`, `name`, and `preContent` (initially empty, which handlers MAY append to)
 
 #### Scenario: Pre-write handler sets preContent
 - **WHEN** a `pre-write` handler sets `context.preContent` to a non-empty string
@@ -239,14 +265,7 @@ The plugin backend module registration function SHALL accept a `PluginRegisterCo
 
 ### Requirement: Handler execution
 
-For each hook stage invocation, the hook system SHALL execute all registered handlers in priority order. `prompt-assembly` handlers SHALL receive a mutable context object containing `templateVariables` and `promptFragments`, and MAY modify these to contribute prompt content or adjust template data. `response-stream` handlers SHALL receive a mutable context object containing `chunk` (string) and SHALL transform the chunk by assigning a new value to `context.chunk` (handler return values are ignored, consistent with all other backend stages); assigning `""` drops the chunk. `post-response` handlers SHALL receive the completed response content and story metadata for side effects. `strip-tags` handlers SHALL receive a registration API to declare tag names for server-side stripping.
-
-For each `dispatch(stage, context)` invocation, the `FrontendHookDispatcher` SHALL execute all registered `frontend-render` handlers synchronously in priority order. `frontend-render` handlers SHALL receive a mutable context object with the following exact shape:
-- `context.text` (`string`, mutable) — the raw markdown text being processed; handlers replace extracted blocks with placeholder comments and write the modified text back to this property
-- `context.placeholderMap` (`Map<string, string>`, mutable) — a map from placeholder comment strings (e.g., `<!--STATUS_BLOCK_0-->`) to rendered HTML strings; handlers add entries to this map for each extracted block
-- `context.options` (`object`) — rendering options passed from the caller (e.g., `{ isLastChapter: boolean }`)
-
-Handlers mutate `context.text` and `context.placeholderMap` directly — the dispatcher does NOT create copies or merge return values. If a handler throws, the error SHALL be caught and logged, and execution SHALL continue with the next handler. The `dispatch()` method SHALL return the context object. All handler signatures and context object shapes SHALL have TypeScript type definitions.
+For each backend hook stage invocation the hook system SHALL execute all registered handlers in priority order. `response-stream` handlers SHALL transform the chunk by assigning `context.chunk` (return values are ignored, as for all backend stages); assigning `""` drops the chunk. `prompt-assembly` handlers SHALL receive a mutable context with `templateVariables` and `promptFragments`. `strip-tags` handlers SHALL receive a registration API to declare tag names for server-side stripping.
 
 #### Scenario: Prompt-assembly handler contributes a prompt fragment
 - **WHEN** a `prompt-assembly` handler pushes a string into `context.promptFragments`
@@ -264,28 +283,35 @@ Handlers mutate `context.text` and `context.placeholderMap` directly — the dis
 - **WHEN** a `post-response` handler executes the `state-patches` binary
 - **THEN** the side effect SHALL complete before the server sends the HTTP response to the client
 
-#### Scenario: Frontend-render handler extracts and renders a tag
-- **WHEN** a `frontend-render` handler (e.g., the `options` plugin at priority 50) is invoked with a context containing `<options>` blocks in `context.text`
-- **THEN** the handler SHALL replace each `<options>` block in `context.text` with a placeholder comment and add a corresponding `placeholder → renderedHTML` entry to `context.placeholderMap`
-
 #### Scenario: Strip-tags handler adds custom tag for stripping
 - **WHEN** a `strip-tags` handler registers the tag name `imgthink`
 - **THEN** the server SHALL strip `<imgthink>...</imgthink>` from chapter content when building `previous_context`
+
+### Requirement: Frontend-render handler execution
+
+`FrontendHookDispatcher.dispatch(stage, context)` SHALL execute all `frontend-render` handlers synchronously in priority order. Handlers SHALL receive a mutable context with `text` (raw markdown), `placeholderMap` (`Map<string, string>` of placeholder to rendered HTML), and `options` (caller rendering options), and SHALL mutate these directly. The dispatcher SHALL NOT copy or merge return values, SHALL log a throwing handler and continue with the next, and SHALL return the context object.
+
+#### Scenario: Frontend-render handler extracts and renders a tag
+- **WHEN** a `frontend-render` handler (e.g., the `options` plugin at priority 50) is invoked with a context containing `<options>` blocks in `context.text`
+- **THEN** the handler SHALL replace each `<options>` block in `context.text` with a placeholder comment and add a corresponding `placeholder → renderedHTML` entry to `context.placeholderMap`
+- **AND** placeholder comments SHALL follow the `<!--STATUS_BLOCK_0-->` form, i.e. a `STATUS_BLOCK_0`-style marker mapped in `placeholderMap`
 
 #### Scenario: Frontend handler error does not halt dispatch
 - **WHEN** handler A (priority 50) throws an error and handler B (priority 100) is also registered for `frontend-render`
 - **THEN** the dispatcher SHALL log the error from handler A and proceed to execute handler B
 
+#### Scenario: Dispatcher returns the context without copying or merging
+- **WHEN** `dispatch(stage, context)` runs `frontend-render` handlers and a handler returns a value
+- **THEN** the returned value SHALL be ignored, the same context object SHALL be returned, and the context SHALL NOT be copied, with all handler signatures and context shapes having TypeScript type definitions
+
 ### Requirement: Error isolation
 
-If a hook handler throws an error during execution, the hook system SHALL catch the error, log it with the plugin name, hook stage, error details, AND the dispatch phase (`"serial"` for handlers in the serial bucket or `"parallel"` for handlers in the parallel bucket — see the `hook-parallel-dispatch` capability for bucket assignment). The hook system SHALL increment the `errorCount` on the corresponding `HandlerEntry` (so subsequent calls to `introspect()` reflect the new count) and continue executing the remaining handlers for that stage. A single handler failure SHALL NOT prevent other handlers from running or cause the overall request to fail. The `errorCount` SHALL be stored in memory only and SHALL reset to zero when the process restarts; it SHALL NOT be persisted to disk.
-
-For parallel-bucket handlers, error isolation SHALL be achieved via `Promise.allSettled`: the dispatcher SHALL inspect every settled result, increment `errorCount` for every `rejected` entry, and emit one `log.error` per rejection. The dispatcher SHALL NOT rethrow.
+If a handler throws, the hook system SHALL catch it, log plugin name, stage, and dispatch phase (`"serial"` or `"parallel"`), increment that `HandlerEntry`'s `errorCount`, and continue remaining handlers. A single failure SHALL NOT prevent other handlers or fail the request; `errorCount` SHALL be in memory only, resetting on restart and never persisted to disk. Parallel isolation SHALL use `Promise.allSettled`, emitting one `log.error` per rejection without rethrowing.
 
 #### Scenario: Handler throws and others continue
 
 - **WHEN** handler A (priority 50, serial) throws an error and handler B (priority 100, serial) is also registered for the same stage
-- **THEN** the hook system SHALL log the error from handler A with `dispatchPhase: "serial"`, increment handler A's `errorCount` by one, and proceed to execute handler B normally
+- **THEN** the hook system SHALL log the error from handler A with `dispatchPhase: "serial"` per the `hook-parallel-dispatch` bucket assignment, increment handler A's `errorCount` by one, and proceed to execute handler B normally
 
 #### Scenario: Error log includes context
 
@@ -318,19 +344,17 @@ For parallel-bucket handlers, error isolation SHALL be achieved via `Promise.all
 
 ### Requirement: Hook stage context documentation
 
-The documentation for hook stage contexts SHALL match the actual codebase implementation:
-
-**`prompt-assembly`** context SHALL be documented as: `{ previousContext, rawChapters, storyDir, series, name }` — where `previousContext` is a mutable string array and `rawChapters` is a string array. The previous documentation listing `{ prompt, variables }` is incorrect.
-
-**`frontend-render`** context SHALL be documented as: `{ text, placeholderMap, options }` — where `text` is a mutable string, `placeholderMap` is a `Map<string, string>`, and `options` is `{ isLastChapter: boolean }`. The previous documentation listing `{ text, element }` is incorrect.
+Hook-stage context documentation SHALL match the implementation. `prompt-assembly` SHALL be documented as `{ previousContext, rawChapters, storyDir, series, name }`, with `previousContext` a mutable string array and `rawChapters` a string array. `frontend-render` SHALL be documented as `{ text, placeholderMap, options }`, with mutable `text`, a `Map<string, string>` `placeholderMap`, and `options` being `{ isLastChapter: boolean }`.
 
 #### Scenario: Documentation matches code for prompt-assembly
 - **WHEN** `buildPromptFromStory()` dispatches the `prompt-assembly` hook
 - **THEN** the context object SHALL contain `previousContext` (string[]), `rawChapters` (string[]), `storyDir` (string), `series` (string), and `name` (string)
+- **AND** the documentation SHALL NOT list `{ prompt, variables }`
 
 #### Scenario: Documentation matches code for frontend-render
 - **WHEN** the frontend hook dispatcher invokes `frontend-render` handlers
 - **THEN** the context object SHALL contain `text` (string), `placeholderMap` (Map<string, string>), and `options` ({ isLastChapter: boolean })
+- **AND** the documentation SHALL NOT list `{ text, element }`
 
 ### Requirement: Undispatched hook stages documentation
 
@@ -342,12 +366,7 @@ The `strip-tags` hook stage is defined in `VALID_STAGES` but is not currently di
 
 ### Requirement: TypeScript type definitions for hooks
 
-The `FrontendHookDispatcher` class SHALL have TypeScript type definitions for all handler signatures and context shapes. A `FrontendHookHandler<T>` generic type SHALL define the handler function signature as `(context: T) => void`. A `FrontendRenderContext` interface SHALL be defined with the following properties matching the current runtime contract:
-- `text: string` — the raw markdown text (mutable by handlers)
-- `placeholderMap: Map<string, string>` — placeholder to rendered HTML mapping (mutable by handlers)
-- `options: Record<string, unknown>` — rendering options from the caller
-
-The interface SHALL NOT introduce new methods such as `registerExtractor` or `registerRenderer` — handlers mutate context properties directly, preserving the existing plugin contract. These types SHALL be exported so plugin authors can use them for type-safe handler implementations.
+The `FrontendHookDispatcher` class SHALL have TypeScript definitions for all handler signatures and context shapes. `FrontendHookHandler<T>` SHALL define `(context: T) => void`, and `FrontendRenderContext` SHALL declare mutable `text: string`, mutable `placeholderMap: Map<string, string>`, and `options: Record<string, unknown>`. The interface SHALL NOT add `registerExtractor`/`registerRenderer`; handlers SHALL mutate context directly. These types SHALL be exported for plugin authors.
 
 #### Scenario: Handler type definitions are available
 - **WHEN** a TypeScript plugin module imports hook types from the frontend hook system
@@ -363,7 +382,7 @@ The interface SHALL NOT introduce new methods such as `registerExtractor` or `re
 
 ### Requirement: Response-stream hook dispatch point
 
-The `executeChat()` function in `writer/lib/chat-shared.ts` SHALL dispatch the `response-stream` hook stage for every non-empty content delta parsed from the LLM Server-Sent Events stream, at both the main SSE parse loop and the trailing-buffer flush after the loop terminates. The dispatch SHALL occur **before** the delta is appended to the accumulated `aiContent` string, **before** it is written to the chapter file via `file.write`, and **before** the `onDelta` callback is invoked. If `hookDispatcher.dispatch` rejects or a handler throws, the streaming loop SHALL continue processing subsequent chunks (error isolation is handled by the existing `HookDispatcher.dispatch` catch-and-log behavior).
+`executeChat()` in `writer/lib/chat-shared.ts` SHALL dispatch `response-stream` for every non-empty content delta parsed from the LLM SSE stream, both in the main parse loop and for the trailing-buffer flush. The dispatch SHALL occur before the delta is appended to `aiContent`, written to the chapter file via `file.write`, and passed to `onDelta`. If dispatch rejects or a handler throws, the streaming loop SHALL continue with subsequent chunks.
 
 #### Scenario: Dispatch occurs per content delta
 - **WHEN** `executeChat()` parses a non-empty `choices[0].delta.content` string from an SSE `data:` line
@@ -383,21 +402,12 @@ The `executeChat()` function in `writer/lib/chat-shared.ts` SHALL dispatch the `
 
 ### Requirement: Response-stream payload shape
 
-The `response-stream` hook context object dispatched by `executeChat()` SHALL contain the following fields:
-- `correlationId` (`string`) — the per-request correlation ID used by all loggers in this chat execution
-- `chunk` (`string`, mutable) — the content delta text; handlers MAY overwrite this field to transform the chunk, including setting it to the empty string `""` to drop the chunk
-- `series` (`string`) — the series name under `playground/`
-- `name` (`string`) — the story name under `playground/<series>/`
-- `storyDir` (`string`) — the absolute path to the story directory
-- `chapterPath` (`string`) — the absolute path to the chapter file being written
-- `chapterNumber` (`number`) — the target chapter number (1-based)
-- `logger` — injected by `HookDispatcher` (existing behavior, identical to all other stages)
-
-A TypeScript interface `ResponseStreamPayload` SHALL be exported from `writer/types.ts` defining these fields. The interface is for plugin authors and tests; the dispatcher continues to accept the general `Record<string, unknown>` type.
+The `response-stream` context SHALL contain `correlationId`, mutable `chunk`, `series`, `name`, `storyDir`, `chapterPath` (absolute file path), `chapterNumber` (1-based target), and the dispatcher-injected `logger`. A `ResponseStreamPayload` interface SHALL be exported from `writer/types.ts`; the dispatcher SHALL continue accepting `Record<string, unknown>`.
 
 #### Scenario: Payload fields are present and correct
 - **WHEN** a `response-stream` handler runs
-- **THEN** `context.correlationId`, `context.chunk`, `context.series`, `context.name`, `context.storyDir`, `context.chapterPath`, and `context.chapterNumber` SHALL all be defined and SHALL reflect the current chat request
+- **THEN** `context.correlationId`, `context.chunk`, `context.series`, `context.name`, `context.storyDir`, `context.chapterPath`, and `context.chapterNumber` SHALL all be defined and SHALL reflect the current chat request, with `logger` injected by `HookDispatcher` as for all other stages
+- **AND** `series` SHALL be the series name under `playground/` and `name` the story name under `playground/<series>/`
 
 #### Scenario: TypeScript type is exported
 - **WHEN** a plugin module imports `ResponseStreamPayload` from `writer/types.ts`
@@ -405,9 +415,7 @@ A TypeScript interface `ResponseStreamPayload` SHALL be exported from `writer/ty
 
 ### Requirement: Response-stream chunk transformation semantics
 
-Handlers for `response-stream` SHALL transform a chunk by assigning a new string value to `context.chunk`. After all handlers in the stage have run, `executeChat()` SHALL read `context.chunk` and use that value as the effective chunk for the chapter file, the `aiContent` accumulator, and the `onDelta` callback. Only `context.chunk` SHALL influence persistence; mutations to any other field (e.g., `chapterPath`, `chapterNumber`) SHALL be ignored for persistence purposes.
-
-If `context.chunk` is not a `string` after dispatch (including `undefined`, `null`, deleted, or any non-string type), `executeChat()` SHALL coerce it to the empty string `""` (drop the chunk) rather than throwing. An empty string SHALL result in zero bytes being written to the file, zero bytes being appended to `aiContent`, and `onDelta` NOT being invoked for that chunk.
+`response-stream` handlers SHALL transform a chunk by assigning a new string to `context.chunk`; after all handlers run, `executeChat()` SHALL use that value for the chapter file, the `aiContent` accumulator, and `onDelta`, ignoring mutations to any other field. A non-string result (`undefined`, `null`, deleted, or any other type) SHALL be coerced to `""` rather than throwing. An empty string SHALL write zero bytes and SHALL NOT invoke `onDelta`.
 
 #### Scenario: Handler transforms the chunk
 - **WHEN** a `response-stream` handler assigns `context.chunk = "[redacted]"` for a chunk whose original value is `"sensitive"`
@@ -431,17 +439,7 @@ If `context.chunk` is not a `string` after dispatch (including `undefined`, `nul
 
 ### Requirement: chat:send:before hook context and return-value contract
 
-The `chat:send:before` frontend hook stage SHALL pass a context object with the following shape:
-- `message: string` — the current outgoing chat message text.
-- `series: string` — the target series name.
-- `story: string` — the target story name.
-- `mode: "send" | "resend"` — whether the call originated from `sendMessage()` or `resendMessage()`.
-
-Handlers MAY return a `string` to replace `context.message` for subsequent handlers and for the eventual network send. Any non-string return value (including `undefined`, `null`, numbers, objects) SHALL be ignored and `context.message` SHALL remain unchanged by that handler. Handlers MAY also mutate `context.message` directly; when a handler both mutates the context and returns a string, the returned string SHALL take precedence.
-
-After all handlers have executed, `useChatApi` SHALL use the final `context.message` value as the payload for the WebSocket `chat:send`/`chat:resend` message or the HTTP POST body.
-
-If a handler throws, the hook dispatcher SHALL log the error via `console.error` and continue executing subsequent handlers with the current `context.message` (which may reflect any mutation performed before the throw). This matches the error-isolation semantics of all other frontend hook stages.
+The `chat:send:before` stage SHALL pass `{ message: string, series: string, story: string, mode: "send" | "resend" }`. A handler MAY return a `string` to replace `context.message` for later handlers and the network send, and MAY mutate `context.message` directly; a returned string SHALL take precedence and non-string returns SHALL be ignored. `useChatApi` SHALL send the final message. Handler errors SHALL be logged via `console.error` and dispatch SHALL continue.
 
 #### Scenario: Handler rewrites outgoing message via return value
 - **WHEN** a `chat:send:before` handler returns the string `"/expanded command"` for an input `message` of `"/cmd"`
@@ -450,6 +448,10 @@ If a handler throws, the hook dispatcher SHALL log the error via `console.error`
 #### Scenario: Handler returns non-string
 - **WHEN** a `chat:send:before` handler returns `undefined`, `null`, a number, or an object
 - **THEN** `context.message` SHALL NOT be changed by that handler's return value
+
+#### Scenario: Direct mutation is honoured unless a string is returned
+- **WHEN** a `chat:send:before` handler mutates `context.message` directly, with or without also returning a string
+- **THEN** the mutation SHALL apply to subsequent handlers and the network send, but when the handler also returns a string that returned string SHALL take precedence
 
 #### Scenario: Multiple handlers chain transformations
 - **WHEN** two `chat:send:before` handlers are registered, the first returning `"A"` and the second returning `"A → B"`
@@ -473,24 +475,17 @@ If a handler throws, the hook dispatcher SHALL log the error via `console.error`
 
 ### Requirement: chapter:render:after hook context and mutation model
 
-The `chapter:render:after` frontend hook stage SHALL pass a context object with the following shape:
-- `tokens: RenderToken[]` — the final token array produced by `renderChapter()`. Passed by reference; handlers MAY mutate the array (push, splice, reassign element `.content`) to alter the rendered output.
-- `rawMarkdown: string` — the original unmodified chapter markdown passed into `renderChapter()`.
-- `options: RenderOptions` — the same options object passed to `renderChapter()`, including `isLastChapter`.
-
-The hook SHALL be dispatched exactly once per `renderChapter()` invocation, after DOMPurify sanitization and `reinjectPlaceholders()` have completed, and BEFORE `renderChapter()` returns the token array to the caller. The hook SHALL fire for every chapter render regardless of `isLastChapter`.
-
-After all `chapter:render:after` handlers have executed, if any token was added, replaced, or had its HTML-bearing content mutated, the final HTML MUST be re-sanitized through DOMPurify before `renderChapter()` returns. The re-sanitization SHALL use the same DOMPurify configuration as the primary sanitization pass. Tokens that were not mutated during the hook dispatch MAY be skipped by the re-sanitization step for efficiency. Plugins are still encouraged to sanitize their own HTML defensively, but the dispatcher's re-sanitization is the authoritative safety net and guarantees that no plugin can inject executable script content, inline event handlers, or `javascript:` URIs into the rendered chapter.
-
-Handler return values SHALL be ignored (informational stage).
+The `chapter:render:after` stage SHALL pass `{ tokens: RenderToken[], rawMarkdown: string, options: RenderOptions }`, with `tokens` by reference and mutable. It SHALL dispatch exactly once per `renderChapter()` invocation, after DOMPurify sanitization and `reinjectPlaceholders()`, before the tokens are returned. If handlers add, replace, or mutate HTML-bearing tokens, the final HTML MUST be re-sanitized through DOMPurify before return. Handler return values SHALL be ignored.
 
 #### Scenario: Handler receives sanitized tokens
 - **WHEN** `renderChapter("# hello")` completes sanitization
-- **THEN** a `chapter:render:after` handler SHALL receive `context.tokens` containing the already-sanitized HTML token(s)
+- **THEN** a `chapter:render:after` handler SHALL receive `context.tokens` containing the already-sanitized HTML token(s), `context.rawMarkdown` SHALL be the original unmodified chapter markdown, and `context.options` SHALL be the same options passed to `renderChapter()`
 
 #### Scenario: Handler mutates tokens in place
 - **WHEN** a handler calls `context.tokens.push({ type: "html", content: "<div>annotation</div>" })`
 - **THEN** `renderChapter()` SHALL return the array including the pushed token
+- **AND** handlers MAY also splice the array or reassign an element's `.content` to alter the rendered output
+- **AND** the handler's return value SHALL be ignored (informational stage)
 
 #### Scenario: Hook fires for every chapter, not only the last
 - **WHEN** `renderChapter(md, { isLastChapter: false })` is called
@@ -504,6 +499,7 @@ Handler return values SHALL be ignored (informational stage).
 #### Scenario: Plugin mutates token to include script tags
 - **WHEN** a plugin mutates a token to include `<script>` tags (or inline event handlers such as `onclick=`, or `javascript:` URLs)
 - **THEN** the script tags, event handlers, and dangerous URIs SHALL be stripped by the dispatcher's re-sanitization step before `renderChapter()` returns
+- **AND** that re-sanitization SHALL use the same DOMPurify configuration as the primary pass and SHALL be the authoritative safety net, though plugins are still encouraged to sanitize their own HTML defensively
 
 #### Scenario: Unmutated tokens bypass re-sanitization
 - **WHEN** no `chapter:render:after` handler mutates the tokens array or any token's content
@@ -511,18 +507,7 @@ Handler return values SHALL be ignored (informational stage).
 
 ### Requirement: story:switch hook context and dispatch
 
-The `story:switch` frontend hook stage SHALL pass a context object with the following shape:
-- `previousSeries: string | null` — the series name that was active before this switch, or `null` if no story was previously loaded.
-- `previousStory: string | null` — the story name that was active before this switch, or `null` if no story was previously loaded.
-- `series: string` — the new series name.
-- `story: string` — the new story name.
-- `chapters: { number: number }[]` — the sorted chapter list for the new story, containing at minimum the `number` field (the file-level chapter identifier). The array is sorted in ascending order by `number` and its length equals the total number of chapters. Plugins SHALL use this to map between file-level chapter numbers and 1-indexed sequential positions (position = array index + 1).
-
-The hook SHALL be dispatched from `useChapterNav.loadFromBackend()` after the new story's metadata is committed to module state and after chapters have been loaded from the backend, but before the first `chapter:change` dispatch for the new story. This ensures the `chapters` array is populated when plugins receive the event.
-
-The hook SHALL NOT fire when `loadFromBackend()` is called with the same series and story already loaded (i.e., only real transitions dispatch). Reloads of the same story (e.g., `reloadToLast()`) SHALL NOT dispatch `story:switch`.
-
-Handler return values SHALL be ignored (informational stage).
+The `story:switch` stage SHALL pass `{ previousSeries: string | null, previousStory: string | null, series: string, story: string, chapters: { number: number }[] }`, where `chapters` is the ascending chapter list whose length equals the chapter total. It SHALL dispatch from `useChapterNav.loadFromBackend()` after metadata and chapters are committed, before the first `chapter:change`, and SHALL NOT fire when the same series and story are already loaded. Handler return values SHALL be ignored.
 
 #### Scenario: Switch from no story to a backend story
 - **WHEN** `loadFromBackend("seriesA", "storyA")` is called as the first load, and the story has chapters numbered [5, 10, 15]
@@ -542,22 +527,11 @@ Handler return values SHALL be ignored (informational stage).
 
 ### Requirement: chapter:change hook context and dispatch
 
-The `chapter:change` frontend hook stage SHALL pass a context object with the following shape:
-- `previousIndex: number | null` — the zero-based index of the chapter previously visible, or `null` on the initial dispatch immediately following a `story:switch`.
-- `index: number` — the zero-based index of the newly visible chapter.
-- `chapter: number` — the one-based chapter number (typically `index + 1`, or the `ChapterData.number` field).
-- `series: string` — the active series.
-- `story: string` — the active story.
-
-The hook SHALL be dispatched from exactly one canonical site per state transition to avoid duplicate dispatches. The canonical dispatch sites are: `navigateTo()`, `reloadToLast()`, the chapter-param branch of the route watcher inside `initRouteSync()`, and once during initial story load in `loadFromBackend()` after `story:switch` has fired.
-
-The hook SHALL NOT fire when the new index equals the current index (no-op navigation).
-
-Handler return values SHALL be ignored (informational stage).
+The `chapter:change` stage SHALL pass `{ previousIndex: number | null, index: number, chapter: number, series: string, story: string }`, where `previousIndex` is `null` on the initial dispatch after `story:switch`. It SHALL dispatch from exactly one canonical site per transition: `navigateTo()`, `reloadToLast()`, the chapter-param branch of `initRouteSync()`, and once during initial story load in `loadFromBackend()` after `story:switch`. Handler return values SHALL be ignored.
 
 #### Scenario: Navigate next
 - **WHEN** `next()` is called while `currentIndex === 2` for `series/story`
-- **THEN** the hook SHALL dispatch with `previousIndex: 2, index: 3, chapter: 3 or matching ChapterData.number, series, story`
+- **THEN** the hook SHALL dispatch with `previousIndex: 2, index: 3, chapter: 3 or matching ChapterData.number, series, story`, where `index` is zero-based and `chapter` is the one-based chapter number (typically `index + 1`, or the `ChapterData.number` field)
 
 #### Scenario: Initial load after story:switch
 - **WHEN** `loadFromBackend("s", "st")` has just dispatched `story:switch` and committed the initial chapter index
@@ -569,11 +543,7 @@ Handler return values SHALL be ignored (informational stage).
 
 ### Requirement: TypeScript type extensions for new frontend hook stages
 
-The frontend TypeScript types in `reader-src/src/types/index.ts` and `reader-src/src/lib/plugin-hooks.ts` SHALL be extended to support the new stages:
-- `HookStage` SHALL include `"chat:send:before" | "chapter:render:after" | "story:switch" | "chapter:change"` as additional union members.
-- `ContextMap` in `plugin-hooks.ts` SHALL map each new stage to its corresponding context interface (`ChatSendBeforeContext`, `ChapterRenderAfterContext`, `StorySwitchContext`, `ChapterChangeContext`).
-- `VALID_STAGES` SHALL include the four new stage names so `register()` does not warn when plugins subscribe to them.
-- The handler type for `chat:send:before` SHALL permit returning `string | void` to express the pipeline contract; other stages SHALL continue to use the existing `HookHandler<T>` returning `void`.
+The frontend types in `reader-src/src/types/index.ts` and `reader-src/src/lib/plugin-hooks.ts` SHALL be extended: `HookStage` SHALL add `"chat:send:before" | "chapter:render:after" | "story:switch" | "chapter:change"`; `ContextMap` SHALL map each to `ChatSendBeforeContext`, `ChapterRenderAfterContext`, `StorySwitchContext`, and `ChapterChangeContext`; `VALID_STAGES` SHALL include the four names so `register()` does not warn.
 
 #### Scenario: Plugin registers handler for new stage without warning
 - **WHEN** a plugin calls `hooks.register("chapter:change", handler)` during `initPlugins()`
@@ -581,20 +551,16 @@ The frontend TypeScript types in `reader-src/src/types/index.ts` and `reader-src
 
 #### Scenario: Type checker accepts chat:send:before return value
 - **WHEN** a TypeScript plugin declares `register(hooks) { hooks.register("chat:send:before", (ctx) => "new message"); }`
-- **THEN** the project SHALL type-check successfully under the existing `strict` compiler settings
+- **THEN** the project SHALL type-check successfully under the existing `strict` compiler settings, because the `chat:send:before` handler type permits returning `string | void` while other stages continue to use `HookHandler<T>` returning `void`
 
 ### Requirement: Plugin readiness signals
 
-The `usePlugins()` composable SHALL expose two reactive flags:
-
-- `pluginsReady: Ref<boolean>` — flips to `true` only when `initPlugins()` completes a fully successful run (every plugin's manifest fetched, every declared `frontend.js` dynamically imported, and every `register()` resolved).
-- `pluginsSettled: Ref<boolean>` — flips to `true` whenever `initPlugins()` finishes, regardless of success or failure.
-
-Both flags SHALL start as `false`, MAY flip to `true` at most once per page lifetime, and SHALL NEVER flip back to `false`. On failure, `pluginsSettled` SHALL flip to `true` while `pluginsReady` SHALL remain `false`. Failures SHALL be surfaced to the user via a visible diagnostic (toast or equivalent notification) rather than silently swallowed.
+`usePlugins()` SHALL expose two reactive flags. `pluginsReady` SHALL flip to `true` only when `initPlugins()` fully succeeds. `pluginsSettled` SHALL flip to `true` whenever `initPlugins()` finishes, success or failure. Both SHALL start `false`, flip at most once per page lifetime, and never flip back; on failure `pluginsSettled` SHALL be `true` while `pluginsReady` stays `false`, and the failure SHALL surface as a visible diagnostic.
 
 #### Scenario: Successful initialization flips both flags
 - **WHEN** `initPlugins()` runs against an `/api/plugins` response listing three plugins, all of whose `frontend.js` modules import and `register()` successfully
-- **THEN** `pluginsReady.value` and `pluginsSettled.value` SHALL both flip from `false` to `true`
+- **THEN** every manifest was fetched, every `frontend.js` imported, and every `register()` resolved, and `pluginsReady.value` and `pluginsSettled.value` SHALL both flip from `false` to `true`
+- **AND** the exposed flags SHALL be `pluginsReady: Ref<boolean>` and `pluginsSettled: Ref<boolean>`
 
 #### Scenario: Fetch failure flips only pluginsSettled
 - **WHEN** the `/api/plugins` request fails (network error, non-2xx status, or JSON parse error)
@@ -646,7 +612,7 @@ Components that mount the markdown rendering pipeline (specifically `ContentArea
 
 ### Requirement: Hook handler origin tracking
 
-The frontend `FrontendHookDispatcher.register()` SHALL accept an optional `originPluginName` parameter recording which plugin owns the handler. When `usePlugins.ts` loads each plugin's `frontend.js` and invokes its `register(hooks)`, the `hooks` object passed in SHALL be a per-plugin proxy that automatically supplies `originPluginName` so plugin authors do not need to pass it manually. For all hook stages other than `action-button:click`, the recorded origin SHALL have no effect on dispatch (existing behaviour preserved). For `action-button:click`, the dispatcher SHALL filter handlers by `originPluginName === context.pluginName`.
+`FrontendHookDispatcher.register()` SHALL accept an optional `originPluginName` recording the owning plugin. `usePlugins.ts` SHALL pass each plugin a per-plugin proxy `hooks` object that supplies the origin automatically. For all stages except `action-button:click` the recorded origin SHALL NOT affect dispatch; for `action-button:click` the dispatcher SHALL filter handlers by `originPluginName === context.pluginName`.
 
 #### Scenario: Per-plugin proxy curries origin
 - **WHEN** `usePlugins.ts` imports plugin X's `frontend.js` and calls its `register(hooks)`
@@ -658,7 +624,7 @@ The frontend `FrontendHookDispatcher.register()` SHALL accept an optional `origi
 
 ### Requirement: Backend HookDispatcher exposes per-handler introspection
 
-The backend `HookDispatcher` SHALL expose a public method `introspect(): Record<HookStage, Array<{ plugin: string | undefined, priority: number, errorCount: number }>>` returning the currently-registered handler entries for every stage, sorted by priority ascending. The method SHALL be synchronous, return a fresh shallow copy of internal state (mutations by callers SHALL NOT affect future dispatches), and SHALL NOT perform any I/O. The `errorCount` value SHALL reflect the number of times the dispatcher has caught an exception thrown by that handler entry since the process started.
+The backend `HookDispatcher` SHALL expose `introspect(): Record<HookStage, Array<{ plugin: string | undefined, priority: number, errorCount: number }>>` returning registered entries for every stage sorted by ascending priority. The method SHALL be synchronous, perform no I/O, and return a fresh shallow copy so caller mutations do not affect future dispatches. `errorCount` SHALL reflect caught exceptions for that entry since process start.
 
 #### Scenario: introspect reflects registration
 - **WHEN** plugin A has registered a `prompt-assembly` handler at priority 50, plugin B has registered a `prompt-assembly` handler at priority 100, and no other handlers exist
@@ -674,7 +640,7 @@ The backend `HookDispatcher` SHALL expose a public method `introspect(): Record<
 
 ### Requirement: Frontend FrontendHookDispatcher exposes per-handler introspection
 
-The frontend `FrontendHookDispatcher` SHALL expose `introspect(): Record<HookStage, Array<{ plugin: string | undefined, priority: number, errorCount: number }>>` with the same contract as the backend dispatcher: synchronous, fresh shallow copy, no I/O. The `errorCount` SHALL count caught exceptions for each handler entry observed by the dispatcher since SPA boot. The existing `getHandlerCount(stage)` method SHALL be preserved for backward compatibility and SHALL continue to return the registered handler count per stage.
+The frontend `FrontendHookDispatcher` SHALL expose `introspect(): Record<HookStage, Array<{ plugin: string | undefined, priority: number, errorCount: number }>>` with the backend contract: synchronous, fresh shallow copy, no I/O, with `errorCount` counting caught exceptions since SPA boot. The existing `getHandlerCount(stage)` SHALL be preserved and keep returning the per-stage handler count.
 
 #### Scenario: Frontend introspect parallels backend
 - **WHEN** a plugin registers a `frontend-render` handler at priority 100 and `chapter:render:after` at priority 200
@@ -682,9 +648,7 @@ The frontend `FrontendHookDispatcher` SHALL expose `introspect(): Record<HookSta
 
 ### Requirement: Frontend dispatcher rejects async handlers on non-action stages
 
-The `FrontendHookDispatcher.register(stage, handler, priority?, originPluginName?)` method SHALL synchronously throw an `Error` when `stage !== "action-button:click"` AND `handler.constructor.name === "AsyncFunction"`. The thrown error message SHALL name the offending stage, name the plugin (when `originPluginName` is supplied), and include a one-line migration hint pointing to the wrapping pattern `register(stage, (ctx) => { void doAsync(ctx).catch(log.error); })`. The dispatcher SHALL NOT register the handler in this case.
-
-For `stage === "action-button:click"`, the dispatcher SHALL continue to accept async handlers (existing behavior preserved).
+`FrontendHookDispatcher.register(stage, handler, priority?, originPluginName?)` SHALL synchronously throw an `Error` when `stage !== "action-button:click"` and `handler.constructor.name === "AsyncFunction"`. The message SHALL name the stage, name the plugin when `originPluginName` is supplied, and include a one-line migration hint pointing to `register(stage, (ctx) => { void doAsync(ctx).catch(log.error); })`. For `action-button:click` async handlers SHALL remain accepted.
 
 #### Scenario: Async handler on frontend-render is rejected
 - **WHEN** a plugin calls `frontendHooks.register("frontend-render", async (ctx) => { /* ... */ })`
@@ -693,6 +657,7 @@ For `stage === "action-button:click"`, the dispatcher SHALL continue to accept a
 #### Scenario: Async handler on action-button:click is allowed
 - **WHEN** a plugin calls `frontendHooks.register("action-button:click", async (ctx) => { /* ... */ })`
 - **THEN** the call SHALL succeed and the handler SHALL appear in `frontendHooks.introspect()["action-button:click"]`
+- **AND** the rejection guard SHALL be exactly `stage === "action-button:click"` for the accepted case, so every other stage rejects async handlers
 
 #### Scenario: Sync handler on any stage is allowed
 - **WHEN** a plugin calls `frontendHooks.register("frontend-render", (ctx) => { /* ... */ })`
@@ -700,20 +665,20 @@ For `stage === "action-button:click"`, the dispatcher SHALL continue to accept a
 
 ### Requirement: Boot-time declare-vs-register cross-check for frontend dispatcher
 
-The `FrontendHookDispatcher` SHALL expose a `finalizeBoot(): void` method invoked exactly once by the SPA bootstrap path after every loaded plugin's `register(hooks)` has been called. `finalizeBoot()` SHALL compare each plugin's manifest `hooks[]` declarations (delivered via the existing `GET /api/plugins` listing) against the set of stages on which the plugin actually registered handlers, scoping the comparison to **frontend stages only**. Specifically:
-
-- `declaredFrontend(plugin) = manifest.hooks.map(h => h.stage).filter(s => s ∈ KNOWN_FRONTEND_STAGES)`
-- `registeredFrontend(plugin) = stages on which the plugin's frontend.js called hooks.register(stage, …)` (captured via the per-plugin proxy described in `Hook handler origin tracking`).
-
-Stages not in `KNOWN_FRONTEND_STAGES` (backend stages, declarative `strip-tags`, unknown future stages) SHALL be ignored — backend-stage enforcement is performed by `PluginManager` at backend load time.
-
-When `manifest.hooks` is present and non-empty AND `symmetricDifference(declaredFrontend, registeredFrontend)` is non-empty for a plugin, `finalizeBoot()` SHALL surface a mismatch report listing every mismatching plugin and the symmetric difference per plugin (`declaredOnly` / `registeredOnly`). Plugins whose manifest omits `hooks` entirely SHALL be exempt (treated as "undeclared"). Full-stack plugins whose `hooks[]` mixes backend and frontend stages SHALL NOT be flagged for declared-only backend stages (those are not in `KNOWN_FRONTEND_STAGES`).
-
-The error reporting mechanism SHALL be observable: an error banner SHALL be rendered in the SPA listing the mismatches, AND the `hook-inspector:report` event SHALL include a `bootMismatches: Array<{ plugin, declaredOnly: string[], registeredOnly: string[] }>` field on the next subsequent dispatch from the inspector page. `finalizeBoot()` SHALL NOT throw — the SPA continues running so the user can read the mismatch list — but plugin authors SHALL treat any non-empty mismatch as a hard error to fix.
+`FrontendHookDispatcher` SHALL expose `finalizeBoot(): void`. It SHALL compare each plugin's manifest `hooks[]` declarations with the frontend stages the plugin registered through its per-plugin proxy, ignoring stages outside `KNOWN_FRONTEND_STAGES`. For plugins whose non-empty `hooks` manifest differs symmetrically from the registered stages, it SHALL report `declaredOnly` and `registeredOnly` stages. Plugins omitting `hooks` SHALL be exempt, and `finalizeBoot()` SHALL NOT throw.
 
 #### Scenario: Manifest declared, register matches
 - **WHEN** plugin X's manifest declares `hooks: [{stage: "frontend-render"}]` and plugin X's `register()` calls `hooks.register("frontend-render", h)` only
 - **THEN** `finalizeBoot()` SHALL produce no mismatch report for plugin X
+
+#### Scenario: Frontend declaration comparison rules
+- **WHEN** the SPA bootstrap calls `finalizeBoot()` exactly once after all plugins register, and it computes mismatches
+- **THEN** `declaredFrontend(plugin) = manifest.hooks.map(h => h.stage).filter(s => s ∈ KNOWN_FRONTEND_STAGES)`, sourced from the existing `GET /api/plugins` listing, and `registeredFrontend(plugin)` SHALL be the stages on which the plugin's `frontend.js` called `hooks.register(stage, …)` as captured by the per-plugin proxy described in `Hook handler origin tracking`
+- **AND** a mismatch SHALL be reported exactly when `symmetricDifference(declaredFrontend, registeredFrontend)` is non-empty
+
+#### Scenario: Mismatch report is observable
+- **WHEN** `finalizeBoot()` detects a mismatch
+- **THEN** an error banner SHALL be rendered in the SPA listing the mismatches, and the next subsequent `hook-inspector:report` dispatch from the inspector page SHALL include `bootMismatches: Array<{ plugin, declaredOnly: string[], registeredOnly: string[] }>`, while the SPA continues running and plugin authors treat any non-empty mismatch as a hard error to fix
 
 #### Scenario: Manifest declared, register additionally subscribes
 - **WHEN** plugin X's manifest declares `hooks: [{stage: "frontend-render"}]` and plugin X's `register()` also calls `hooks.register("chapter:dom:ready", h2)`
@@ -725,13 +690,11 @@ The error reporting mechanism SHALL be observable: an error banner SHALL be rend
 
 #### Scenario: Full-stack plugin's backend-stage declarations are ignored by frontend check
 - **WHEN** plugin Z's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "frontend-render"}]` and plugin Z's frontend.js only calls `hooks.register("frontend-render", h)`
-- **THEN** `finalizeBoot()` SHALL produce no mismatch report for plugin Z because the backend-stage `prompt-assembly` is not in `KNOWN_FRONTEND_STAGES` and is excluded from `declaredFrontend`
+- **THEN** `finalizeBoot()` SHALL produce no mismatch report for plugin Z because the backend-stage `prompt-assembly` is not in `KNOWN_FRONTEND_STAGES` and is excluded from `declaredFrontend`, with backend-stage enforcement performed by `PluginManager` at backend load time
 
 ### Requirement: Dispatchers reject duplicate registration per (plugin, stage) for action-button:click
 
-`FrontendHookDispatcher.register()` SHALL reject any registration call whose `(plugin, stage)` pair already has a handler registered **when the stage is `action-button:click`**. The dispatcher SHALL throw an `Error` whose message names the plugin and stage. This invariant exists because `action-button:click` is dispatched per-button to a single owning plugin; allowing duplicates would make dispatch ordering ambiguous.
-
-For all other stages (backend and frontend), plugins MAY register multiple handlers per `(plugin, stage)` at distinct priorities — this is a legitimate pattern for splitting unrelated responsibilities. The Hook Inspector renders such handlers as separate rows under the same plugin.
+`FrontendHookDispatcher.register()` SHALL reject a registration whose `(plugin, stage)` pair already has a handler when the stage is `action-button:click`, throwing an `Error` naming the plugin and stage, because that stage dispatches per-button to a single owning plugin and duplicates would make ordering ambiguous. For all other stages plugins MAY register multiple handlers per `(plugin, stage)` at distinct priorities, and the Hook Inspector SHALL render them as separate rows.
 
 #### Scenario: action-button:click duplicate rejected
 - **WHEN** a plugin's `frontend.js` calls `hooks.register("action-button:click", h1)` and then `hooks.register("action-button:click", h2)`
@@ -743,22 +706,16 @@ For all other stages (backend and frontend), plugins MAY register multiple handl
 
 ### Requirement: Plugin handler-event subscription methods on PluginHooks
 
-The `PluginHooks` interface (the object exposed to plugin `register(ctx)` callbacks via `ctx.hooks`) SHALL expose two optional methods that let a plugin observe every other handler's invocation lifecycle without intercepting dispatch:
-
-- `onHandlerStart?(cb: (event: HandlerEvent & { kind: "handler-start" }) => void): () => void`
-- `onHandlerEnd?(cb: (event: HandlerEvent & { kind: "handler-end" }) => void): () => void`
-
-Both methods SHALL forward to the backend `HookDispatcher`'s per-handler event surface (defined in the `hook-observability` capability). Each method SHALL return a synchronous `unsubscribe` closure that removes the subscription when invoked. Calling `unsubscribe()` more than once SHALL be a no-op. The plugin manager's `PluginHooks` proxy is responsible for wiring these methods to the live `HookDispatcher` instance; when no dispatcher is attached (test harness or pre-init), the methods SHALL be omitted (the optional `?` typing reflects this).
-
-The events delivered to these callbacks SHALL be the *raw* `HandlerEvent` objects defined in the `hook-observability` capability — in particular, the `event.plugin` field reflects the plugin whose handler was invoked (the observed target), NOT the plugin that subscribed.
+`PluginHooks` (exposed as `ctx.hooks`) SHALL expose optional `onHandlerStart?(cb)` and `onHandlerEnd?(cb)` methods receiving `HandlerEvent & { kind: "handler-start" | "handler-end" }`. Each SHALL return a synchronous `unsubscribe` closure that removes the subscription. When no dispatcher is attached, the methods SHALL be omitted. Events SHALL be `HandlerEvent` objects whose `event.plugin` names the invoked handler's plugin.
 
 #### Scenario: Plugin subscribes to handler-start
 - **WHEN** a plugin's `register(ctx)` invokes `const off = ctx.hooks.onHandlerStart!((ev) => collected.push(ev))` and then a `prompt-assembly` handler from any plugin runs
-- **THEN** `collected` SHALL contain at least one event with `kind: "handler-start"` and `stage: "prompt-assembly"`
+- **THEN** `collected` SHALL contain at least one event with `kind: "handler-start"` and `stage: "prompt-assembly"`, delivered from the backend `HookDispatcher` per-handler event surface defined by `hook-observability`, so a plugin can observe every other handler's invocation lifecycle without intercepting dispatch
+- **AND** the declared signatures SHALL be `onHandlerStart?(cb: (event: HandlerEvent & { kind: "handler-start" }) => void): () => void` and `onHandlerEnd?(cb: (event: HandlerEvent & { kind: "handler-end" }) => void): () => void`
 
 #### Scenario: Unsubscribe closure is idempotent
 - **WHEN** a plugin obtains an unsubscribe closure via `ctx.hooks.onHandlerStart!(cb)` and invokes it twice in succession
-- **THEN** the second invocation SHALL be a no-op (no thrown error, no double-removal side effects)
+- **THEN** the first `unsubscribe()` call removes the subscription and the second invocation SHALL be a no-op (no thrown error, no double-removal side effects)
 
 #### Scenario: Subscriber observes other plugins' handler invocations
 - **WHEN** plugin A subscribes via `ctx.hooks.onHandlerStart` and plugin B has a registered `response-stream` handler
@@ -770,13 +727,7 @@ The events delivered to these callbacks SHALL be the *raw* `HandlerEvent` object
 
 ### Requirement: Post-response appendedTag nullability
 
-The `post-response` hook payload field `appendedTag` SHALL be typed `string | null` and SHALL remain OPTIONAL (a handler MAY observe the field as absent). The field SHALL convey the wrapper tag applied by a plugin-action append:
-
-- For a plugin-action append that used an `appendTag` (tagged append), `appendedTag` SHALL be that non-empty tag string.
-- For a plugin-action append that used NO `appendTag` (tagless append — the model output is appended verbatim with no wrapper element), `appendedTag` SHALL be `null`.
-- For `source === "chat"` (normal chat / write-new), `replace`-mode plugin-action runs, and `discard`-mode runs, the engine SHALL NOT set `appendedTag` (the field is omitted). A `null` value SHALL therefore unambiguously indicate a tagless plugin-action append, distinct from "not an append" (omitted).
-
-Widening the field from `?: string` to `?: string | null` SHALL NOT change any other `post-response` payload field, and all existing dispatch sites that omit the field SHALL continue to satisfy the type. Well-typed `post-response` consumers SHALL treat `appendedTag` as a possibly-absent, possibly-`null` value and SHALL NOT perform unconditional string operations on it.
+The `post-response` payload field `appendedTag` SHALL be typed `string | null` and remain OPTIONAL. It SHALL be the non-empty wrapper tag for a tagged plugin-action append and `null` for a tagless plugin-action append; for other runs it SHALL be omitted, so `null` unambiguously means tagless append. Widening from `?: string` SHALL not change other fields, existing dispatch sites SHALL still type-check, and consumers SHALL NOT perform unconditional string operations on it.
 
 #### Scenario: Tagged append reports the tag string
 
@@ -792,6 +743,7 @@ Widening the field from `?: string` to `?: string | null` SHALL NOT change any o
 
 - **WHEN** a normal chat completion, a `replace`-mode plugin-action run, or a `discard`-mode plugin-action run dispatches `post-response`
 - **THEN** the dispatched context SHALL NOT set `appendedTag` (the field is omitted, not `null`)
+- **AND** when `source === "chat"` the payload SHALL NOT set `appendedTag`, so `null` unambiguously means a tagless append
 
 #### Scenario: Widened type keeps existing consumers compiling
 
@@ -800,27 +752,25 @@ Widening the field from `?: string` to `?: string | null` SHALL NOT change any o
 
 ### Requirement: Post-response typed payload and usage field
 
-The `post-response` hook payload dispatched from `executeChat()` in `writer/lib/chat-shared.ts` SHALL be a value conforming to a single exported TypeScript interface `PostResponsePayload` declared in `writer/types.ts`. This interface SHALL replace the ad-hoc `Record<string, unknown>` currently used at the four `post-response` dispatch sites (the `write-new-chapter`, `append-to-existing-chapter`, `continue-last-chapter`, and `replace-last-chapter` success branches) so all four sites converge on one statically-checked shape.
+The `post-response` payload dispatched from `executeChat()` in `writer/lib/chat-shared.ts` SHALL conform to a single exported `PostResponsePayload` interface in `writer/types.ts`, replacing the ad-hoc `Record<string, unknown>` at all four dispatch sites (`write-new-chapter`, `append-to-existing-chapter`, `continue-last-chapter`, `replace-last-chapter`). All members SHALL be `readonly`, mirroring the `PreLlmFetchPayload` pattern.
 
-`PostResponsePayload` SHALL declare the following members (all `readonly`, mirroring the `PreLlmFetchPayload` pattern already in `writer/types.ts`):
+#### Scenario: Post-response payload core fields and source literals
 
-- `correlationId: string` — the UUID generated on entry to `executeChat()`, identical to the value seen by `prompt-assembly` and `pre-llm-fetch` for the same chat request
-- `content: string` — full chapter file content for plugin-action append mode, bare LLM response otherwise (unchanged semantics from the existing "Hook stages" requirement)
-- `storyDir: string`
-- `series: string`
-- `name: string`
-- `rootDir: string`
-- `chapterNumber: number` — the chapter number written or appended to
-- `chapterPath: string` — absolute path of the chapter file written or appended to
-- `source: "chat" | "continue" | "plugin-action"` — `"chat"` for the `write-new-chapter` branch, `"continue"` for the `continue-last-chapter` branch, and `"plugin-action"` for the `append-to-existing-chapter` and `replace-last-chapter` branches (both are triggered by plugin actions and carry a `pluginName`; matches the existing `source` literals emitted by `executeChat()` in `writer/lib/chat-shared.ts`)
-- `pluginName?: string` — set when `source === "plugin-action"` (both append-to-existing-chapter and replace-last-chapter branches)
-- `appendedTag?: string | null` — set when `source === "plugin-action"` and the run appended content: the wrapper tag string for a TAGGED append, or `null` for a TAGLESS append (the model output was appended verbatim with no wrapper element). Omitted (absent) for `source === "chat"` / `"continue"`, `replace`-mode runs, and `discard`-mode runs; a `null` value therefore unambiguously indicates a tagless plugin-action append, distinct from "not an append" (omitted). Consumers SHALL treat it as a possibly-absent, possibly-`null` value and SHALL NOT perform unconditional string operations on it.
-- `usage: TokenUsageRecord | null` — **new required field**; the same record that was (or would have been) appended to `_usage.json` for this completion, or `null` when the upstream LLM omitted token counts (i.e. when `tokenUsage.prompt`, `tokenUsage.completion`, or `tokenUsage.total` was null and no record was appended). The whole `PostResponsePayload` (including a non-null `usage`) is deep-frozen at dispatch — see the separate "Post-response payload is fully frozen at dispatch" Requirement below.
-- `endpoint: string` — **new required field**; the resolved upstream LLM API URL used for the request (built from `config.LLM_API_BASE_URL` plus the transport path of the attempt that served the consumed stream per the `llm-api-transport` capability — i.e. the full request URL the engine actually called, **NOT** the base-URL env var verbatim). The `endpoint` value SHALL match the URL that the engine used to perform the LLM request, so plugins can key per-endpoint pricing (e.g. `models[endpoint][model]`) without re-deriving it.
+- **WHEN** any of the four `writeMode` branches dispatches `post-response`
+- **THEN** the payload SHALL include `correlationId` (the UUID generated on entry to `executeChat()`, identical to the value seen by `prompt-assembly` and `pre-llm-fetch` for the same request), `content` (full chapter file content for plugin-action append mode, bare LLM response otherwise), `storyDir`, `series`, `name`, `rootDir`, `chapterNumber`, `chapterPath` (absolute path of the chapter file written or appended to), and `source`
+- **AND** `source` SHALL be `"chat"` for `write-new-chapter`, `"continue"` for `continue-last-chapter`, and `"plugin-action"` for `append-to-existing-chapter` and `replace-last-chapter`, with `pluginName` set when `source === "plugin-action"`
+- **AND** the payload SHALL declare the exact members `correlationId: string`, `content: string`, `storyDir: string`, `series: string`, `name: string`, `rootDir: string`, `chapterNumber: number`, `chapterPath: string`, `source: "chat" | "continue" | "plugin-action"`, `pluginName?: string`, `appendedTag?: string | null`, `usage: TokenUsageRecord | null`, and `endpoint: string`
+- **AND** `source` SHALL equal `"chat"` for the write-new-chapter branch, `usage` SHALL be the record that was (or would have been) appended to `_usage.json` or `null` when `tokenUsage.prompt`, `tokenUsage.completion`, or `tokenUsage.total` was null, and `endpoint` SHALL let plugins key per-endpoint pricing such as `models[endpoint][model]`
 
-`TokenUsageRecord` SHALL be the shape defined by the `token-usage-tracking` capability (the required base fields `chapter`, `promptTokens`, `completionTokens`, `totalTokens`, `model`, `timestamp`, plus any optional fields that capability defines).
+#### Scenario: TokenUsageRecord shape
 
-All four `post-response` dispatch sites in `chat-shared.ts` SHALL build and pass a `PostResponsePayload` containing `usage`. The dispatch sites SHALL be the **only** sites that construct this payload; no plugin-side code SHALL be expected to synthesise it.
+- **WHEN** the payload's `usage` is non-null
+- **THEN** it SHALL be a `TokenUsageRecord` as defined by the `token-usage-tracking` capability, with required base fields `chapter`, `promptTokens`, `completionTokens`, `totalTokens`, `model`, and `timestamp`, plus any optional fields that capability defines
+
+#### Scenario: Only the four dispatch sites construct the payload
+
+- **WHEN** the four branches dispatch `post-response`
+- **THEN** all four sites in `chat-shared.ts` SHALL build a `PostResponsePayload` containing `usage`, they SHALL be the only sites that construct this payload, and no plugin-side code SHALL be expected to synthesise it
 
 #### Scenario: Post-response payload includes usage for write-new-chapter
 
@@ -866,19 +816,13 @@ All four `post-response` dispatch sites in `chat-shared.ts` SHALL build and pass
 
 ### Requirement: Post-response payload is fully frozen at dispatch
 
-The fully-assembled `PostResponsePayload` placed onto the dispatched `post-response` context SHALL be deep-frozen via `deepFreeze(payload)` before `hookDispatcher.dispatch("post-response", payload)` is called. `Object.isFrozen(payload) === true` SHALL hold, AND every nested value reachable from the payload (notably the non-null `usage` `TokenUsageRecord`) SHALL also be frozen. This generalises the field-scoped deep-freeze that the `hook-observability` capability already establishes for the `pre-llm-fetch` payload's `messages` and `requestMetadata` slots — applying the same runtime contract to the whole `post-response` payload rather than a named subset of fields.
-
-Every field of `PostResponsePayload` (declared `readonly` on the TypeScript interface) is therefore observation-only at runtime. Both top-level reassignment of any slot (`context.usage`, `context.content`, `context.endpoint`, `context.chapterPath`, …) and nested mutation of the `usage` record SHALL throw `TypeError` under strict mode (Deno ESM modules are strict by default). The whole-payload freeze invariant SHALL hold equally for serial and parallel handlers; parallel `post-response` handlers SHALL observe a payload that no peer handler can have mutated.
-
-When `usage` is `null` (upstream omitted token counts), the `null` value SHALL be passed through without `structuredClone`/`deepFreeze` (both are no-ops on `null`), but the surrounding payload SHALL still be `Object.isFrozen`, so reassignment of the `usage` slot SHALL throw exactly as in the non-null case.
-
-The `HookDispatcher` SHALL NOT mutate the dispatched `post-response` payload between dispatch entry and handler invocation. In particular, per-handler logger injection SHALL be performed via a `Proxy` view (matching the dispatcher's existing parallel-path pattern) rather than by writing `context.logger = ...` on the payload, so that freezing the payload at the dispatch site does not cause dispatcher-internal mutation to throw.
+The assembled `PostResponsePayload` SHALL be deep-frozen via `deepFreeze(payload)` before `hookDispatcher.dispatch("post-response", payload)`, generalising the `pre-llm-fetch` freeze from `hook-observability`. Top-level reassignment and nested mutation SHALL throw `TypeError` under strict mode. The dispatcher SHALL NOT mutate the payload, injecting the per-handler logger through a `Proxy` view, and a `null` `usage` SHALL pass through untouched while the payload stays frozen.
 
 #### Scenario: Reassigning the usage slot throws
 
 - **GIVEN** a dispatched `post-response` payload whose `usage` is a non-null `TokenUsageRecord` (or `null`)
 - **WHEN** a handler executes `context.usage = null` (or `context.usage = { ...someOtherRecord }`)
-- **THEN** the assignment SHALL throw `TypeError` under strict mode, because the payload is frozen
+- **THEN** `Object.isFrozen(payload) === true` and the assignment SHALL throw `TypeError` under strict mode, because the payload is frozen and Deno ESM modules are strict by default
 
 #### Scenario: Reassigning any other top-level slot throws
 
@@ -900,7 +844,8 @@ The `HookDispatcher` SHALL NOT mutate the dispatched `post-response` payload bet
 
 - **GIVEN** two `post-response` handlers registered in the parallel bucket
 - **WHEN** the dispatcher invokes them concurrently and one of them attempts any mutation on the payload (`context.usage`, `context.content`, nested fields, etc.)
-- **THEN** the mutating handler SHALL throw `TypeError`, and the peer handler SHALL observe the original payload byte-for-byte
+- **THEN** `Object.isFrozen(payload)` SHALL be `true`, the mutating handler SHALL throw `TypeError`, and the peer handler SHALL observe the original payload byte-for-byte
+- **AND** the dispatcher SHALL NOT mutate the payload itself, injecting the per-handler logger through a `Proxy` rather than writing `context.logger = ...`
 
 #### Scenario: Null usage still produces a frozen payload
 
@@ -915,7 +860,7 @@ The `HookDispatcher` SHALL NOT mutate the dispatched `post-response` payload bet
 
 ### Requirement: `post-response` payload exposes upstream-billed cost when available
 
-When the `post-response` hook fires with a non-null `usage` and the upstream LLM reported a usable cost on the final SSE chunk, the dispatched payload's `usage.upstreamCostUsd` SHALL equal that upstream-reported USD amount (a finite number `>= 0`). When the upstream did not report a usable cost, `usage.upstreamCostUsd` SHALL be absent or `null` on the dispatched payload. The engine SHALL NEVER fabricate this value from a client-side price table; plugins that need a cost estimate when the upstream did not provide one MUST compute it themselves from the token counts.
+When the `post-response` hook fires with a non-null `usage` and the upstream reported a usable cost on the final SSE chunk, `usage.upstreamCostUsd` SHALL equal that USD amount (a finite number `>= 0`); otherwise it SHALL be absent or `null`. The engine SHALL NEVER fabricate it from a client-side price table; plugins needing an estimate when absent MUST compute it from token counts.
 
 #### Scenario: OpenRouter-style upstream populates the field
 

@@ -8,13 +8,20 @@ Plugin-based context compaction system that replaces older chapter full text wit
 
 ### Requirement: Chapter summary prompt injection
 
-The context-compaction plugin SHALL declare a `promptFragments` entry that injects an instruction into the system prompt, directing the LLM to append a `<chapter_summary>` XML tag after the story content in each response. The prompt instruction SHALL specify that the summary must be concise structured text (not YAML/JSON) covering: key events with chapter number annotation, character state changes, and unresolved plot threads or foreshadowing. The summary format SHALL be designed for direct concatenation — when multiple chapter summaries are joined in sequence, the result SHALL read as a coherent global story summary.
+The context-compaction plugin SHALL declare a `promptFragments` entry injecting an instruction into the system prompt that directs the LLM to append a `<chapter_summary>` XML tag after the story content. The fragment SHALL be a Vento template rendered like `system.md` with the canonical `chapter_number` in context, stating that number rather than asking the LLM to infer it.
 
-The instruction fragment SHALL be a Vento template. At system-prompt render time the engine SHALL render each plugin's named-variable `promptFragments` file through the same Vento environment used for `system.md`, supplying a render context that includes the canonical target chapter number under the variable name `chapter_number`. The chapter number SHALL be sourced from the target chapter's filename (zero-padded numeric `NNNN.md` parsed via `resolveTargetChapterNumber()`); it SHALL NOT be inferred from `previous_context` length, lore content, or any LLM-side reasoning. The rendered instruction SHALL state the chapter number explicitly to the LLM and SHALL instruct the LLM to use that exact number in the emitted `<chapter_summary>` body — the instruction SHALL NOT ask the LLM to determine, count, or guess the chapter number.
+#### Scenario: Summary content and concatenation design
 
-`PluginManager.getPromptVariables()` SHALL expose, alongside the `variables` map, parallel origin metadata that records — for each named-variable fragment — the owning plugin name and the fragment's relative file path, so that downstream consumers can attribute render failures back to the source plugin without re-scanning manifests.
+- **WHEN** the injected instruction is inspected
+- **THEN** it SHALL require concise structured text, not YAML/JSON, covering key events annotated with chapter numbers, character state changes, and unresolved plot threads or foreshadowing
+- **AND** the format SHALL be designed for direct concatenation, so several chapter summaries joined in sequence read as a coherent global story summary
 
-If a fragment fails to render through Vento (syntax error, unknown filter, etc.), the engine SHALL log a warning that includes the variable name, the owning plugin name, the fragment file path, and the underlying error message, then SHALL fall back to the raw fragment content, mirroring the existing lore-passage render-failure behaviour.
+#### Scenario: Chapter number provenance and prompt-variable origin metadata
+
+- **WHEN** the system prompt is rendered
+- **THEN** `chapter_number` SHALL come from the target chapter's zero-padded `NNNN.md` filename via `resolveTargetChapterNumber()`, never from `previous_context` length, lore content, or LLM reasoning
+- **AND** `PluginManager.getPromptVariables()` SHALL expose parallel origin metadata naming, for each named-variable fragment, the owning plugin and the fragment's relative path, so render failures can be attributed without re-scanning manifests
+- **AND** a fragment failing Vento render (syntax error, unknown filter) SHALL log a warning with the variable name, plugin, fragment path and error message, then fall back to the raw fragment content as lore passages do
 
 #### Scenario: Summary instruction injected into prompt
 - **WHEN** the system prompt is rendered with the context-compaction plugin loaded
@@ -56,14 +63,14 @@ The context-compaction plugin SHALL declare `chapter_summary` in its `promptStri
 
 ### Requirement: Tiered context assembly
 
-During prompt assembly, the context-compaction plugin SHALL replace the default `previous_context` array with a tiered structure via the `prompt-assembly` hook:
-- **L2 (recent chapters)**: The most recent N chapters (configurable, default 3) SHALL be included as full original text with `<chapter_summary>` tags already stripped by `stripPromptTags()`.
-- **L1 (summary band)**: Chapters older than the L2 window that contain a `<chapter_summary>` tag SHALL be represented by the extracted summary content only, replacing the full chapter text.
-- **L0 (global summary)**: The extracted `<chapter_summary>` contents from all L1 chapters SHALL be concatenated in chronological order and prepended to `previous_context` as the first element, wrapped in `<story_summary>` tags.
+During prompt assembly, the `prompt-assembly` hook SHALL replace the default `previous_context` array with three tiers: L2 recent chapters as full stripped text, L1 older chapters represented by their extracted summary only, and L0 a global `<story_summary>` element prepended first. The plugin SHALL read both the hook's stripped `previousContext` and the raw chapter files, falling back to full text for out-of-window chapters that carry no `<chapter_summary>`.
 
-The plugin SHALL access both the stripped `previousContext` (from the hook context) and the raw chapter contents (from the chapter files) to extract `<chapter_summary>` content from older chapters.
+#### Scenario: Tier definitions
 
-Chapters without `<chapter_summary>` tags that fall outside the L2 window SHALL be included as full original text (fallback behavior).
+- **WHEN** the hook assembles context
+- **THEN** L2 SHALL be the most recent N chapters (configurable, default 3) as full original text with `<chapter_summary>` tags already stripped by `stripPromptTags()`
+- **AND** L1 SHALL be older chapters that contain a `<chapter_summary>` tag, represented by the extracted summary content only in place of the full text
+- **AND** L0 SHALL concatenate the extracted `<chapter_summary>` contents of all L1 chapters in chronological order and prepend them to `previous_context` as the first element wrapped in `<story_summary>` tags
 
 #### Scenario: All three tiers present
 - **WHEN** a story has 20 chapters, chapters 1-17 contain `<chapter_summary>` tags, and L2 window is 3
@@ -83,18 +90,16 @@ Chapters without `<chapter_summary>` tags that fall outside the L2 window SHALL 
 
 ### Requirement: Compaction configuration
 
-The context-compaction plugin SHALL support configuration via the following layers, applied in this precedence order (highest first):
+The plugin SHALL resolve configuration from four layers in descending precedence: story-level `playground/{series}/{name}/compaction-config.yaml`, series-level `playground/{series}/compaction-config.yaml`, engine-managed `playground/_plugins/context-compaction/config.json`, then built-in defaults `recentChapters: 3` and `enabled: true`. YAML-vs-YAML resolution is all-or-nothing, with lower layers filling omitted fields by field-level merge. Each layer is sanitised before merging.
 
-1. **Story-level YAML**: `playground/{series}/{name}/compaction-config.yaml` — selected as a single block if present.
-2. **Series-level YAML**: `playground/{series}/compaction-config.yaml` — selected as a single block if no story-level YAML is present **as a valid (non-array) object**. Empty, scalar, array, or malformed story-level YAML is treated as absent and series-level YAML applies.
-3. **Engine-managed plugin settings (global)**: persisted by the engine at `playground/_plugins/context-compaction/config.json`, edited via the reader's auto-rendered settings page (driven by the plugin's `settingsSchema`).
-4. **Built-in defaults**: `recentChapters: 3`, `enabled: true`.
+#### Scenario: Layer selection and sanitisation
 
-YAML-vs-YAML semantics SHALL remain all-or-nothing: story YAML and series YAML are mutually exclusive — if story-level YAML exists, series-level YAML SHALL NOT be consulted. The plugin-settings layer SHALL sit *under* the chosen YAML (or under defaults if no YAML exists) and SHALL fill in fields the chosen YAML omits via field-level merge. The defaults layer SHALL fill in fields neither the YAML nor the plugin settings layer specify.
-
-Configuration SHALL support the following fields: `recentChapters` (positive integer, default 3, the L2 window size) and `enabled` (boolean, default true, allows disabling compaction per story/series). Each layer SHALL be sanitised before merging — non-positive integers and non-boolean values SHALL be dropped (treated as if absent) so the next-lower layer fills in.
-
-The plugin SHALL read the engine-managed settings file on each `prompt-assembly` invocation (per chat turn) so that a UI edit takes effect on the very next turn without restart or cache invalidation. A missing settings file or malformed JSON SHALL be treated as an empty plugin-settings layer; malformed JSON SHALL produce a WARN-level log entry but SHALL NOT abort the request.
+- **WHEN** a chat turn resolves the effective configuration
+- **THEN** story and series YAML SHALL be mutually exclusive: story YAML is selected when present as a valid non-array object, otherwise empty, scalar, array or malformed story YAML is treated as absent and series YAML applies, with no field contributions across the two
+- **AND** the plugin-settings layer SHALL sit under the chosen YAML, or under defaults when no YAML exists, filling only fields the chosen YAML omits, and defaults SHALL fill whatever neither YAML nor settings specify
+- **AND** `recentChapters` SHALL be a positive integer (default 3, the L2 window) and `enabled` a boolean (default true); non-positive integers and non-boolean values SHALL be dropped so the next-lower layer fills in
+- **AND** the settings file SHALL be re-read on every `prompt-assembly` invocation so a UI edit takes effect on the next turn without restart or cache invalidation, with a missing file treated as an empty layer and malformed JSON logging a WARN without aborting the request
+- **AND** the two YAML layers SHALL keep the relative precedence `story/series`, story first and series second
 
 #### Scenario: Story-level YAML overrides series-level YAML
 
@@ -173,14 +178,13 @@ The plugin SHALL read the engine-managed settings file on each `prompt-assembly`
 
 ### Requirement: Plugin settings schema declaration
 
-The `context-compaction` plugin's `plugin.json` manifest SHALL declare a top-level `settingsSchema` (JSON Schema draft-07, `type: "object"`) exposing the `recentChapters` and `enabled` configuration fields to the engine's `plugin-settings` capability so the reader auto-renders a settings page for them.
+The `context-compaction` plugin's `plugin.json` manifest SHALL declare a top-level `settingsSchema` (JSON Schema draft-07, `type: "object"`) exposing `recentChapters` (`type: "integer"`, `minimum: 1`, `default: 3`) and `enabled` (`type: "boolean"`, `default: true`), each with zh-TW `title` and `description`, to the engine's `plugin-settings` capability for auto-rendering the settings page. The schema defaults SHALL equal the plugin's in-code `DEFAULTS` constant.
 
-The schema SHALL define:
+#### Scenario: Minimum is a hint, not runtime enforcement
 
-- `recentChapters` — `type: "integer"`, `minimum: 1`, `default: 3`, with zh-TW `title` and `description` explaining the L2 window size. The `minimum: 1` declaration is documentation and a UI rendering hint; the engine's current validator does not enforce it. Runtime safety SHALL be provided by sanitisation in `config.ts` (non-positive values fall through to the next-lower layer).
-- `enabled` — `type: "boolean"`, `default: true`, with zh-TW `title` and `description` explaining that disabling makes the plugin a no-op.
-
-The schema's `default` values SHALL be identical to the values in the plugin's in-code `DEFAULTS` constant so that an unedited UI matches built-in behaviour exactly.
+- **WHEN** the schema's `minimum: 1` is inspected
+- **THEN** it SHALL be documentation and a UI rendering hint only, since the engine's current validator does not enforce it, with runtime safety provided by sanitisation in `config.ts` so non-positive values fall through to the next-lower layer
+- **AND** the `recentChapters` description SHALL explain the L2 window size, and the `enabled` description SHALL explain that disabling makes the plugin a no-op
 
 #### Scenario: Settings page is auto-rendered
 
@@ -211,11 +215,7 @@ The schema's `default` values SHALL be identical to the values in the plugin's i
 
 ### Requirement: Plugin registration
 
-The context-compaction plugin SHALL register as a `full-stack` type plugin with:
-1. A `promptFragments` entry injecting the chapter summary instruction into the system prompt.
-2. A `promptStripTags` entry declaring `chapter_summary` for backend tag stripping.
-3. A `backendModule` that exports a `register(hookDispatcher)` function registering a `prompt-assembly` handler (priority 100) for tiered context assembly.
-4. A `displayStripTags` entry declaring `chapter_summary` for frontend display stripping.
+The context-compaction plugin SHALL register as a `full-stack` type plugin declaring a `promptFragments` entry for the summary instruction, `promptStripTags` and `displayStripTags` entries for `chapter_summary`, and a `backendModule` exporting `register(hookDispatcher)` that registers a priority-100 `prompt-assembly` handler for tiered context assembly.
 
 #### Scenario: Prompt-assembly hook registration
 - **WHEN** the plugin is loaded by the plugin manager

@@ -8,7 +8,7 @@ Test suite for the Vue 3 + TypeScript frontend, migrating from Deno.test with @s
 
 ### Requirement: Test framework migration to Vitest
 
-All frontend tests SHALL use Vitest as the test runner and assertion library, replacing `Deno.test` and `@std/assert`. Vue component tests SHALL use `@vue/test-utils` for mounting and interacting with components. The test command `deno task test:frontend` SHALL invoke Vitest via `deno run -A npm:vitest@^3.1.2 run` (NOT `npx vitest run`). The root `deno task test` command SHALL also use the same Deno-based vitest invocation for its frontend test step. Vitest configuration SHALL reside in `reader-src/vite.config.ts` (or a dedicated `reader-src/vitest.config.ts`) with `jsdom` or `happy-dom` as the test environment. The `"types": ["vitest/globals"]` in `reader-src/tsconfig.json` MAY be adjusted for Deno compatibility if the type resolution path changes due to the removal of `node_modules`.
+All frontend tests SHALL use Vitest as the runner and assertion library, replacing `Deno.test` and `@std/assert`, with `@vue/test-utils` for mounting components. `deno task test:frontend` SHALL invoke Vitest via `deno run -A npm:vitest@^3.1.2 run` (NOT `npx vitest run`), and the root `deno task test` SHALL use the same invocation. Configuration SHALL live in `reader-src/vite.config.ts` or a dedicated `reader-src/vitest.config.ts` with `jsdom` or `happy-dom`.
 
 #### Scenario: Tests run via deno task
 - **WHEN** `deno task test:frontend` is executed
@@ -25,6 +25,7 @@ All frontend tests SHALL use Vitest as the test runner and assertion library, re
 #### Scenario: No npx invocations in test command
 - **WHEN** the `test:frontend` task definition in `deno.json` is examined
 - **THEN** it SHALL use `deno run -A npm:vitest@^3.1.2 run` and SHALL NOT contain `npx`
+- **AND** the `"types": ["vitest/globals"]` entry in `reader-src/tsconfig.json` MAY be adjusted for Deno compatibility if the type resolution path changes due to the removal of `node_modules`
 
 ### Requirement: Test file structure mirroring source hierarchy
 
@@ -44,7 +45,7 @@ Test files SHALL mirror the component and composable source hierarchy. Component
 
 ### Requirement: Component tests with mount and shallowMount
 
-Vue component tests SHALL use `@vue/test-utils` `mount()` or `shallowMount()` to render components in the test DOM environment. Component tests SHALL verify: (1) correct rendering based on props, (2) emitted events with correct payloads, (3) conditional rendering (`v-if`/`v-show`) based on reactive state, (4) slot content rendering where applicable. `shallowMount()` SHALL be preferred for unit tests to isolate components from their children; `mount()` SHALL be used for integration tests that verify parent-child interaction.
+Vue component tests SHALL use `@vue/test-utils` `mount()` or `shallowMount()` in the test DOM environment, verifying rendering from props, emitted events with correct payloads, conditional rendering (`v-if`/`v-show`), and slot content where applicable. `shallowMount()` SHALL be preferred for unit tests isolating children, while `mount()` SHALL serve integration tests verifying parent-child interaction.
 
 #### Scenario: Component renders correctly with props
 - **WHEN** `StatusBar` is mounted with a `statusData` prop containing health, mood, and location fields

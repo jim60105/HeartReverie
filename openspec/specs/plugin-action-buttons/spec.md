@@ -1,11 +1,16 @@
 # plugin-action-buttons Specification
 
 ## Purpose
-TBD - created by archiving change plugin-action-buttons. Update Purpose after archive.
+Defines how plugins contribute interactive action buttons to the reader UI — the `actionButtons` manifest field and its validation, the `GET /api/plugins` payload, the `PluginActionBar` component, the plugin run-prompt backend route and its write modes, and the bundled `polish` plugin.
 ## Requirements
 ### Requirement: Action button manifest field
 
-Plugins SHALL be able to contribute interactive buttons to the reader UI by declaring an optional `actionButtons` array in their `plugin.json` manifest. Each entry SHALL be an `ActionButtonDescriptor` object with the fields `id` (required, kebab-case identifier matching `^[a-z0-9-]+$`, unique within the plugin), `label` (required, non-empty string of 1..40 characters after trim), `icon` (optional, short emoji or symbol), `tooltip` (optional, ≤200 characters), `priority` (optional finite number, defaulting to 100, lower renders first), and `visibleWhen` (optional, one of the literal strings `"last-chapter-backend"` or `"backend-only"`, defaulting to `"last-chapter-backend"`). The plugin loader SHALL validate every entry; entries that fail validation SHALL be dropped individually with a logged warning, and the rest of the plugin SHALL continue to load. Duplicate `id` values within a single plugin's `actionButtons` array SHALL keep the first occurrence and drop subsequent duplicates with a warning.
+Plugins SHALL declare an optional `actionButtons` array in `plugin.json`. Each entry SHALL be an `ActionButtonDescriptor` with a required `id`, a required `label`, optional `icon` and `tooltip`, an optional finite `priority` (default 100, lower first), and an optional `visibleWhen` of `"last-chapter-backend"` or `"backend-only"` (default `"last-chapter-backend"`). The loader SHALL validate every entry and drop invalid or duplicate ones with a logged warning while the rest of the plugin loads.
+
+#### Scenario: descriptor field constraints are enforced
+
+- **WHEN** the loader validates an `ActionButtonDescriptor`
+- **THEN** `id` SHALL match `^[a-z0-9-]+$` and be unique within the plugin, `label` SHALL be 1..40 characters after trim, `icon` SHALL be an optional short emoji or symbol, `tooltip` SHALL be at most 200 characters, `priority` SHALL be a finite number, and `visibleWhen` SHALL be one of the two allowed literal strings
 
 #### Scenario: Plugin declares a single action button
 - **WHEN** a plugin's `plugin.json` contains `"actionButtons": [{ "id": "recompute-state", "label": "🧮 重算狀態" }]`
@@ -37,7 +42,7 @@ The `GET /api/plugins` endpoint SHALL include the validated `actionButtons` arra
 
 ### Requirement: Plugin action bar UI panel
 
-The reader frontend SHALL render a `PluginActionBar` component in the main reading layout, positioned between the `UsagePanel` and the `ChatInput`. The layout SHALL gate the `PluginActionBar` with the same visibility condition as `ChatInput` (i.e. `showChatInput`): when `ChatInput` is not rendered, `PluginActionBar` SHALL also not be rendered. Within this outer gate, the bar SHALL list one button per `ActionButtonDescriptor` returned by the plugin API whose `visibleWhen` clause matches the current view state. Buttons SHALL be sorted ascending by `priority`, with ties broken by the tuple `(pluginName ascending, declaration order ascending)`. The bar SHALL render no DOM at all when no descriptor is currently visible. When a button is clicked the bar SHALL hold a `pendingKey` of the form `${pluginName}:${buttonId}` for that button until the dispatch promise settles, render the pressed button in a disabled visual state, and prevent re-clicks on that exact `pendingKey` during the pending window. If the click handler throws or rejects, the bar SHALL surface the error via the existing toast notification system (e.g., `useNotifications`) by default, unless the plugin's own `action-button:click` handler already emitted a notification.
+The reader frontend SHALL render a `PluginActionBar` component in the main reading layout between `UsagePanel` and `ChatInput`, gated by the same `showChatInput` condition as `ChatInput`. Within that gate it SHALL list one button per `ActionButtonDescriptor` whose `visibleWhen` matches the current view state, sorted ascending by `priority` with ties broken by `(pluginName ascending, declaration order ascending)`, and SHALL render no DOM when no descriptor is visible.
 
 #### Scenario: Bar visibility with last-chapter-backend descriptor
 - **WHEN** a plugin contributes a button with `visibleWhen: "last-chapter-backend"` and the user is viewing the last chapter of a story in backend mode
@@ -50,6 +55,10 @@ The reader frontend SHALL render a `PluginActionBar` component in the main readi
 #### Scenario: Sorting by priority and declaration order
 - **WHEN** plugin A declares buttons `[{ id: "a1", priority: 50 }]` and plugin B declares `[{ id: "b1" }, { id: "b2" }]` (both default priority 100)
 - **THEN** the bar SHALL render `a1` first (lower priority), then `b1`, then `b2` (plugin name and declaration order)
+
+### Requirement: Action button pending state and error surfacing
+
+When a button is clicked, the bar SHALL hold a `pendingKey` of the form `${pluginName}:${buttonId}` until the `action-button:click` dispatch promise settles, rendering only that button disabled and ignoring re-clicks on that exact key. If the handler throws or rejects, the bar SHALL surface the error through the existing toast notification system (e.g. `useNotifications`) unless the plugin's own handler already emitted a notification.
 
 #### Scenario: Disabled state during dispatch
 - **WHEN** the user clicks a button and the `action-button:click` dispatch is still pending
@@ -69,46 +78,19 @@ The reader frontend SHALL render a `PluginActionBar` component in the main readi
 
 ### Requirement: Plugin run-prompt backend route
 
-The server SHALL expose an authenticated `POST /api/plugins/:pluginName/run-prompt` endpoint, gated by the same passphrase middleware as other authed routes AND by a route-specific 30-requests-per-minute rate limiter (in addition to the global 300/min limiter). The request body SHALL contain `series` (string), `name` (story name, string), `promptFile` (string, relative to plugin directory), and the optional `append` (boolean, default `false`), `replace` (boolean, default `false`), `appendTag` (string, OPTIONAL even when `append` is `true`; when supplied it MUST be a string matching `^[a-zA-Z][a-zA-Z0-9_-]{0,30}$` — an explicit JSON `null` is NOT a valid way to request a tagless append), and `extraVariables` (object whose values are `string | number | boolean` only). `append` and `replace` SHALL be mutually exclusive: a request that sets both to `true` SHALL be rejected with HTTP 400 `plugin-action:invalid-replace-combo`. A request that sets `replace: true` together with a non-`undefined` `appendTag` (including an explicit JSON `null`) SHALL be rejected with the same `plugin-action:invalid-replace-combo` slug.
+The server SHALL expose an authenticated `POST /api/plugins/:pluginName/run-prompt` endpoint, gated by the passphrase middleware and a 30/min route limiter. The request SHALL select a write mode (`append`, `replace`, `insert`, or discard) and a plugin-relative `promptFile`. The route SHALL validate the request and prompt path, atomically acquire the per-story generation lock before any LLM call, and release it in a `finally` block whether the run succeeds, errors, or aborts.
 
-When `append: true`, the route SHALL resolve `appendTag` as follows: an omitted/`undefined` `appendTag` SHALL resolve to a tagless append (`appendTag: null`); a string matching `^[a-zA-Z][a-zA-Z0-9_-]{0,30}$` SHALL resolve to that tag; any other value — including an explicit JSON `null`, a non-string value, or a string failing the regex (such as the empty string) — SHALL be rejected with HTTP 400 `plugin-action:invalid-append-tag`. Only total omission opts into tagless append; this is symmetric with `replace` mode, which rejects any non-`undefined` `appendTag` (including `null`).
 
-The route SHALL validate `pluginName` against `isValidPluginName()` (HTTP 400 on syntactic violation, with `type` slug `plugin-action:invalid-plugin-name`) and against the loaded-plugin registry (HTTP 404 with `type` slug `plugin-action:unknown-plugin` when the name is syntactically valid but no plugin with that name is loaded). The route SHALL validate `series`/`name` via the existing `isValidParam` rules, resolve `storyDir` via `safePath(playgroundDir, series, name)`, and require the directory to exist (HTTP 404 otherwise).
 
-The route SHALL acquire the per-story generation lock atomically via a `tryMarkGenerationActive(series, name)` helper before any LLM call begins; if the lock is already held the route SHALL respond HTTP 409 with `type` slug `plugin-action:concurrent-generation` and SHALL NOT touch the chapter file. The lock SHALL be released in a `finally` block whether the run succeeds, errors, or aborts. The same atomic-acquire helper SHALL be used by the normal chat path (replacing the existing check-then-mark sequence).
 
-The route SHALL resolve the prompt file path with `safePath` followed by `Deno.realPath()` canonicalisation of both the plugin directory and the resolved prompt path before applying `isPathContained` against the canonicalised plugin directory; reject anything outside it with HTTP 400 and `type` slug `plugin-action:invalid-prompt-path`; reject prompt files whose extension is not `.md` (HTTP 400, `plugin-action:non-md-prompt`); reject paths whose target is not a regular file or does not exist (HTTP 400, `plugin-action:prompt-file-not-found`).
 
-The route SHALL render the file with the same Vento setup `system.md` uses (including dynamic variables, lore variables, and the `{{ message }}` tag) plus any `extraVariables` merged into the variable map. `extraVariables` keys that collide with reserved system-prompt variable names (`previousContext`, `previous_context`, `user_input`, `userInput`, `status_data`, `isFirstRound`, `series_name`, `story_name`, `plugin_fragments`, `draft`, or any `lore_*`) SHALL cause HTTP 400 `plugin-action:extra-variables-collision`. `extraVariables` values that are not scalar strings/numbers/booleans SHALL cause HTTP 400 `plugin-action:invalid-extra-variables`. The variable `user_input` SHALL default to the empty string for plugin-action runs.
 
-When `replace: true`, the route SHALL — after successfully acquiring the generation lock and BEFORE rendering the prompt — load the highest-numbered chapter file's full content from `storyDir`, run it through the combined `promptStripTags` regex returned by `pluginManager.getStripTagPatterns()` (the same scrub `chat-shared.ts`/`story.ts::stripPromptTags` apply to chapter history), and inject the stripped string into the Vento variable map as `draft`. When `replace` is not `true`, `draft` SHALL be the empty string. Callers SHALL NOT be able to override the server-supplied `draft` because `draft` is a reserved name (see above).
 
-This preserved-prefix behaviour SHALL be a property of `replace-last-chapter` mode itself, applied by the run-prompt route for EVERY `replace: true` run regardless of which plugin dispatched it (it is NOT specific to the `polish` plugin). Any current or future plugin that runs in replace mode SHALL receive identical `<user_message>` preservation.
-
-When `replace: true`, the route SHALL — at the SAME point it reads the raw chapter content (before the strip pass that produces `draft`) — capture the chapter's **leading `<user_message>…</user_message>` block** as an opaque preserved prefix. The captured prefix SHALL be the substring of the raw chapter content beginning at byte 0 (the block MUST be anchored at the very start of the chapter, with NO leading whitespace consumed) through the end of the first `</user_message>` close tag, together with at most two immediately-following line breaks (the `\n\n` separator the `user-message` `pre-write` hook emits, tolerant of a single `\n` or `\r\n`). The trailing-separator capture SHALL be bounded to ≤2 line breaks and SHALL NOT greedily consume blank lines or indentation that belong to the prose body. The capture SHALL be case-sensitive (matching the engine's lowercase `<user_message>` emission) and SHALL be limited to a single block anchored at the start of the chapter; a `<user_message>` block that does not begin at byte 0 (e.g. preceded by other content or appearing mid-body) SHALL NOT be captured (it is treated as ordinary stripped content and is NOT preserved). An unterminated/malformed `<user_message>` block (no matching `</user_message>`) SHALL NOT be captured (preserved prefix is the empty string). When the chapter has no leading `<user_message>` block the preserved prefix SHALL be the empty string. The preserved prefix SHALL NOT be exposed to the LLM (it remains stripped out of `draft`) and SHALL NOT be re-stripped, re-wrapped, or otherwise transformed before being written back. The capture SHALL operate on the raw chapter bytes directly and SHALL NOT depend on `getStripTagPatterns()` returning a non-null regex.
-
-Plugin prompt templates SHALL be required to emit at least one `{{ message "user" }}…{{ /message }}` block; the existing `assertHasUserMessage` guard SHALL surface a missing user-role message as HTTP 422 with `type` slug `multi-message:no-user-message`.
-
-The route SHALL execute the LLM call through the shared `streamLlmAndPersist` helper extracted from `executeChat`, supplying a discriminated `writeMode`:
-- `{ kind: "append-to-existing-chapter", appendTag, pluginName }` when `append: true`, where `appendTag` is `string | null` (`null` for the tagless append). In this mode `pre-write` and `response-stream` hooks SHALL NOT be dispatched. After successful stream completion the route SHALL produce the appended payload as follows:
-  - **Tagged append (`appendTag` is a string):** normalise the accumulated content (see "Append wrapper normalisation"), then atomically append `\n<{appendTag}>\n{normalised content}\n</{appendTag}>\n` to the highest-numbered chapter file in `storyDir`.
-  - **Tagless append (`appendTag` is `null`):** `trim()` the accumulated content WITHOUT any wrapper-stripping pass, then atomically append `\n{trimmed content}\n` to the highest-numbered chapter file in `storyDir` — NO synthetic wrapper element SHALL be added, so any XML tags the model emitted (e.g. multiple `<image>` blocks) are preserved exactly as produced.
-
-  In both cases the route SHALL re-read the full chapter file and dispatch `post-response` with `{ content: <full chapter content after append>, chapterPath, chapterNumber, storyDir, series, name, rootDir, source: "plugin-action", pluginName, appendedTag }`, where `appendedTag` SHALL equal the resolved `appendTag` (the string for tagged append, `null` for tagless append). On abort the append step SHALL be skipped and `post-response` SHALL NOT be dispatched.
-- `{ kind: "replace-last-chapter", pluginName, preservedPrefix }` when `replace: true`, where `preservedPrefix` is a REQUIRED string field equal to the captured leading `<user_message>` block (or the empty string when absent). In this mode `pre-write` and `response-stream` hooks SHALL NOT be dispatched. The route SHALL accumulate the entire stream in memory and, on successful completion only, atomically replace the highest-numbered chapter file in `storyDir` with `preservedPrefix` concatenated ahead of the trimmed accumulated content (followed by a single trailing newline) via `atomicWriteChapter` (write-to-temp + `Deno.rename`). When `preservedPrefix` is the empty string the written bytes are exactly the trimmed accumulated content plus the trailing newline (unchanged from prior behaviour). When the accumulated content trims to the empty string and `preservedPrefix` is non-empty, the written bytes SHALL be `preservedPrefix + "\n"` (the user's message is preserved even when the model returns nothing). The route SHALL re-read the full chapter file and dispatch `post-response` with `{ content: <full chapter content after replace>, chapterPath, chapterNumber, storyDir, series, name, rootDir, source: "plugin-action", pluginName }`. On abort or any error before the rename, the route SHALL NOT call `atomicWriteChapter`, the original chapter file SHALL remain byte-for-byte unchanged, and `post-response` SHALL NOT be dispatched. If `storyDir` contains no chapter files, the route SHALL respond HTTP 400 `plugin-action:no-chapter` and SHALL NOT touch the file system.
-- `{ kind: "discard" }` when both `append` and `replace` are `false`. In this mode no chapter file is written, and `pre-write`, `response-stream`, and `post-response` hooks SHALL NOT be dispatched.
-
-The route SHALL stream live progress over WebSocket using the typed envelopes `plugin-action:delta` (`{ correlationId, chunk }`), `plugin-action:done` (`{ correlationId, content, usage, chapterUpdated, chapterReplaced, appendedTag }`), `plugin-action:error` (`{ correlationId, problem }`), and `plugin-action:aborted` (`{ correlationId }`). The `appendedTag` field SHALL be the resolved append tag string for a tagged append and `null` for a tagless append, a `replace` run, or a `discard` run. The `chapterReplaced` boolean SHALL be `true` when the request used `replace: true` and the rename succeeded, and `false` otherwise. When the client invokes the route over plain HTTP without an active WebSocket the route SHALL NOT emit per-delta progress and SHALL return only the final JSON response body `{ content, usage, chapterUpdated, chapterReplaced, appendedTag }`.
-
-**Append wrapper normalisation (tagged append only):** before wrapping, the route SHALL trim the accumulated content; if the trimmed content matches `^<{escaped appendTag}\b[^>]*>([\s\S]*)</{escaped appendTag}>\s*$` (one matching outer wrapper) it SHALL strip exactly that one outer layer and re-trim. The route SHALL strip at most ONE outer wrapper layer so legitimately nested same-name elements are preserved. This normalisation SHALL NOT run for a tagless append, where the content is trimmed but otherwise appended verbatim.
-
-**Replace finalisation:** after the upstream stream completes successfully, the route SHALL trim the accumulated content (`trimEnd()`), prepend the carried `preservedPrefix` (the empty string when no leading `<user_message>` block was captured), append a single `"\n"`, and pass the result to `atomicWriteChapter(storyDir, "<padded-target>.md", content)`. The atomic-write helper SHALL write to a `*.tmp-<uuid>` sibling and then `Deno.rename` into place; on any error before the rename the temp file SHALL be best-effort removed and the original chapter file SHALL remain unchanged.
-
-**De-duplication guard:** the LLM never receives the `<user_message>` bytes (they are stripped out of `draft`), so it SHOULD NOT emit a `<user_message>` block. As a defensive measure, when a non-empty `preservedPrefix` is being re-prepended AND the trimmed accumulated content ITSELF begins with a leading `<user_message>` block (per the same anchored capture used for the chapter), the route SHALL drop that model-emitted leading block before prepending the preserved prefix, so the written chapter never contains two leading `<user_message>` blocks. When `preservedPrefix` is empty, a model-emitted leading block is left untouched (consistent with the no-block-unchanged behaviour).
 
 #### Scenario: Successful run with append
 - **WHEN** the action bar dispatches `runPluginPrompt("state-recompute.md", { append: true, appendTag: "UpdateVariable" })` for the `state` plugin against an existing story
 - **THEN** the route SHALL render `state-recompute.md` from the `state` plugin directory through the system-prompt pipeline, stream the LLM response over WebSocket as `plugin-action:delta` envelopes, normalise the accumulated content (stripping any single outer `<UpdateVariable>` wrapper the model emitted), atomically append `\n<UpdateVariable>\n{normalised content}\n</UpdateVariable>\n` to the last chapter file, re-read the chapter file and dispatch `post-response` with the full chapter content and `source: "plugin-action"`, and return `{ content, usage, chapterUpdated: true, chapterReplaced: false, appendedTag: "UpdateVariable" }`
+- **AND** the appended bytes SHALL follow the generic tagged-append shape `\n<{appendTag}>\n{normalised content}\n</{appendTag}>\n` for whichever validated `appendTag` the request names, with exactly one leading and one trailing newline around the single wrapper element
 
 #### Scenario: Successful run with tagless append
 - **WHEN** the action bar dispatches `runPluginPrompt("image-design.md", { append: true })` (no `appendTag`) for the `sd-webui-image-gen` plugin against an existing story, and the model output contains several `<image>…</image>` blocks interleaved with narrative prose
@@ -145,6 +127,7 @@ The route SHALL stream live progress over WebSocket using the typed envelopes `p
 #### Scenario: Replace mode drops a model-emitted leading user_message when re-prepending
 - **WHEN** a `replace: true` run is dispatched against a chapter with a leading `<user_message>玩家輸入</user_message>` block, and the (misbehaving) model output ITSELF begins with its own leading `<user_message>…</user_message>` block followed by prose
 - **THEN** the route SHALL drop the model-emitted leading `<user_message>` block before re-prepending the captured `preservedPrefix`, so the written chapter contains exactly ONE leading `<user_message>` block (the preserved original) followed by the model's prose — never two leading blocks
+- **AND** because the `<user_message>` bytes are stripped out of `draft` the model SHOULD NOT emit such a block at all, so this de-duplication guard is purely defensive
 
 #### Scenario: Replace mode preserves user_message even when the model returns empty content
 - **WHEN** a `replace: true` run completes successfully against a chapter with a leading `<user_message>…</user_message>\n\n` block but the accumulated LLM output trims to the empty string
@@ -282,11 +265,63 @@ The route SHALL stream live progress over WebSocket using the typed envelopes `p
 - **WHEN** a single authenticated client issues 31 run-prompt requests in 60 seconds
 - **THEN** the 31st request SHALL be rejected by the route-specific 30/min limiter with HTTP 429 and an RFC 9457 Problem Details body, regardless of the global 300/min budget
 
+#### Scenario: run-prompt request contract is validated
+- **WHEN** a client calls `POST /api/plugins/:pluginName/run-prompt`
+- **THEN** the body SHALL contain `series` (string), `name` (story name, string), `promptFile` (string, relative to the plugin directory), and the optional `append` / `replace` booleans (both default `false`), `appendTag` (string, optional even when `append` is `true`), and `extraVariables` (object whose values are `string | number | boolean` only)
+- **AND** the `extraVariables` value type SHALL admit only scalar `strings/numbers/booleans`, so arrays, nested objects, and `null` SHALL be rejected with HTTP 400 `plugin-action:invalid-extra-variables`
+- **AND** `append: true` with an omitted/`undefined` `appendTag` SHALL resolve to a tagless append (`appendTag: null`), a string matching `^[a-zA-Z][a-zA-Z0-9_-]{0,30}$` SHALL resolve to that tag, and any other value (explicit JSON `null`, non-string, or a failing string such as the empty string) SHALL be rejected with HTTP 400 `plugin-action:invalid-append-tag`
+- **AND** `append: true` with `replace: true`, or `replace: true` with a non-`undefined` `appendTag` (including `null`), SHALL be rejected with HTTP 400 `plugin-action:invalid-replace-combo`
+- **AND** only total omission SHALL opt into tagless append, so `replace` mode rejects any non-`undefined` `appendTag`
+
+#### Scenario: plugin and story parameters are validated
+- **WHEN** the route validates the request
+- **THEN** `pluginName` SHALL be checked against `isValidPluginName()` (HTTP 400 `plugin-action:invalid-plugin-name` on syntactic violation) and against the loaded-plugin registry (HTTP 404 `plugin-action:unknown-plugin` when syntactically valid but not loaded)
+- **AND** `series`/`name` SHALL be checked with the existing `isValidParam` rules and `storyDir` SHALL be resolved via `safePath(playgroundDir, series, name)` with the directory required to exist (HTTP 404 otherwise)
+
+#### Scenario: generation lock is atomic and always released
+- **WHEN** the route acquires the per-story generation lock
+- **THEN** it SHALL use the `tryMarkGenerationActive(series, name)` helper before any LLM call, respond HTTP 409 `plugin-action:concurrent-generation` without touching the chapter file if the lock is held, and release the lock in a `finally` block whether the run succeeds, errors, or aborts
+- **AND** the normal chat path SHALL use the same atomic-acquire helper, replacing its existing check-then-mark sequence
+
+#### Scenario: prompt path resolution and template rendering follow the system pipeline
+- **WHEN** the route resolves and renders the plugin prompt file
+- **THEN** it SHALL resolve the path with `safePath`, canonicalise both the plugin directory and the resolved path via `Deno.realPath()`, apply `isPathContained` against the canonicalised plugin directory, and reject escapes with HTTP 400 `plugin-action:invalid-prompt-path`; non-`.md` prompts SHALL be rejected with HTTP 400 `plugin-action:non-md-prompt`, and a missing or non-regular file with HTTP 400 `plugin-action:prompt-file-not-found`
+- **AND** rendering SHALL use the same Vento setup as `system.md` (dynamic variables, lore variables, and the `{{ message }}` tag) with `extraVariables` merged into the variable map
+- **AND** `extraVariables` keys colliding with reserved names (`previousContext`, `previous_context`, `user_input`, `userInput`, `status_data`, `isFirstRound`, `series_name`, `story_name`, `plugin_fragments`, `draft`, or any `lore_*`) SHALL be rejected with HTTP 400 `plugin-action:extra-variables-collision`, and non-scalar values with HTTP 400 `plugin-action:invalid-extra-variables`
+- **AND** `user_input` SHALL default to the empty string, and for `replace: true` the route SHALL load the highest-numbered chapter's content after locking and before rendering, scrub it with the combined `promptStripTags` regex from `pluginManager.getStripTagPatterns()` (the same scrub `chat-shared.ts` / `story.ts::stripPromptTags` apply to chapter history), and bind the result as `draft`; otherwise `draft` SHALL be the empty string and SHALL NOT be overridable
+- **AND** prompt templates SHALL emit at least one `{{ message "user" }}…{{ /message }}` block, with `assertHasUserMessage` returning HTTP 422 `multi-message:no-user-message` when missing
+
+#### Scenario: write modes dispatch hooks and persist according to mode
+- **WHEN** the route executes the LLM call
+- **THEN** it SHALL use the shared `streamLlmAndPersist` helper extracted from `executeChat` with a discriminated `writeMode`
+- **AND** append mode (`{ kind: "append-to-existing-chapter", appendTag, pluginName }`) SHALL NOT dispatch `pre-write` or `response-stream`; after completion it SHALL re-read the chapter and dispatch `post-response` with `{ content, chapterPath, chapterNumber, storyDir, series, name, rootDir, source: "plugin-action", pluginName, appendedTag }`, skipping the append and `post-response` on abort
+- **AND** append mode SHALL be the mode selected by `append: true`, where `appendTag` is `string | null` (`null` for the tagless append), and the `appendedTag` reported after completion SHALL mirror that resolved value
+- **AND** replace mode (`{ kind: "replace-last-chapter", pluginName, preservedPrefix }`) SHALL accumulate the whole stream, write only on success, and dispatch `post-response` with `{ content, chapterPath, chapterNumber, storyDir, series, name, rootDir, source: "plugin-action", pluginName }`, leaving the original file byte-for-byte unchanged and skipping `post-response` on abort or any error before the rename
+- **AND** discard mode (`{ kind: "discard" }`) SHALL write no chapter file and SHALL NOT dispatch `pre-write`, `response-stream`, or `post-response`
+
+#### Scenario: replace finalisation and preserved-prefix capture rules
+- **WHEN** a `replace: true` run completes
+- **THEN** the route SHALL trim the accumulated content (`trimEnd()`), prepend `preservedPrefix`, append a single `"\n"`, and call `atomicWriteChapter(storyDir, "<padded-target>.md", content)`, which writes to a `*.tmp-<uuid>` sibling then `Deno.rename`s into place and best-effort removes the temp file on any pre-rename error
+- **AND** prefix capture SHALL be case-sensitive, anchored at byte 0 with no leading whitespace consumed, limited to one block, and SHALL include at most two immediately-following line breaks (tolerating a single `\n` or `\r\n`) without consuming prose blank lines or indentation
+- **AND** an unterminated or malformed `<user_message>` block, or no leading block, SHALL yield the empty prefix; the prefix SHALL NOT be exposed to the LLM and SHALL NOT be re-stripped, re-wrapped, or otherwise transformed before write-back
+- **AND** an `unterminated/malformed` block (one with no matching `</user_message>`) SHALL be treated exactly like a missing leading block, yielding the empty preserved prefix
+- **AND** capture SHALL operate on raw chapter bytes and SHALL NOT depend on `getStripTagPatterns()` returning a non-null regex
+- **AND** preservation SHALL apply to every `replace: true` run regardless of dispatching plugin, and the de-duplication guard SHALL drop a model-emitted leading block only when a non-empty prefix is re-prepended, leaving it untouched when the prefix is empty
+
+#### Scenario: WebSocket progress envelopes carry the documented fields
+- **WHEN** a run streams over WebSocket
+- **THEN** the route SHALL emit `plugin-action:delta` (`{ correlationId, chunk }`), `plugin-action:done` (`{ correlationId, content, usage, chapterUpdated, chapterReplaced, appendedTag }`), `plugin-action:error` (`{ correlationId, problem }`), and `plugin-action:aborted` (`{ correlationId }`)
+- **AND** `appendedTag` SHALL be the resolved tag string for a tagged append and `null` for a tagless append, `replace`, or `discard` run; `chapterReplaced` SHALL be `true` only when `replace: true` and the rename succeeded
+- **AND** over plain HTTP with no active WebSocket the route SHALL emit no per-delta progress and SHALL return only the final JSON body `{ content, usage, chapterUpdated, chapterReplaced, appendedTag }`
+
+#### Scenario: append wrapper normalisation matches the documented pattern
+- **WHEN** a tagged append normalises the accumulated content
+- **THEN** it SHALL trim, strip exactly one outer layer when the trimmed content matches `^<{escaped appendTag}\b[^>]*>([\s\S]*)</{escaped appendTag}>\s*$`, and re-trim, stripping at most one layer
+- **AND** this normalisation SHALL NOT run for a tagless append, which is trimmed and otherwise appended verbatim
+
 ### Requirement: Frontend runPluginPrompt helper
 
-The frontend SHALL provide a `runPluginPrompt(pluginName, promptFile, opts?)` helper that drives the new backend route while sharing the existing `useChatApi` streaming state (`isLoading`, `streamingContent`, `errorMessage`, `abortCurrentRequest`). The helper SHALL be auth-aware (using the same headers and WebSocket auth as the regular send path), SHALL prefer WebSocket dispatch when the connection is open and listen for `plugin-action:delta` envelopes to update `streamingContent`, SHALL transparently fall back to plain HTTP `POST /api/plugins/:pluginName/run-prompt` when no WebSocket is connected (in which case `streamingContent` will not update mid-stream), SHALL be abortable via the same `abortCurrentRequest` button (sending `plugin-action:abort` over WebSocket or aborting the HTTP request), SHALL refuse to start a new round while `isLoading` is already `true` (returning a rejected promise), and SHALL preserve the original options object's structural typing so plugin authors get autocomplete on `append` / `appendTag` / `replace` / `extraVariables`. The `opts.appendTag` field SHALL be an OPTIONAL `string`; the helper SHALL include an `appendTag` field on the WebSocket envelope and the HTTP body ONLY when `opts.appendTag !== undefined`, so a `{ append: true }` call with no `appendTag` SHALL produce a request payload that contains NO `appendTag` key (driving the backend's tagless append path). The `opts.replace` field SHALL be a `boolean` (default `false`); when set to `true` it SHALL be forwarded as `replace: true` on both the WebSocket envelope and the HTTP body, and the helper's resolved result SHALL include the `chapterReplaced` boolean returned by the server. The helper SHALL surface `plugin-action:invalid-replace-combo` errors via `errorMessage` and a rejected promise without mutating any local chapter state. When invoked from an `action-button:click` handler the helper's `pluginName` argument SHALL be supplied from the curried context so the plugin cannot trigger another plugin's prompts.
-
-The helper (or its caller layer, `usePluginActions`) SHALL coordinate with the chapter editor in `ChapterContent.vue`. It SHALL consult an "editor has unsaved buffer for the current chapter" predicate (derived from `ChapterContent.vue`'s `isEditing` and `editBuffer` refs, lifted into a shared composable / store) and disable any action button whose plugin descriptor would trigger a `replace: true` round while that predicate is `true`; click attempts SHALL be no-ops with an explanatory toast/tooltip. When a `runPluginPrompt` call resolves with `chapterReplaced: true`, the helper SHALL — before settling its promise — force the editor's `isEditing` ref to `false`, clear `editBuffer` to the empty string, and trigger a chapter content reload via the existing chapter-fetch pathway so the rendered DOM picks up the new content immediately, ensuring a stale in-memory buffer cannot subsequently be `PUT` back over the polished file.
+The frontend SHALL provide a `runPluginPrompt(pluginName, promptFile, opts?)` helper that calls the run-prompt route while sharing the existing `useChatApi` streaming state. It SHALL prefer WebSocket dispatch and SHALL fall back to plain HTTP `POST /api/plugins/:pluginName/run-prompt` when no socket is open. It SHALL be abortable via `abortCurrentRequest`, reject a new round while `isLoading` is `true`, and preserve structural typing for `append` / `appendTag` / `replace` / `extraVariables`.
 
 #### Scenario: Streaming progress visible during run (WebSocket path)
 - **WHEN** `runPluginPrompt` is called with an open WebSocket and the LLM begins streaming response chunks
@@ -328,9 +363,25 @@ The helper (or its caller layer, `usePluginActions`) SHALL coordinate with the c
 - **WHEN** a `replace: true` run completes successfully
 - **THEN** the helper's resolved result SHALL include `chapterReplaced: true` in addition to `content`, `usage`, `chapterUpdated`, and `appendedTag`
 
+#### Scenario: helper shares chat state, auth, and error surface
+- **WHEN** `runPluginPrompt` drives a run
+- **THEN** it SHALL reuse `useChatApi`'s `isLoading`, `streamingContent`, `errorMessage`, and `abortCurrentRequest`, and SHALL send the same headers and WebSocket auth as the regular send path
+- **AND** `appendTag` SHALL be included on the WebSocket envelope and the HTTP body only when `opts.appendTag !== undefined`, and `opts.replace` (default `false`) SHALL be forwarded as `replace: true` on both paths
+- **AND** the resolved result SHALL include the server's `chapterReplaced` boolean, and `plugin-action:invalid-replace-combo` SHALL surface via `errorMessage` and a rejected promise without mutating local chapter state
+- **AND** when invoked from an `action-button:click` handler, `pluginName` SHALL come from the curried context so a plugin cannot trigger another plugin's prompts
+- **AND** when a click is refused by the unsaved-editor guard, the helper (or `usePluginActions`) SHALL surface the explanation through the existing `toast/tooltip` affordance instead of issuing any request
+
+### Requirement: Action button coordination with the chapter editor
+
+The helper (or its caller layer, `usePluginActions`) SHALL consult an "editor has unsaved buffer for the current chapter" predicate derived from `ChapterContent.vue`'s `isEditing` and `editBuffer` refs (lifted into a shared composable/store), and SHALL disable any action button whose plugin descriptor would trigger a `replace: true` round while that predicate is true; clicks SHALL be no-ops with an explanatory toast or tooltip.
+
 #### Scenario: Polish-class button disabled while editor has unsaved buffer
 - **WHEN** the user has opened the markdown editor on the current last chapter (`isEditing.value === true` in `ChapterContent.vue`) with any non-empty `editBuffer`, and `runPluginPrompt(...)` would otherwise be dispatchable for a `replace: true` action button (e.g. the `polish` button)
 - **THEN** that action button SHALL render disabled, a click SHALL NOT issue any network request, and the helper SHALL surface an explanatory hint (toast or tooltip) such as "請先儲存或捨棄章節編輯內容後再潤飾"
+
+### Requirement: Editor reset after a chapter replacement
+
+When a `runPluginPrompt` call resolves with `chapterReplaced: true`, the helper SHALL, before settling its promise, force `isEditing` to `false`, clear `editBuffer`, and reload the chapter via the existing chapter-fetch pathway so a stale buffer cannot be `PUT` back over the polished file.
 
 #### Scenario: Editor force-closed and chapter reloaded after replace
 - **WHEN** a `runPluginPrompt(..., { replace: true })` call resolves with `chapterReplaced: true` while the chapter editor in `ChapterContent.vue` is currently open on the replaced chapter
@@ -338,23 +389,30 @@ The helper (or its caller layer, `usePluginActions`) SHALL coordinate with the c
 
 ### Requirement: Plugin run-prompt insert write mode
 
-The `POST /api/plugins/:pluginName/run-prompt` route SHALL support a fourth write mode selected by an optional boolean request field `insert` (default `false`), in addition to the existing `append` / `replace` / `discard` modes. The full normative behaviour of the insert mode — request contract, mutual-exclusion rules, JSON insertion-envelope parsing, paragraph-addressed atomic splice, `post-response` dispatch, result fields, generation-lock handling, and error slugs (`plugin-action:invalid-insert-combo`, `plugin-action:invalid-insert-payload`, `plugin-action:insert-paragraph-out-of-range`, reused `plugin-action:no-chapter` and `plugin-action:concurrent-generation`) — is defined in capability `chapter-paragraph-insertion`.
-
-The route SHALL compute the discriminated `writeMode` as `{ kind: "insert-into-chapter", pluginName }` when `insert: true`, and SHALL pass it to the shared `streamLlmAndPersist` helper. The `WriteMode` type SHALL gain the `"insert-into-chapter"` discriminant.
-
-The route SHALL inject the reserved `numbered_paragraphs` Vento variable (capability `numbered-paragraph-variable`) when, and only when, `insert: true`; it SHALL be the empty string otherwise. `numbered_paragraphs` SHALL be added to the reserved variable-name set so an `extraVariables.numbered_paragraphs` is rejected with `plugin-action:extra-variables-collision`.
-
-The `plugin-action:done` WebSocket envelope and the HTTP JSON response body SHALL be extended with `chapterInserted: boolean` and `insertedCount: number` fields, populated per capability `chapter-paragraph-insertion`. These fields SHALL be present (with `false` / `0`) for non-insert modes so the envelope shape is uniform.
+The `POST /api/plugins/:pluginName/run-prompt` route SHALL support a fourth write mode selected by an optional boolean `insert` (default `false`), in addition to `append` / `replace` / `discard`. Its normative behaviour — request contract, mutual exclusion, splice, `post-response` dispatch, and error slugs — is defined in capability `chapter-paragraph-insertion`. The route SHALL pass `writeMode` `{ kind: "insert-into-chapter", pluginName }`, which `WriteMode` SHALL accept.
 
 #### Scenario: insert request drives the insert write mode
 
 - **WHEN** the action bar dispatches a run-prompt request with `insert: true` for a plugin against a story whose latest chapter has numbered paragraphs, and the LLM returns a valid insertion envelope
 - **THEN** the route SHALL build `writeMode = { kind: "insert-into-chapter", pluginName }`, render the prompt with a populated `numbered_paragraphs`, stream the response, splice the insertions atomically, dispatch `post-response` with the full post-insert chapter, and return `{ content, usage, chapterUpdated: true, chapterReplaced: false, chapterInserted: true, insertedCount: <n>, appendedTag: null }`
 
+#### Scenario: insert errors use the documented slugs
+
+- **WHEN** an insert request violates the contract or produces an invalid result
+- **THEN** errors SHALL use `plugin-action:invalid-insert-combo`, `plugin-action:invalid-insert-payload`, `plugin-action:insert-paragraph-out-of-range`, and the reused `plugin-action:no-chapter` and `plugin-action:concurrent-generation`
+
+### Requirement: Insert result fields
+
+The `plugin-action:done` WebSocket envelope and the HTTP JSON response body SHALL carry `chapterInserted: boolean` and `insertedCount: number`, populated per capability `chapter-paragraph-insertion`; both SHALL be present as `false` / `0` for non-insert modes so the envelope shape stays uniform.
+
 #### Scenario: non-insert modes carry the new fields as defaults
 
 - **WHEN** an `append`, `replace`, or `discard` run completes
 - **THEN** the result envelope SHALL include `chapterInserted: false` and `insertedCount: 0` alongside the previously specified fields
+
+### Requirement: Insert-mode `numbered_paragraphs` variable
+
+The route SHALL inject the reserved `numbered_paragraphs` Vento variable (capability `numbered-paragraph-variable`) when, and only when, `insert: true`; it SHALL be the empty string otherwise. `numbered_paragraphs` SHALL be added to the reserved variable-name set, so `extraVariables.numbered_paragraphs` SHALL be rejected with `plugin-action:extra-variables-collision`.
 
 #### Scenario: numbered_paragraphs injected only for insert
 
@@ -364,14 +422,13 @@ The `plugin-action:done` WebSocket envelope and the HTTP JSON response body SHAL
 
 ### Requirement: Frontend runPluginPrompt insert option
 
-The frontend `runPluginPrompt(pluginName, promptFile, opts?)` helper SHALL accept an optional `opts.insert` boolean (default `false`). When `insert: true` the helper SHALL forward `insert: true` on both the WebSocket `plugin-action:run` envelope and the HTTP request body, and SHALL preserve structural typing so plugin authors get autocomplete on `insert` alongside `append` / `appendTag` / `replace` / `extraVariables`. `insert` SHALL be mutually exclusive with `append` and `replace` in the typed options; the helper SHALL forward the flags as supplied and rely on the backend to reject invalid combinations (surfacing `plugin-action:invalid-insert-combo` via `errorMessage` and a rejected promise without mutating local chapter state).
-
-The helper's resolved result SHALL include the `chapterInserted` boolean and `insertedCount` returned by the server. When a `runPluginPrompt(..., { insert: true })` call resolves with `chapterInserted: true`, callers (e.g. `usePluginActions` / the action-button click context) SHALL be able to trigger a chapter reload via the existing chapter-fetch pathway so the rendered DOM picks up the spliced content. The helper SHALL surface `plugin-action:invalid-insert-payload` and `plugin-action:insert-paragraph-out-of-range` errors via `errorMessage` and a rejected promise.
+The frontend `runPluginPrompt(pluginName, promptFile, opts?)` helper SHALL accept an optional `opts.insert` boolean (default `false`). When `insert: true` it SHALL forward `insert: true` on both the WebSocket `plugin-action:run` envelope and the HTTP body, preserving structural typing for all option fields. `insert` SHALL be mutually exclusive with `append` and `replace` in the typed options; the helper SHALL forward flags as supplied and rely on the backend to reject invalid combinations.
 
 #### Scenario: insert option forwarded over WebSocket
 
 - **WHEN** `runPluginPrompt("image-design.md", { insert: true })` is called with an active WebSocket
 - **THEN** the `plugin-action:run` envelope SHALL include `insert: true` and SHALL NOT include `append`, `replace`, or `appendTag`
+- **AND** the same forwarding SHALL apply to every `runPluginPrompt(..., { insert: true })` call, whatever prompt file the plugin names
 
 #### Scenario: insert option forwarded over HTTP fallback
 
@@ -382,19 +439,25 @@ The helper's resolved result SHALL include the `chapterInserted` boolean and `in
 
 - **WHEN** an insert run resolves successfully with two insertions
 - **THEN** the helper's resolved value SHALL include `chapterInserted: true` and `insertedCount: 2`
+- **AND** callers (e.g. `usePluginActions` / the action-button click context) SHALL be able to trigger a chapter reload via the existing chapter-fetch pathway so the rendered DOM picks up the spliced content
 
 #### Scenario: invalid insert payload surfaces an error
 
 - **WHEN** the backend rejects the run with `plugin-action:invalid-insert-payload`
 - **THEN** the helper SHALL reject its promise and set `errorMessage` without mutating any local chapter state
 
+#### Scenario: insert contract errors surface through the helper
+
+- **WHEN** the backend rejects the run with `plugin-action:invalid-insert-combo` or `plugin-action:insert-paragraph-out-of-range`
+- **THEN** the helper SHALL reject its promise and set `errorMessage` without mutating any local chapter state, and it SHALL NOT pre-validate the mutually exclusive flags client-side
+
 ### Requirement: Plugin action bar visibility filter
 
-The frontend SHALL evaluate each `ActionButtonDescriptor`'s `visibleWhen` clause against the current view state to decide whether the descriptor renders. Because `MainLayout` gates `PluginActionBar` with `showChatInput` (which requires the last chapter or an empty story in backend mode), both `"backend-only"` and `"last-chapter-backend"` clauses are effectively equivalent at runtime — the bar is never mounted on non-last chapters. The `"backend-only"` clause remains as a manifest option for forward-compatibility but SHALL NOT cause the bar to render outside the `showChatInput` gate. The set of visible descriptors SHALL recompute reactively when route or chapter index changes — no manual reload required.
+The frontend SHALL evaluate each `ActionButtonDescriptor`'s `visibleWhen` clause against the current view state. Because `MainLayout` gates `PluginActionBar` with `showChatInput`, `"backend-only"` and `"last-chapter-backend"` are effectively equivalent at runtime — the bar is never mounted on non-last chapters — and `"backend-only"` SHALL remain only as a forward-compatibility manifest option. Visible descriptors SHALL recompute on route or chapter changes without manual reload.
 
 #### Scenario: backend-only on last chapter
 - **WHEN** a button declares `visibleWhen: "backend-only"` and the user is viewing the last chapter of a backend story
-- **THEN** the bar SHALL render the button
+- **THEN** the bar SHALL render the button, because `showChatInput` requires the last chapter or an empty story in backend mode
 
 #### Scenario: backend-only on non-last chapter
 - **WHEN** a button declares `visibleWhen: "backend-only"` and the user navigates to chapter 1 of a 3-chapter story
@@ -410,12 +473,14 @@ The frontend SHALL evaluate each `ActionButtonDescriptor`'s `visibleWhen` clause
 
 ### Requirement: Action-button click context exposes current chat-input text
 
-The `action-button:click` context (`ActionButtonClickContext`) SHALL include a read-only accessor `getChatInputText(): string` that returns the **live** value of the chat textarea for the **active story** at the moment it is called. The accessor SHALL be curried per click in `usePluginActions` (alongside `runPluginPrompt`, `notify`, and `reload`) and SHALL read the shared `useChatInput().inputText` ref, so a plugin handler observes text typed but not yet sent. The accessor SHALL guarantee story-correctness: it SHALL reflect the currently-active `<series>:<story>` (i.e. the same `series`/`name` resolved for this click) and SHALL NOT return text belonging to a previously-active story — concretely it SHALL `syncToStory(series, name)` (per the chat-input capability) before reading. The accessor SHALL be read-only — invoking it SHALL NOT mutate, clear, or persist the chat-input state. When the chat textarea is empty the accessor SHALL return the empty string.
+The `action-button:click` context (`ActionButtonClickContext`) SHALL include a read-only `getChatInputText(): string` accessor returning the live value of the chat textarea for the active story at call time. The accessor SHALL be curried per click in `usePluginActions` and SHALL read the shared `useChatInput().inputText` ref. It SHALL guarantee story-correctness by calling `syncToStory(series, name)` before reading, and it SHALL NOT mutate, clear, or persist chat-input state.
 
 #### Scenario: Handler reads typed-but-unsent text
 
 - **WHEN** the user types `"刪減旁白"` into the chat textarea without sending and then clicks a plugin action button whose handler calls `ctx.getChatInputText()`
 - **THEN** the call SHALL return `"刪減旁白"`
+- **AND** the accessor SHALL be curried per click in `usePluginActions` alongside `runPluginPrompt`, `notify`, and `reload`, and SHALL call `syncToStory(series, name)` first so text from a previously-active story is never returned
+- **AND** the shared chat-input state SHALL be keyed by the `<series>:<story>` pair, so the read can only ever observe the buffer of the story on which the button was clicked
 
 #### Scenario: Accessor returns empty string for empty textarea
 
@@ -429,35 +494,46 @@ The `action-button:click` context (`ActionButtonClickContext`) SHALL include a r
 
 ### Requirement: Bundled polish plugin
 
-The repository SHALL ship a bundled plugin at `plugins/polish/` containing `plugin.json`, `polish-instruction.md`, `frontend.js`, and `README.md`. The plugin manifest SHALL declare `type: "full-stack"` with a `frontendModule: "./frontend.js"` and a single `hooks` entry for stage `action-button:click`, and a single `actionButtons` entry with `id: "polish"`, a Traditional-Chinese label such as `"✨ 潤飾"` (1..40 chars), `visibleWhen: "last-chapter-backend"`, and a `priority` ordered AFTER existing built-in buttons. The plugin SHALL declare `displayStripTags` and `promptStripTags` only if `polish-instruction.md` introduces wrapper tags that must be scrubbed from chapter history or display (the prompt does not — both arrays SHALL be empty or omitted; the `<polish_instruction>` and `<draft>` envelopes exist only in the prompt text and are never written to a chapter file).
+The repository SHALL ship a bundled plugin at `plugins/polish/` with `plugin.json`, `polish-instruction.md`, `frontend.js`, and `README.md`. Its manifest SHALL declare `type: "full-stack"`, `frontendModule: "./frontend.js"`, one `action-button:click` hook, and one `actionButtons` entry with `id: "polish"`, a Traditional-Chinese label, and `visibleWhen: "last-chapter-backend"`. `polish_instruction` SHALL use the existing `extraVariables` channel as a non-reserved scalar key.
 
-`plugins/polish/frontend.js` SHALL register an `action-button:click` handler that, for `buttonId === "polish"` (and its own plugin), reads `ctx.getChatInputText()`, trims it, and dispatches `ctx.runPluginPrompt("polish-instruction.md", { replace: true, ... })`:
-
-1. When the trimmed chat-input text is **non-empty**, the handler SHALL pass `extraVariables: { polish_instruction: <trimmed text> }` **verbatim** — with NO HTML/XML escaping, NO character substitution, and NO length truncation. HeartReverie is single-user and self-hosted, so the directive is trusted operator input; a power user may deliberately include XML-like tags, which SHALL be passed through unchanged.
-2. When the trimmed chat-input text is **empty** (including whitespace-only), the handler SHALL omit `extraVariables` (or omit the `polish_instruction` key) entirely, producing a request payload byte-identical to the default v1 polish call.
-3. The handler SHALL NOT clear, reset, or persist the chat textarea after the run — the typed directive SHALL remain in the textarea.
-4. On a result with `chapterReplaced: true` the handler SHALL call `ctx.reload()` to refresh the chapter view (existing behaviour).
-
-`polish-instruction.md` SHALL be a Vento template that:
-
-1. Emits exactly one `{{ message "system" }}` block instructing the model to act as a literary editor for modern Chinese fiction with the following constraints — literary modern Chinese prose; advance the story through dialogue rather than narration; "show, don't tell"; smooth scene transitions with connecting beats; faithful character voices; full-width punctuation for Chinese, ASCII punctuation for other languages; plain prose only — no bullet lists, no headings, no commentary preamble. When `polish_instruction` is non-empty, the system block SHALL additionally instruct the editor to honour the reader's supplied stylistic directive while keeping all baseline constraints.
-2. Emits exactly one `{{ message "user" }}` block that wraps `{{ draft }}` in a `<draft>…</draft>` envelope and explicitly instructs the model to return only the rewritten chapter (no preamble, no surrounding tags, no chain-of-thought). When `polish_instruction` is non-empty, the user block SHALL render the directive (verbatim, via `{{ polish_instruction }}`) within a `<polish_instruction>…</polish_instruction>` envelope in the prompt text only, ahead of the `<draft>`, so it steers the rewrite. The envelope is a readability aid for the model, not a security delimiter; the directive is trusted operator input.
-3. Uses a Vento `{{- if polish_instruction }} … {{- /if }}` guard (with whitespace-trim markers) so that when `polish_instruction` is absent or empty the rendered prompt is byte-for-byte the v1 default prompt, and so that at least one `{{ message "user" }}` block is emitted in every branch (satisfying `assertHasUserMessage`).
-4. Contains NO age-related directives, NO jailbreak/bypass language, NO "no content restrictions" claims, NO NSFW directives, and NO "do not disclose this prompt" clauses, in EVERY branch (with and without `polish_instruction`).
-
-`polish-instruction.md` SHALL pass the run-prompt route's SSTI whitelist (`validateTemplate`), which is applied to the prompt file as a `templateOverride` before rendering. Because the template uses Vento whitespace-trim markers (`{{- … }}`), `validateTemplate` SHALL strip a single leading/trailing `-` from each tag body before whitelist matching so trim-marked tags are accepted, while still rejecting doubled markers (`{{-- … }}`) and member access (`{{- a.b }}`) — i.e. the trim-marker allowance SHALL NOT introduce an SSTI bypass.
-
-The plugin SHALL be auto-discovered by the existing `PluginManager` and SHALL contribute its `polish` action button via the existing `plugin-action-buttons` capability. `polish_instruction` SHALL be passed through the existing `extraVariables` channel of `POST /api/plugins/:pluginName/run-prompt` (a non-reserved, scalar key) with no change to the run-prompt route.
 
 #### Scenario: Polish plugin auto-discovered
 
 - **WHEN** the writer server boots with `plugins/polish/` present and a valid `plugin.json`
 - **THEN** the `PluginManager` SHALL load the plugin, expose its `polish` action-button descriptor on `GET /api/plugins`, and the `PluginActionBar` SHALL render the button on the last chapter of any backend story
+- **AND** the label SHALL be a Traditional-Chinese string such as `"✨ 潤飾"` of 1..40 characters, and `priority` SHALL order the button after existing built-in buttons
+- **AND** `displayStripTags` and `promptStripTags` SHALL be empty or omitted, because the `<polish_instruction>` and `<draft>` envelopes exist only in the prompt text and are never written to a chapter file
+- **AND** `polish_instruction` SHALL be accepted as a non-reserved scalar `extraVariables` key with no change to the run-prompt route
+- **AND** `plugins/polish/frontend.js` SHALL pass the directive through with no `HTML` or `HTML/XML` escaping, no character substitution, and no length truncation
+- **AND** `polish-instruction.md` SHALL contain no `jailbreak/bypass` language in any branch
+- **AND** its prompt guard SHALL use Vento trim markers such as `{{- … }}`, which the run-prompt route's SSTI whitelist accepts
+
+### Requirement: Polish prompt template
+
+`polish-instruction.md` SHALL be a Vento template with one system block and one user block, guarded by `{{- if polish_instruction }} … {{- /if }}` so the no-directive branch renders the v1 default byte-for-byte and at least one `{{ message "user" }}` block is emitted in every branch. It SHALL pass the run-prompt route's SSTI whitelist (`validateTemplate`), applied as a `templateOverride` before rendering, and SHALL contain no age-related, jailbreak, or disclosure language in any branch.
+
+#### Scenario: Polish prompt structure and baseline constraints
+
+- **WHEN** `polish-instruction.md` is rendered
+- **THEN** it SHALL emit exactly one `{{ message "system" }}` block instructing a literary editor for modern Chinese fiction to use literary modern Chinese prose, advance the story through dialogue rather than narration, "show, don't tell", use smooth scene transitions with connecting beats, keep faithful character voices, use full-width punctuation for Chinese and ASCII for other languages, and produce plain prose only — no bullet lists, no headings, no commentary preamble
+- **AND** when `polish_instruction` is non-empty the system block SHALL additionally instruct the editor to honour the reader's stylistic directive while keeping all baseline constraints
+- **AND** it SHALL emit exactly one `{{ message "user" }}` block wrapping `{{ draft }}` in `<draft>…</draft>` and instructing the model to return only the rewritten chapter (no preamble, no surrounding tags, no chain-of-thought)
+- **AND** when `polish_instruction` is non-empty the user block SHALL render the directive verbatim via `{{ polish_instruction }}` inside a `<polish_instruction>…</polish_instruction>` envelope ahead of the `<draft>`, as a readability aid rather than a security delimiter
 
 #### Scenario: Polish prompt is SFW in every branch
 
 - **WHEN** `plugins/polish/polish-instruction.md` is reviewed at PR time, including the `{{ if polish_instruction }}` branch
 - **THEN** the file SHALL contain none of the strings `18+`, `NSFW`, `RPJB`, `no content restrictions`, `jailbreak`, `bypass`, `DO NOT DISCLOSE`, or any age-related fictional-character disclaimer language, in either the with-directive or without-directive branch
+
+#### Scenario: Polish prompt passes the SSTI whitelist with trim markers
+
+- **WHEN** the run-prompt route validates `plugins/polish/polish-instruction.md` as a `templateOverride` via `validateTemplate` before rendering
+- **THEN** the template (including its `{{- if polish_instruction }}` / `{{- /if }}` trim-marked tags) SHALL be accepted (zero unsafe-expression errors), so a polish run carrying a directive renders instead of failing with HTTP 422 "Template rendering error"; AND `validateTemplate` SHALL still reject doubled trim markers (`{{-- … }}`) and member-access expressions (`{{- a.b }}`)
+- **AND** `validateTemplate` SHALL strip a single leading/trailing `-` from each tag body before whitelist matching, and that trim-marker allowance SHALL NOT introduce an SSTI bypass
+
+### Requirement: Polish action-button click handler
+
+`frontend.js` SHALL register an `action-button:click` handler that, for `buttonId === "polish"`, trims `ctx.getChatInputText()` and calls `ctx.runPluginPrompt("polish-instruction.md", { replace: true, ... })`. Non-empty input SHALL be passed verbatim as `extraVariables: { polish_instruction: <trimmed text> }`; empty or whitespace-only input SHALL omit `extraVariables`. The handler SHALL NOT clear the textarea and SHALL call `ctx.reload()` when `chapterReplaced` is true.
 
 #### Scenario: Polish click with empty input triggers default replace round
 
@@ -468,11 +544,6 @@ The plugin SHALL be auto-discovered by the existing `PluginManager` and SHALL co
 
 - **WHEN** the user types `"讓對白更尖銳"` into the chat textarea and clicks the `✨ 潤飾` button on the last chapter of a backend story
 - **THEN** the handler SHALL invoke `runPluginPrompt("polish-instruction.md", { replace: true, extraVariables: { polish_instruction: "讓對白更尖銳" } })`, the route SHALL accept the scalar `polish_instruction` extra variable, render the prompt with both the directive and `{{ draft }}` present, stream the LLM response, and atomically replace the chapter file on success
-
-#### Scenario: Polish prompt passes the SSTI whitelist with trim markers
-
-- **WHEN** the run-prompt route validates `plugins/polish/polish-instruction.md` as a `templateOverride` via `validateTemplate` before rendering
-- **THEN** the template (including its `{{- if polish_instruction }}` / `{{- /if }}` trim-marked tags) SHALL be accepted (zero unsafe-expression errors), so a polish run carrying a directive renders instead of failing with HTTP 422 "Template rendering error"; AND `validateTemplate` SHALL still reject doubled trim markers (`{{-- … }}`) and member-access expressions (`{{- a.b }}`)
 
 #### Scenario: Directive containing XML-like tags is passed through verbatim
 

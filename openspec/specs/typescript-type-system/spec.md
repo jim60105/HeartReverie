@@ -24,10 +24,12 @@ The project SHALL enable strict mode in `deno.json` compilerOptions with `strict
 
 ### Requirement: Shared type definitions
 
-A `writer/types.ts` file SHALL contain all shared interfaces and types used across the writer backend. This file SHALL be the single source of truth for cross-module type contracts.
+A `writer/types.ts` file SHALL contain all shared interfaces and types used across the writer backend. This file SHALL be the single source of truth for cross-module type contracts, and SHALL define the configuration, dependency-injection, plugin-manifest, hook, engine, build-prompt, streaming, and error-shape contracts enumerated in the scenarios below.
 
-The following interfaces and types SHALL be defined:
+#### Scenario: Shared type definitions enumerate the required contracts
 
+- **WHEN** `writer/types.ts` is inspected
+- **THEN** it SHALL define:
 - `AppConfig` interface for readonly configuration from environment variables
 - `AppDeps` interface for the dependency injection bag, including properties: `config`, `safePath`, `pluginManager`, `hookDispatcher`, `buildPromptFromStory`, `verifyPassphrase`
 - `SafePathFn` type alias for the safe path resolution function

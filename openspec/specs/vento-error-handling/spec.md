@@ -20,22 +20,19 @@ The `renderSystemPrompt()` function SHALL wrap the Vento template rendering call
 
 ### Requirement: Error types
 
-The error handling SHALL recognize and handle the following Vento template error types: missing variables (referenced variable not provided in template data), syntax errors (malformed `{{ }}` blocks or invalid Vento directives), include file not found (a `{{ include }}` directive references a file that does not exist), type errors in template logic (e.g., iterating over a non-iterable value), and the following multi-message-specific error variants raised by the `vento-message-tag` capability:
-- `multi-message:invalid-role` — a `{{ message }}` tag resolved to a role outside `{"system", "user", "assistant"}`. String-literal roles raise this at compile time; identifier roles raise it at runtime.
-- `multi-message:nested` — a `{{ message }}` opener appeared inside another `{{ message }}` body (detected at compile time during body-token scanning, regardless of whether the inner tag would execute at runtime).
-- `multi-message:no-user-message` — the assembled `ChatMessage[]` contains no `user`-role message.
-- `multi-message:assembly-corrupt` — `splitRenderedMessages()` encountered a sentinel whose captured numeric index was out-of-bounds, duplicate, or otherwise inconsistent with the per-render side-channel buffer (defensive guard against forged sentinels).
+
+The error handling SHALL recognize missing variables, syntax errors, include-file-not-found, type errors in template logic, and the `multi-message` variants `multi-message:invalid-role`, `multi-message:nested`, `multi-message:no-user-message`, and `multi-message:assembly-corrupt`. Each SHALL map to a structured error carrying an actionable `message` and `suggestion` naming the offending role, nesting, missing user block, or corrupt sentinel.
 
 #### Scenario: Missing variable error
 - **WHEN** the template references `{{ nonexistent_var }}` and `nonexistent_var` is not in the template data
 - **THEN** the error handler SHALL identify this as a missing variable error and include the variable name in the structured error
 
 #### Scenario: Syntax error in template
-- **WHEN** the template contains a malformed block such as `{{ if unclosed`
+- **WHEN** the template contains a malformed `{{ }}` block such as `{{ if unclosed`
 - **THEN** the error handler SHALL identify this as a syntax error and include the approximate location in the structured error
 
 #### Scenario: Include file not found
-- **WHEN** the template contains `{{ include "./nonexistent-file.md" }}` and the file does not exist
+- **WHEN** the template contains `{{ include }}` referencing `./nonexistent-file.md` and the file does not exist
 - **THEN** the error handler SHALL identify this as an include-not-found error and include the missing file path in the structured error
 
 #### Scenario: Type error in template logic
@@ -44,19 +41,26 @@ The error handling SHALL recognize and handle the following Vento template error
 
 #### Scenario: Invalid message role
 - **WHEN** a `{{ message }}` tag's role expression resolves to a value outside the allow-list `{"system", "user", "assistant"}`
-- **THEN** the error handler SHALL surface this as a `multi-message:invalid-role` error with `message` describing the offending role value, `templateFile` set to the rendered template path, and `suggestion` instructing the user to use one of the three allowed roles
+- **THEN** the error handler SHALL surface this as a `multi-message:invalid-role` error, raised at compile time for string-literal roles and at runtime for identifier roles, as defined by the `vento-message-tag` capability with `message` describing the offending role value, `templateFile` set to the rendered template path, and `suggestion` instructing the user to use one of the three allowed roles
 
 #### Scenario: Nested message blocks
 - **WHEN** the template opens a `{{ message }}` block inside the body of another `{{ message }}` block
-- **THEN** the error handler SHALL surface this as a `multi-message:nested` error with `message` describing the nesting violation and `suggestion` instructing the user to split the nested block out to the top level
+- **THEN** the error handler SHALL surface this as a `multi-message:nested` error, detected at compile time during body-token scanning even if the inner tag would never execute with `message` describing the nesting violation and `suggestion` instructing the user to split the nested block out to the top level
 
 #### Scenario: Missing user-role message
 - **WHEN** the assembled `ChatMessage[]` contains no `user`-role element after a successful render
 - **THEN** the error handler SHALL surface this as a `multi-message:no-user-message` error with `message` explaining that the template must emit at least one `{{ message "user" }}` block (or include `{{ user_input }}` inside one), `templateFile` set to the template path, and `suggestion` instructing the user to add a `{{ message "user" }}{{ user_input }}{{ /message }}` block (typically near the end of the template)
 
+#### Scenario: Corrupt assembly sentinel is reported
+
+- **WHEN** `splitRenderedMessages()` encounters a sentinel whose captured numeric index is out-of-bounds, duplicated, or inconsistent with the per-render side-channel buffer
+- **THEN** the error handler SHALL surface this as a `multi-message:assembly-corrupt` error
+- **AND** the error SHALL act as a defensive guard against forged sentinels rather than corrupting the assembled message list
+
 ### Requirement: Structured error response
 
-On template error, the error handler SHALL produce a structured error object containing: `message` (string, human-readable error description), `templateFile` (string, the path to the template file being rendered), `line` (number or null, the approximate line number where the error occurred if available from the Vento engine), `variable` (string or null, the variable name involved if applicable), and `suggestion` (string, a hint for how to fix the error). This structured error SHALL be used by both the API response and frontend display.
+
+On template error, the error handler SHALL produce a structured error object with `message` (human-readable description), `templateFile` (template path), `line` (approximate line number or `null`), `variable` (name or `null`), and `suggestion` (fix hint). The same object SHALL drive both the API response and frontend display.
 
 #### Scenario: Structured error for missing variable
 - **WHEN** a missing variable error occurs for `custom_plugin_var` in `system.md`
@@ -72,10 +76,12 @@ On template error, the error handler SHALL produce a structured error object con
 
 ### Requirement: Frontend display
 
-Template errors SHALL be surfaced to the user in the chat UI as a `VentoErrorCard.vue` Single File Component. The component SHALL accept typed props: `message` (string, required — human-readable error description), `source` (string, optional — the template file path where the error occurred), `line` (number, optional — the approximate line number of the error), and `suggestion` (string, optional — a hint for how to fix the error). The component SHALL accept the same data shape as the current `renderVentoError()` function. The error card SHALL be styled differently from normal chat messages (e.g., red/warning border, error icon) to be immediately recognizable using scoped component styles. The error card SHALL NOT silently swallow the error or show a generic "something went wrong" message.
+
+Template errors SHALL surface in the chat UI as a `VentoErrorCard.vue` component accepting typed props `message` (required string), `source` (optional template path), `line` (optional number), and `suggestion` (optional string), matching the `renderVentoError()` data shape. The card SHALL be visually distinct from normal chat messages via scoped styles and SHALL NOT hide the error behind a generic message.
 
 #### Scenario: Error card rendered as Vue component
 - **WHEN** the chat endpoint returns an HTTP 422 template error response
+- **AND** the card SHALL be recognizable via a `red/warning` border and error icon
 - **THEN** the frontend SHALL render a `<VentoErrorCard>` component in the chat area, passing the error details as typed props
 
 #### Scenario: Error card accepts typed props
@@ -140,11 +146,15 @@ For non-fatal template issues such as undefined optional variables, the system S
 
 ### Requirement: Structured Vento error is carried over the WebSocket chat:error envelope
 
-When a chat generation initiated over WebSocket fails with a Vento template error (a `ChatError` whose `code === "vento"` carrying a structured `ventoError` payload), the server SHALL carry that structured payload to the client additively on the `chat:error` envelope. The `chat:error` variant of `WsServerMessage` SHALL be extended with an OPTIONAL field `ventoError?: Record<string, unknown>` holding the same structured error object the HTTP transport returns as its 422 `{ type: "vento-error", ... }` body. The envelope's `detail` field SHALL carry the original error message (the translator's `detail`, i.e. the thrown `ChatError.message`) rather than a hard-coded constant, so the human-readable string stays specific even if a future vento throw site uses a more descriptive message; it SHALL NOT lose specificity relative to the thrown error. This field is additive: existing WebSocket clients that ignore unknown fields SHALL be unaffected, and a future frontend consumer SHALL be able to render the same `VentoErrorCard` from the WebSocket payload that it renders from the HTTP 422 body. Both the WebSocket send and continue paths SHALL emit `ventoError` for vento errors via the shared `translateChatError` translator.
+
+When a WebSocket chat generation fails with a Vento template error (`ChatError` with `code === "vento"` carrying `ventoError`), the server SHALL additively carry that payload on the `chat:error` envelope as optional `ventoError?: Record<string, unknown>`, matching the HTTP 422 `{ type: "vento-error", ... }` body. `detail` SHALL carry the thrown `ChatError.message` rather than a hard-coded constant, and both send and continue paths SHALL use the shared `translateChatError`.
 
 #### Scenario: WebSocket chat:error carries structured ventoError for a template error
 - **WHEN** a WebSocket `chat:send` (or `chat:continue`) fails with a `ChatError("vento", …, 422, ventoError)`
 - **THEN** the server SHALL emit `{ type: "chat:error", id, detail: <short string>, ventoError: <structured payload> }` where `ventoError` matches the structured object the HTTP transport returns in its 422 body
+- **AND** the envelope's `detail` SHALL be the thrown `ChatError.message`, not a hard-coded constant
+- **AND** both the `chat:send` and `chat:continue` paths SHALL emit it through the shared `translateChatError` translator
+- **AND** the `chat:error` variant of `WsServerMessage` SHALL carry the optional `ventoError` field additively
 
 #### Scenario: Non-vento WebSocket errors omit ventoError
 - **WHEN** a WebSocket chat round fails with a non-vento `ChatError` or an unexpected non-`ChatError` throw
@@ -153,3 +163,4 @@ When a chat generation initiated over WebSocket fails with a Vento template erro
 #### Scenario: Existing clients are unaffected by the additive field
 - **WHEN** a client that does not recognize `ventoError` receives a `chat:error` envelope containing it
 - **THEN** the client SHALL be able to process the message using only `type`, `id`, and `detail`, ignoring the unknown field
+

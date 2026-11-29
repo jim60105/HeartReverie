@@ -8,7 +8,7 @@ Per-story LLM parameter overrides stored alongside story content as `playground/
 
 ### Requirement: Per-story LLM config file format and location
 
-Each story SHALL be allowed to declare per-story LLM parameter overrides in a file at `playground/<series>/<story>/_config.json`. The file SHALL be a JSON object whose keys are a subset of the allowed LLM parameter names. The file's presence SHALL be optional; its absence SHALL be semantically equivalent to an empty object. The leading underscore SHALL mark the file as system-reserved so that existing story/series listing logic in `writer/lib/story.ts` continues to exclude it from user-visible chapter and story listings.
+Each story SHALL be allowed to declare per-story LLM parameter overrides in an optional file at `playground/<series>/<story>/_config.json`, a JSON object whose keys are a subset of the allowed LLM parameter names; its absence SHALL be semantically equivalent to an empty object. The leading underscore SHALL mark the file as system-reserved so the listing logic in `writer/lib/story.ts` keeps excluding it from user-visible chapter and story listings.
 
 #### Scenario: Story without `_config.json` uses env defaults
 - **WHEN** a chat request targets a story directory that contains no `_config.json`
@@ -29,11 +29,27 @@ Each story SHALL be allowed to declare per-story LLM parameter overrides in a fi
 - **WHEN** a chat request targets that story
 - **THEN** the backend SHALL respond with an RFC 9457 Problem Details error (HTTP 500) describing the invalid story config and SHALL NOT send a request upstream
 
+#### Scenario: Reserved filename stays out of listing logic
+- **WHEN** `writer/lib/story.ts` builds user-visible chapter and story listings
+- **THEN** the leading underscore SHALL keep `_config.json` excluded, preserving the existing `story/series` listing logic
+
 ### Requirement: Overridable LLM parameters whitelist
 
-The per-story `_config.json` SHALL accept only the following keys: `model`, `temperature`, `frequencyPenalty`, `presencePenalty`, `topK`, `topP`, `repetitionPenalty`, `minP`, `topA`, `reasoningEnabled`, `reasoningEffort`, `maxCompletionTokens`. `model` SHALL be a non-empty string; `reasoningEnabled` SHALL be a boolean; `reasoningEffort` SHALL be one of the literal strings `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` (case-sensitive); `maxCompletionTokens` SHALL be either a positive finite safe integer (`Number.isSafeInteger(value) && value > 0`) **or the JSON literal `null`**, where `null` carries the explicit semantics "no application-level token limit; let the upstream provider decide" and is treated specially by the merge step (see `Merge semantics at chat time`). Every other listed key SHALL be a finite number. Any other key SHALL be stripped on write and ignored on read. Values of incorrect type SHALL cause the write to be rejected and the read to raise a validation error.
+The per-story `_config.json` SHALL accept only the whitelisted LLM parameter keys enumerated below, with the per-key type rules and null semantics defined by the scenarios. Any other key SHALL be stripped on write and ignored on read, and a value of incorrect type SHALL reject the write and raise a validation error on read.
 
-For all whitelisted keys **except** `maxCompletionTokens`, the validator SHALL accept `null` and `undefined` as "no override" markers and SHALL strip them from the parsed object (so they never appear in `storyOverrides` and trivially fall through to the env default at merge time). Only `maxCompletionTokens: null` SHALL be preserved verbatim through both the validator and the on-disk JSON file, so the merge step can distinguish "key absent / null-stripped → fall through to env default" from "`maxCompletionTokens` explicitly `null` → override env default to `null`".
+#### Scenario: Whitelisted keys and per-key value rules
+
+- **WHEN** the per-story validator is inspected
+- **THEN** the accepted keys SHALL be exactly `model`, `temperature`, `frequencyPenalty`, `presencePenalty`, `topK`, `topP`, `repetitionPenalty`, `minP`, `topA`, `reasoningEnabled`, `reasoningEffort`, `maxCompletionTokens`
+- **AND** `model` SHALL be a non-empty string, `reasoningEnabled` SHALL be a boolean, and `reasoningEffort` SHALL be one of the case-sensitive literals `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`
+- **AND** `maxCompletionTokens` SHALL be either a positive finite safe integer (`Number.isSafeInteger(value) && value > 0`) **or the JSON literal `null`**, where `null` means "no application-level token limit; let the upstream provider decide" and is treated specially by the merge step
+- **AND** every other listed key SHALL be a finite number
+
+#### Scenario: Null markers are stripped except maxCompletionTokens
+
+- **WHEN** the validator parses `_config.json`
+- **THEN** for every whitelisted key except `maxCompletionTokens`, `null` and `undefined` SHALL be accepted as "no override" markers and stripped from the parsed object so they never appear in `storyOverrides` and trivially fall through to the env default at merge time
+- **AND** only `maxCompletionTokens: null` SHALL be preserved verbatim through both the validator and the on-disk JSON file, so the merge step can distinguish "key absent / null-stripped → fall through to env default" from "`maxCompletionTokens` explicitly `null` → override env default to `null`"
 
 #### Scenario: Write rejects wrong-type value
 
@@ -102,11 +118,7 @@ For all whitelisted keys **except** `maxCompletionTokens`, the validator SHALL a
 
 ### Requirement: Merge semantics at chat time
 
-The backend SHALL compute the effective LLM configuration for each chat request as `Object.assign({}, llmDefaults, storyOverrides)`, where `llmDefaults` is the env-derived `LlmConfig` object (including the `maxCompletionTokens` field, whose env default is `null` when `LLM_MAX_COMPLETION_TOKENS` is unset/empty/invalid) and `storyOverrides` is the validated partial object read from `_config.json`. Merging SHALL happen per chat request so that changes to `_config.json` take effect on the next request without a server restart.
-
-For all fields **except** `maxCompletionTokens`, fields present in `storyOverrides` with non-`undefined`, non-`null` values SHALL replace the default; otherwise they SHALL keep the env default (i.e. a `null` override falls through).
-
-For `maxCompletionTokens` specifically, the merge SHALL diverge from the default `Object.assign(...)` semantics: a key explicitly present in `_config.json` with the value `null` SHALL be treated as an explicit "no limit" override that replaces the env default with `null` (rather than falling through). The whitelist validator SHALL preserve `null` literals during read so the merge step can distinguish "key absent" (fall through to env default) from "key explicitly `null`" (override to `null`). When the merged `maxCompletionTokens` is `null`, the upstream chat/completions request body SHALL omit the `max_completion_tokens` key entirely.
+The backend SHALL compute the effective LLM configuration per chat request as `Object.assign({}, llmDefaults, storyOverrides)`, where `llmDefaults` is the env-derived `LlmConfig` object and `storyOverrides` is the validated partial object from `_config.json`. Merging SHALL happen per request so `_config.json` changes take effect without a restart. Fields present in `storyOverrides` with non-`undefined`, non-`null` values SHALL replace the default; otherwise they SHALL keep the env default.
 
 #### Scenario: Merge resolves at each request
 - **GIVEN** env default `temperature=0.1` and a story with `_config.json` containing `{ "temperature": 0.7 }`
@@ -132,19 +144,31 @@ For `maxCompletionTokens` specifically, the merge SHALL diverge from the default
 - **GIVEN** env default `maxCompletionTokens=4096` (from `LLM_MAX_COMPLETION_TOKENS=4096`) and a story with `_config.json` containing `{ "maxCompletionTokens": null }`
 - **WHEN** a chat request targets that story
 - **THEN** the merged `maxCompletionTokens` SHALL be `null` (the explicit per-story `null` overrides the env default rather than falling through), AND the upstream chat/completions request body SHALL NOT contain a `max_completion_tokens` key at all, and a Responses request body SHALL NOT contain a `max_output_tokens` key
+- **AND** the env-derived default SHALL be `null` when `LLM_MAX_COMPLETION_TOKENS` is `unset/empty/invalid`
 
 #### Scenario: Both null collapses to no upstream key
 - **GIVEN** env default `maxCompletionTokens=null` (from `LLM_MAX_COMPLETION_TOKENS` unset) and a story with `_config.json` containing `{ "maxCompletionTokens": null }`
 - **WHEN** a chat request targets that story
 - **THEN** the merged `maxCompletionTokens` SHALL be `null` AND a Chat Completions request body SHALL NOT contain a `max_completion_tokens` key and a Responses request body SHALL NOT contain a `max_output_tokens` key
 
+### Requirement: maxCompletionTokens null override in merge
+
+For `maxCompletionTokens`, the merge SHALL diverge from default `Object.assign(...)` semantics: an explicit `null` in `_config.json` SHALL be treated as a "no limit" override that replaces the env default with `null`. When the merged `maxCompletionTokens` is `null`, the upstream chat/completions request body SHALL omit the `max_completion_tokens` key entirely. The env default SHALL be `null` when `LLM_MAX_COMPLETION_TOKENS` is unset, empty, or invalid.
+
+#### Scenario: Env default maxCompletionTokens is null when unset
+
+- **WHEN** `LLM_MAX_COMPLETION_TOKENS` is unset, empty, or invalid
+- **THEN** the env-derived `llmDefaults.maxCompletionTokens` SHALL be `null`
+
 ### Requirement: Authenticated REST API for per-story config
 
-The backend SHALL expose two routes for managing per-story LLM config:
-- `GET /api/:series/:name/config` SHALL return the story's current overrides as a JSON object (empty object if `_config.json` does not exist).
-- `PUT /api/:series/:name/config` SHALL accept a JSON body, validate it against the whitelist, and persist the normalised result to `_config.json`. The target story directory (`playground/<series>/<story>/`) MUST already exist before this call; if it does not, the server SHALL respond with HTTP 404 Problem Details and SHALL NOT create any file or directory. Writing an empty object SHALL be allowed (when the directory exists) and SHALL result in an empty JSON object on disk.
+The backend SHALL expose `GET /api/:series/:name/config`, which returns the story's current overrides as a JSON object (`{}` if the file is absent), and `PUT /api/:series/:name/config`, which validates a JSON body and persists the normalised result. Both routes SHALL require the `X-Passphrase` header via the existing auth middleware and SHALL resolve `:series` / `:name` through the existing `safePath()` helper against traversal. Error responses SHALL follow RFC 9457 Problem Details format.
 
-Both routes SHALL require the `X-Passphrase` header validated by the existing auth middleware, SHALL be subject to the existing global rate limiter, and SHALL resolve `:series` / `:name` through the existing `safePath()` helper to prevent path traversal. Error responses SHALL follow RFC 9457 Problem Details format. These routes SHALL NOT interfere with the existing public `GET /api/config` endpoint that serves `backgroundImage`.
+#### Scenario: Config routes share global middleware and leave public config alone
+
+- **WHEN** any per-story config route handles a request
+- **THEN** it SHALL be subject to the existing global rate limiter
+- **AND** the existing public `GET /api/config` endpoint that serves `backgroundImage` SHALL NOT be affected by these routes
 
 #### Scenario: GET returns empty object for a story with no config file
 - **GIVEN** an existing story with no `_config.json`
@@ -189,26 +213,71 @@ Existing series and story listing behaviour implemented in `writer/lib/story.ts`
 
 ### Requirement: Frontend LLM settings panel per story
 
-The Vue frontend SHALL provide a lazy-loaded `LlmSettingsPage.vue` mounted at the `/settings/llm` route under the existing `SettingsLayout.vue`. The page SHALL let the user pick an existing story (reusing the existing story selector) and edit that story's LLM overrides. Each overridable field SHALL render a per-field "覆寫此欄位" (override this field) checkbox that drives an internal boolean `enabledMap[k]`; when `enabledMap[k] === true` the override is **enabled** (the checkbox is ticked, the input is editable, the field IS included in the PUT payload), when `enabledMap[k] === false` the override is **disabled** (the checkbox is unticked, the input is greyed out, the field is omitted from the PUT payload and the env default applies). Saving SHALL call `PUT /api/:series/:name/config` through the existing `useStoryLlmConfig` composable. The page SHALL surface API errors through the existing toast notification mechanism. UI text SHALL be in Traditional Chinese (zh-TW) consistent with the rest of the frontend.
+The Vue frontend SHALL provide a lazy-loaded `LlmSettingsPage.vue` at the `/settings/llm` route under `SettingsLayout.vue` for picking an existing story and editing its LLM overrides. Each field SHALL use an `enabledMap[k]` override checkbox, with save via the existing `useStoryLlmConfig` composable, toast-based API errors, and zh-TW UI text. The page SHALL also cache `GET /api/llm-defaults` results and protect edits through `loadedKeys`, `dirtyKeys`, and `syncingFromServer`.
 
-> **Terminology note:** the rendered checkbox is the *direct* surface of `enabledMap[k]` — the box is ticked when the override is **enabled** (`enabledMap[k] === true`), unticked when the override is **disabled** (`enabledMap[k] === false`). The hint text next to the label MAY display "（已覆寫）" while ticked and "（使用預設）" while unticked. All scenarios below state both the user-visible checkbox state ("override ticked" / "override unticked") AND the `enabledMap[k]` boolean explicitly to avoid ambiguity.
+#### Scenario: Page mounting and story selection
 
-The page SHALL render dedicated controls for `reasoningEnabled` (a single checkbox value control) and `reasoningEffort` (a `<select>` whose options are derived from a single shared `REASONING_EFFORTS` runtime tuple — `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` — and SHALL NOT redeclare the literal array). When the user has explicitly overridden `reasoningEnabled` to `false` in the form (`enabledMap.reasoningEnabled === true` AND the value checkbox is unchecked), the `reasoningEffort` value control SHALL receive a "muted" CSS class (reduced opacity, secondary border) but SHALL remain interactive. The user MAY still toggle its `enabledMap.reasoningEffort` and edit its value; the value SHALL still be persisted on save. The muted state for `reasoningEffort` SHALL be driven only by `enabledMap.reasoningEnabled` and `booleanMap.reasoningEnabled` (the explicit override state visible in the form), and SHALL NOT depend on the fetched env defaults.
+- **WHEN** the user navigates to `/settings/llm`
+- **THEN** a lazy-loaded `LlmSettingsPage.vue` SHALL mount under the existing `SettingsLayout.vue`
+- **AND** the user SHALL pick an existing story by reusing the existing story selector and edit that story's LLM overrides
+- **AND** UI text SHALL be in Traditional Chinese (zh-TW) consistent with the rest of the frontend
 
-The page SHALL fetch the env-derived LLM defaults from `GET /api/llm-defaults` on mount, concurrently with the per-story `loadConfig()` call, sequenced via `Promise.allSettled` (or per-promise `.catch()`) so a defaults fetch failure does NOT block `loadConfig()`. The page SHALL again refetch defaults whenever the user clicks the Reset (還原) button. The fetched defaults SHALL be cached in a `shallowRef<LlmDefaultsResponse | null>` named `defaults`, populated on a validated success response and left at `null` on network failure, non-2xx response, or a malformed body (missing keys, wrong types, invalid `reasoningEffort` enum value).
+#### Scenario: Override checkbox drives enabledMap
 
-The page SHALL maintain three pieces of internal state to govern overwrite-protection: `loadedKeys: Set<FieldKey>` (keys present in the most recently loaded `_config.json`), `dirtyKeys: Set<FieldKey>` (keys the user has edited since the last load), and `syncingFromServer: boolean` (true while `syncFromOverrides()` is mutating maps). Both sets SHALL be cleared and repopulated at the start of every `syncFromOverrides()` call (initial load, story switch, post-save sync, Reset). `dirtyKeys` SHALL be populated via per-control `@input` / `@change` listeners (NOT a reactive `watch` on `valueMap`).
+- **WHEN** the page renders an overridable field
+- **THEN** it SHALL render a per-field "覆寫此欄位" (override this field) checkbox that drives an internal boolean `enabledMap[k]`, the direct surface of that value
+- **AND** when `enabledMap[k] === true` the override is **enabled** (the checkbox is ticked, the input is editable, the field IS included in the PUT payload)
+- **AND** when `enabledMap[k] === false` the override is **disabled** (the checkbox is unticked, the input is greyed out, the field is omitted from the PUT payload and the env default applies)
+- **AND** the hint text next to the label MAY display "（已覆寫）" while ticked and "（使用預設）" while unticked
+- **AND** saving SHALL call `PUT /api/:series/:name/config` through the existing `useStoryLlmConfig` composable, with API errors surfaced through the existing toast notification mechanism
 
-For every field, the rendering and editing semantics SHALL be:
+#### Scenario: Reasoning controls and muted state
 
-- **`enabledMap[k] === true` (override ticked / override enabled)** — the input is editable. The displayed value is whatever is currently in `valueMap[k]` / `booleanMap[k]` — initially the value loaded from `_config.json` (when present in `loadedKeys`), or the env default that was seeded by the user-driven `enabledMap[k]` toggle transition (see below), or whatever the user has typed since.
-- **`enabledMap[k] === false` (override unticked / override disabled)** — the input is disabled and rendered greyed-out. The displayed value comes through a `displayValueMap` getter (or `:checked` binding for booleans, `:value` binding for the enum `<select>`) reading from `defaults.value?.[k]`. The control SHALL NOT mutate `valueMap` / `booleanMap`, preserving today's "field omitted from PUT" semantics. When `defaults.value === null` (fetch failed or pending), the disabled input SHALL fall back to the legacy `使用預設值` placeholder text.
+- **WHEN** the page renders the reasoning controls
+- **THEN** `reasoningEnabled` SHALL be a single checkbox value control
+- **AND** `reasoningEffort` SHALL be a `<select>` whose options are derived from a single shared `REASONING_EFFORTS` runtime tuple — `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` — and the literal array SHALL NOT be redeclared
+- **AND** when the form explicitly overrides `reasoningEnabled` to `false` (`enabledMap.reasoningEnabled === true` and the value checkbox is unchecked), the `reasoningEffort` value control SHALL receive a "muted" CSS class (reduced opacity, secondary border) but SHALL remain interactive
+- **AND** the user MAY still toggle its `enabledMap.reasoningEffort` and edit its value, and the value SHALL still be persisted on save
+- **AND** the muted state SHALL be driven only by `enabledMap.reasoningEnabled` and `booleanMap.reasoningEnabled` (the explicit override state visible in the form), not by the fetched env defaults
 
-The template SHALL use a `v-if="enabledMap[f.key]"` / `v-else` pair to render two mutually exclusive controls per row: the `v-if` branch keeps the existing `v-model="valueMap[f.key]"` (or `v-model="booleanMap.reasoningEnabled"`) two-way binding; the `v-else` branch is a separate disabled element using one-way `:value` / `:checked` bound to `displayValueMap[f.key]` / `defaults?.reasoningEnabled` / `defaults?.reasoningEffort`. The implementation MUST NOT leave `v-model` on a disabled element while also driving its value from `displayValueMap`.
+#### Scenario: Defaults fetch lifecycle
 
-When the user transitions a field by ticking the override checkbox (i.e. `enabledMap[k]` goes from `false → true`, the override is being **enabled**), the page SHALL pre-fill `valueMap[k]` / `booleanMap[k]` with the value from `defaults` if and only if all three hold: (a) `loadedKeys` does NOT contain `k` (no persisted override in `_config.json`), (b) `dirtyKeys` does NOT contain `k` (the user has not edited the field since the last load), AND (c) `defaults.value !== null`. Otherwise the existing `valueMap[k]` value (loaded persisted override, or prior user edit, or empty) is preserved. The seed action SHALL be triggered by the override checkbox's `@change` event so it never fires during programmatic `enabledMap` mutations; the `syncingFromServer` flag SHALL be defence-in-depth.
+- **WHEN** the page mounts
+- **THEN** it SHALL fetch the env-derived LLM defaults from `GET /api/llm-defaults` concurrently with the per-story `loadConfig()` call, sequenced via `Promise.allSettled` (or per-promise `.catch()`) so a defaults fetch failure does NOT block `loadConfig()`
+- **AND** the fetched defaults SHALL be cached in a `shallowRef<LlmDefaultsResponse | null>` named `defaults`, populated on a validated success response
+- **AND** `defaults` SHALL stay `null` on network failure, non-2xx response, or a malformed body (missing keys, wrong types, invalid `reasoningEffort` enum value)
+- **AND** the page SHALL refetch defaults whenever the user clicks the Reset (還原) button
 
-When the `GET /api/llm-defaults` fetch fails (network error, 401, malformed body), the page SHALL surface an inline non-blocking notice ("無法載入伺服器預設值，已停用預先填入功能" or equivalent zh-TW wording) AND fall back to the legacy empty-input behaviour: disabled inputs render the existing `使用預設值` placeholder, override-enable transitions leave `valueMap` empty. The page SHALL remain fully interactive in the degraded mode.
+#### Scenario: Overwrite-protection state
+
+- **WHEN** the page tracks form state
+- **THEN** it SHALL maintain `loadedKeys: Set<FieldKey>` (keys present in the most recently loaded `_config.json`), `dirtyKeys: Set<FieldKey>` (keys the user has edited since the last load), and `syncingFromServer: boolean` (true while `syncFromOverrides()` is mutating maps)
+- **AND** both sets SHALL be cleared and repopulated at the start of every `syncFromOverrides()` call (initial load, story switch, post-save sync, Reset)
+- **AND** `dirtyKeys` SHALL be populated via per-control `@input` / `@change` listeners, NOT a reactive `watch` on `valueMap`
+
+#### Scenario: Field rendering and editing semantics
+
+- **WHEN** `enabledMap[k] === true` (override ticked / override enabled)
+- **THEN** the input SHALL be editable and display whatever is currently in `valueMap[k]` / `booleanMap[k]` — initially the value loaded from `_config.json` (when present in `loadedKeys`), the env default seeded by the user-driven enable transition, or whatever the user has typed since
+- **AND** when `enabledMap[k] === false` (override unticked / override disabled) the input SHALL be disabled and rendered greyed-out, its displayed value coming through a `displayValueMap` getter (or `:checked` binding for booleans, `:value` binding for the enum `<select>`) reading from `defaults.value?.[k]`
+- **AND** the disabled control SHALL NOT mutate `valueMap` / `booleanMap`, preserving the "field omitted from PUT" semantics
+- **AND** when `defaults.value === null` (fetch failed or pending) the disabled input SHALL fall back to the legacy `使用預設值` placeholder text
+- **AND** the template SHALL use a `v-if="enabledMap[f.key]"` / `v-else` pair per row, the `v-if` branch keeping the existing `v-model="valueMap[f.key]"` (or `v-model="booleanMap.reasoningEnabled"`) two-way binding and the `v-else` branch being a separate disabled element using one-way `:value` / `:checked` bound to `displayValueMap[f.key]` / `defaults?.reasoningEnabled` / `defaults?.reasoningEffort`
+- **AND** the implementation MUST NOT leave `v-model` on a disabled element while also driving its value from `displayValueMap`
+
+#### Scenario: Override-enable seeding
+
+- **WHEN** `enabledMap[k]` transitions `false → true` (the override is being **enabled**)
+- **THEN** the page SHALL pre-fill `valueMap[k]` / `booleanMap[k]` with the value from `defaults` if and only if (a) `loadedKeys` does NOT contain `k` (no persisted override in `_config.json`), (b) `dirtyKeys` does NOT contain `k` (the user has not edited the field since the last load), AND (c) `defaults.value !== null`
+- **AND** otherwise the existing `valueMap[k]` value (loaded persisted override, prior user edit, or empty) SHALL be preserved
+- **AND** the seed SHALL be triggered by the override checkbox's `@change` event so it never fires during programmatic `enabledMap` mutations, with the `syncingFromServer` flag as defence-in-depth
+
+#### Scenario: Degraded mode when defaults fail
+
+- **WHEN** the `GET /api/llm-defaults` fetch fails (network error, 401, malformed body)
+- **THEN** the page SHALL surface an inline non-blocking notice ("無法載入伺服器預設值，已停用預先填入功能" or equivalent zh-TW wording)
+- **AND** it SHALL fall back to the legacy empty-input behaviour: disabled inputs render the existing `使用預設值` placeholder, and override-enable transitions leave `valueMap` empty
+- **AND** the page SHALL remain fully interactive in the degraded mode
 
 #### Scenario: Defaults fetched on mount populate disabled inputs
 

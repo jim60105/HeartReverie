@@ -8,12 +8,8 @@ Header dropdown menu and `/tools/*` shell layout that surfaces story-utility too
 
 ### Requirement: Tools parent route and layout component
 
-The application SHALL provide a `ToolsLayout.vue` component mounted at the `/tools` parent route. The component SHALL render a content area containing a `<router-view />` for nested child routes. Its sidebar presentation SHALL depend on viewport width:
+The application SHALL provide a `ToolsLayout.vue` component mounted at the `/tools` parent route, rendering a `<router-view />` content area plus a sidebar that is a fixed left column (~200 px) at viewports ≥ 768 px and an off-canvas overlay drawer at ≤ 767 px. `ToolsLayout.vue` SHALL be lazy-loaded via dynamic `import()`, and `/tools` SHALL redirect to its first child route (currently `/tools/new-series`) while remaining a peer of `/` and `/settings`, not nested under `MainLayout`.
 
-- At viewport widths **≥ 768 px** (desktop), the sidebar SHALL render as a fixed left column (~200 px width) adjacent to the content area.
-- At viewport widths **≤ 767 px** (mobile), the sidebar SHALL render as an off-canvas overlay drawer (see "Tools sidebar collapses to an overlay drawer on mobile" below) and SHALL NOT be part of the inline document flow.
-
-`ToolsLayout.vue` SHALL be lazy-loaded via dynamic `import()`. `/tools` SHALL redirect to its first child route (currently `/tools/new-series`). The `/tools` parent route SHALL NOT be nested under `MainLayout`; it is a peer to `/` and `/settings`. Resizing the viewport across the 768 px breakpoint SHALL NOT remount `ToolsLayout` or its child route component.
 
 #### Scenario: Tools layout renders sidebar and content area on desktop
 
@@ -35,19 +31,14 @@ The application SHALL provide a `ToolsLayout.vue` component mounted at the `/too
 - **WHEN** the user navigates to any `/tools/*` route on a viewport ≤ 767 px
 - **THEN** the content area SHALL span the full viewport width (no inline sidebar gutter), the sidebar SHALL NOT be part of the document flow, and `document.documentElement.scrollWidth === clientWidth` SHALL hold
 
+#### Scenario: Viewport resize does not remount the layout
+- **WHEN** the viewport is resized across the 768 px breakpoint while a `/tools/*` route is active
+- **THEN** `ToolsLayout.vue` and the mounted child route component SHALL NOT remount
+
 ### Requirement: Tools sidebar collapses to an overlay drawer on mobile
 
-At viewport widths of 767 px or less, the `ToolsLayout.vue` component SHALL render its sidebar as a slide-in off-canvas overlay drawer using the same mechanics as the settings sidebar drawer. Specifically:
+At viewport widths ≤ 767 px `ToolsLayout.vue` SHALL render its sidebar as a slide-in off-canvas overlay drawer. The closed drawer SHALL be translated off-screen, marked `inert` and `aria-hidden="true"`, and add no horizontal width. An icon-only `☰` toggle injected via `AppHeader.vue`'s `#leading` slot SHALL carry `aria-controls` and `aria-expanded`, and the open panel SHALL be `min(280px, 80vw)` wide with `role="dialog"`, `aria-modal="true"`, an accessible name, and a full-viewport backdrop.
 
-- The closed-state drawer SHALL be visually hidden (translated off-screen to the left), MUST be marked `inert` AND `aria-hidden="true"`, and SHALL NOT contribute horizontal width to the document (`document.documentElement.scrollWidth === clientWidth` on a 443 × 920 viewport with the drawer closed).
-- A toggle control (icon-only `☰` button using the standard `.header-btn` / `.header-btn--icon` styling — `padding: 4px 8px`, `font-size: 0.875rem`, `border-radius: 4px`, ≈ 31 px high — so it visually matches every other header control) SHALL be rendered inside the application header at viewport widths ≤ 767 px and SHALL NOT be rendered at ≥ 768 px. The toggle SHALL be injected into `AppHeader.vue` via a `#leading` slot fill owned by `ToolsLayout.vue`, so it appears as the left-most control in the header row only while a `/tools/*` route is active. The toggle SHALL carry `aria-controls` referencing the drawer's element id and `aria-expanded` reflecting open state.
-- When open, the drawer panel SHALL be `min(280px, 80vw)` wide, SHALL carry `role="dialog"` and `aria-modal="true"` and an accessible name (`aria-labelledby` or `aria-label`), and SHALL render a full-viewport backdrop (`position: fixed; inset: 0`) with translucent dark background.
-- The drawer SHALL auto-close on any of: toggle re-tap, backdrop tap, `Escape` key, or `router.afterEach` firing for any navigation while open.
-- Focus management: on open, focus SHALL move to the first focusable element inside the drawer (the back-to-reader button); while open, `Tab` / `Shift+Tab` SHALL stay within the drawer with wrap-around; on close, focus SHALL return to the toggle button.
-
-This presentation SHALL apply regardless of how many tools children are registered in `toolsChildren`. The drawer SHALL NOT degrade to a wrapped horizontal-row layout even if the number of tools is small.
-
-The drawer and toggle SHALL be implemented using the same shared composable (`useSidebarDrawer`) as the settings drawer so the two layouts cannot drift apart in behavior.
 
 #### Scenario: Tools drawer is closed by default on mobile
 
@@ -58,6 +49,7 @@ The drawer and toggle SHALL be implemented using the same shared composable (`us
 
 - **WHEN** the user taps the tools toggle button (`☰`)
 - **THEN** the drawer SHALL slide in from the left, the backdrop SHALL appear, the drawer panel SHALL carry `role="dialog"`, `aria-modal="true"`, and an accessible name, `aria-expanded` on the toggle SHALL become `"true"`, and focus SHALL move to the first focusable element inside the drawer
+- **AND** the drawer panel's accessible name SHALL come from `aria-labelledby` or `aria-label`
 
 #### Scenario: Tools drawer auto-closes on route navigation and Escape
 
@@ -65,25 +57,46 @@ The drawer and toggle SHALL be implemented using the same shared composable (`us
 - **WHEN** the user taps a different tool link inside the drawer (or presses `Escape`)
 - **THEN** Vue Router SHALL navigate (link case only) and the `router.afterEach` hook SHALL close the drawer (transform off-screen, `inert` reapplied, `aria-hidden="true"`, `aria-expanded="false"`), focus SHALL return to the toggle, and on `Escape` the keydown SHALL NOT propagate to other components
 
+#### Scenario: Tools drawer closes on toggle re-tap and backdrop tap
+- **GIVEN** the tools drawer is open
+- **WHEN** the user taps the `☰` toggle again or taps the backdrop
+- **THEN** the drawer SHALL close (translated off-screen, `inert` and `aria-hidden="true"` reapplied, `aria-expanded="false"`), focus SHALL return to the toggle, and the document SHALL return to `documentElement.scrollWidth === clientWidth`
+- **AND** the backdrop SHALL be a full-viewport overlay declared with `position: fixed; inset: 0` and a translucent dark background
+
 #### Scenario: Tools drawer focus is trapped while open
 
 - **GIVEN** the tools drawer is open with the back-to-reader button followed by N tool router-links focusable
 - **WHEN** the user presses `Tab` past the last focusable, or `Shift+Tab` past the first
 - **THEN** focus SHALL wrap to the first / last focusable element respectively, and SHALL NOT escape the drawer panel
 
+#### Scenario: Toggle matches the standard header control styling
+- **WHEN** the tools toggle is rendered at a viewport ≤ 767 px
+- **THEN** it SHALL use the `.header-btn` / `.header-btn--icon` classes with `padding: 4px 8px`, `font-size: 0.875rem`, `border-radius: 4px`, and ≈ 31 px height, visually matching every other header control
+- **AND** the toggle SHALL follow the standard `.header-btn` / `.header-btn--icon` `styling —` `padding: 4px 8px`, `font-size: 0.875rem`, `border-radius: 4px`, ≈ 31 px high — so it visually matches every other header control
+
 #### Scenario: Tools drawer is not rendered on desktop
 
 - **WHEN** the tools page is displayed on a viewport ≥ 768 px
 - **THEN** the toggle button SHALL NOT be visible or focusable, the sidebar SHALL render as the existing fixed-width vertical column, and no drawer panel / backdrop element SHALL exist (or both SHALL be removed from accessibility / interactive trees)
+
+#### Scenario: Toggle only appears on tools routes
+- **WHEN** the user is on a non-tools route such as `/` at a viewport ≤ 767 px
+- **THEN** no tools toggle or drawer SHALL be rendered in the header, because the `#leading` slot fill is owned by `ToolsLayout.vue`
 
 #### Scenario: Adding a new tools child does not regress the drawer
 
 - **WHEN** a new entry is added to `toolsChildren` so the total exceeds the number that fits in a single wrapped row
 - **THEN** the mobile presentation SHALL remain the off-canvas drawer (NOT a wrapped horizontal row) and the closed-state `documentElement.scrollWidth === clientWidth` invariant SHALL still hold on a 443 × 920 viewport
 
+#### Scenario: Drawer behavior is shared with the settings drawer
+- **GIVEN** the `useSidebarDrawer` composable used by the settings sidebar drawer
+- **WHEN** the tools drawer and toggle are implemented
+- **THEN** they SHALL reuse that same shared composable so the two layouts cannot drift apart in behavior
+
 ### Requirement: Tools children registry
 
-The router module SHALL export a `toolsChildren: RouteRecordRaw[]` array that lists every tool child route. Each entry SHALL declare a `path` (relative, kebab-case), a `name` of the form `tools-<slug>`, a lazy-loaded `component`, and a `meta.title` string used by the sidebar and the header dropdown as the human-readable label. The `/tools` route SHALL consume this array via its `children` field. Adding a new tool SHALL require only appending an entry to `toolsChildren`; no edits to `ToolsLayout.vue` or `AppHeader.vue` SHALL be required.
+The router module SHALL export a `toolsChildren: RouteRecordRaw[]` array listing every tool child route, each entry declaring a relative kebab-case `path`, a `name` of the form `tools-<slug>`, a lazy-loaded `component`, and a `meta.title` label used by the sidebar and the header dropdown. The `/tools` route SHALL consume this array via its `children` field, so adding a tool SHALL require only appending an entry to `toolsChildren`.
+
 
 #### Scenario: Adding a tool requires only a router edit
 - **WHEN** a contributor adds a new entry `{ path: "foo", name: "tools-foo", component: () => import("..."), meta: { title: "Foo Tool" } }` to `toolsChildren`
@@ -107,7 +120,8 @@ The `ToolsLayout` sidebar SHALL render one `<router-link>` per entry in `toolsCh
 
 ### Requirement: Header tools-menu dropdown
 
-`AppHeader.vue` SHALL render a 🧰 icon button immediately adjacent to the existing ⚙️ settings button, sharing the same `header-btn header-btn--icon` class set. Clicking the button SHALL toggle a dropdown panel rendered as a direct child of the header DOM (not via `<Teleport>`). The dropdown SHALL list one `<router-link>` per entry in `toolsChildren`, using each entry's `meta.title` as the label and routing to the entry's `name`. Selecting an item SHALL close the dropdown and navigate to the chosen tool. The dropdown SHALL close when the user clicks outside it, presses Escape, or navigates to any other route.
+`AppHeader.vue` SHALL render a 🧰 icon button immediately adjacent to the ⚙️ settings button, sharing the `header-btn header-btn--icon` class set. Clicking it SHALL toggle a dropdown rendered as a direct child of the header DOM (not via `<Teleport>`) that lists one `<router-link>` per `toolsChildren` entry, labelled by `meta.title` and routing to the entry's `name`. Selecting an item SHALL navigate to the tool and close the dropdown.
+
 
 #### Scenario: Dropdown opens and closes from the icon button
 - **WHEN** the user clicks the 🧰 button while the dropdown is closed
@@ -167,15 +181,8 @@ The application SHALL provide a `useTools()` composable that exposes a reactive 
 
 ### Requirement: Tools drawer and content scroll independently within the viewport
 
-When viewport width ≥ 768 px (desktop / tablet), the `ToolsLayout.vue` component SHALL constrain the visible area to the viewport so that the sticky `<header>` (`AppHeader.vue`) is always on screen and the two columns inside `.tools-body` each scroll on their own — mirroring the equivalent behavior specified for `SettingsLayout` in the `settings-page` capability. Specifically:
+At viewport widths ≥ 768 px `ToolsLayout.vue` SHALL constrain the visible area to the viewport so the sticky `<header>` stays on screen and each column inside `.tools-body` scrolls on its own, mirroring `SettingsLayout` in the `settings-page` capability. `.tools-layout` SHALL be height-capped to `100dvh` (`100vh` declared first as a fallback), `.tools-body` SHALL set `flex: 1; min-height: 0; overflow: hidden`, and both columns SHALL set `overflow-y: auto; min-height: 0`.
 
-- The `.tools-layout` root SHALL be height-capped to `100dvh` (with `100vh` declared first as a fallback). `min-height: 100vh` SHALL NOT cause the layout to grow past the viewport.
-- The `.tools-body` flex container SHALL set `flex: 1; min-height: 0; overflow: hidden` so neither column can spill into a body-level scroll.
-- The desktop sidebar (`#tools-drawer` `<aside>`, class `.tools-sidebar` without `.is-mobile`) SHALL set `overflow-y: auto; min-height: 0`. A long `toolsChildren` list SHALL scroll inside the aside only, with no movement in the content area or the document body.
-- The content `<main>` (`.tools-content`) SHALL set `overflow-y: auto; min-height: 0`. Long tool pages (e.g. the new-series wizard, future import / migration tools) SHALL scroll inside the main column only.
-- The document body SHALL NOT introduce a vertical scrollbar on any `/tools/*` route at viewport widths ≥ 768 px: `document.documentElement.scrollHeight` SHALL be less than or equal to `document.documentElement.clientHeight + 1` (allowing subpixel rounding).
-
-At viewport widths ≤ 767 px the mobile drawer rules in "Tools sidebar collapses to an overlay drawer on mobile" continue to apply unchanged.
 
 #### Scenario: Long tools sidebar scrolls within the aside on desktop
 
@@ -198,6 +205,7 @@ At viewport widths ≤ 767 px the mobile drawer rules in "Tools sidebar collapse
 
 - **WHEN** the user is on a `/tools/*` route at a viewport ≥ 768 px
 - **THEN** `getComputedStyle(.tools-layout).height` SHALL equal the viewport height (within 1 px), `getComputedStyle(.tools-body)` SHALL include `min-height: 0px` and `overflow: hidden`, `getComputedStyle(#tools-drawer)` SHALL include `min-height: 0px` and `overflow-y: auto`, and `getComputedStyle(.tools-content)` SHALL include `min-height: 0px` and `overflow-y: auto`
+- **AND** the desktop sidebar SHALL be the `#tools-drawer` `<aside>` carrying class `.tools-sidebar` without `.is-mobile`, the content column SHALL be the `<main>` element with class `.tools-content`, and the `.tools-layout` root SHALL NOT rely on `min-height: 100vh` to grow past the viewport
 
 #### Scenario: Mobile behavior unaffected
 

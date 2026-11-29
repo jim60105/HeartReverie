@@ -6,9 +6,7 @@ Frontend chat input UI for submitting user messages to the story writer backend.
 ## Requirements
 ### Requirement: Input UI
 
-The reader frontend SHALL render a `ChatInput.vue` component below the story content. The component SHALL contain a textarea bound via `v-model` to a reactive ref for the user message and a submit button. The input area SHALL NOT be sticky or fixed-position; it SHALL scroll naturally with the page content below the story chapters. The component SHALL accept props for configuration (e.g., `series`, `storyName`) and SHALL emit events for actions rather than accepting callback functions.
-
-The chat input SHALL be rendered if, and only if, the reader is in backend mode AND the user is positioned on the last chapter of the loaded story (or the story currently has zero chapters, which represents the new-story creation flow). This visibility predicate SHALL be reactive: any state change that flips the predicate SHALL flip the rendered visibility on the same Vue tick, without requiring a full page reload.
+The reader frontend SHALL render a `ChatInput.vue` below the story content with a textarea bound via `v-model` to a reactive ref and a submit button, scrolling naturally with no sticky or fixed positioning. It SHALL accept configuration props (e.g., `series`, `storyName`) and emit events rather than accepting callbacks. It SHALL render only in backend mode on the last chapter (or when the story has zero chapters) and SHALL re-evaluate reactively within the same Vue tick.
 
 #### Scenario: Input area placement on the last chapter
 - **WHEN** the reader page is loaded with a story selected AND the user is positioned on the last chapter
@@ -64,7 +62,7 @@ The chat input SHALL be rendered if, and only if, the reader is in backend mode 
 
 ### Requirement: Submit behavior
 
-When the user submits a message, the chat input component SHALL emit a `send` event with the message text. The parent component or a `useChatApi()` composable SHALL handle the actual API call. When a WebSocket connection is active, the composable SHALL send the message as `{ type: "chat:send", id, series, story, message }` over the WebSocket and process incoming `chat:delta` messages to update a reactive `streamingContent` ref in real time. When WebSocket is unavailable, the composable SHALL fall back to the existing `POST /api/stories/:series/:name/chat` HTTP endpoint with the `X-Passphrase` header. The submit button, resend button, and textarea SHALL be disabled during the request via a reactive `isLoading` ref. A Stop button SHALL replace the Send button while `isLoading` is `true`, allowing the user to abort the active generation. After a successful response (either `chat:done` WebSocket message or HTTP 200), the component SHALL emit a `sent` event so the parent can reload chapters. The frontend SHALL NOT clear the textarea after a successful send; the user's message text SHALL remain in the textarea. On error (either `chat:error` WebSocket message or HTTP error), the frontend SHALL display a generic error message (e.g., "發送失敗，請稍後再試") and SHALL NOT display raw server response text. The resend flow (DELETE last chapter then re-POST, or `chat:resend` via WebSocket) SHALL also include the `X-Passphrase` header on HTTP requests.
+`ChatInput.vue` SHALL emit a `send` event on submit; the parent or a `useChatApi()` composable SHALL perform the API call. With WebSocket active it SHALL send `{ type: "chat:send", id, series, story, message }` and stream `chat:delta` into `streamingContent`; otherwise it SHALL `POST /api/stories/:series/:name/chat` with `X-Passphrase`. `isLoading` SHALL disable inputs and swap Send for Stop, success SHALL emit `sent`, and errors SHALL show generic text only.
 
 #### Scenario: Successful message submission via WebSocket
 - **WHEN** the user types a message, clicks submit, and WebSocket is connected
@@ -120,7 +118,7 @@ When the user submits a message, the chat input component SHALL emit a `send` ev
 
 ### Requirement: Resend button
 
-The `ChatInput.vue` component SHALL include a resend button (labeled "🔄 重送") alongside the send button. When clicked, the component SHALL emit a `resend` event with the current message text. The parent or API composable SHALL: (1) call `DELETE /api/stories/:series/:name/chapters/last`, then (2) POST the message via the chat endpoint. Both buttons SHALL be disabled during the resend operation via the shared `isLoading` reactive ref. After the resend completes, a `sent` event SHALL be emitted to reload chapters.
+`ChatInput.vue` SHALL include a resend button (labeled "🔄 重送") alongside send. Clicking it SHALL emit a `resend` event with the current message text; the parent or API composable SHALL call `DELETE /api/stories/:series/:name/chapters/last` then POST the chat endpoint. Both buttons SHALL be disabled during the resend via the shared `isLoading` ref, and a `sent` event SHALL be emitted on completion to reload chapters.
 
 #### Scenario: Resend deletes last chapter and re-sends message
 - **WHEN** the user clicks the resend button with a non-empty message
@@ -140,7 +138,7 @@ The `ChatInput.vue` component SHALL include a resend button (labeled "🔄 重�
 
 ### Requirement: Append text to chat input programmatically
 
-The `ChatInput.vue` component SHALL expose an `appendText(text: string)` method via `defineExpose()` or provide a reactive model that parent components and plugins can write to. If the textarea already contains content, a newline character (`\n`) SHALL be prepended before the appended text. If the textarea is empty, the text SHALL be inserted directly without a leading newline. Plugins (e.g., options-panel) SHALL interact with the chat input via Vue's `provide`/`inject` pattern or a template ref, replacing the former `appendToInput` module import.
+The `ChatInput.vue` component SHALL expose `appendText(text: string)` via `defineExpose()` or a writable reactive model. A newline (`\n`) SHALL be prepended when the textarea already has content; an empty textarea receives the text directly. Plugins (e.g., options-panel) SHALL interact via Vue `provide`/`inject` or a template ref, replacing the former `appendToInput` module import.
 
 #### Scenario: Appending to an empty textarea
 - **WHEN** the chat textarea is empty and `appendText("走向藥妝店")` is called on the component
@@ -182,7 +180,7 @@ The `ChatInput.vue` component SHALL define typed emits using `defineEmits<{ send
 - **THEN** the component SHALL emit a typed `send` event with the message string, and the parent component SHALL receive it via `@send="handleSend"`
 
 ### Requirement: API logic in composable
-All API calls (WebSocket messages, POST chat, DELETE chapter) SHALL be extracted into a `useChatApi()` composable or equivalent, keeping the `ChatInput.vue` component focused on UI concerns. The composable SHALL accept the WebSocket connection from a shared `useWebSocket` composable and fall back to HTTP with authentication headers from a shared auth composable when WebSocket is unavailable. The composable SHALL expose an `abortCurrentRequest()` method that sends `{ type: "chat:abort", id }` over WebSocket (when connected) or calls `AbortController.abort()` on the HTTP fetch (when using HTTP fallback). Module-level state SHALL track the current request ID and HTTP `AbortController` for abort coordination.
+All API calls (WebSocket messages, POST chat, DELETE chapter) SHALL live in a `useChatApi()` composable, keeping `ChatInput.vue` UI-only. It SHALL take the connection from shared `useWebSocket` and fall back to HTTP with auth headers from the shared auth composable. `abortCurrentRequest()` SHALL send `{ type: "chat:abort", id }` over WebSocket or call `AbortController.abort()` on HTTP, coordinated by module-level request-ID and `AbortController` state.
 
 #### Scenario: Component does not call fetch or WebSocket directly
 - **WHEN** inspecting the `ChatInput.vue` component source
@@ -214,7 +212,7 @@ All API calls (WebSocket messages, POST chat, DELETE chapter) SHALL be extracted
 
 ### Requirement: Persist input text via sessionStorage
 
-The `ChatInput.vue` component SHALL persist its textarea content to `sessionStorage` under a story-scoped key: `"heartreverie:chat-input:<series>:<story>"`. The component SHALL save the current textarea text to sessionStorage immediately before emitting a `send` or `resend` event. On component initialization (`<script setup>`), the component SHALL read from sessionStorage and populate the textarea's reactive ref with the stored value, or default to an empty string if no stored value exists. All sessionStorage access SHALL be wrapped in try/catch to gracefully handle restricted environments (falling back to empty string on read, silently failing on write).
+`ChatInput.vue` SHALL persist its textarea content in `sessionStorage` under the story-scoped key `"heartreverie:chat-input:<series>:<story>"`. It SHALL save the text immediately before emitting `send` or `resend`, and on initialization SHALL populate its reactive ref from the stored value or default to an empty string. All access SHALL be wrapped in try/catch, falling back to an empty string on read and failing silently on write.
 
 #### Scenario: Text saved on send
 - **WHEN** the user clicks the send button with a non-empty message
@@ -227,6 +225,7 @@ The `ChatInput.vue` component SHALL persist its textarea content to `sessionStor
 #### Scenario: Text restored on component mount
 - **WHEN** the `ChatInput.vue` component is initialized (mounted or re-mounted)
 - **THEN** the component SHALL read `sessionStorage.getItem("heartreverie:chat-input:<series>:<story>")` and set the textarea's reactive ref to the stored value
+- **AND** the read SHALL occur during component initialization in `<script setup>`
 
 #### Scenario: No stored value on first mount
 - **WHEN** the component is initialized and `sessionStorage.getItem(...)` returns `null`
@@ -246,18 +245,7 @@ The `ChatInput.vue` component SHALL persist its textarea content to `sessionStor
 
 ### Requirement: Continue button on the chat input
 
-The `ChatInput.vue` component SHALL render a "Continue" (繼續) button alongside the existing Send / Resend / Stop buttons. The button SHALL be visible whenever a story is selected (the same gate that enables the textarea today).
-
-The button SHALL be disabled when ANY of the following conditions hold:
-
-1. The component prop `disabled` is `true` (no story selected, or parent-imposed disable).
-2. The shared `isLoading` ref from `useChatApi()` is `true` — another generation is in flight on this client.
-3. The chapter list is empty — the story has zero `NNN.md` files on disk. The component SHALL read this from a reactive `chapterCount` ref exposed by `useChapterNav()` (or the equivalent composable that owns the chapter list).
-4. The latest chapter's content is whitespace-only — there is nothing to continue. The component SHALL read this from a reactive `latestChapterIsEmpty` ref exposed by the same composable.
-
-When the user clicks the button (and it is enabled), the component SHALL invoke `useChatApi().continueLastChapter(series, story)` exactly once. The component SHALL NOT clear the textarea (the user's previous message text remains untouched). The component SHALL surface streaming progress through the existing `streamingContent` reactive ref and SHALL surface errors through the existing `errorMessage` reactive ref, identically to the Send flow.
-
-The Stop button SHALL replace the Continue button (and the Send button) while `isLoading` is `true`, and clicking Stop SHALL invoke `abortCurrentRequest()` from `useChatApi()` — i.e. the same Stop button serves all three modes (send, resend, continue).
+`ChatInput.vue` SHALL render a "Continue" (繼續) button alongside Send / Resend / Stop whenever a story is selected, disabled when the `disabled` prop, `isLoading`, a zero `chapterCount`, or `latestChapterIsEmpty` (from `useChapterNav()`) is `true`. Clicking it SHALL call `useChatApi().continueLastChapter(series, story)` once without clearing the textarea, sharing Send's `streamingContent`/`errorMessage`; while loading, Stop SHALL replace Continue and Send and call `abortCurrentRequest()`.
 
 #### Scenario: Continue button hidden conditions
 
@@ -303,23 +291,14 @@ The Stop button SHALL replace the Continue button (and the Send button) while `i
 
 ### Requirement: useChatApi exposes continueLastChapter
 
-The `useChatApi()` composable in `reader-src/src/composables/useChatApi.ts` SHALL export a new method `continueLastChapter(series: string, story: string): Promise<boolean>`. The method SHALL:
-
-1. Refuse to start (resolve `false` and set `errorMessage` to a generic message) if `isLoading.value === true` already — defence in depth against double-click.
-2. Dispatch `frontendHooks.dispatch("chat:send:before", …)` is NOT required (continue has no user-visible message to mutate); plugins relying on `chat:send:before` are not invoked for continue.
-3. When `useWebSocket().isConnected.value && useWebSocket().isAuthenticated.value`, send `{ type: "chat:continue", id, series, story }` and subscribe to `chat:delta` / `chat:done` / `chat:error` / `chat:aborted` envelopes correlated by `id` — the same correlation logic the existing `sendMessage()` uses.
-4. Otherwise (HTTP fallback), `POST /api/stories/:series/:name/chat/continue` with the existing auth headers from `useAuth().getAuthHeaders()`. Use a fresh `AbortController` and assign it to the module-scoped `httpAbortController` so the existing `abortCurrentRequest()` can cancel it.
-5. On success (`chat:done` or HTTP 200), call `useUsage().pushRecord(usage)` with the returned record (or call `useUsage().load(series, story)` to reconcile when the response omits `usage`), and resolve `true`.
-6. On error (`chat:error` or HTTP non-2xx), set `errorMessage.value` to a generic Traditional-Chinese message (e.g. `"繼續失敗"`); SHALL NOT expose the raw server `detail` text to the user. Dispatch `frontendHooks.dispatch("notification", { event: "chat:error", … })` with the same shape as the send path.
-7. On abort (`chat:aborted` or HTTP 499 / `AbortError`), resolve `false` without setting `errorMessage`.
-
-The `isLoading`, `streamingContent`, and `errorMessage` reactive refs SHALL be the same module-scoped refs already shared by `sendMessage()` and `resendMessage()` — no new refs are introduced.
+`useChatApi()` in `reader-src/src/composables/useChatApi.ts` SHALL export `continueLastChapter(series: string, story: string): Promise<boolean>`, reusing the existing `isLoading`, `streamingContent`, and `errorMessage` refs. With an authenticated WebSocket it SHALL send `{ type: "chat:continue", id, series, story }`; otherwise it SHALL `POST /api/stories/:series/:name/chat/continue` with `useAuth().getAuthHeaders()` and a fresh `AbortController` in `httpAbortController`.
 
 #### Scenario: WS path sends chat:continue envelope
 
 - **GIVEN** WebSocket is connected and authenticated
 - **WHEN** `continueLastChapter("s1", "n1")` is invoked
 - **THEN** the composable SHALL emit exactly one `{ type: "chat:continue", id: <uuid>, series: "s1", story: "n1" }` over the WebSocket, and SHALL NOT issue any HTTP request
+- **AND** the WebSocket branch SHALL be selected only under `useWebSocket().isConnected.value && useWebSocket().isAuthenticated.value`
 
 #### Scenario: HTTP fallback POSTs to /chat/continue
 
@@ -333,20 +312,39 @@ The `isLoading`, `streamingContent`, and `errorMessage` reactive refs SHALL be t
 - **WHEN** the server emits `{ type: "chat:delta", id, content: "看見店員微笑。" }`
 - **THEN** the shared `streamingContent` ref SHALL be appended with exactly `"看見店員微笑。"`
 
+#### Scenario: Continue refuses while a generation is loading
+
+- **GIVEN** `isLoading.value === true`
+- **WHEN** `continueLastChapter("s1", "n1")` is invoked
+- **THEN** it SHALL resolve `false`, set `errorMessage` to a generic message, and issue no WebSocket or HTTP request
+- **AND** the `isLoading`, `streamingContent`, and `errorMessage` refs SHALL be the same module-scoped refs already shared by `sendMessage()` and `resendMessage()`, with no new refs introduced
+
+#### Scenario: chat:send:before is not dispatched for continue
+
+- **WHEN** `continueLastChapter("s1", "n1")` runs
+- **THEN** `frontendHooks.dispatch("chat:send:before", …)` SHALL NOT be called and plugins relying on it SHALL not run
+
+### Requirement: continueLastChapter result handling
+
+On success (`chat:done` or HTTP 200) `continueLastChapter` SHALL call `useUsage().pushRecord(usage)` with the returned record, or `useUsage().load(series, story)` when the response omits `usage`, and resolve `true`. On error it SHALL set a generic zh-TW `errorMessage` without exposing raw `detail`, dispatch a `notification` frontend hook shaped like the send path, and resolve `false`; on abort it SHALL resolve `false` without setting `errorMessage`.
+
 #### Scenario: Error surfaces generic message
 
 - **GIVEN** a continue request that fails with `chat:error` (or HTTP 502)
 - **WHEN** the failure arrives
 - **THEN** `errorMessage.value` SHALL be set to a generic Traditional-Chinese error string and SHALL NOT contain the raw server `detail` text; the function SHALL resolve `false`; AND `isLoading.value` SHALL be `false`
+- **AND** the generic message SHALL be e.g. `"繼續失敗"`
+- **AND** the handler SHALL dispatch `frontendHooks.dispatch("notification", { event: "chat:error", … })` with the same shape as the send path
+
+#### Scenario: Abort resolves false without error message
+
+- **GIVEN** an in-flight continue request
+- **WHEN** `chat:aborted` arrives (or HTTP 499 / `AbortError` is thrown)
+- **THEN** `continueLastChapter` SHALL resolve `false` and SHALL NOT set `errorMessage`
 
 ### Requirement: Chapter list composable exposes continue gating refs
 
-The chapter list composable (`useChapterNav()` in `reader-src/src/composables/useChapterNav.ts`, or its equivalent) SHALL expose two reactive refs that the Continue button can read directly without re-fetching:
-
-- `chapterCount: Ref<number>` — the number of chapter files currently known to the frontend (kept up-to-date by the existing polling / refresh flow).
-- `latestChapterIsEmpty: Ref<boolean>` — `true` when the highest-numbered chapter has neither a `<user_message>` block content nor any non-whitespace prose remainder, mirroring the backend's `executeContinue()` refusal condition (refuse only when **both** parts are empty). Concretely: the ref SHALL be computed by running a client-side equivalent of `parseChapterForContinue()` on the chapter's loaded text and checking that **both** `userMessageText.trim() === ""` and `assistantPrefill.trim() === ""`. SHALL be `false` when `chapterCount === 0` (the gate-on-zero-chapters condition is owned by `chapterCount`, not by this ref). Aligning with backend semantics avoids the silent UX bug where the button enables but the backend refuses with `no-content`.
-
-The refs SHALL update reactively whenever the chapter list refreshes (poll, manual reload, or post-`chat:done` reconciliation). No new fetch is required — the chapter content is already in scope for the existing chapter renderer.
+The chapter list composable (`useChapterNav()` in `reader-src/src/composables/useChapterNav.ts`, or equivalent) SHALL expose `chapterCount: Ref<number>` (known chapter files) and `latestChapterIsEmpty: Ref<boolean>` (mirroring the backend `executeContinue()` refusal condition, and `false` when `chapterCount === 0`) for the Continue button without re-fetching. Both SHALL update reactively on any chapter-list refresh, with no new fetch since chapter text is already in scope.
 
 #### Scenario: Refs reflect zero chapters
 
@@ -372,13 +370,17 @@ The refs SHALL update reactively whenever the chapter list refreshes (poll, manu
 - **WHEN** the composable's chapter list reflects the on-disk state
 - **THEN** `chapterCount.value > 0` AND `latestChapterIsEmpty.value === true`
 
+#### Scenario: latestChapterIsEmpty mirrors backend continue refusal
+
+- **GIVEN** the loaded latest chapter text
+- **WHEN** `latestChapterIsEmpty` is computed
+- **THEN** it SHALL run a client-side equivalent of `parseChapterForContinue()` and be `true` only when both `userMessageText.trim() === ""` and `assistantPrefill.trim() === ""`
+- **AND** both refs SHALL update on poll, manual reload, and post-`chat:done` reconciliation
+- **AND** aligning with backend semantics SHALL avoid the silent UX bug where the button enables but the backend refuses with `no-content`
+
 ### Requirement: Chat textarea auto-resizes on paste and on stored-draft restore
 
-The `ChatInput.vue` chat textarea (`textarea.chat-textarea`) SHALL keep itself sized to its content **only** in response to discrete content-replacement events: when a multi-line draft is restored from `sessionStorage` on mount, when the user pastes content into the textarea, and when the parent invokes the exposed `appendText()` method. The textarea SHALL NOT resize on every keystroke during ordinary typing — by design, so that the chapter content above the input does not shift while the user is composing line-by-line.
-
-The textarea SHALL never shrink below a floor of three text lines computed from its resolved `line-height`, vertical padding, and vertical border-width (with a `1.2 × font-size` fallback when `line-height` resolves to `normal`). The textarea's CSS `resize` property SHALL remain `vertical` so the user retains a manual height override (the JS-driven height runs only on the discrete events listed above; the user's manual drag persists between those events).
-
-Paste detection SHALL listen to BOTH the native `paste` event and any `input` event whose `InputEvent.inputType === "insertFromPaste"`. The two paths converge into a single `requestAnimationFrame`-batched recompute, so a browser that fires both within the same frame triggers exactly one measurement.
+The `ChatInput.vue` textarea (`textarea.chat-textarea`) SHALL resize to its content only on discrete content-replacement events: restoring a `sessionStorage` draft on mount, paste, and `appendText()`, never per keystroke. It SHALL never shrink below a three-text-line floor. Paste detection SHALL listen to both native `paste` and `input` events whose `InputEvent.inputType === "insertFromPaste"`, converging into one `requestAnimationFrame`-batched recompute.
 
 #### Scenario: Long persisted draft is fully visible on mount
 
@@ -404,19 +406,17 @@ Paste detection SHALL listen to BOTH the native `paste` event and any `input` ev
 
 - **WHEN** the textarea mounts with an empty persisted draft
 - **THEN** the textarea's `clientHeight` SHALL equal the three-line floor (computed from the resolved `line-height`, vertical padding, and vertical border-width)
+- **AND** when `line-height` resolves to `normal`, the floor SHALL use a `1.2 × font-size` fallback, and the textarea's CSS `resize` SHALL remain `vertical` so manual drags persist between discrete resize events
 
 ### Requirement: Shared chat-input composable owns the textarea state
 
-The reader frontend SHALL own the chat textarea's text in a shared composable `useChatInput()` (`reader-src/src/composables/useChatInput.ts`) that exposes a single module-scoped reactive `inputText` ref as the source of truth. `ChatInput.vue` SHALL bind its textarea `v-model` to this shared `inputText` (instead of a component-local `ref`) and SHALL delegate its story-scoped `sessionStorage` persistence and its `appendText(text)` logic to the composable. The composable SHALL preserve all pre-existing chat-input behaviour: story-scoped sessionStorage key `"heartreverie:chat-input:<series>:<story>"`, restore-on-mount seeding, persist-before-send/resend, and the `appendText` newline-prepend rule. The shared `inputText` SHALL be readable by other reader code (e.g. the plugin action bar) so that the **currently-typed** value — including text typed but not yet sent — is observable without going through the stale sessionStorage value.
-
-Because the ref is module-scoped (singleton) and survives story switches, the composable SHALL be **story-aware**: it SHALL track the active `<series>:<story>` key and SHALL provide a `syncToStory(series, story)` operation that re-seeds `inputText` from the story-scoped sessionStorage value (empty string when absent) whenever the active key changes. The composable SHALL re-seed at the composable layer — via a watch on the active backend story context — so that the shared `inputText` reflects the active story even before/independent of any `ChatInput` (re)mount. Any reader of the shared value that runs outside `ChatInput` (e.g. the action-bar accessor) SHALL ensure it observes the active story's value (e.g. by invoking `syncToStory(...)` with the active story before reading), so a value belonging to a previously-active story SHALL NOT be observable after the active story has changed.
-
-The singleton is a deliberate single-instance design: if more than one `ChatInput` were ever mounted concurrently they would intentionally share the same `inputText`. This constraint SHALL be documented.
+The reader frontend SHALL own the chat textarea text in a shared `useChatInput()` composable (`reader-src/src/composables/useChatInput.ts`) exposing one module-scoped reactive `inputText` as source of truth, with `ChatInput.vue` binding `v-model` to it and delegating story-scoped `sessionStorage` persistence and `appendText(text)` logic to it. `inputText` SHALL be readable by other reader code (e.g. the plugin action bar) so unsent text is observable.
 
 #### Scenario: ChatInput binds to the shared composable ref
 
 - **WHEN** the user types `"讓氣氛更陰鬱"` into the chat textarea
 - **THEN** `useChatInput().inputText.value` SHALL equal `"讓氣氛更陰鬱"` synchronously after the input event, with no send/resend required
+- **AND** the deliberate singleton design SHALL be documented, since concurrent `ChatInput` instances would share `inputText`
 
 #### Scenario: Live unsent text is observable by other consumers
 
@@ -428,6 +428,10 @@ The singleton is a deliberate single-instance design: if more than one `ChatInpu
 - **WHEN** the chat textarea contains `"先回家"` and `appendText("走向藥妝店")` is invoked (via the component's exposed method or the composable)
 - **THEN** `useChatInput().inputText.value` SHALL become `"先回家\n走向藥妝店"` and the textarea SHALL reflect the same value
 
+### Requirement: useChatInput is story-aware and re-seeds inputText
+
+Because the ref is a singleton surviving story switches, the composable SHALL track the active `<series>:<story>` key and expose `syncToStory(series, story)`, re-seeding `inputText` from that story's `sessionStorage` value (empty when absent) whenever the key changes, via a watch on the active backend story context independent of `ChatInput` remounts. Readers outside `ChatInput` (e.g. the action-bar accessor) SHALL observe only the active story's value, never a previously-active story's.
+
 #### Scenario: Per-story isolation preserved
 
 - **WHEN** the user types and sends `"hello"` in story A, then the `ChatInput.vue` instance remounts for story B (story-scoped `:key` change) whose sessionStorage key holds no value
@@ -438,6 +442,13 @@ The singleton is a deliberate single-instance design: if more than one `ChatInpu
 - **WHEN** the user types `"讓氣氛更陰鬱"` into the chat textarea for story A WITHOUT sending, then the active story switches to story B (whose sessionStorage key holds no value)
 - **THEN** after the switch both the textarea AND any external reader of the shared value (e.g. `getChatInputText()`) SHALL observe story B's value (the empty string), and SHALL NOT observe story A's unsent `"讓氣氛更陰鬱"`
 
+#### Scenario: syncToStory reseeds before ChatInput remounts
+
+- **GIVEN** the active backend story changes to `demo:ch01`, whose sessionStorage key holds `"draft"`
+- **WHEN** the active-story watch runs before any `ChatInput` remount
+- **THEN** `inputText` SHALL become `"draft"` (or the empty string when absent)
+- **AND** reseeding SHALL happen at the composable layer `before/independent` of any `ChatInput` remount, via `syncToStory(...)`
+
 #### Scenario: Restored multi-line draft re-fits the textarea after a story-driven reseed
 
 - **WHEN** the active story switches to a story whose sessionStorage key holds a multi-line draft
@@ -447,3 +458,4 @@ The singleton is a deliberate single-instance design: if more than one `ChatInpu
 
 - **WHEN** the user clicks send with a non-empty message
 - **THEN** the composable SHALL write the current `inputText` to `sessionStorage.setItem("heartreverie:chat-input:<series>:<story>", text)` before the `send` event is emitted, exactly as the component did previously
+- **AND** the overall ordering SHALL remain `persist-before-send/resend`

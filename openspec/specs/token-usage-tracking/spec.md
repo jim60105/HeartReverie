@@ -8,20 +8,10 @@ Persists LLM token usage per generation in a per-story `_usage.json` ledger, exp
 
 ### Requirement: Per-story `_usage.json` file format and location
 
-Each story MAY have a backend-managed usage ledger at `playground/<series>/<story>/_usage.json`. The file SHALL be a JSON array whose elements are `TokenUsageRecord` objects. Its absence SHALL be semantically equivalent to an empty array. The leading underscore SHALL mark the file as system-reserved so the existing listing logic in `writer/lib/story.ts` continues to exclude it from user-visible series/story/chapter listings.
+Each story MAY have a backend-managed usage ledger at `playground/<series>/<story>/_usage.json`: a JSON array of `TokenUsageRecord` objects. The leading underscore SHALL mark the file as system-reserved so the `writer/lib/story.ts` listing logic keeps excluding it from user-visible series/story/chapter listings. Each record SHALL carry `chapter` (integer ≥ 1), `promptTokens`, `completionTokens`, `totalTokens` (integers ≥ 0), `model` (non-empty string), and `timestamp` (ISO 8601 UTC string).
 
-Each `TokenUsageRecord` SHALL have the shape:
 
-```json
-{
-  "chapter": <integer >= 1>,
-  "promptTokens": <integer >= 0>,
-  "completionTokens": <integer >= 0>,
-  "totalTokens": <integer >= 0>,
-  "model": <non-empty string>,
-  "timestamp": <ISO 8601 UTC string>
-}
-```
+
 
 #### Scenario: Story without `_usage.json` returns empty ledger
 - **WHEN** the read endpoint or `readUsage()` helper is invoked for a story that has never generated with usage data
@@ -39,13 +29,18 @@ Each `TokenUsageRecord` SHALL have the shape:
 
 ### Requirement: Append-on-success semantics in `executeChat()`
 
-After `executeChat()` in `writer/lib/chat-shared.ts` successfully completes a generation (no `ChatError`, no `ChatAbortError`), it SHALL append a `TokenUsageRecord` to `_usage.json` if and only if the captured `tokenUsage` has non-null values for `prompt`, `completion`, and `total`. This append SHALL occur for **every** successful `writeMode` branch — `write-new-chapter`, `append-to-existing-chapter`, `continue-last-chapter`, and `replace-last-chapter` — so the ledger is invariant to which branch produced the completion. The appended record's `chapter` SHALL equal the `targetNum` used for file write, `model` SHALL equal the **effective merged model** actually used for the upstream request (i.e. the `model` field of the per-request `LlmConfig` produced by merging env defaults with any per-story override from the `per-story-llm-settings` capability — NOT the raw env `config.LLM_MODEL` when a story override is in effect), and `timestamp` SHALL equal the backend wall-clock time at append, formatted as an ISO 8601 UTC string. Aborted or errored generations SHALL NOT append any record.
+After `executeChat()` in `writer/lib/chat-shared.ts` completes a generation successfully (no `ChatError`, no `ChatAbortError`), it SHALL append a `TokenUsageRecord` to `_usage.json` if and only if `prompt`, `completion`, and `total` are all non-null. The append SHALL occur on every successful `writeMode` branch, with `chapter` equal to the `targetNum` used for the file write and `model` equal to the effective merged model.
+
 
 #### Scenario: Successful generation with full usage appends a record
 
 - **GIVEN** the upstream LLM emits `usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 }` on the final SSE chunk
 - **WHEN** `executeChat()` completes normally
 - **THEN** exactly one record SHALL be appended to `_usage.json` with `promptTokens=100`, `completionTokens=50`, `totalTokens=150`, the resolved `model`, the target chapter number, and the append timestamp
+
+#### Scenario: Every successful write mode appends
+- **WHEN** `executeChat()` completes successfully in any of the `write-new-chapter`, `append-to-existing-chapter`, `continue-last-chapter`, or `replace-last-chapter` write modes
+- **THEN** it SHALL append one `TokenUsageRecord`, so the ledger is invariant to which branch produced the completion
 
 #### Scenario: Aborted generation does not append
 
@@ -76,6 +71,7 @@ After `executeChat()` in `writer/lib/chat-shared.ts` successfully completes a ge
 - **GIVEN** env default `LLM_MODEL=deepseek/deepseek-v3.2` and the target story's `_config.json` (from the `per-story-llm-settings` capability) contains `{ "model": "openai/gpt-4o-mini" }`
 - **WHEN** `executeChat()` completes a successful generation using the merged configuration
 - **THEN** the appended `TokenUsageRecord.model` SHALL equal `"openai/gpt-4o-mini"` (the effective merged model), and SHALL NOT equal the env default
+- **AND** the persisted value SHALL be the `model` field of the per-request `LlmConfig` produced by merging env defaults with any per-story override, NOT the raw env `config.LLM_MODEL`
 
 #### Scenario: Append-to-existing-chapter branch also appends
 
@@ -85,7 +81,8 @@ After `executeChat()` in `writer/lib/chat-shared.ts` successfully completes a ge
 
 ### Requirement: Append must be resilient to concurrent writes and malformed existing files
 
-`appendUsage()` in `writer/lib/usage.ts` SHALL serialise concurrent append operations for the same story directory using a per-story async lock, such that read-modify-write cycles do not interleave. If the existing `_usage.json` cannot be parsed as a JSON array of records, `appendUsage()` SHALL (a) copy the malformed file to `_usage.json.bak`, (b) log a warning, (c) treat the existing ledger as empty, and (d) proceed to write the new record as the sole element of a fresh array. Generation SHALL NOT be blocked by any failure to read or write the usage file — append errors SHALL be logged and swallowed.
+`appendUsage()` in `writer/lib/usage.ts` SHALL serialise concurrent appends for the same story directory using a per-story async lock so read-modify-write cycles cannot interleave. If the existing `_usage.json` cannot be parsed as a JSON array of records, it SHALL copy the file to `_usage.json.bak`, log a warning, treat the ledger as empty, and write the new record as the sole element of a fresh array. Append failures SHALL be logged and swallowed so generation is never blocked.
+
 
 #### Scenario: Concurrent appends to the same story serialise
 - **GIVEN** two `executeChat()` invocations targeting the same story complete near-simultaneously (hypothetical)
@@ -104,7 +101,8 @@ After `executeChat()` in `writer/lib/chat-shared.ts` successfully completes a ge
 
 ### Requirement: Deleting the last chapter prunes its usage record
 
-Whenever the highest-numbered chapter `N` is deleted from a story — via the HTTP `DELETE /api/stories/:series/:name/chapters/last` route or via the WebSocket `chat:resend` path — the backend SHALL prune the usage record for chapter `N` from `_usage.json` by calling `pruneUsage(dirPath, N - 1)`, which keeps every record whose `chapter` is less than or equal to `N - 1` and removes the rest. This pruning SHALL be performed by the shared `deleteLastChapter()` helper so both transports behave identically and the persisted token totals do not drift upward after a deletion. When `_usage.json` is absent, the prune SHALL be a no-op and SHALL NOT fail the deletion.
+Whenever the highest-numbered chapter `N` is deleted — via `DELETE /api/stories/:series/:name/chapters/last` or `chat:resend` — the backend SHALL prune the chapter `N` usage record from `_usage.json` by calling `pruneUsage(dirPath, N - 1)`, which keeps records whose `chapter` is ≤ `N - 1`. The shared `deleteLastChapter()` helper SHALL perform this pruning so both transports behave identically and persisted totals do not drift upward. When `_usage.json` is absent the prune SHALL be a no-op.
+
 
 #### Scenario: Last-chapter delete removes only the deleted chapter's record
 - **GIVEN** a story whose `_usage.json` contains one record for chapter 1 and one record for chapter 2, and the directory contains `001.md` and `002.md`
@@ -118,7 +116,8 @@ Whenever the highest-numbered chapter `N` is deleted from a story — via the HT
 
 ### Requirement: `GET /api/stories/:series/:name/usage` read endpoint
 
-The backend SHALL expose `GET /api/stories/:series/:name/usage`, registered in a new `writer/routes/usage.ts`, behind the existing `validateParams` middleware, passphrase auth, and global rate limiter. The response body SHALL be a JSON object `{ "records": TokenUsageRecord[], "totals": { "promptTokens": number, "completionTokens": number, "totalTokens": number, "count": number } }`. When `_usage.json` is absent the response SHALL be `{ "records": [], "totals": { "promptTokens": 0, "completionTokens": 0, "totalTokens": 0, "count": 0 } }` with HTTP 200.
+The backend SHALL expose `GET /api/stories/:series/:name/usage`, registered in `writer/routes/usage.ts` behind the existing `validateParams` middleware, passphrase auth, and global rate limiter. The response SHALL be `{ "records": TokenUsageRecord[], "totals": { "promptTokens": number, "completionTokens": number, "totalTokens": number, "count": number } }`, and an absent `_usage.json` SHALL yield empty records with zeroed totals at HTTP 200.
+
 
 #### Scenario: Missing passphrase is rejected
 - **WHEN** a client calls `GET /api/stories/<series>/<name>/usage` without `X-Passphrase`
@@ -140,7 +139,8 @@ The backend SHALL expose `GET /api/stories/:series/:name/usage`, registered in a
 
 ### Requirement: Usage payload on HTTP and WebSocket chat completion
 
-When `executeChat()` returns a `ChatResult`, both chat transports SHALL surface the usage to the client additively. The HTTP response body of `POST /api/stories/:series/:name/chat` SHALL include `usage: TokenUsageRecord | null` alongside the existing `chapter` and `content` fields. The WebSocket `chat:done` frame (`WsChatDoneMessage`) SHALL include `readonly usage?: TokenUsageRecord | null`. When no record was appended (provider omitted usage), the field SHALL be explicitly `null` rather than omitted, so the frontend can distinguish "unavailable" from "unsupported".
+When `executeChat()` returns a `ChatResult`, both chat transports SHALL surface usage additively: the `POST /api/stories/:series/:name/chat` body SHALL include `usage: TokenUsageRecord | null` alongside `chapter` and `content`, and the WebSocket `chat:done` frame (`WsChatDoneMessage`) SHALL include `readonly usage?: TokenUsageRecord | null`. When no record was appended the field SHALL be explicitly `null`, never omitted, so the frontend can distinguish "unavailable" from "unsupported".
+
 
 #### Scenario: HTTP response includes usage when available
 - **GIVEN** a successful generation with captured usage
@@ -159,7 +159,8 @@ When `executeChat()` returns a `ChatResult`, both chat transports SHALL surface 
 
 ### Requirement: Frontend `useUsage` composable and collapsible stats panel
 
-The reader SHALL expose a `useUsage()` composable at `reader-src/src/composables/useUsage.ts` that maintains per-story usage state (`records`, `totals`) and provides `load(series, story)` (calls `GET /api/stories/:series/:name/usage`) and `pushRecord(record)` (local append used on `chat:done`). The reading view SHALL render a collapsible "Token usage" panel (e.g. `UsagePanel.vue`) that, when collapsed, shows the cumulative total and the last chapter's prompt+completion breakdown in compact form, and when expanded shows at minimum the 10 most recent records with `chapter`, `promptTokens`, `completionTokens`, `totalTokens`, `model`, and `timestamp`. When a record's values are unavailable (e.g. loading or provider omitted), the panel SHALL display `—` in place of numbers.
+The reader SHALL expose a `useUsage()` composable at `reader-src/src/composables/useUsage.ts` holding per-story `records` and `totals` with `load(series, story)` (calling `GET /api/stories/:series/:name/usage`) and `pushRecord(record)` (local append on `chat:done`). The reading view SHALL render a collapsible "Token usage" panel (e.g. `UsagePanel.vue`) showing cumulative totals and the last chapter's prompt+completion breakdown when collapsed and the 10 most recent records when expanded.
+
 
 #### Scenario: Panel loads existing usage on story selection
 - **WHEN** the user opens a story that has a populated `_usage.json`
@@ -169,6 +170,11 @@ The reader SHALL expose a `useUsage()` composable at `reader-src/src/composables
 - **GIVEN** the panel is mounted for the current story
 - **WHEN** a WebSocket `chat:done` frame arrives with `usage: <record>`
 - **THEN** the panel SHALL push the record, the cumulative totals SHALL update, and the "last chapter" summary SHALL reflect the new record without a manual refresh
+
+#### Scenario: Expanded panel lists the most recent records
+- **GIVEN** a story with more than 10 records in `_usage.json`
+- **WHEN** the user expands the "Token usage" panel
+- **THEN** it SHALL show at least the 10 most recent records, each with `chapter`, `promptTokens`, `completionTokens`, `totalTokens`, `model`, and `timestamp`
 
 #### Scenario: Panel handles absent usage gracefully
 - **GIVEN** a `chat:done` frame arrives with `usage: null`
@@ -182,7 +188,13 @@ The reader SHALL expose a `useUsage()` composable at `reader-src/src/composables
 
 ### Requirement: Optional upstream-billed cost in `TokenUsageRecord`
 
-The `TokenUsageRecord` shape SHALL accept an OPTIONAL `upstreamCostUsd` field of type `number | null`. When present and non-null the value SHALL be a finite, non-negative number expressed in USD representing the upstream provider's authoritative billed cost for the generation. When the upstream LLM does not report a usable cost, the field SHALL be omitted from the record or SHALL be `null`. The engine SHALL NEVER synthesise this value from a client-side price table or any other estimate; it SHALL come from the upstream-reported cost only: the `usage.cost` field on the final SSE chunk for the Chat Completions transport, or the `response.usage.cost` field of the terminal `response.completed` / `response.incomplete` event for the Responses transport.
+The `TokenUsageRecord` shape SHALL accept an OPTIONAL `upstreamCostUsd` field of type `number | null`, which when present and non-null SHALL be a finite, non-negative USD amount equal to the provider's authoritative billed cost for the generation; when the upstream reports no usable cost the field SHALL be omitted or `null`.
+
+
+#### Scenario: Cost is taken only from upstream-reported usage
+- **GIVEN** a generation whose upstream reports cost as `usage.cost` on the final SSE chunk (Chat Completions) or `response.usage.cost` on the terminal `response.completed` / `response.incomplete` event (Responses)
+- **WHEN** `executeChat()` builds the `TokenUsageRecord`
+- **THEN** `upstreamCostUsd` SHALL be copied from that upstream value and SHALL NEVER be synthesised from a client-side price table or any other estimate
 
 #### Scenario: Upstream reports a positive cost
 
@@ -216,7 +228,8 @@ The `TokenUsageRecord` shape SHALL accept an OPTIONAL `upstreamCostUsd` field of
 
 ### Requirement: Request opts into upstream usage accounting
 
-The LLM request body constructed by `executeChat()` SHALL include `usage: { include: true }` as a top-level field, sent unconditionally on every Chat Completions transport request. Requests on the Responses transport (see the `llm-api-transport` capability) SHALL NOT carry `usage` or `stream_options`; their usage and cost arrive in the `response.usage` object of the terminal `response.completed` / `response.incomplete` event. This field is the OpenRouter opt-in that triggers emission of `usage.cost` on the final SSE chunk; OpenAI-compatible backends that do not recognise the field ignore it without error.
+The LLM request body built by `executeChat()` SHALL include `usage: { include: true }` as a top-level field on every Chat Completions request. Responses-transport requests (see `llm-api-transport`) SHALL NOT carry `usage` or `stream_options`, receiving usage and cost in `response.usage` of the terminal `response.completed` / `response.incomplete` event. This OpenRouter opt-in triggers `usage.cost` emission on the final SSE chunk; backends that do not recognise it ignore it without error.
+
 
 #### Scenario: Every chat completion request opts in
 

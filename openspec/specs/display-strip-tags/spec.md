@@ -8,12 +8,8 @@ Declarative frontend tag stripping via the `displayStripTags` manifest field, re
 
 ### Requirement: Declarative frontend strip tag support
 
-The plugin system SHALL support a `displayStripTags` field in `plugin.json` manifests. This field SHALL be an optional array of strings following the same format as the existing `promptStripTags` field:
 
-- Plain tag names (e.g., `"disclaimer"`) SHALL be auto-wrapped as the regex pattern `<tagName>[\s\S]*?</tagName>` with case-insensitive matching
-- Regex pattern strings starting with `/` (e.g., `"/<T-task\\b[^>]+>[\\s\\S]*?<\\/T-task>/g"`) SHALL be parsed as regular expressions with the specified flags
-
-The `usePlugins()` composable SHALL compile all `displayStripTags` patterns from all loaded plugins into a single combined regex during plugin initialization, replacing the previous `plugin-loader.js` module-scoped compilation. The compiled regex and the `applyDisplayStrip()` function SHALL be exposed as typed TypeScript exports from the composable. The `applyDisplayStrip()` function SHALL accept a `string` parameter and return a `string` with all matching blocks removed. This function SHALL be consumed by the markdown rendering composable/utility during the rendering pipeline's strip phase.
+The plugin system SHALL support an optional `displayStripTags` string array in `plugin.json`, formatted like `promptStripTags`: a plain tag name SHALL be auto-wrapped as the case-insensitive pattern `<tagName>[\s\S]*?</tagName>`, and a string starting with `/` SHALL be parsed as a regex with its flags. `usePlugins()` SHALL compile all loaded plugins' patterns into one combined regex and expose typed `applyDisplayStrip`, replacing the module-scoped compilation in `plugin-loader.js`.
 
 #### Scenario: Plain tag name in displayStripTags
 - **WHEN** a plugin declares `"displayStripTags": ["disclaimer"]` in its `plugin.json`
@@ -46,6 +42,19 @@ The `usePlugins()` composable SHALL compile all `displayStripTags` patterns from
 #### Scenario: Compilation occurs in usePlugins composable
 - **WHEN** the `usePlugins()` composable initializes after fetching plugin metadata
 - **THEN** it SHALL compile all `displayStripTags` patterns into a combined regex, replacing the previous module-scoped compilation in `plugin-loader.js`
+- **AND** the compiled regex and `applyDisplayStrip()` SHALL be exposed as typed TypeScript exports from the composable
+
+#### Scenario: applyDisplayStrip is consumed by the markdown strip phase
+
+- **WHEN** the markdown rendering composable runs its strip phase
+- **THEN** it SHALL call the `applyDisplayStrip()` exported from the `usePlugins()` composable (or its dedicated utility module)
+- **AND** the function SHALL accept a `string` and return a `string` with every matching block removed
+
+#### Scenario: plain tag wrapping and module placement
+
+- **WHEN** a plugin declares a plain tag name `(e.g.,` `"disclaimer"`) in `displayStripTags`
+- **THEN** the frontend SHALL auto-wrap it as the case-insensitive pattern `<tagName>[\s\S]*?</tagName>`
+- **AND** `applyDisplayStrip()` and the compiled regex SHALL be exposed from the `usePlugins()` composable or a dedicated `composable/utility` module
 
 ### Requirement: Backend API exposes displayStripTags
 
@@ -58,3 +67,4 @@ The `GET /api/plugins` endpoint SHALL include the `displayStripTags` array from 
 #### Scenario: Backend passes through patterns without validation
 - **WHEN** a plugin declares `displayStripTags` with any string values
 - **THEN** the backend SHALL include them verbatim in the API response without attempting regex compilation or validation
+

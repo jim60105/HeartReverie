@@ -6,34 +6,34 @@ Frontend system prompt template editor (編排器) for directly editing the Vent
 ## Requirements
 ### Requirement: Editor UI
 
-The frontend SHALL provide a `PromptEditor.vue` Single File Component as the main editor widget for editing the system prompt template. The `PromptEditor.vue` component SHALL be rendered within a `PromptEditorPage.vue` routed component that fills the settings content area of `SettingsLayout`. The editor SHALL operate in two mutually-exclusive modes:
-
-- **Cards mode (default)**: the editor SHALL render an ordered list of message cards, one per `{{ message "<role>" }}…{{ /message }}` block parsed from the template loaded via `GET /api/template`. Each card is rendered by a `PromptEditorMessageCard.vue` child component (see capability `prompt-editor-message-cards`). Above the list, a toolbar SHALL render an "新增訊息" (Add message) button that appends a new empty card with default role `system` to the end of the list.
-- **Raw-text fallback mode**: the editor SHALL render the entire template source in a single `<textarea>` bound via `v-model` to the raw string, identical in behaviour to the legacy editor. This mode SHALL be entered automatically when `parseSystemTemplate()` returns a parse error, and SHALL be toggleable manually via a "進階：純文字模式" toggle in the toolbar.
-
-When the editor first loads, the composable SHALL preserve the original raw template source as `originalRawSource` for the lifetime of the editor session (until the next successful save or reset). The dirty-tracking baselines (`originalCards` and `originalRawSource`) SHALL be mutated ONLY on (a) a successful Load, (b) a successful Save, or (c) a Reset. Mode toggles SHALL NOT mutate the baselines — this is what guarantees that dirty edits in either view survive a round-trip through the other view without being silently promoted to "saved".
-
-When the user manually toggles cards → raw, the textarea SHALL be populated with `serializeMessageCards(cards)` (the lossy serialisation of the CURRENT cards array, including any in-flight edits). To preserve in-flight card edits across a cards → raw → cards round-trip when the raw text is not modified, the composable SHALL also snapshot a deep clone of the current cards array and the just-produced raw text into internal scratch state. When the user toggles raw → cards, if the textarea is byte-identical to the snapshot AND the scratch holds pending cards, the composable SHALL restore those pending cards verbatim (preserving in-flight edits). Otherwise the parser SHALL be re-run against the textarea contents; on success the cards array is replaced with the parser output. On any successful exit from raw mode the scratch is cleared. Neither path mutates `originalCards` or `originalRawSource`. This avoids "lossy round-trip masquerading as clean" AND "round-trip silently discards pending card edits" simultaneously.
-
-When parsing fails on initial load OR on a manual raw → cards toggle attempt, the editor SHALL display a non-blocking warning banner above the toolbar with the parser-supplied reason (zh-TW, e.g. "範本解析失敗，已切換為純文字模式：發現未配對的訊息標籤"). The banner SHALL be dismissible.
-
-Whenever a load OR a successful raw → cards toggle yields `topLevelContentDropped === true`, the editor SHALL display a persistent warning strip in cards mode (visible until the editor is reloaded or reset, NOT dismissible) with text "範本中有部分內容（訊息區塊之外的文字）將在儲存時被捨棄；如要保留，請使用「進階：純文字模式」". This guarantees the user is informed at every point in the session — not just on first load — that a save will be lossy.
-
-The editor content SHALL fill the available width and height of the settings content area (no fixed `width: 33vw`). The component SHALL NOT include a close button or emit a `close` event — navigation away from the editor is handled by the settings sidebar or the back button. `PromptPreview` SHALL be rendered inline within `PromptEditorPage.vue` as a toggleable section in a flex layout (e.g., side-by-side or stacked), instead of as a separate Teleported overlay panel. Lazy DOM creation previously used in vanilla JS SHALL be replaced by Vue's conditional rendering (`v-if` or `v-show`) to control preview visibility within the page.
-
-The editor toolbar SHALL include a "儲存" (Save) button that calls the composable's `save()` method. In cards mode, `save()` SHALL first run `serializeMessageCards(cards)` to produce the Vento source string before issuing `PUT /api/template`. In raw-text fallback mode, `save()` SHALL `PUT` the textarea contents directly. The save button SHALL be disabled when `isDirty` is `false` or `isSaving` is `true`. The save button SHALL display a loading indicator while `isSaving` is `true`.
-
-The editor toolbar SHALL include a "回復預設" (Reset to default) button that calls the composable's `resetTemplate()` method. The reset button SHALL be disabled when `isCustom` is `false` (no custom file to reset). After a successful reset, the editor SHALL re-run `parseSystemTemplate()` against the freshly loaded default content and re-enter cards mode if parsing succeeds.
+The frontend SHALL provide a `PromptEditor.vue` Single File Component rendered within a `PromptEditorPage.vue` route inside `SettingsLayout`, as the system prompt template editor. It SHALL operate in mutually-exclusive cards mode (default) or raw-text fallback mode. Cards mode SHALL render one `PromptEditorMessageCard.vue` per `{{ message "<role>" }}…{{ /message }}` block parsed from `GET /api/template`, with a toolbar "新增訊息" button appending an empty card of default role `system`.
 
 #### Scenario: View current template in cards mode
 
 - **WHEN** the user navigates to `/settings/prompt-editor` and `system.md` parses successfully
 - **THEN** the `PromptEditorPage.vue` route component SHALL render `PromptEditor.vue` in cards mode, with one `PromptEditorMessageCard` per `{{ message }}` block found by the parser, in document order
 
+### Requirement: Raw-text fallback mode
+
+In raw-text fallback mode the editor SHALL render the entire template source in a single `<textarea>` bound via `v-model` to the raw string, identical in behaviour to the legacy editor. The mode SHALL be entered automatically when `parseSystemTemplate()` returns a parse error and SHALL be toggleable manually via an "進階：純文字模式" toggle in the toolbar.
+
 #### Scenario: View current template in raw-text fallback when parse fails
 
 - **WHEN** the user navigates to `/settings/prompt-editor` and `system.md` contains unbalanced `{{ message }}` tags, an unknown role, or a nested `{{ message }}` block
-- **THEN** the editor SHALL render in raw-text fallback mode with the full template content in a `<textarea>`, AND a warning banner above the toolbar SHALL display the zh-TW reason for the fallback
+- **THEN** the editor SHALL render in raw-text fallback mode with the full template content in a `<textarea>`, AND a warning banner above the toolbar SHALL display the zh-TW reason for the fallback (e.g. "範本解析失敗，已切換為純文字模式：發現未配對的訊息標籤")
+
+### Requirement: Dirty-tracking baselines
+
+When the editor first loads, the composable SHALL preserve the original raw template source as `originalRawSource` for the session (until the next successful save or reset). The dirty-tracking baselines `originalCards` and `originalRawSource` SHALL be mutated ONLY on a successful Load, a successful Save, or a Reset; mode toggles SHALL NOT mutate them, so dirty edits survive a round-trip without being silently promoted to "saved".
+
+#### Scenario: Baselines only move on load, save, or reset
+
+- **WHEN** the user toggles modes and then performs a successful save
+- **THEN** `originalCards` and `originalRawSource` SHALL remain at their last-loaded values through the toggle and SHALL be updated only by the successful save
+
+### Requirement: Mode toggle round-trip preservation
+
+On a manual cards → raw toggle, the textarea SHALL be populated with `serializeMessageCards(cards)`, and the composable SHALL snapshot a deep clone of the cards plus the produced raw text into scratch state. On raw → cards, if the textarea is byte-identical to the snapshot and scratch holds pending cards, those SHALL be restored verbatim; otherwise the parser SHALL re-run against the textarea, replacing the cards on success. Neither path SHALL mutate `originalCards` or `originalRawSource`.
 
 #### Scenario: Manual toggle into raw-text fallback serialises current cards
 
@@ -55,6 +55,20 @@ The editor toolbar SHALL include a "回復預設" (Reset to default) button that
 
 - **WHEN** the user clicks the "結構化模式" toggle while in raw-text fallback mode and the current textarea contents do NOT parse
 - **THEN** the editor SHALL remain in raw-text fallback mode and display the warning banner with the parser reason
+
+### Requirement: Parse-failure and lossy-save warnings
+
+When parsing fails on initial load or on a manual raw → cards attempt, the editor SHALL display a dismissible, non-blocking warning banner above the toolbar with the parser-supplied zh-TW reason. Whenever a load or successful raw → cards toggle yields `topLevelContentDropped === true`, cards mode SHALL show a persistent, non-dismissible strip (until reload or reset) warning that top-level content will be discarded on save and advising "進階：純文字模式".
+
+#### Scenario: Lossy-save warning strip is persistent in cards mode
+
+- **GIVEN** a load or successful raw → cards toggle yields `topLevelContentDropped === true`
+- **WHEN** the editor renders in cards mode
+- **THEN** a non-dismissible warning strip SHALL show "範本中有部分內容（訊息區塊之外的文字）將在儲存時被捨棄；如要保留，請使用「進階：純文字模式」" until the editor is reloaded or reset
+
+### Requirement: Save controls
+
+The toolbar SHALL include a "儲存" (Save) button calling the composable's `save()`. In cards mode `save()` SHALL first run `serializeMessageCards(cards)` to produce the Vento source before `PUT /api/template`; in raw-text mode it SHALL `PUT` the textarea contents directly. The button SHALL be disabled when `isDirty` is `false` or `isSaving` is `true`, and SHALL display a loading indicator while `isSaving` is `true`.
 
 #### Scenario: Save button enabled when dirty
 
@@ -81,6 +95,10 @@ The editor toolbar SHALL include a "回復預設" (Reset to default) button that
 - **WHEN** the user clicks "儲存" in raw-text fallback mode
 - **THEN** the composable SHALL send the raw textarea contents directly as the body of `PUT /api/template`, identical to the legacy editor's save flow
 
+### Requirement: Reset control
+
+The toolbar SHALL include a "回復預設" (Reset to default) button calling `resetTemplate()`. It SHALL be disabled when `isCustom` is `false`. After a successful reset, the editor SHALL re-run `parseSystemTemplate()` against the freshly loaded default content and re-enter cards mode if parsing succeeds.
+
 #### Scenario: Reset button disabled when no custom file
 
 - **WHEN** the template source is `"default"` (no custom file exists)
@@ -90,6 +108,10 @@ The editor toolbar SHALL include a "回復預設" (Reset to default) button that
 
 - **WHEN** the user clicks the "回復預設" button in the editor
 - **THEN** the component SHALL call `DELETE /api/template`, re-fetch the template from the server, run `parseSystemTemplate()` against the result, populate the cards array if parsing succeeds (otherwise enter raw-text fallback), and set `isCustom` to `false`
+
+### Requirement: Layout and inline preview
+
+The editor content SHALL fill the available width and height of the settings content area (no fixed `width: 33vw`). The component SHALL NOT include a close button or emit a `close` event — navigation is handled by the settings sidebar or back button. `PromptPreview` SHALL be rendered inline within `PromptEditorPage.vue` as a toggleable flex section (side-by-side or stacked), not a Teleported overlay, with Vue's `v-if`/`v-show` replacing prior lazy DOM creation.
 
 #### Scenario: Editor fills settings content area
 
@@ -118,9 +140,7 @@ The editor toolbar SHALL include a "回復預設" (Reset to default) button that
 
 ### Requirement: Variable insertion pills
 
-In raw-text fallback mode, the editor SHALL display clickable pills above the textarea showing all available Vento template variables. Clicking a pill SHALL insert the `{{ variable_name }}` reference at the current cursor position in the textarea via a component method. Pills SHALL be color-coded by source type: blue for core variables, green for plugin-contributed variables, and amber/gold for lore-contributed variables. The `scenario` variable SHALL NOT appear in the core pills (it was replaced by the lore codex system). Lore pills SHALL be dynamically fetched based on the current story context and SHALL update when the story context changes.
-
-In cards mode, the global pill row SHALL NOT be rendered. Instead, each `PromptEditorMessageCard` SHALL render an inline "插入變數" (Insert variable) helper above its body editor, populated from the same variable list (see capability `prompt-editor-message-cards`).
+In raw-text fallback mode, the editor SHALL display clickable pills above the textarea for available Vento variables; clicking one SHALL insert `{{ variable_name }}` at the cursor position via a component method. Pills SHALL be color-coded: blue for core, green for plugin-contributed, and amber/gold for lore-contributed variables. The `scenario` variable SHALL NOT appear in the core pills. Lore pills SHALL be fetched dynamically from the current story context and update when it changes.
 
 #### Scenario: Display variable pills with three color categories in raw-text fallback
 
@@ -135,12 +155,16 @@ In cards mode, the global pill row SHALL NOT be rendered. Instead, each `PromptE
 #### Scenario: scenario variable not present in pills
 
 - **WHEN** the pills are rendered from the parameters endpoint response
-- **THEN** no pill with the variable name `scenario` SHALL be displayed
+- **THEN** no pill with the variable name `scenario` SHALL be displayed, because it was replaced by the lore codex system
 
 #### Scenario: Lore pills update on story context change
 
 - **WHEN** the user switches from story "quest" (with tags ["character", "world"]) to story "journey" (with tags ["location", "npc"])
 - **THEN** the lore pills SHALL re-fetch from `GET /api/plugins/parameters` with the new story context and display `lore_all`, `lore_tags`, `lore_location`, and `lore_npc` instead of the previous lore variables
+
+### Requirement: Cards mode variable helper
+
+In cards mode, the global pill row SHALL NOT be rendered. Instead, each `PromptEditorMessageCard` SHALL render an inline "插入變數" (Insert variable) helper above its body editor, populated from the same variable list (see capability `prompt-editor-message-cards`).
 
 #### Scenario: Cards mode does not render global pill row
 
@@ -149,12 +173,7 @@ In cards mode, the global pill row SHALL NOT be rendered. Instead, each `PromptE
 
 ### Requirement: Lore variable discovery via parameters endpoint
 
-The `GET /api/plugins/parameters` endpoint SHALL accept optional `series` and `story` query parameters. Lore variable inclusion follows a three-tier scope model based on which parameters are provided:
-- **No parameters**: lore variables SHALL NOT be included in the response (preserving backward compatibility).
-- **`series` only**: the endpoint SHALL include lore variables from global scope (`_lore/`) and series scope (`<series>/_lore/`), with source type `"lore"`.
-- **`series` and `story`**: the endpoint SHALL include lore variables from all three scopes — global, series, and story (`<series>/<story>/_lore/`) — with source type `"lore"`.
-
-In all cases where lore variables are included, `lore_all`, `lore_tags`, and all applicable `lore_<tag>` variables SHALL be present.
+`GET /api/plugins/parameters` SHALL accept optional `series` and `story` query parameters and resolve lore variables by scope: no parameters SHALL omit lore variables for backward compatibility; `series` alone SHALL include global (`_lore/`) and series (`<series>/_lore/`) lore; `series` and `story` SHALL add story scope (`<series>/<story>/_lore/`). All included lore variables SHALL carry source type `"lore"`, and `lore_all`, `lore_tags`, and applicable `lore_<tag>` SHALL be present.
 
 #### Scenario: Parameters endpoint returns lore variables with full story context
 - **WHEN** a request is made to `GET /api/plugins/parameters?series=fantasy&story=quest` and the story has lore passages with tags ["character", "world"]
@@ -208,21 +227,7 @@ Changes made in the prompt editor SHALL be previewable using the prompt preview 
 
 ### Requirement: localStorage sync via composable
 
-The `usePromptEditor` composable SHALL persist the template through the backend `PUT /api/template` endpoint instead of `localStorage`. The composable SHALL track dirty state by comparing the current editor representation against the last-saved snapshot:
-
-- In cards mode, dirty tracking SHALL deep-compare the current `cards` array against the snapshot, ignoring the internal `id` field on each card and considering `role`, `body`, count, and order. Reorders count as dirty.
-- In raw-text fallback mode, dirty tracking SHALL string-compare the textarea content against the snapshot.
-
-The composable SHALL expose an `isDirty` computed ref and an async `save()` method that calls `PUT /api/template` with the appropriate serialised body for the active mode. The composable SHALL expose an `isSaving` ref for loading state. On load, the composable SHALL fetch the template via `GET /api/template`, run `parseSystemTemplate()` against the response body, populate the `cards` array on success or set the `parseError` ref on failure, and use the `source` field to determine whether a custom prompt is active. The `savedTemplate` computed SHALL remain absent — the chat route reads from the server-side file directly. The `localStorage` key `story-editor-template` SHALL no longer be read or written.
-
-The composable SHALL additionally expose:
-- `cards: Ref<MessageCard[]>` — the current ordered list of message cards.
-- `parseError: Ref<string | null>` — the most recent parse failure reason, or `null` when parsing succeeded.
-- `useRawFallback: Ref<boolean>` — `true` when the editor is in raw-text fallback mode (either auto-entered or manually toggled).
-- `topLevelContentDropped: Ref<boolean>` — `true` when the most recent successful parse coalesced or discarded top-level content; surfaces the persistent warning strip in cards mode.
-- `originalRawSource: Ref<string>` — the unmodified template source as last loaded from `GET /api/template` or last successfully PUT. Mutated ONLY on Load / Save / Reset; never mutated by mode toggles.
-- `addCard()`, `deleteCard(id)`, `moveCardUp(id)`, `moveCardDown(id)` — card manipulation helpers.
-- `toggleRawFallback()` — manual mode toggle. Cards → raw populates the textarea with `serializeMessageCards(cards)` and snapshots a round-trip scratch (deep-clone of cards + the just-produced raw text). Raw → cards: if textarea matches the scratch raw text exactly AND scratch holds pending cards, restores the cards verbatim; otherwise re-parses the textarea, replacing the cards on success or surfacing a parse error on failure. Neither direction mutates `originalCards` or `originalRawSource`.
+The `usePromptEditor` composable SHALL persist the template via `PUT /api/template` instead of `localStorage`. On load it SHALL fetch via `GET /api/template`, run `parseSystemTemplate()` against the body, populate `cards` on success or set `parseError` on failure, and use the `source` field to set `isCustom`. The `localStorage` key `story-editor-template` SHALL no longer be read or written.
 
 #### Scenario: Save via API in cards mode
 
@@ -252,7 +257,7 @@ The composable SHALL additionally expose:
 #### Scenario: Load detects custom vs default
 
 - **WHEN** the composable fetches the template on mount
-- **THEN** it SHALL use the `source` field from `GET /api/template` to set an `isCustom` ref indicating whether a custom prompt file exists
+- **THEN** it SHALL use the `source` field from `GET /api/template` to set an `isCustom` ref indicating whether a custom prompt file exists, and the `savedTemplate` computed SHALL be absent because the chat route reads the server-side file directly
 
 #### Scenario: Load runs parser
 
@@ -269,6 +274,24 @@ The composable SHALL additionally expose:
 - **WHEN** the composable code is inspected
 - **THEN** it SHALL contain no references to `localStorage`, `STORAGE_KEY`, or `sessionStorage`
 
+### Requirement: Dirty tracking and save state
+
+The composable SHALL track dirty state against the last-saved snapshot: in cards mode by deep-comparing `cards` against it, ignoring each card's internal `id` but considering `role`, `body`, count, and order (reorders count as dirty); in raw-text mode by string-comparing the textarea content. It SHALL expose an `isDirty` computed and `isSaving` ref, plus an async `save()` that calls `PUT /api/template` with the serialised body for the active mode.
+
+#### Scenario: Dirty comparison ignores card ids
+
+- **WHEN** the current cards differ from the last-saved snapshot only by each card's internal `id`
+- **THEN** `isDirty` SHALL be `false`; reordering the same cards SHALL make it `true`
+
+### Requirement: Composable exposed state and helpers
+
+The composable SHALL expose `cards: Ref<MessageCard[]>`, `parseError: Ref<string | null>`, `useRawFallback: Ref<boolean>`, `topLevelContentDropped: Ref<boolean>`, and `originalRawSource: Ref<string>` (mutated only on Load/Save/Reset, never by mode toggles). It SHALL also expose `addCard()`, `deleteCard(id)`, `moveCardUp(id)`, `moveCardDown(id)`, and `toggleRawFallback()`, which implements the cards ↔ raw round-trip without mutating `originalCards` or `originalRawSource`.
+
+#### Scenario: Composable exposes documented refs and helpers
+
+- **WHEN** a component calls `usePromptEditor()`
+- **THEN** it SHALL receive `cards`, `parseError`, `useRawFallback`, `topLevelContentDropped`, `originalRawSource`, `addCard`, `deleteCard`, `moveCardUp`, `moveCardDown`, and `toggleRawFallback`, with `addCard()` appending a card and `moveCardUp`/`moveCardDown` reordering without touching the baselines
+
 ### Requirement: PromptEditor component events
 
 The `PromptEditor.vue` component SHALL NOT use `defineEmits` to declare a `close` event. The component SHALL NOT emit `close` — navigation is handled by router and settings sidebar. The component SHALL emit a `saved` event after a successful save operation to allow parent components (e.g., `PromptEditorPage.vue`) to react — such as reloading the preview panel.
@@ -283,11 +306,7 @@ The `PromptEditor.vue` component SHALL NOT use `defineEmits` to declare a `close
 
 ### Requirement: Editor textarea is the sole scroll container for template text
 
-In raw-text fallback mode, `.editor-textarea` SHALL be the only scroll container for the template content. The toolbar (`.editor-toolbar`) and warning banner SHALL remain pinned at the top of the editor pane and SHALL NOT scroll when the user scrolls the textarea content. The editor's outer flex chain (`.editor-root` → `.editor-textarea-wrap` → `<textarea class="editor-textarea">`) SHALL guarantee that overflow stops at the textarea: `.editor-textarea-wrap` SHALL declare `flex: 1; min-height: 0; overflow: hidden`, and `.editor-textarea` SHALL keep `width: 100%; height: 100%; resize: none`, allowing the native `<textarea>` element to manage its own internal scroll for long content.
-
-In cards mode, the cards-list scroll container (`.editor-cards-list`) SHALL fill the same flex slot and SHALL be the only scroll container for the cards. Each individual card body textarea SHALL NOT independently force the page to scroll — its `min-height` SHALL be bounded so a single very-long message does not push the toolbar offscreen; long bodies become scrollable inside their own card's textarea (vertical-resize allowed via `resize: vertical`).
-
-The page itself (the `PromptEditorPage.vue` route component and its ancestors up to `.settings-layout`) SHALL NOT scroll as a result of long template content in either mode. This page-level guarantee depends on the `:has(.editor-page)` cap defined in `settings-page` and is verified by manual browser smoke.
+In raw-text fallback mode, `.editor-textarea` SHALL be the only scroll container for template content. The flex chain `.editor-root` → `.editor-textarea-wrap` → `<textarea class="editor-textarea">` SHALL stop overflow at the textarea: `.editor-textarea-wrap` SHALL declare `flex: 1; min-height: 0; overflow: hidden`, and `.editor-textarea` SHALL keep `width: 100%; height: 100%; resize: none` so the native textarea manages its own internal scroll.
 
 #### Scenario: Editor textarea wrap declares clip rules in the source (raw-text fallback)
 
@@ -299,14 +318,20 @@ The page itself (the `PromptEditorPage.vue` route component and its ancestors up
 
 - **WHEN** the editor is in raw-text fallback mode, the textarea contains text longer than its visible height, and the user scrolls inside the textarea in a real browser
 - **THEN** the editor toolbar SHALL remain visible and at the same position relative to the viewport
+- **AND** that pinned toolbar SHALL be `.editor-toolbar`, including the "儲存" / "預覽 Prompt" buttons and the variable pills, which SHALL NOT scroll with the textarea content
 - **AND** the textarea SHALL scroll its own content internally
 - **AND** this scenario is verified by manual browser smoke (Happy DOM does not perform real layout)
+
+### Requirement: Cards mode scroll containment
+
+In cards mode, `.editor-cards-list` SHALL fill the same flex slot and be the only scroll container. Each card body textarea SHALL NOT force page scroll: its `min-height` SHALL be bounded so one very long message cannot push the toolbar offscreen, and long bodies scroll inside their own card textarea. The page (`PromptEditorPage.vue` and ancestors up to `.settings-layout`) SHALL NOT scroll from long content in either mode, depending on the `:has(.editor-page)` cap in `settings-page`.
 
 #### Scenario: Cards list scrolls but page does not (manual smoke)
 
 - **WHEN** the editor is in cards mode, the user has many cards or long bodies, and the user scrolls the cards list in a real browser
 - **THEN** the `.editor-cards-list` SHALL scroll its own content internally and the document body's `scrollTop` SHALL remain `0`
 - **AND** the toolbar SHALL remain pinned at the top of the editor pane
+- **AND** each card body textarea SHALL allow `resize: vertical` so long bodies scroll inside their own card
 - **AND** this scenario is verified by manual browser smoke
 
 #### Scenario: Long template does not scroll the page in raw-text fallback (manual smoke)
@@ -325,7 +350,7 @@ The page itself (the `PromptEditorPage.vue` route component and its ancestors up
 
 ### Requirement: Template editor and prompt editor have distinct responsibilities
 
-The writer-mode UI SHALL ship two distinct settings pages: `/settings/prompt-editor` (existing) for editing chat-history message cards and the engine system prompt with the existing card UI, and `/settings/template-editor` (new) for editing template source code (Vento) with lint and preview. The two routes SHALL be reachable from the SettingsLayout sidebar as independent entries. Plugin promptFragments and lore passages SHALL be edited only via the new template-editor; they SHALL NOT appear in the prompt-editor's tree.
+The writer-mode UI SHALL ship two distinct settings pages: `/settings/prompt-editor` (existing) for editing chat-history message cards and the engine system prompt, and `/settings/template-editor` (new) for editing Vento template source with lint and preview. Both SHALL be reachable from the SettingsLayout sidebar as independent entries. Plugin promptFragments and lore passages SHALL be edited only via the new template-editor and SHALL NOT appear in the prompt-editor's tree.
 
 #### Scenario: Both routes appear in sidebar
 

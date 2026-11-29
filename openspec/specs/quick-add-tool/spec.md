@@ -8,18 +8,8 @@ Single-form `/tools/new-series` page that bootstraps a new series + story folder
 
 ### Requirement: Quick-Add page route and form
 
-The application SHALL provide a `QuickAddPage.vue` component mounted at `/tools/new-series` (route name `tools-new-series`, registered through `toolsChildren`). The page SHALL render a single `<form>` with the following input controls in this order:
 
-1. **系列名稱** — text input, required, bound to a `seriesName` ref.
-2. **故事名稱** — text input, required, bound to a `storyName` ref.
-3. **角色名稱** — text input, optional, bound to `characterName` (rendered as the H1 of the character lore body and used to derive the default filename).
-4. **角色檔案名稱** — text input, optional, bound to `characterFilename` (the `.md` filename written under the story's lore scope; auto-derived from `characterName` when blank).
-5. **角色設定內容** — textarea, optional, bound to `characterContent` (the markdown body of the character lore file).
-6. **世界篇章名稱** — text input, optional, bound to `worldInfoName`.
-7. **世界篇章檔案名稱** — text input, optional, bound to `worldInfoFilename` and pre-filled with the literal string `world_info.md` (treated as a placeholder/default — see *All-or-skipped rule* below; the user is NOT required to clear it to opt out of the world_info group).
-8. **世界篇章內容** — textarea, optional, bound to `worldInfoContent`.
-
-Below the inputs the page SHALL render exactly one submit button labelled **建立** (Create) and a status region for progress and errors.
+The application SHALL provide `QuickAddPage.vue` mounted at `/tools/new-series` (route name `tools-new-series`, registered through `toolsChildren`), rendering a single `<form>` with eight inputs — 系列名稱, 故事名稱, 角色名稱, 角色檔案名稱, 角色設定內容, 世界篇章名稱, 世界篇章檔案名稱, 世界篇章內容 — in that order, followed by exactly one **建立** submit button and a status region.
 
 #### Scenario: Page is reachable through the tools registry
 - **WHEN** the user clicks "快速新增" in the header tools dropdown or the tools sidebar
@@ -28,6 +18,20 @@ Below the inputs the page SHALL render exactly one submit button labelled **建�
 #### Scenario: All form fields are present and labelled
 - **WHEN** `QuickAddPage.vue` is rendered
 - **THEN** all eight controls SHALL be present, each with a `<label>` whose text matches the Chinese label specified above
+
+#### Scenario: Form control bindings and defaults
+
+- **WHEN** `QuickAddPage.vue` is rendered
+- **THEN** 系列名稱 and 故事名稱 SHALL be required text inputs bound to `seriesName` and `storyName`
+- **AND** 角色名稱 SHALL be a text input bound to `characterName`, rendered as the H1 of the character lore body and used to derive the default filename
+- **AND** 角色檔案名稱 and 世界篇章檔案名稱 SHALL be text inputs bound to `characterFilename` and `worldInfoFilename`, the latter pre-filled with the literal `world_info.md` as a placeholder/default
+- **AND** 角色設定內容 and 世界篇章內容 SHALL be textareas bound to `characterContent` and `worldInfoContent`
+
+#### Scenario: world_info display name input is bound to worldInfoName
+
+- **WHEN** `QuickAddPage.vue` is rendered
+- **THEN** 世界篇章名稱 SHALL be a text input bound to `worldInfoName`
+- **AND** it SHALL be used as the H1 of the world_info lore body and as the derivation source for a blank world_info filename
 
 ### Requirement: Required fields enforcement
 
@@ -47,13 +51,8 @@ The form SHALL require non-empty trimmed values for **系列名稱** and **故�
 
 ### Requirement: All-or-skipped rule for optional lore groups
 
-For each optional lore group, *activity* is determined by the display name and body fields only. The filename field is treated as a placeholder/derived value and SHALL NOT participate in the activity test.
 
-- **Character group**: active iff `characterName.trim() !== ""` AND `characterContent.trim() !== ""`. When inactive, no character lore PUT is issued (regardless of any value the user typed in the filename field).
-- **World_info group**: active iff `worldInfoName.trim() !== ""` AND `worldInfoContent.trim() !== ""`. When inactive, no world_info lore PUT is issued — the pre-filled `world_info.md` filename does NOT make the group active by itself.
-- If exactly one of `{display name, body}` for a group is empty after trim, the form SHALL block submission and display "請填寫名稱與內容，或將兩者都留空" inline beside the partially filled group.
-
-When a group is active, its filename is required and SHALL be auto-filled if blank: the character filename derives from `characterName` (see *Filename derivation* below); the world_info filename uses the existing pre-fill `world_info.md`. The user MAY override either filename, in which case the user's value is used after `.md` auto-extension.
+For each optional lore group, activity SHALL be determined by the trimmed display-name and body fields only; the filename field SHALL NOT participate. Both empty SHALL skip the group's PUT, both filled SHALL activate it, and exactly one filled SHALL block submission with "請填寫名稱與內容，或將兩者都留空" beside that group. An active group's filename SHALL be auto-filled when blank and MAY be overridden.
 
 #### Scenario: Both groups inactive submits with story-only
 - **WHEN** all four name+body fields (角色名稱, 角色設定內容, 世界篇章名稱, 世界篇章內容) are empty after trimming and the user clicks 建立 — even if the world_info filename still shows its default `world_info.md`
@@ -79,17 +78,26 @@ When a group is active, its filename is required and SHALL be auto-filled if bla
 - **WHEN** the user enters 世界篇章名稱 but leaves 世界篇章內容 empty
 - **THEN** the form SHALL block submission, display the same message beside the world_info group, and issue no network calls
 
+#### Scenario: Active group filename defaults to derived or pre-filled value
+
+- **GIVEN** the character group is active and 角色檔案名稱 is blank
+- **WHEN** the form submits
+- **THEN** the character filename SHALL be derived from `characterName` per the filename-derivation requirement
+- **AND** the world_info group SHALL use its pre-filled `world_info.md` when the user has not overridden it
+- **AND** a user-supplied filename SHALL be used after `.md` auto-extension
+
+#### Scenario: group activity uses only the trimmed name and body fields
+
+- **WHEN** activity is evaluated for an optional lore group
+- **THEN** the character group SHALL be active iff `characterName.trim() !== ""` AND `characterContent.trim() !== ""`
+- **AND** the world_info group SHALL be active iff `worldInfoName.trim() !== ""` AND `worldInfoContent.trim() !== ""`
+- **AND** the filename field SHALL be treated as a `placeholder/derived` value and SHALL NOT participate in the activity test
+- **AND** a partially filled `{display name, body}` pair SHALL block submission
+
 ### Requirement: Submission orchestration and call sequence
 
-On a successful submit, the page SHALL execute the following calls sequentially through `fetch` with the existing `X-Passphrase` auth header (via `useAuth().getAuthHeaders()`), stopping at the first failure. All lore URLs SHALL be **scope-relative**: the path segment after `/api/lore/story/:series/:story/` is the bare filename. The page MUST NOT include a `_lore/` segment in the URL — the backend (`writer/routes/lore.ts` `scopeSegments`) prepends `_lore/` internally; including it client-side would produce a duplicated `_lore/_lore/` directory.
 
-1. `POST /api/stories/:seriesName/:storyName/init` (story directory + empty `001.md`).
-2. If the character group is active: `PUT /api/lore/story/:seriesName/:storyName/<characterFilename>` with body `{ frontmatter: { enabled: true, priority: 0 }, content: "# <characterName>\n\n<characterContent>" }`. If `characterFilename` does not end in `.md` after trimming, the form SHALL append `.md` before issuing the request.
-3. If the world_info group is active: `PUT /api/lore/story/:seriesName/:storyName/<worldInfoFilename>` with body `{ frontmatter: { enabled: true, priority: 0 }, content: "# <worldInfoName>\n\n<worldInfoContent>" }`. The same `.md` extension rule SHALL apply.
-
-Frontmatter SHALL contain ONLY `enabled` and `priority` (both `tags` is intentionally omitted so the lore-storage implicit tag rules supply retrieval keys; the human display name is intentionally NOT in frontmatter because the backend frontmatter validator at `writer/routes/lore.ts` accepts only `tags`/`priority`/`enabled` and silently drops every other key — the display name is preserved in the body H1 and the filename instead).
-
-While the calls are in flight, the submit button SHALL be disabled and the status region SHALL display "建立中…" plus the current step name. On full success the page SHALL navigate to the newly-created story route via `router.push({ name: "story", params: { series: seriesName, story: storyName } })`. On failure the page SHALL display the failed step's name plus the response error text and SHALL NOT navigate; the user SHALL be able to retry by clicking 建立 again (the story directory may already exist — the init endpoint is idempotent and returns 200 in that case, which the form SHALL treat as success but SHALL surface as a non-blocking notice "已沿用現有故事資料夾").
+On submit, the page SHALL issue calls sequentially via `fetch` with `useAuth().getAuthHeaders()` and stop at the first failure: `POST /api/stories/:seriesName/:storyName/init`, then the character lore PUT if active, then the world_info lore PUT if active. Lore URLs SHALL be scope-relative (bare filename, no `_lore/` segment) and `.md` SHALL be appended when missing.
 
 #### Scenario: Successful create-only submission (no lore)
 - **WHEN** the user submits with only series and story names
@@ -131,25 +139,39 @@ While the calls are in flight, the submit button SHALL be disabled and the statu
 - **WHEN** the user types `hero` into 角色檔案名稱 (no extension) and submits with the character group active
 - **THEN** the request URL SHALL be `/api/lore/story/<series>/<story>/hero.md` (the form appends `.md`)
 
+#### Scenario: Lore PUT body carries the H1 display name and markdown content
+
+- **WHEN** the form issues a lore PUT for an active group
+- **THEN** the body SHALL be `{ frontmatter: { enabled: true, priority: 0 }, content: "# <displayName>\n\n<content>" }`
+- **AND** the display name SHALL NOT be sent in frontmatter because the backend frontmatter validator accepts only `tags`, `priority`, and `enabled`
+- **AND** `tags` SHALL be omitted so the lore-storage implicit tag rules supply retrieval keys
+
+#### Scenario: Progress display and success navigation
+
+- **WHEN** the user submits and the calls are in flight
+- **THEN** the submit button SHALL be disabled and the status region SHALL display "建立中…" plus the current step name
+- **AND** on full success the page SHALL navigate via `router.push({ name: "story", params: { series: seriesName, story: storyName } })`
+- **AND** on failure it SHALL display the failed step name plus the response error text, SHALL NOT navigate, and SHALL allow retry by clicking 建立 again
+
+#### Scenario: exact init and lore PUT call shapes
+
+- **GIVEN** both lore groups are active
+- **WHEN** the page submits
+- **THEN** the init call SHALL be `POST /api/stories/:seriesName/:storyName/init`, creating the story directory and an empty `001.md`
+- **AND** the character write SHALL be `PUT /api/lore/story/:seriesName/:storyName/<characterFilename>` with body `{ frontmatter: { enabled: true, priority: 0 }, content: "# <characterName>\n\n<characterContent>" }`
+- **AND** the world_info write SHALL be `PUT /api/lore/story/:seriesName/:storyName/<worldInfoFilename>` with body `{ frontmatter: { enabled: true, priority: 0 }, content: "# <worldInfoName>\n\n<worldInfoContent>" }`
+- **AND** every request SHALL carry the `X-Passphrase` header obtained from `useAuth().getAuthHeaders()`
+- **AND** the backend `writer/routes/lore.ts` `scopeSegments` prepends `_lore/` internally, so a client-side segment would produce a duplicated `_lore/_lore/` directory
+
 ### Requirement: Lore-file collision detection (preflight)
 
-Because the lore PUT endpoint silently overwrites any existing file at the same path (`writer/routes/lore.ts` `handleWritePassage` does no preflight and returns 200 on overwrite), Quick-Add SHALL itself perform a preflight before each active lore group's PUT.
 
-The preflight is a `GET /api/lore/story/:series/:story/<filename>` against the *same scope-relative path* the PUT would use (no `_lore/` segment). A 200 response means the file already exists; a 404 means it does not. **Any other response status (e.g., 401, 403, 500) and any thrown network error SHALL be treated as a preflight failure**: the form SHALL surface an inline error "預檢篇章失敗：<reason>" beside the submit area, SHALL abort the submission immediately, and SHALL NOT issue any `POST /init` or lore PUT request.
-
-Acknowledgement is **per-resolved-filename**: the form SHALL track, for each lore group, the exact filename that the user explicitly acknowledged via the 覆寫現有篇章 checkbox. Whenever the resolved filename for a group changes (because the user edited the filename input or the source name used for derivation), any prior acknowledgement for that group SHALL be cleared and the form SHALL re-run preflight on the next submit.
-
-When the preflight returns 200 for a group, the form SHALL:
-
-- Surface an inline warning beside the group: "已存在同名篇章：<filename>".
-- Render an "覆寫現有篇章" checkbox (unchecked by default) beside the warning.
-- Disable the 建立 button until either (a) the user toggles the overwrite checkbox on for the *current* resolved filename of every colliding group, or (b) the user changes the offending filename to one that no longer collides (re-running the preflight).
-
-Once all colliding groups are explicitly acknowledged via the checkbox for their current resolved filename, the form SHALL proceed with the PUT(s) as normal.
+The lore PUT overwrites any existing file silently, so Quick-Add SHALL preflight each active group with `GET /api/lore/story/:series/:story/<filename>` on the same scope-relative path. A 200 SHALL surface "已存在同名篇章：<filename>" with an unchecked overwrite checkbox and disable 建立 until every colliding group is acknowledged for its current filename; a 404 SHALL proceed. Any other status or network error SHALL fail closed with "預檢篇章失敗：<reason>" and no `/init` or PUT.
 
 #### Scenario: Preflight detects an existing character file
 - **WHEN** the user submits with the character group active and the preflight GET returns 200
 - **THEN** the form SHALL NOT issue the character PUT, SHALL surface "已存在同名篇章：<filename>" beside the character group, SHALL render an unchecked 覆寫現有篇章 checkbox, and SHALL disable the 建立 button
+- **AND** the acknowledgement SHALL be tracked per resolved filename, so editing the filename clears it and forces a fresh preflight on the next submit
 
 #### Scenario: Overwrite checkbox unblocks the write
 - **WHEN** a collision was surfaced for a group and the user toggles the 覆寫現有篇章 checkbox on, then clicks 建立
@@ -175,23 +197,16 @@ Once all colliding groups are explicitly acknowledged via the checkbox for their
 - **WHEN** the character PUT succeeded but the world_info PUT failed in the same submission, and the user fixes the world_info field and clicks 建立 again
 - **THEN** the form SHALL skip the character preflight and the character PUT for the already-written filename, SHALL proceed directly to the world_info preflight + PUT, and SHALL surface no fresh collision prompt for the character file
 
+#### Scenario: the lore endpoint overwrites without preflight
+
+- **GIVEN** `writer/routes/lore.ts` `handleWritePassage` performs no preflight and returns 200 on overwrite
+- **WHEN** Quick-Add PUTs to an existing lore filename
+- **THEN** the file SHALL be overwritten silently, which is why Quick-Add runs its own preflight first
+
 ### Requirement: Filename derivation and validation
 
-For each active lore group, the resolved filename SHALL be derived (when blank) and validated as follows.
 
-**Derivation** (only when the user-entered filename is empty after trim):
-
-- **Character group**: derive from `characterName` by (a) NFC-normalising the string, (b) replacing each character matching `[\\/:*?"<>|\u0000-\u001F]` with `-`, (c) collapsing runs of whitespace to a single `-`, (d) trimming leading/trailing `-` and `.`, (e) appending `.md`. CJK Unified Ideographs (`\u3400-\u9FFF`, `\u4E00-\u9FFF`), Hiragana, Katakana, Hangul, and other non-ASCII letters SHALL be preserved verbatim — no transliteration, no romanisation. If the result before appending `.md` is empty, the derived filename SHALL fall back to `character.md`.
-- **World_info group**: derive (only if the placeholder was cleared by the user) using the same rule applied to `worldInfoName`, with fallback `world_info.md`.
-
-**Validation** (after `.md` auto-extension and any derivation):
-
-- The filename SHALL match `^[^\\/:*?"<>|\u0000-\u001F]+\.md$` (no path separators, no Windows-reserved characters, no control characters; CJK and other non-ASCII letters allowed).
-- It SHALL NOT contain `..` as a substring.
-- It SHALL NOT start with `.` or `_` (matching the backend's reserved-name rule).
-- Its byte length SHALL NOT exceed 255 bytes when UTF-8 encoded.
-
-If the resolved filename fails validation, the form SHALL block submission and display "檔案名稱無效" beside the offending field.
+For each active lore group the resolved filename SHALL be derived when the user input is blank, then validated. Character filenames SHALL derive from `characterName` by NFC normalisation, replacing `[\\/:*?"<>|\u0000-\u001F]` with `-`, collapsing whitespace runs to `-`, trimming leading/trailing `-` and `.`, and appending `.md`, preserving CJK verbatim with fallback `character.md`; world_info SHALL use the same rule with fallback `world_info.md`.
 
 #### Scenario: CJK character name yields a CJK filename
 - **WHEN** the user enters `林小美` in 角色名稱, leaves 角色檔案名稱 blank, fills 角色設定內容, and submits
@@ -209,16 +224,30 @@ If the resolved filename fails validation, the form SHALL block submission and d
 - **WHEN** the user enters `_hidden.md` in 世界篇章檔案名稱
 - **THEN** the form SHALL block submission with the validation error
 
+#### Scenario: Filename validation constraints
+
+- **WHEN** a resolved filename is validated
+- **THEN** it SHALL match `^[^\\/:*?"<>|\u0000-\u001F]+\.md$`, contain no `..` substring, not start with `.` or `_`, and not exceed 255 bytes when UTF-8 encoded
+- **AND** any failure SHALL block submission with "檔案名稱無效" beside the field
+- **AND** the pattern SHALL exclude path separators, Windows-reserved characters, and control characters while allowing CJK and other non-ASCII letters
+
+#### Scenario: CJK characters are preserved verbatim
+
+- **WHEN** the character name contains CJK Unified Ideographs (`\u3400-\u9FFF`, `\u4E00-\u9FFF`), Hiragana, Katakana, Hangul, or other non-ASCII letters
+- **THEN** those characters SHALL be preserved verbatim in the derived filename
+- **AND** no transliteration or romanisation SHALL occur
+
+#### Scenario: derivation step sequence and world_info source field
+
+- **WHEN** a filename is derived for an active group
+- **THEN** the derivation SHALL apply (a) NFC normalisation, (b) forbidden-character replacement, (c) whitespace collapsing, `, (d) trimming leading/trailing` `-` and `.`, `, (e) appending` `.md`
+- **AND** `. CJK Unified Ideographs (` `\u3400-\u9FFF`, `\u4E00-\u9FFF` `)` SHALL be preserved verbatim
+- **AND** the world_info group SHALL apply the same rule to `worldInfoName` with fallback `world_info.md`
+
 ### Requirement: Series and story name validation
 
-The form SHALL validate `seriesName` and `storyName` against the same rules the backend `isValidParam` enforces in `writer/lib/middleware.ts`:
 
-- The trimmed value SHALL NOT be empty.
-- It SHALL NOT contain `..`, `/`, `\`, or NUL.
-- It SHALL NOT start with `_`.
-- It SHALL NOT match any reserved platform directory name: `lost+found`, `$RECYCLE.BIN`, `System Volume Information`, `.Spotlight-V100`, `.Trashes`, `.fseventsd`.
-
-If either field fails validation, the form SHALL block submission, display "系列名稱無效" or "故事名稱無效" beside the offending field, and SHALL NOT issue any `POST /init` or lore PUT.
+The form SHALL validate `seriesName` and `storyName` against the same rules as the backend `isValidParam` in `writer/lib/middleware.ts`: trimmed non-empty, no `..`, `/`, `\`, or NUL, not starting with `_`, and not a reserved platform directory name. Failures SHALL block submission, show "系列名稱無效" or "故事名稱無效" beside the field, and issue no `/init` or lore PUT.
 
 #### Scenario: Underscore-prefixed series name is rejected client-side
 - **WHEN** the user enters `_secret` in 系列名稱 and submits
@@ -227,3 +256,11 @@ If either field fails validation, the form SHALL block submission, display "系�
 #### Scenario: Reserved platform directory name as story is rejected
 - **WHEN** the user enters `lost+found` in 故事名稱 and submits
 - **THEN** the form SHALL block submission with "故事名稱無效"
+
+#### Scenario: All reserved platform directory names are rejected
+
+- **WHEN** the user enters `lost+found`, `$RECYCLE.BIN`, `System Volume Information`, `.Spotlight-V100`, `.Trashes`, or `.fseventsd` as the series or story name
+- **THEN** the form SHALL block submission with "系列名稱無效" or "故事名稱無效"
+- **AND** values containing `..`, `/`, `\`, or NUL SHALL likewise be rejected
+- **AND** no backend request SHALL be issued
+

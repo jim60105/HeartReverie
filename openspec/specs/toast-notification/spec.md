@@ -8,24 +8,14 @@ Unified notification system providing both in-app toast notifications and browse
 
 ### Requirement: Notification composable API
 
-The system SHALL provide a `useNotification()` composable that returns:
-- `notify(options: NotifyOptions): string` — display a notification, returns a unique notification ID
-- `dismiss(id: string): void` — programmatically dismiss a notification by ID
-- `requestPermission(): Promise<NotificationPermission>` — request browser notification permission
-- `permissionState: Ref<NotificationPermission | 'unsupported'>` — reactive permission state
+The system SHALL provide a `useNotification()` composable returning `notify(options: NotifyOptions): string`, `dismiss(id: string): void`, `requestPermission(): Promise<NotificationPermission>`, and a reactive `permissionState: Ref<NotificationPermission | 'unsupported'>`. The notification ID SHALL apply only to in-app toasts; system notifications are fire-and-forget, so `dismiss()` SHALL have no effect on them.
 
-The `NotifyOptions` interface SHALL have:
-- `title: string` (required) — notification title text
-- `body?: string` — optional body/description text
-- `level?: 'info' | 'success' | 'warning' | 'error'` — defaults to `'info'`
-- `position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-center' | 'bottom-center'` — defaults to `'top-right'`
-- `channel?: 'in-app' | 'system' | 'auto'` — defaults to `'auto'`
-  - `'in-app'`: always shows an in-app toast only
-  - `'system'`: attempts browser Notification API only; if permission is denied/unsupported, the notification is silently dropped (no fallback)
-  - `'auto'`: prefers system notification, falls back to in-app toast if permission denied, unsupported, or page is hidden with permission still `'default'`
-- `duration?: number` — auto-dismiss duration in ms; defaults to 5000 for info/success, 8000 for warning/error; set to 0 for persistent
-
-The returned notification ID SHALL apply only to in-app toasts. System notifications are fire-and-forget; `dismiss()` has no effect on system notifications.
+#### Scenario: Composable exposes documented members and option defaults
+- **WHEN** code obtains `const { notify, dismiss, requestPermission, permissionState } = useNotification()` and calls `notify({ title: 'Hello' })`
+- **THEN** `notify` SHALL return a string ID, `dismiss` and `requestPermission` SHALL be callable, and `permissionState` SHALL be a reactive ref of type `Ref<NotificationPermission | 'unsupported'>`
+- **AND** `NotifyOptions`'s `title` SHALL be a required string, `body` SHALL be an optional string, `level` SHALL be one of `'info' | 'success' | 'warning' | 'error'` (default `'info'`), `position` SHALL be one of `'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-center' | 'bottom-center'` (default `'top-right'`), `channel` SHALL be one of `'in-app' | 'system' | 'auto'` (default `'auto'`), and `duration` SHALL default to 5000 ms for info/success and 8000 ms for warning/error, with `0` meaning persistent
+- **AND** the type SHALL be written with the literal members `title: string`, `body?: string`, `level?: 'info' | 'success' | 'warning' | 'error'`, `position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-center' | 'bottom-center'`, and `duration?: number`
+- **AND** the optional `body/description` text SHALL be surfaced to the user, and `permissionState` SHALL accept the `denied/unsupported` outcomes alongside the granted and default states
 
 #### Scenario: Display an info toast notification
 - **WHEN** code calls `notify({ title: 'Hello' })`
@@ -42,6 +32,14 @@ The returned notification ID SHALL apply only to in-app toasts. System notificat
 #### Scenario: System channel silently drops when denied
 - **WHEN** code calls `notify({ title: 'Done', channel: 'system' })` and Notification permission is 'denied'
 - **THEN** no notification SHALL be displayed (no fallback to in-app)
+
+#### Scenario: In-app channel always shows a toast
+- **WHEN** code calls `notify({ title: 'Done', channel: 'in-app' })` and Notification permission is 'granted'
+- **THEN** an in-app toast SHALL be displayed and no system notification SHALL be emitted
+
+#### Scenario: System channel silently drops when unsupported
+- **WHEN** code calls `notify({ title: 'Done', channel: 'system' })` and the browser does not support the Notification API
+- **THEN** no notification SHALL be displayed and no error SHALL be thrown
 
 #### Scenario: Auto channel falls back to in-app when system denied
 - **WHEN** code calls `notify({ title: 'Done', channel: 'auto' })` and Notification permission is 'denied'
@@ -63,21 +61,19 @@ The returned notification ID SHALL apply only to in-app toasts. System notificat
 - **WHEN** code calls `notify({ title: 'Important', duration: 0 })`
 - **THEN** the toast SHALL remain visible until explicitly dismissed by the user or programmatically
 
+#### Scenario: Dismiss has no effect on system notifications
+- **WHEN** code calls `dismiss(id)` for a notification that was delivered as a system notification
+- **THEN** no in-app toast SHALL be removed and no error SHALL be thrown, because system notifications are fire-and-forget
+
 ### Requirement: Toast container component
 
-The system SHALL provide a `ToastContainer.vue` component that:
-- Renders all active in-app toast notifications
-- Groups toasts by position (6 position slots)
-- Displays each toast with level-appropriate visual styling (color/icon)
-- Provides a close button on each toast for manual dismissal
-- Animates toast entry and exit (fade/slide)
-- Caps maximum toasts per position at 5; when exceeded, the oldest toast in that position SHALL be dismissed
-
-The component SHALL be mounted once in `App.vue` and SHALL NOT require props.
+The system SHALL provide a `ToastContainer.vue` component that renders all active in-app notifications, mounted once in `App.vue` and requiring no props. Toasts SHALL be grouped into the six position slots, styled according to level (colour and icon), animated on entry and exit, and dismissible via a close button. Each position slot SHALL cap visibility at 5 toasts, dismissing the oldest toast in that slot when the cap is exceeded.
 
 #### Scenario: Toast renders with correct level styling
 - **WHEN** a success-level toast is active
 - **THEN** the toast SHALL display with success-appropriate styling (green color scheme)
+- **AND** each level SHALL use its documented `color/icon` pair so the visual level is unambiguous
+- **AND** toasts SHALL animate on entry and exit with `fade/slide` transitions that do not block the close button
 
 #### Scenario: Close button dismisses toast
 - **WHEN** user clicks the close button on a toast
@@ -105,11 +101,7 @@ The `useNotification()` composable SHALL use a **shared global store** (module-l
 
 ### Requirement: Permission request flow
 
-The system SHALL request browser Notification permission only when:
-- `requestPermission()` is explicitly called, OR
-- A notification with `channel: 'auto'` is triggered for the first time and permission state is `'default'` **and the page is visible** (`document.visibilityState === 'visible'`)
-
-The system SHALL NOT request permission on page load, composable initialization, or when the page is hidden. When permission is `'default'` and the page is hidden, `auto` channel SHALL fall back to in-app toast without prompting.
+The system SHALL request browser Notification permission only when `requestPermission()` is called explicitly, or when the first `channel: 'auto'` notification is triggered while permission is `'default'` and the page is visible (`document.visibilityState === 'visible'`). The system SHALL NOT request permission on page load, on composable initialization, or while the page is hidden; in the hidden case the `auto` channel SHALL fall back to an in-app toast without prompting.
 
 #### Scenario: Permission requested on first auto notification
 - **WHEN** the first notification with `channel: 'auto'` is triggered and permission is `'default'`

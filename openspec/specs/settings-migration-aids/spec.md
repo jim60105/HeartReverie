@@ -8,15 +8,7 @@ Defines schema-level rename and orphan-key migration aids: the `x-previous-names
 
 ### Requirement: `x-previous-names` rename migration on GET
 
-A schema property MAY declare an `x-previous-names: string[]` keyword listing prior names the property was known by. When `GET /api/plugins/:name/settings` reads `config.json` and finds a value at one of the previous names but not at the current name, the server SHALL move the value to the current name in-memory for the response. The on-disk file SHALL NOT be rewritten by a GET request.
-
-The first subsequent successful `PUT` SHALL persist the migrated layout (the legacy key SHALL NOT be re-written by `PUT`).
-
-The plugin manager SHALL reject a manifest at load time when:
-
-- The same string appears in two different properties' `x-previous-names`
-- A property's `x-previous-names` contains the property's own current name
-- `x-previous-names` is present but is not an array of strings
+A schema property MAY declare `x-previous-names: string[]` listing prior names. When `GET /api/plugins/:name/settings` finds a value at a previous name but not the current name, the server SHALL move it to the current name in-memory; the first subsequent successful `PUT` SHALL persist the migrated layout without re-writing the legacy key. The plugin manager SHALL reject a manifest when declarations conflict across properties, list a property's own current name, or are not arrays of strings.
 
 #### Scenario: Legacy key value is mapped to new name on GET
 
@@ -40,9 +32,7 @@ The plugin manager SHALL reject a manifest at load time when:
 
 ### Requirement: `x-legacy` namespace for orphan keys
 
-A schema MAY declare a top-level `x-legacy: true` flag. When set, any keys present in `config.json` that are not described by the current schema and not matched by any `x-previous-names` SHALL be relocated on disk into a top-level reserved namespace key `x-legacy` (an object) during the next successful `PUT`. The `x-legacy` namespace SHALL NOT be returned by `GET /api/plugins/:name/settings` and SHALL NOT be required by `PUT`.
-
-`PUT` SHALL preserve the `x-legacy` namespace by reading the current file, merging the validated request body, and writing the result with the `x-legacy` object untouched. Legacy keys SHALL NEVER appear in any HTTP response body (neither at the top level nor as `x-legacy.*`).
+A schema MAY declare top-level `x-legacy: true`. When set, keys present in `config.json` but neither described by the schema nor matched by any `x-previous-names` SHALL be relocated into a top-level `x-legacy` object during the next successful `PUT`, which SHALL preserve that namespace by merging the validated body into the existing file. The `x-legacy` namespace SHALL NOT be returned by `GET` and SHALL NOT be required by `PUT`, and legacy keys SHALL NEVER appear in any HTTP response body.
 
 #### Scenario: Orphan keys are moved into the x-legacy namespace across PUT
 
@@ -58,6 +48,7 @@ A schema MAY declare a top-level `x-legacy: true` flag. When set, any keys prese
 - **WHEN** the client sends `GET /api/plugins/:name/settings`
 - **THEN** the response body SHALL NOT include `deprecatedAux`
 - **AND** the response body SHALL NOT include an `x-legacy` field
+- **AND** no legacy key SHALL appear in the response body, neither at the top level nor as `x-legacy.*`
 
 #### Scenario: Without `x-legacy`, unknown keys are rejected on PUT
 

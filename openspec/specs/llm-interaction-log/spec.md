@@ -2,7 +2,7 @@
 
 Captures complete LLM request/response interactions to a dedicated log file for debugging and analysis, separate from the general audit log.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: LLM request logging
 

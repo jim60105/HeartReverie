@@ -1,19 +1,18 @@
 # hook-observability Specification
 
 ## Purpose
-TBD - created by archiving change add-hook-observability. Update Purpose after archive.
+Exposes per-handler observability for the plugin hook system: a `pre-llm-fetch` dispatch site with an observe-only payload, a dispatcher subscription API emitting `handler-start` / `handler-end` events with context snapshots, and plugin-facing plus HTTP introspection surfaces for observing hook activity without logging payloads.
 
 ## Requirements
 
 ### Requirement: Pre-LLM-fetch hook dispatch site
 
-The engine SHALL dispatch a hook stage named `pre-llm-fetch` from `streamLlmAndPersist()` in `writer/lib/chat-shared.ts`, exactly once per generation, immediately before the first upstream transport attempt's `fetch(...)` (whose URL is built from `config.LLM_API_BASE_URL` per the `llm-api-transport` capability). The dispatch SHALL occur AFTER the request body has been fully constructed (so handlers see the final `messages` array and request parameters) and BEFORE any network I/O is initiated. If `hookDispatcher.dispatch` rejects or any registered handler throws, the upstream request SHALL still be issued — error isolation is handled by the existing `HookDispatcher.dispatch` catch-and-log behaviour.
-
-Because both `executeChat()` and `executeContinue()` (and any future caller) funnel through `streamLlmAndPersist()`, this single dispatch site SHALL cover all chat-completion code paths. There is exactly one dispatch site; the hook is not re-dispatched on retry or fallback.
+The engine SHALL dispatch a hook stage named `pre-llm-fetch` from `streamLlmAndPersist()` in `writer/lib/chat-shared.ts` exactly once per generation, after the body is fully built and immediately before the first upstream transport attempt's `fetch(...)`, before any network I/O. A rejecting dispatch or throwing handler SHALL NOT prevent the upstream request, and the single site — all callers funnel through `streamLlmAndPersist()` — SHALL NOT re-dispatch on retry or fallback.
 
 #### Scenario: Dispatch occurs before upstream fetch
-- **WHEN** `streamLlmAndPersist()` has built the request body and is about to issue the first upstream transport attempt's `fetch(...)`
+- **WHEN** `streamLlmAndPersist()` has built the request body, with handlers able to see the final `messages` array and request parameters, and is about to issue the first upstream transport attempt's `fetch(...)`
 - **THEN** the engine SHALL call `hookDispatcher.dispatch("pre-llm-fetch", payload)` and SHALL await the returned promise before issuing the upstream request
+- **AND** the upstream URL SHALL be built from `config.LLM_API_BASE_URL` per the `llm-api-transport` capability
 
 #### Scenario: Covers both executeChat and executeContinue
 - **WHEN** the user triggers either a chat completion via `executeChat()` or a continue-last-chapter completion via `executeContinue()`
@@ -33,20 +32,7 @@ Because both `executeChat()` and `executeContinue()` (and any future caller) fun
 
 ### Requirement: Pre-LLM-fetch payload shape
 
-The `pre-llm-fetch` hook context object dispatched by `streamLlmAndPersist()` SHALL contain the following fields:
-
-- `correlationId` (`string`) — the per-request correlation ID minted at the top of `streamLlmAndPersist()` and shared with all loggers in this chat execution; SHALL be a non-empty string (never `undefined`).
-- `messages` (`ChatMessage[]`) — the final message array that will be serialized into the upstream `requestBody.messages`. Type matches the existing `ChatMessage` interface in `writer/types.ts`.
-- `model` (`string`) — the resolved model name from `llmConfig.model`.
-- `requestMetadata` (`Readonly<Record<string, unknown>>`) — a structured view of the upstream sampler/control knobs that will be sent on the first transport attempt: every key of that attempt's request body except `messages` (Chat Completions) or `input` (Responses). SHALL include at minimum `stream` (boolean) and `model` (string). For Chat Completions it SHALL contain `temperature`, `top_p`, `top_k`, `repetition_penalty`, `frequency_penalty`, `presence_penalty`, `min_p`, `top_a`, optionally `max_completion_tokens`, optionally `reasoning`; for Responses it SHALL contain the keys defined by the `llm-api-transport` Responses request body.
-- `transport` (`"responses" | "chat-completions"`) — the transport of the first planned attempt, i.e. the shape of `requestMetadata`.
-- `storyDir` (`string`) — absolute path to the story directory.
-- `series` (`string`) — the series name under `playground/`.
-- `name` (`string`) — the story name under `playground/<series>/`.
-- `writeMode` (`{ kind: string }`) — the discriminated-union write-mode tag (`"write-new-chapter"`, `"append-to-existing-chapter"`, `"continue-last-chapter"`, or `"replace-last-chapter"`) so subscribers can distinguish the trigger.
-- `logger` — injected by `HookDispatcher` (existing behaviour, identical to all other stages).
-
-A TypeScript interface `PreLlmFetchPayload` SHALL be exported from `writer/types.ts` defining these fields. The interface is for plugin authors and tests; the dispatcher continues to accept the general `Record<string, unknown>` type.
+The `pre-llm-fetch` context object SHALL carry a per-request correlation ID, the final message array, the resolved model name, structured request metadata, the first planned attempt's transport, story/series/name identifiers, the write-mode tag, and an injected `logger`. A TypeScript interface `PreLlmFetchPayload` SHALL be exported from `writer/types.ts` defining these fields, while the dispatcher continues to accept `Record<string, unknown>`.
 
 #### Scenario: Payload fields are present and correct
 - **WHEN** a `pre-llm-fetch` handler runs during a normal chat request
@@ -65,13 +51,24 @@ A TypeScript interface `PreLlmFetchPayload` SHALL be exported from `writer/types
 - **WHEN** a `pre-llm-fetch` handler runs
 - **THEN** `context.transport` SHALL be `"responses"`, `context.requestMetadata` SHALL contain `store: false` and SHALL NOT contain `input` or `messages`, and the hook SHALL be dispatched exactly once even if the generation falls back to Chat Completions
 
+#### Scenario: Payload field types match the exported interface
+- **WHEN** a `pre-llm-fetch` handler receives a dispatch
+- **THEN** `correlationId` SHALL be a non-empty string, `messages` SHALL match the `ChatMessage` interface in `writer/types.ts`, `model` SHALL be the resolved string from `llmConfig.model`, and `requestMetadata` SHALL be a `Readonly<Record<string, unknown>>`
+- **AND** `transport` SHALL be `"responses"` or `"chat-completions"`, `storyDir` SHALL be an absolute path, `series` and `name` SHALL be strings, `writeMode` SHALL be a discriminated union whose `kind` is one of `"write-new-chapter"`, `"append-to-existing-chapter"`, `"continue-last-chapter"`, or `"replace-last-chapter"`, and `logger` SHALL be injected by `HookDispatcher`
+- **AND** the declared field types SHALL be `"responses" | "chat-completions"` for `transport`, `ChatMessage[]` for `messages`, `{ kind: string }` for `writeMode`, and `playground/` plus `playground/<series>/` paths for `series` and `name`
+- **AND** `requestMetadata` SHALL be a structured view of the upstream `sampler/control` knobs that will be sent on the first attempt: every key of that attempt's request body except `requestBody.messages` (Chat Completions) or `input` (Responses)
+
+#### Scenario: Chat Completions requestMetadata mirrors the request body
+- **WHEN** the first planned attempt uses the Chat Completions transport
+- **THEN** `context.requestMetadata` SHALL contain every key of that attempt's request body except `messages`, including `temperature`, `top_p`, `top_k`, `repetition_penalty`, `frequency_penalty`, `presence_penalty`, `min_p`, `top_a`, `stream`, and `model`, plus `max_completion_tokens` and `reasoning` when configured
+
+#### Scenario: Responses requestMetadata mirrors the Responses body
+- **WHEN** the first planned attempt uses the Responses transport
+- **THEN** `context.requestMetadata` SHALL contain every key of that attempt's request body except `input`, as defined by the `llm-api-transport` Responses request body, with at minimum `stream` and `model`
+
 ### Requirement: Pre-LLM-fetch payload is observe-only
 
-Handlers for `pre-llm-fetch` MAY read any field of the context object for observation, telemetry, audit, or capture. Handlers SHALL NOT influence the outgoing upstream request — mutating `context.messages`, `context.model`, `context.requestMetadata`, or any other field SHALL NOT change the bytes posted upstream. The dispatcher SHALL document this contract by typing `messages` and `requestMetadata` as `Readonly` in the exported `PreLlmFetchPayload` interface; runtime enforcement is provided by deep-cloning AND deeply freezing **only** `messages` and `requestMetadata` (via `deepFreeze(structuredClone(...))`) before they are placed onto the dispatched payload, so any handler attempt to mutate either the top-level array/object or any nested object SHALL throw a `TypeError` under strict mode (Deno ESM modules are strict by default).
-
-The outer context object itself SHALL NOT be deep-frozen, and the remaining top-level fields (`model`, `writeMode`, `correlationId`, `storyDir`, `series`, `name`) SHALL NOT be frozen either. Handlers MAY reassign those fields on their local view of the context, but doing so is purely observational: (a) the engine uses the locally-built `requestBody` (not the dispatched context) for the actual fetch, so reassignment SHALL NOT change the bytes posted upstream, and (b) the dispatcher provides NO peer-isolation guarantee for those non-frozen fields when handlers run in parallel — handlers MUST treat the entire stage as observe-only and MUST NOT depend on peer handlers leaving any field untouched.
-
-Because the deep-freeze invariant makes the `readOnly: true` contract runtime-enforced rather than convention-only, the `pre-llm-fetch` stage is **parallel-eligible** under the standard `PARALLEL_ALLOWED` + `readOnly: true` rules defined in the `hook-parallel-dispatch` capability. A plugin MAY register `{ parallel: true, readOnly: true }` (or `{ readOnly: true }` and rely on Track B auto-promote) on `pre-llm-fetch`, and the dispatcher SHALL place such handlers in the parallel bucket so they fan out concurrently via `Promise.allSettled`. The "observe-only" guarantee SHALL remain intact in either bucket: parallel handlers see the same deep-frozen `messages` and `requestMetadata`, so concurrent execution cannot produce a different outgoing request than serial execution.
+Handlers for `pre-llm-fetch` MAY read any field for observation, but SHALL NOT influence the upstream request. The dispatcher SHALL type `messages` and `requestMetadata` as `Readonly` in `PreLlmFetchPayload` and SHALL enforce this at runtime by dispatching `deepFreeze(structuredClone(...))` copies, so any mutation attempt throws `TypeError` under strict mode. The other context fields SHALL NOT be frozen and SHALL have no effect on the request, and the stage SHALL remain parallel-eligible.
 
 #### Scenario: Handler mutation does not alter the request
 - **WHEN** a `pre-llm-fetch` handler executes `context.messages = []` or `context.messages.push({ role: "system", content: "rogue" })`
@@ -81,10 +78,17 @@ Because the deep-freeze invariant makes the `readOnly: true` contract runtime-en
 - **WHEN** a `pre-llm-fetch` handler executes `context.messages[0].content = "tampered"` or `context.requestMetadata.temperature = 9.9` (nested-property reassignment of a deeply-frozen object)
 - **THEN** the assignment SHALL throw a `TypeError` (Deno ESM strict mode) and the bytes posted upstream SHALL remain byte-for-byte identical to the no-handler case. The thrown error SHALL be absorbed by the existing per-handler `try/catch` and SHALL NOT prevent the fetch.
 
+#### Scenario: Non-frozen fields are observational only
+- **WHEN** a handler reassigns `context.model`, `context.writeMode`, `context.correlationId`, `context.storyDir`, `context.series`, or `context.name`, or the outer context object itself, on its local view
+- **THEN** the bytes posted upstream SHALL remain unchanged because the engine fetches from its locally built `requestBody`, not the dispatched context
+- **AND** the dispatcher SHALL provide NO peer-isolation guarantee for those non-frozen fields when handlers run in parallel, so handlers MUST treat the entire stage as observe-only and MUST NOT depend on peer handlers leaving any field untouched
+- **AND** the `Readonly` typing and deep freeze SHALL cover both the top-level `array/object` and every nested object
+
 #### Scenario: Stage is parallel-eligible under readOnly contract
 - **WHEN** a plugin manifest declares `hooks: [{ stage: "pre-llm-fetch", parallel: true, readOnly: true }]` or a plugin calls `hooks.register("pre-llm-fetch", h, { parallel: true, readOnly: true })`
 - **THEN** the dispatcher SHALL register the handler in the parallel bucket (it SHALL NOT coerce `parallel: true` to `false`), and at the next dispatch the handler SHALL be invoked concurrently with other parallel `pre-llm-fetch` handlers
 - **AND** the deep-freeze invariant on `messages` and `requestMetadata` SHALL apply equally to parallel handlers — any nested mutation attempt from a parallel handler SHALL throw `TypeError`
+- **AND** this SHALL follow the standard `PARALLEL_ALLOWED` + `readOnly: true` rules of the `hook-parallel-dispatch` capability, including registering `{ readOnly: true }` alone and relying on Track B auto-promote, with fan-out via `Promise.allSettled`; the observe-only guarantee SHALL hold in either bucket
 
 #### Scenario: Parallel handler mutation does not affect peer handlers
 - **WHEN** two parallel `pre-llm-fetch` handlers are dispatched concurrently and one of them attempts `context.messages.push(...)`
@@ -94,16 +98,7 @@ Because the deep-freeze invariant makes the `readOnly: true` contract runtime-en
 
 ### Requirement: HookDispatcher per-handler event subscription API
 
-The backend `HookDispatcher` SHALL expose two public methods for subscribing to per-handler events:
-
-- `subscribeHandlerEvents(cb: (event: HandlerEvent) => void): void`
-- `unsubscribeHandlerEvents(cb: (event: HandlerEvent) => void): void`
-
-`subscribeHandlerEvents` SHALL register the callback in an internal `Set`. `unsubscribeHandlerEvents` SHALL remove it. Both SHALL be synchronous, side-effect-free with respect to dispatch state, and SHALL NOT perform any I/O. The dispatcher SHALL emit exactly two events per registered handler invocation: a `handler-start` event before the handler runs and a `handler-end` event after the handler returns (or throws). The dispatcher SHALL invoke every registered callback for every event, in subscription order, synchronously, with each callback wrapped in `try/catch` so that a throwing subscriber does not affect dispatch correctness or other subscribers.
-
-When `subscribeHandlerEvents` has zero registered callbacks, the dispatcher SHALL skip both the snapshot construction (Requirement: HandlerEvent payload shape and snapshot semantics) and the subscriber fan-out. This SHALL be a runtime check on `subscribers.size === 0`, not a compile-time toggle.
-
-A subscriber callback that throws SHALL be logged once at `warn` level (subject to rate-limiting at most once per stage per 60 seconds), and SHALL be removed from the subscriber set after two consecutive throws on consecutive events.
+`HookDispatcher` SHALL expose `subscribeHandlerEvents(cb)` and `unsubscribeHandlerEvents(cb)`, which synchronously add to and remove from an internal `Set` without I/O or dispatch-state side effects. The dispatcher SHALL emit one `handler-start` event before each handler invocation and one `handler-end` event after it returns or throws, invoking every subscriber in order inside its own `try/catch`. With zero subscribers it SHALL skip snapshot construction and fan-out at runtime.
 
 #### Scenario: Subscribe receives both start and end events
 - **WHEN** a caller invokes `subscribeHandlerEvents(cb)` then triggers a hook dispatch with one registered handler
@@ -113,13 +108,23 @@ A subscriber callback that throws SHALL be logged once at `warn` level (subject 
 - **WHEN** a caller invokes `subscribeHandlerEvents(cb)`, then `unsubscribeHandlerEvents(cb)`, then triggers a dispatch
 - **THEN** `cb` SHALL NOT be invoked for that dispatch
 
+#### Scenario: Subscription methods are synchronous and side-effect-free
+- **WHEN** a caller invokes `subscribeHandlerEvents(cb: (event: HandlerEvent) => void)` or `unsubscribeHandlerEvents(cb)`
+- **THEN** the method SHALL return `void` synchronously, perform no I/O, and leave the dispatcher's per-stage handler arrays and dispatch state unchanged
+
+#### Scenario: Subscription methods expose full HandlerEvent signatures
+- **WHEN** the dispatcher's public methods are inspected
+- **THEN** they SHALL be declared as `subscribeHandlerEvents(cb: (event: HandlerEvent) => void): void` and `unsubscribeHandlerEvents(cb: (event: HandlerEvent) => void): void`
+
 #### Scenario: Zero subscribers means zero snapshot cost
 - **WHEN** `subscribeHandlerEvents` has never been called (or all subscribers have unsubscribed) and a hook dispatch occurs
 - **THEN** the dispatcher SHALL NOT invoke `structuredClone` on any context field and SHALL NOT allocate `HandlerEvent` objects
+- **AND** the skip SHALL be a runtime check on `subscribers.size === 0`, not a compile-time toggle
 
 #### Scenario: Subscriber error does not break dispatch
 - **WHEN** a subscriber callback throws
 - **THEN** the dispatcher SHALL log the error once at `warn` level, the hook handler SHALL still run to completion, the remaining subscribers SHALL still be invoked for the same event, and the overall `dispatch()` return value SHALL be unaffected
+- **AND** the warning SHALL be rate-limited to at most once per stage per 60 seconds
 
 #### Scenario: Two consecutive subscriber throws auto-unsubscribe
 - **WHEN** the same subscriber callback throws on two consecutive event invocations
@@ -127,34 +132,24 @@ A subscriber callback that throws SHALL be logged once at `warn` level (subject 
 
 ### Requirement: HandlerEvent payload shape and snapshot semantics
 
-Each `HandlerEvent` emitted by the per-handler subscription API SHALL be a plain object (no class instances) carrying the fields below. A TypeScript discriminated-union type `HandlerEvent` SHALL be exported from `writer/types.ts`.
+Each `HandlerEvent` SHALL be a plain object discriminated by `kind`, carrying `stage`, `plugin`, `priority`, `handlerIndex`, a top-level `correlationId`, and `timestamp`. Start events SHALL provide a deep-cloned allowlisted `ctxBeforeSnapshot` and live `ctxBeforeRefs`; end events SHALL provide `ctxAfterSnapshot`, `ctxAfterRefs`, `reassigned`, an optional stack-free `error`, and `durationMs`. Snapshots SHALL be cloned once per event, and subscribers SHALL fan out in insertion order.
 
-**Common fields (both kinds):**
-- `kind: "handler-start" | "handler-end"`
-- `stage: HookStage`
-- `plugin: string | undefined` — handler's owning plugin name; `undefined` when registered without a plugin name (rare; only the test harness does this).
-- `priority: number`
-- `handlerIndex: number` — 0-based position in the dispatcher's per-stage handler array, allowing subscribers to demux duplicate registrations.
-- `correlationId: string | undefined` — taken from `context.correlationId` (the dispatcher already extracts this on line ~251). `undefined` is acceptable for stages whose context does not carry one. **This field SHALL be carried at the top level of the `HandlerEvent` object (alongside `stage`, `plugin`, `timestamp`); it SHALL NOT be nested inside `ctxBeforeSnapshot` or `ctxAfterSnapshot`. Subscribers SHALL read `event.correlationId`, never `event.ctxBeforeSnapshot.correlationId`.**
-- `timestamp: number` — `performance.now()` at event emission.
+#### Scenario: Event carries common fields and timing
+- **WHEN** any handler event is emitted
+- **THEN** the discriminated-union type `HandlerEvent` SHALL be exported from `writer/types.ts`, and `kind`, `stage`, `priority`, `handlerIndex` (0-based position in the per-stage handler array), `correlationId`, and `timestamp` from `performance.now()` SHALL be present at the event's top level, never nested inside `ctxBeforeSnapshot` or `ctxAfterSnapshot`
+- **AND** `plugin` SHALL be the handler's owning plugin name, or `undefined` only for handlers registered without a plugin name (the test harness case), and `correlationId` SHALL be `undefined` only for stages whose context does not carry one
+- **AND** `durationMs` SHALL be the `performance.now()` delta between the paired `handler-start` and `handler-end` events
 
-**`handler-start` additional fields:**
-- `ctxBeforeSnapshot: unknown` — deep clone (via `structuredClone`) of the snapshot allowlist subset of context fields for this stage. The allowlist per stage:
-  - `prompt-assembly`: `{ previousContext, rawChapters }`
-  - `pre-llm-fetch`: `{ messages, model, requestMetadata }`
-  - any other stage: `{}` (empty object, no fields snapshotted)
+#### Scenario: HandlerEvent field declarations match the exported interface
+- **WHEN** the `HandlerEvent` discriminated-union type is inspected in `writer/types.ts`
+- **THEN** the common fields SHALL be declared as `kind: "handler-start" | "handler-end"`, `stage: HookStage`, `plugin: string | undefined`, `priority: number`, `handlerIndex: number`, `correlationId: string | undefined`, and `timestamp: number`
+- **AND** `handler-start` SHALL declare `ctxBeforeSnapshot: unknown` and `ctxBeforeRefs: Record<string, unknown>`, whose values are the current live references held by `context[field]` captured before cloning (the dispatcher already extracts `correlationId` on line `251`)
+- **AND** `handler-end` SHALL declare `ctxAfterSnapshot: unknown`, `ctxAfterRefs: Record<string, unknown>`, `reassigned: string[]` (sorted names where `ctxAfterRefs[k] !== ctxBeforeRefs[k]`), `error: { message: string; name: string } | undefined`, and `durationMs: number`
+- **AND** `correlationId` SHALL be read as `event.correlationId`, never as `event.ctxBeforeSnapshot.correlationId`, and a non-cloneable field's slot SHALL be `{ __snapshotError: <error message string> }`
 
-  The clone SHALL be performed field-by-field with each `structuredClone` call wrapped in its own `try/catch`. When a single allowlist field is not cloneable (e.g., contains a function, a `WeakRef`, or a host object), that field's slot in the snapshot SHALL be replaced with the sentinel object `{ __snapshotError: <error message string> }` and the rest of the snapshot SHALL still be produced. A single non-cloneable field SHALL NOT abort the snapshot, the event emission, or the dispatch.
-- `ctxBeforeRefs: Record<string, unknown>` — flat object whose keys are the same allowlist field names and whose values are the *current live references* held by `context[field]` **captured BEFORE `structuredClone` runs**. These are raw references into the dispatcher's live context, not clones. They are retained internally by the dispatcher solely to compute `reassigned` in the matching `handler-end` event. Subscribers SHALL treat `ctxBeforeRefs` as opaque and SHALL NOT mutate the referenced objects (use `ctxBeforeSnapshot` for safe inspection).
-
-**`handler-end` additional fields:**
-- `ctxAfterSnapshot: unknown` — deep clone of the same allowlist after handler completion. Even on handler error, the post-throw context state SHALL be snapshotted (this captures partial mutations).
-- `ctxAfterRefs: Record<string, unknown>` — live references re-read from `context[field]` after the handler returns (and BEFORE the post-handler `structuredClone` for `ctxAfterSnapshot` runs).
-- `reassigned: string[]` — sorted list of allowlist field names where `ctxAfterRefs[k] !== ctxBeforeRefs[k]` (strict reference inequality between the pre-clone live refs). Empty array when no reassignment occurred. This SHALL be the engine's authoritative signal that a handler reassigned a top-level context field. The comparison MUST be performed against the live `ctxBeforeRefs` / `ctxAfterRefs` captured around the handler call; it MUST NOT be performed against `ctxBeforeSnapshot` / `ctxAfterSnapshot` because `structuredClone` produces fresh object identities and would make every field appear "reassigned".
-- `error: { message: string; name: string } | undefined` — present when the handler threw; absent otherwise. The dispatcher SHALL NOT include stack traces in this field (subscribers receive raw messages only; full stacks remain in dispatcher logs).
-- `durationMs: number` — `performance.now()` delta between `handler-start` and `handler-end`.
-
-The dispatcher SHALL preserve insertion order of subscribers when fanning out events. `structuredClone` SHALL be invoked exactly once per event per snapshot (not per subscriber).
+#### Scenario: Snapshot allowlist per stage
+- **WHEN** a `handler-start` event fires for a stage
+- **THEN** `ctxBeforeSnapshot` SHALL contain exactly `{ previousContext, rawChapters }` for `prompt-assembly`, exactly `{ messages, model, requestMetadata }` for `pre-llm-fetch`, and `{}` for any other stage
 
 #### Scenario: prompt-assembly start event snapshots previousContext
 - **WHEN** a `prompt-assembly` handler is invoked and `subscribeHandlerEvents(cb)` is active
@@ -164,6 +159,7 @@ The dispatcher SHALL preserve insertion order of subscribers when fanning out ev
 - **GIVEN** the dispatcher captured `ctxBeforeRefs.previousContext = <live ref to array A>` before invoking the handler (and before any clone)
 - **WHEN** a `prompt-assembly` handler executes `context.previousContext = ["new"]` (reassignment of the slot to a new array B)
 - **THEN** the dispatcher re-reads `ctxAfterRefs.previousContext = <live ref to array B>`, observes `ctxAfterRefs.previousContext !== ctxBeforeRefs.previousContext`, and the corresponding `handler-end` event SHALL include `reassigned: ["previousContext"]`
+- **AND** `ctxBeforeRefs` SHALL hold raw live references into the dispatcher's context, captured before `structuredClone` runs and retained solely to compute `reassigned`; subscribers SHALL treat it as opaque, use `ctxBeforeSnapshot` for safe inspection, and SHALL NOT mutate the referenced objects
 
 #### Scenario: In-place mutation does not trigger reassigned
 - **GIVEN** the dispatcher captured `ctxBeforeRefs.previousContext = <live ref to array A>` before invoking the handler
@@ -174,6 +170,7 @@ The dispatcher SHALL preserve insertion order of subscribers when fanning out ev
 #### Scenario: Handler error attaches error field
 - **WHEN** a registered handler throws an exception `new Error("boom")`
 - **THEN** the corresponding `handler-end` event SHALL include `error: { message: "boom", name: "Error" }` and `error.message` SHALL NOT contain a stack trace
+- **AND** `ctxAfterSnapshot` SHALL still be captured after the throw, recording partial mutations, and `error` SHALL remain absent for handlers that return normally
 
 #### Scenario: handlerIndex demuxes multiple handlers from the same plugin
 - **WHEN** plugin X registers two `prompt-assembly` handlers at priorities 50 and 150
@@ -189,9 +186,7 @@ The dispatcher SHALL preserve insertion order of subscribers when fanning out ev
 
 ### Requirement: Per-handler events fire for serial and parallel buckets
 
-The per-handler event API SHALL emit events for handlers in both the serial bucket and the parallel bucket. The dispatch order of events MAY interleave when the parallel bucket has more than one handler (because parallel handlers run concurrently via `Promise.allSettled`), but for any single handler the `handler-start` event SHALL strictly precede that handler's `handler-end` event.
-
-For parallel-bucket handlers, the dispatcher snapshots `ctxBeforeRefs` from the Proxy-wrapped view of context. Because parallel handlers are read-only by contract, `reassigned` SHALL almost always be `[]`; any non-empty `reassigned` from a parallel handler indicates a contract violation that should already have been logged by the existing `HOOK_DEBUG` warning path.
+The per-handler event API SHALL emit events for handlers in both the serial and parallel buckets. Event order MAY interleave when the parallel bucket has more than one handler, but each handler's `handler-start` SHALL strictly precede its own `handler-end`. For parallel handlers the dispatcher SHALL snapshot `ctxBeforeRefs` from the Proxy-wrapped context view, so `reassigned` is expected to be empty under the read-only contract.
 
 #### Scenario: Serial handlers emit ordered events
 - **WHEN** three serial handlers are registered for `prompt-assembly` at priorities 50, 100, 200
@@ -200,17 +195,11 @@ For parallel-bucket handlers, the dispatcher snapshots `ctxBeforeRefs` from the 
 #### Scenario: Parallel handlers may interleave but pair correctly
 - **WHEN** two parallel handlers are registered for `response-stream` and a chunk dispatch occurs
 - **THEN** each handler's `handler-end` SHALL be preceded by its own `handler-start` (the two pairs may interleave in any order, but pair ordering is preserved)
+- **AND** a non-empty `reassigned` from a parallel handler SHALL indicate a contract violation already logged by the existing `HOOK_DEBUG` warning path
 
 ### Requirement: Plugin-facing subscription API
 
-The `PluginHooks` interface (exposed to plugins via `PluginRegisterContext.hooks`) SHALL include two optional methods:
-
-- `onHandlerStart?(cb: (event: HandlerEvent & { kind: "handler-start" }) => void): () => void`
-- `onHandlerEnd?(cb: (event: HandlerEvent & { kind: "handler-end" }) => void): () => void`
-
-When invoked, each method SHALL forward to `HookDispatcher.subscribeHandlerEvents`, filtering the callback to only the relevant `event.kind`. Each method SHALL return an `unsubscribe` function that, when called, removes the underlying subscription. The methods are optional (typed `?`) so plugin code can feature-detect with `typeof ctx.hooks.onHandlerStart === "function"`; the engine SHALL always provide them when the new capability is active.
-
-The originating plugin name SHALL NOT be automatically bound onto the subscriber callback's view of events — subscribers receive raw `HandlerEvent` objects carrying the *target* handler's `plugin` field (which is the plugin whose handler was invoked, not the plugin that subscribed).
+`PluginHooks` (exposed via `PluginRegisterContext.hooks`) SHALL include optional `onHandlerStart?(cb)` and `onHandlerEnd?(cb)` methods that forward to `HookDispatcher.subscribeHandlerEvents`, filtering events to the matching `kind`, and SHALL return an unsubscribe function. The methods SHALL be typed optional so plugins can feature-detect them, while the engine always provides them. Events SHALL carry the target handler's `plugin` field, never the subscribing plugin's name.
 
 #### Scenario: Plugin subscribes via PluginHooks
 - **WHEN** a plugin's `register(ctx)` calls `const off = ctx.hooks.onHandlerStart!((ev) => { /* ... */ })` and then triggers a dispatch
@@ -224,28 +213,32 @@ The originating plugin name SHALL NOT be automatically bound onto the subscriber
 - **WHEN** a plugin checks `typeof ctx.hooks.onHandlerStart === "function"` against an engine that has shipped this capability
 - **THEN** the check SHALL evaluate to `true`
 
+#### Scenario: Subscribers see the target handler's plugin name
+- **WHEN** plugin A subscribes via `ctx.hooks.onHandlerStart!(cb)` with the callback typed `(event: HandlerEvent & { kind: "handler-start" }) => void` and a handler owned by plugin B runs
+- **THEN** the event delivered to `cb` SHALL carry `plugin: "B"`, and the originating plugin name `"A"` SHALL NOT be bound onto the event
+
+#### Scenario: Plugin-facing methods declare typed callbacks
+- **WHEN** the `PluginHooks` interface is inspected
+- **THEN** it SHALL declare `onHandlerStart?(cb: (event: HandlerEvent & { kind: "handler-start" }) => void): () => void` and `onHandlerEnd?(cb: (event: HandlerEvent & { kind: "handler-end" }) => void): () => void`
+
 ### Requirement: New observability surfaces SHALL NOT introduce logging of payloads
 
-This requirement scopes only to the **new surfaces added by this change**: the new `pre-llm-fetch` dispatch site and the new per-handler event emission code. It does NOT regulate pre-existing log statements (e.g., the existing `llmLog.info("LLM request", { ..., messages, ... })` in `writer/lib/chat-shared.ts` that already logs request bodies — that statement is out of scope for this change and SHALL NOT be considered a violation).
-
-Specifically:
-
-1. **New `pre-llm-fetch` dispatch site:** the code added by this change to dispatch `pre-llm-fetch` SHALL NOT introduce any new `log.*` call that includes `context.messages`, `context.requestMetadata`, or any other field from the `pre-llm-fetch` snapshot allowlist. Only an aggregated debug line (handler count + latency, matching existing dispatch debug logs) MAY be emitted.
-
-2. **New per-handler event emission code:** the dispatcher's new `subscribeHandlerEvents` fan-out path SHALL NOT mirror any `HandlerEvent` payload (specifically `ctxBeforeSnapshot`, `ctxAfterSnapshot`, `ctxBeforeRefs`, `ctxAfterRefs`, `error`) to `log.info`, `log.debug`, `log.warn`, or `log.error`. Existing dispatch-level aggregated logs (e.g., `log.debug("Hook dispatch completed", ...)`) SHALL continue to emit only their pre-existing aggregated fields (`stage`, counts, `latencyMs`) and SHALL NOT be extended to include snapshot data.
-
-Subscribers are responsible for their own retention and redaction; the new engine surface is observe-only.
+This SHALL scope only to the new `pre-llm-fetch` dispatch site and per-handler event code, not to pre-existing statements such as `llmLog.info("LLM request", ...)`. The new dispatch site SHALL NOT add any `log.*` call containing `messages`, `requestMetadata`, or other snapshot-allowlist fields; only an aggregated debug line with handler count and latency MAY be emitted. Event fan-out SHALL NOT mirror `HandlerEvent` payloads to logs, and existing aggregated logs SHALL keep only prior fields.
 
 #### Scenario: New pre-llm-fetch dispatch site does not log payloads
 - **WHEN** the new `pre-llm-fetch` dispatch is added to `streamLlmAndPersist`
 - **THEN** no new `log.info`/`log.debug`/`log.warn`/`log.error` call referencing `messages`, `requestMetadata`, or the dispatched context SHALL be introduced by this change (pre-existing `llmLog.info("LLM request", ...)` is unrelated to this change and remains untouched)
+- **AND** only an aggregated debug line with handler count and latency, matching existing dispatch debug logs, MAY be emitted
+- **AND** the pre-existing `llmLog.info("LLM request", { ..., messages, ... })` statement in `writer/lib/chat-shared.ts` SHALL remain untouched and out of scope for this change
 
 #### Scenario: Dispatcher does not auto-log HandlerEvent payloads
 - **WHEN** a plugin subscribes via `ctx.hooks.onHandlerStart` / `onHandlerEnd` and dispatches occur
 - **THEN** the dispatcher SHALL fan events out to the subscriber callback only, SHALL NOT emit any `log.*` entry containing `ctxBeforeSnapshot`, `ctxAfterSnapshot`, `ctxBeforeRefs`, `ctxAfterRefs`, or `error.message` from the event, and SHALL NOT raise the verbosity of any existing aggregated log statement
+- **AND** existing dispatch-level aggregated logs (e.g., `log.debug("Hook dispatch completed", ...)`) SHALL continue to emit only their pre-existing fields (`stage`, counts, `latencyMs`), never snapshot data
+- **AND** subscribers SHALL be responsible for their own retention and redaction, because the new engine surface is observe-only
 
 ### Requirement: Non-cloneable snapshot fields use sentinel
-Each allowlist field in `ctxBeforeSnapshot` / `ctxAfterSnapshot` SHALL be cloned independently. If `structuredClone` throws for a single field (for instance the field holds a function, a `WeakRef`, or a non-cloneable host object), that field's slot SHALL be set to `{ __snapshotError: <message> }` where `<message>` is the thrown error's `message` (or `String(err)` fallback). All other allowlist fields SHALL still be cloned normally and the `handler-start` / `handler-end` event SHALL still be emitted. The dispatch SHALL NOT throw.
+Each allowlist field in `ctxBeforeSnapshot` / `ctxAfterSnapshot` SHALL be cloned independently. If `structuredClone` throws for one field (e.g. a function, a `WeakRef`, or a non-cloneable host object), that field's slot SHALL be set to `{ __snapshotError: <message> }` using the thrown error's `message` (or `String(err)` fallback), while all other fields SHALL still be cloned and the event SHALL still be emitted. The dispatch SHALL NOT throw.
 
 #### Scenario: One field non-cloneable, others succeed
 - **GIVEN** a `prompt-assembly` handler runs with `context.previousContext = [{ note: "ok" }]` and `context.rawChapters = () => "function"` (a non-cloneable function)
@@ -253,9 +246,7 @@ Each allowlist field in `ctxBeforeSnapshot` / `ctxAfterSnapshot` SHALL be cloned
 - **THEN** `ctxBeforeSnapshot.previousContext` SHALL be a normal deep clone of the array, `ctxBeforeSnapshot.rawChapters` SHALL be `{ __snapshotError: <message> }`, and the handler SHALL still execute to completion
 
 ### Requirement: Observer-subscriber introspection surface
-The dispatcher SHALL expose `subscribeHandlerEvents(cb, opts?: { plugin?: string; kind?: "handler-start" | "handler-end" })`. The optional `plugin` and `kind` metadata SHALL be stored per subscriber and SHALL be exposed via a new public method `getHandlerEventSubscribers(): Record<string, Array<"handler-start" | "handler-end">>` whose keys are plugin names (subscribers registered without a `plugin` tag SHALL be grouped under the key `"<anonymous>"`) and whose values are deduped, alphabetically-sorted arrays of the kinds that plugin subscribes to. When a subscriber omits `kind`, both `"handler-start"` and `"handler-end"` SHALL be reported for that subscriber. The `PluginManager`'s wrappers for `ctx.hooks.onHandlerStart` and `ctx.hooks.onHandlerEnd` SHALL tag each underlying subscription with `{ plugin: <loaded plugin name>, kind: "handler-start" | "handler-end" }`.
-
-The result of `getHandlerEventSubscribers()` SHALL be surfaced as the `observerSubscribers` field of the JSON payload returned by `GET /api/_debug/hooks` and by the `buildIntrospectionDump` helper that backs `/api/plugin-introspection/hooks`.
+`subscribeHandlerEvents(cb, opts?)` SHALL accept optional `{ plugin?, kind? }` metadata exposed through `getHandlerEventSubscribers()`, which maps plugin names to deduped, sorted kind arrays, grouping untagged subscribers under `"<anonymous>"` and reporting both kinds when `kind` is omitted. `PluginManager` wrappers SHALL tag subscriptions with the loaded plugin name and kind, and the result SHALL surface as `observerSubscribers` in `GET /api/_debug/hooks` and `/api/plugin-introspection/hooks`.
 
 #### Scenario: Plugin name and kind appear in introspection
 - **GIVEN** a plugin named `watcher` whose `register()` calls both `ctx.hooks.onHandlerStart!(fn)` and `ctx.hooks.onHandlerEnd!(fn)`
@@ -266,3 +257,8 @@ The result of `getHandlerEventSubscribers()` SHALL be surfaced as the `observerS
 - **GIVEN** a test harness calls `dispatcher.subscribeHandlerEvents(cb)` without an `opts` argument
 - **WHEN** `dispatcher.getHandlerEventSubscribers()` is invoked
 - **THEN** the returned record SHALL include the key `"<anonymous>"` with value `["handler-end", "handler-start"]`
+
+#### Scenario: Introspection declarations and manager tagging
+- **WHEN** the dispatcher's introspection API is inspected
+- **THEN** it SHALL declare `subscribeHandlerEvents(cb, opts?: { plugin?: string; kind?: "handler-start" | "handler-end" })` and `getHandlerEventSubscribers(): Record<string, Array<"handler-start" | "handler-end">>`
+- **AND** the `PluginManager` wrappers SHALL tag each underlying subscription with `{ plugin: <loaded plugin name>, kind: "handler-start" | "handler-end" }`, and the result SHALL be surfaced by `buildIntrospectionDump`

@@ -1,3 +1,7 @@
+## Purpose
+
+Defines the custom multi-select dropdown that `PluginSettingsPage.vue` renders for multi-combobox (array) plugin settings fields. It replaces the browser-native `<datalist>` with a filterable panel that supports click-to-add, free-text entry, keyboard navigation, tag-chip removal, and theme-consistent styling.
+
 ## Requirements
 
 ### Requirement: Custom dropdown panel replaces datalist for multi-combobox fields

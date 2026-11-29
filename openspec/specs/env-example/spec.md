@@ -8,7 +8,11 @@ Documents all environment variables recognized by the application via a `.env.ex
 
 ### Requirement: Environment variable documentation file
 
-The project SHALL provide a `.env.example` file at the repository root that documents every environment variable recognized by the application. Each variable entry SHALL include a comment describing its purpose and, where applicable, its default value. The file SHALL NOT contain real secrets or credentials — only placeholder values. The file SHALL NOT document `HTTP_ONLY`, `CERT_FILE`, `KEY_FILE`, `BACKGROUND_IMAGE`, or an `LLM_API_URL=` entry for the removed `LLM_API_URL` (these variables are no longer recognised by the application).
+The project SHALL provide a `.env.example` file at the repository root documenting every environment variable recognized by the application, each entry carrying a comment describing its purpose and, where applicable, its default value. The file SHALL contain only placeholder values, never real secrets or credentials, and SHALL NOT document `HTTP_ONLY`, `CERT_FILE`, `KEY_FILE`, `BACKGROUND_IMAGE`, or a removed `LLM_API_URL` entry.
+
+#### Scenario: Every entry is commented with purpose and default
+- **WHEN** a contributor inspects any variable entry in `.env.example`
+- **THEN** it SHALL be preceded by a comment describing the variable's purpose and, where the application has a default, that default value
 
 #### Scenario: New contributor setup
 - **WHEN** a contributor clones the repository and copies `.env.example` to `.env`

@@ -8,9 +8,8 @@ Processes raw markdown chapter content through a multi-stage pipeline: XML block
 
 ### Requirement: XML block extraction before text processing
 
-The rendering pipeline SHALL extract all recognized XML blocks from the raw markdown content before applying any text formatting. This logic SHALL be implemented as a `useMarkdownRenderer()` composable or a pure TypeScript utility function (e.g., `renderMarkdown()`). The list of recognized tag names SHALL be determined dynamically from the plugin tag handler registry. Each plugin that registers a `frontend-render` hook SHALL declare the tag names it handles. The pipeline SHALL query the registry for all registered tag names and extract matching blocks. Extracted blocks SHALL be replaced with placeholder tokens so that text transformations do not corrupt XML content.
 
-If no plugins are registered, the pipeline SHALL extract no XML blocks and pass all content through as prose.
+The rendering pipeline SHALL extract all recognized XML blocks from the raw markdown before any text formatting, replacing them with placeholder tokens so text transformations do not corrupt XML content. Recognized tag names SHALL come dynamically from the plugin tag handler registry, where each plugin registering a `frontend-render` hook declares the tags it handles, and extracted blocks SHALL be passed to their plugin renderers. With no registered plugins, no blocks SHALL be extracted.
 
 #### Scenario: Markdown with mixed prose and plugin-registered XML blocks
 - **WHEN** a chapter contains prose text interspersed with XML blocks whose tag names are registered by plugins (e.g., `<status>`, `<options>`, `<UpdateVariable>`)
@@ -24,9 +23,16 @@ If no plugins are registered, the pipeline SHALL extract no XML blocks and pass 
 - **WHEN** no plugins have registered `frontend-render` handlers
 - **THEN** the pipeline SHALL extract no XML blocks and all content SHALL pass through text processing as prose
 
+#### Scenario: Extraction logic is a composable or pure utility
+
+- **WHEN** the extraction implementation is inspected
+- **THEN** it SHALL live in a `useMarkdownRenderer()` composable or a pure TypeScript utility such as `renderMarkdown()`
+- **AND** it SHALL query the plugin tag handler registry for all registered tag names
+
 ### Requirement: Quote character preservation
 
-The renderer SHALL preserve every Unicode quote character emitted upstream (including but not limited to ASCII straight quotes `"`, curly quotes `"` `"`, guillemets `«` `»`, CJK corner quotes `「` `」`, half-width corner quotes `｢` `｣`, book title brackets `《` `》`, and the German low quote `„`) verbatim in the rendered HTML output. No stage of the rendering pipeline SHALL substitute one quote character for another. Visual styling of dialogue runs is the exclusive responsibility of plugins subscribing to the `chapter:render:after` hook.
+
+The renderer SHALL preserve every Unicode quote character emitted upstream (including but not limited to ASCII straight quotes `"`, curly quotes `"` `"`, guillemets `«` `»`, CJK corner quotes `「` `」`, half-width corner quotes `｢` `｣`, book title brackets `《` `》`, and the German low quote `„`) verbatim in the rendered HTML output. No stage SHALL substitute one quote character for another; dialogue styling belongs exclusively to plugins subscribing to `chapter:render:after`.
 
 #### Scenario: Original quote characters survive rendering
 - **WHEN** a chapter's prose contains `「こんにちは」`, `«你好»`, `"Hello"`, `"World"`, `《書名》`, and `„unfinished`
@@ -75,15 +81,8 @@ The renderer SHALL correctly handle Chinese and Japanese Unicode characters thro
 
 ### Requirement: Tokenized rendering output
 
-After text transformations and markdown-to-HTML conversion, the pipeline SHALL split the result by placeholder positions and produce an array of `RenderToken` objects instead of a single HTML string. Each prose segment between placeholders SHALL become a `{ type: 'html', content: string }` token whose `content` is sanitized with `DOMPurify.sanitize()` using DOMPurify imported as an npm package dependency (via `import DOMPurify from 'dompurify'`) instead of a CDN global. The DOMPurify configuration SHALL preserve the existing `ADD_TAGS` and `ADD_ATTR` settings. The existing regex-based `<script>` tag removal SHALL be removed since DOMPurify handles script stripping comprehensively.
 
-Each placeholder SHALL be reinserted as rendered HTML produced by the corresponding plugin's `frontend-render` hook handler. The rendered HTML is stored in `context.placeholderMap` (a `Map<string, string>` mapping placeholder comments to HTML strings) during `frontend-render` hook dispatch. After reinsertion, each placeholder's rendered HTML becomes part of the surrounding `html` token's `content` string. The core rendering pipeline SHALL NOT define or branch on plugin-specific token types (such as `status`, `options`, or `variable`) — plugin rendering is fully delegated to `frontend-render` hooks as described in the `plugin-hooks` spec.
-
-The only non-HTML token type is `vento-error`, which represents template engine errors detected by the core renderer (not a plugin concern). The `RenderToken` union is therefore:
-- `{ type: 'html', content: string }` — sanitized HTML segment (may contain plugin-rendered HTML after placeholder reinsertion), rendered via `v-html`
-- `{ type: 'vento-error', data: VentoErrorCardProps }` — rendered as `<VentoErrorCard v-bind="token.data" />`
-
-The parent component SHALL iterate over the token array using `v-for`, rendering HTML tokens with `v-html` on a `<div>` and vento-error tokens as `<VentoErrorCard>` Vue components with bound props.
+After text transformations and markdown-to-HTML conversion, the pipeline SHALL split the result at placeholder positions into a `RenderToken[]` array. Prose segments SHALL become `{ type: 'html', content }` tokens sanitized with npm-imported `DOMPurify.sanitize()` under the existing `ADD_TAGS`/`ADD_ATTR` settings, with regex `<script>` removal gone. Placeholders SHALL be reinserted from `context.placeholderMap`; the only other token type SHALL be `vento-error` with `data: VentoErrorCardProps`.
 
 #### Scenario: Rendered blocks appear in correct positions within HTML tokens
 - **WHEN** a chapter contains prose, then a `<status>` block, then more prose, then an `<options>` block, and both tags have plugin-registered `frontend-render` handlers
@@ -92,6 +91,7 @@ The parent component SHALL iterate over the token array using `v-for`, rendering
 #### Scenario: Plugin-rendered HTML is embedded via placeholderMap
 - **WHEN** a `frontend-render` handler extracts a `<status>` block from `context.text` and adds a `placeholder → renderedHTML` entry to `context.placeholderMap`
 - **THEN** the core pipeline SHALL reinsert the rendered HTML at the placeholder position and include it within the surrounding `html` token's content
+- **AND** `context.placeholderMap` SHALL be a `Map<string, string>` mapping placeholder comments to rendered HTML strings, populated during `frontend-render` hook dispatch
 
 #### Scenario: No plugin-specific token types exist
 - **WHEN** the `RenderToken` type is inspected
@@ -117,6 +117,13 @@ The parent component SHALL iterate over the token array using `v-for`, rendering
 - **WHEN** the rendering pipeline processes chapter content
 - **THEN** no regex-based `<script>` stripping logic SHALL exist; DOMPurify handles all script removal
 
+#### Scenario: RenderToken union has exactly two variants
+
+- **WHEN** the `RenderToken` union is inspected
+- **THEN** it SHALL be `{ type: 'html', content: string }` or `{ type: 'vento-error', data: VentoErrorCardProps }`
+- **AND** the parent SHALL render vento-error tokens as `<VentoErrorCard v-bind="token.data" />`
+- **AND** plugin rendering SHALL be fully delegated to `frontend-render` hooks as described in the `plugin-hooks` spec
+
 ### Requirement: npm package imports replace CDN globals
 The rendering pipeline SHALL import `marked` and `dompurify` as npm package dependencies managed by the project's `package.json` (or `deno.json` import map). The former CDN script tags for `marked` and `DOMPurify` SHALL be removed from `index.html`. TypeScript type definitions SHALL be available for both packages.
 
@@ -129,7 +136,9 @@ The rendering pipeline SHALL import `marked` and `dompurify` as npm package depe
 - **THEN** `DOMPurify` SHALL be imported via `import DOMPurify from 'dompurify'` (or equivalent) and no `window.DOMPurify` global SHALL be referenced
 
 ### Requirement: Rendering output as RenderToken array
-The rendering pipeline SHALL return a `RenderToken[]` array instead of a single HTML string. The pipeline SHALL NOT perform direct DOM manipulation (no `innerHTML` assignment). HTML prose segments (including plugin-rendered HTML after placeholder reinsertion) SHALL be rendered via `v-html` on individual `<div>` elements. Vento-error tokens SHALL be rendered as real Vue components with bound props. Plugin-specific blocks (status, options, variable) are rendered as HTML strings by plugins during `frontend-render` hook dispatch and embedded within `html` tokens — the core renderer does not instantiate Vue components for plugin content.
+
+
+The pipeline SHALL return `RenderToken[]` and SHALL NOT manipulate the DOM directly (no `innerHTML` assignment). HTML tokens, including plugin-rendered HTML after placeholder reinsertion, SHALL render via `v-html` on individual `<div>` elements; `vento-error` tokens SHALL render as `<VentoErrorCard>` components with bound props. The core renderer SHALL NOT instantiate Vue components for plugin content.
 
 #### Scenario: Component renders token array
 - **WHEN** a chapter is rendered by the pipeline
@@ -141,7 +150,8 @@ The rendering pipeline SHALL return a `RenderToken[]` array instead of a single 
 
 ### Requirement: Plugin-settled ordering for renderChapter
 
-`useMarkdownRenderer.renderChapter()` SHALL be invoked only by callers that have already verified plugin initialization has settled (`usePlugins().pluginsSettled.value === true`). The composable itself SHALL NOT block, await, or otherwise gate on plugin readiness; correctness is enforced by the caller (e.g. `ChapterContent.vue` mounted under a `v-if="pluginsSettled && currentContent"` guard in `ContentArea.vue`). When called with an empty `frontend-render` handler list (e.g. because plugin loading failed, or no plugins are installed), `renderChapter()` SHALL behave exactly as it does today: placeholders are not extracted and prose passes through markdown + DOMPurify.
+
+`useMarkdownRenderer.renderChapter()` SHALL be invoked only by callers that have already verified `usePlugins().pluginsSettled.value === true`; the composable itself SHALL NOT gate on plugin readiness. With an empty `frontend-render` handler list it SHALL behave as today: no placeholder extraction, prose through markdown and DOMPurify, returning a valid `RenderToken[]`.
 
 #### Scenario: renderChapter is invoked only after plugins have settled
 - **WHEN** the production reader is mounted with the readiness gate in place
@@ -151,22 +161,22 @@ The rendering pipeline SHALL return a `RenderToken[]` array instead of a single 
 - **WHEN** `renderChapter()` is called and zero `frontend-render` handlers are registered
 - **THEN** the function SHALL execute the existing "no plugins registered" path (no XML extraction, content passed through to markdown + DOMPurify) and return a valid `RenderToken[]` array
 
+#### Scenario: renderChapter does not await plugin readiness
+
+- **WHEN** `renderChapter()` is called while plugin initialization is still pending
+- **THEN** the composable SHALL NOT block, await, or otherwise gate on plugin readiness
+- **AND** the caller's `pluginsSettled` guard SHALL remain the sole ordering mechanism (e.g. `ChapterContent.vue` mounted under the `v-if="pluginsSettled && currentContent"` guard in `ContentArea.vue`)
+
 ### Requirement: Token re-evaluation on input mutation
 
-The `tokens` computed inside `ChapterContent.vue` SHALL re-evaluate whenever any of its tracked dependencies changes by Vue's reactivity rules: the markdown source backing `props.rawMarkdown` (i.e. `currentContent` in `useChapterNav`), `props.isLastChapter`, `chapters[currentIndex].stateDiff`, `pluginsReady.value`, and `renderEpoch.value` from `useChapterNav()`.
 
-`useChapterNav()` SHALL ensure that whenever a chapter content value is committed by any load path — including the case where the new value is `===` (string-equal) to the existing `currentContent.value` — at least one of the following invalidations occurs:
-
-- `currentContent` (a `shallowRef`) is invalidated via `triggerRef`, OR
-- `renderEpoch` is incremented.
-
-In practice the implementation SHALL do both, so that any computed or watch that reads either `currentContent` or `renderEpoch` re-runs. The contract is "the rendered chapter view is invalidated such that, the next time `ChapterContent` evaluates `tokens`, `renderChapter()` runs and `chapter:render:after` is dispatched for that render". The contract is not "fires exactly once" — Vue MAY skip evaluations when no consumer is mounted, and the spec tolerates that.
-
-`renderEpoch` SHALL be monotonically non-decreasing and SHALL NOT be exposed for direct mutation outside `useChapterNav()`.
+The `tokens` computed in `ChapterContent.vue` SHALL re-evaluate when any tracked dependency changes: `props.rawMarkdown` (backed by `currentContent`), `props.isLastChapter`, `chapters[currentIndex].stateDiff`, `pluginsReady.value`, and `renderEpoch.value`. Every chapter content commit, including a byte-identical reload, SHALL invalidate by `triggerRef` on `currentContent` AND incrementing `renderEpoch`; `renderEpoch` SHALL be monotonic and not directly mutable outside `useChapterNav()`.
 
 #### Scenario: Same-content reload still invalidates the rendered view
 - **WHEN** a chapter is reloaded (e.g. after edit-save) and the new content is byte-identical to the previous `currentContent.value`
 - **THEN** `useChapterNav()` SHALL invalidate the rendered view such that, when `ChapterContent` next renders, `renderChapter()` runs and `chapter:render:after` is dispatched at least once
+- **AND** the contract is invalidation, not "fires exactly once": Vue MAY skip evaluations while no consumer is mounted
+- **AND** the implementation SHALL do both `triggerRef` on `currentContent` (a `shallowRef`) and an increment of `renderEpoch` so any computed or watch reading either re-runs
 
 #### Scenario: Different-content reload invalidates the rendered view
 - **WHEN** a chapter is reloaded and the new content differs from the previous `currentContent.value`
@@ -175,3 +185,4 @@ In practice the implementation SHALL do both, so that any computed or watch that
 #### Scenario: pluginsReady transition triggers re-evaluation
 - **WHEN** a component instance evaluated `tokens` while `pluginsReady.value === false`, and `pluginsReady.value` subsequently flips to `true`
 - **THEN** the `tokens` computed SHALL re-evaluate at least once after the transition
+

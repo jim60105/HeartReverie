@@ -20,20 +20,7 @@ The application SHALL create a Vue Router instance using `createRouter()` with `
 
 ### Requirement: Route definitions
 
-The application SHALL define the following routes using Vue Router:
-
-1. `/` — Root route, renders the main reader view (story selector)
-2. `/:series/:story` — Story route, loads the specified story and navigates to chapter 1
-3. `/:series/:story/chapter/:chapter` — Chapter route, loads the specified story and navigates to the specified chapter position (1-indexed sequential position in sorted order, NOT the `ChapterData.number` field)
-4. `/settings` — Settings parent route, renders `SettingsLayout` as its component. SHALL redirect to `/settings/prompt-editor`. `SettingsLayout` SHALL be lazy-loaded via dynamic `import()`.
-5. `/settings/prompt-editor` — Settings child route, renders `PromptEditorPage.vue` within the `SettingsLayout`'s `<router-view />`
-6. `/tools` — Tools parent route, renders `ToolsLayout` as its component. SHALL redirect to `/tools/new-series`. `ToolsLayout` SHALL be lazy-loaded via dynamic `import()`. Children SHALL be supplied by an exported `toolsChildren: RouteRecordRaw[]` array (parallel to the existing `settingsChildren` pattern).
-7. `/tools/new-series` — Tools child route, renders `QuickAddPage.vue` within the `ToolsLayout`'s `<router-view />`. Route name `tools-new-series`. `meta.title = "快速新增"`.
-8. `/tools/import-character-card` — Tools child route, renders `ImportCharacterCardPage.vue` within the `ToolsLayout`'s `<router-view />`. Route name `tools-import-character-card`. `meta.title = "ST 角色卡轉換工具"`.
-
-Routes 1–3 SHALL render the same root component (`MainLayout` or equivalent). Route params SHALL be typed as strings and parsed to appropriate types by consuming composables. The `/settings` parent route SHALL use a separate layout component (`SettingsLayout`) that is NOT nested under `MainLayout`. The `/tools` parent route SHALL likewise use its own `ToolsLayout` component, NOT nested under `MainLayout` or `SettingsLayout`.
-
-The `:chapter` parameter in route 3 represents the **1-indexed sequential position** of the chapter in sorted order. It is always an integer from 1 to the total number of chapters. It does NOT correspond to `ChapterData.number` (which is the file-level identifier and may not start from 1 or be contiguous).
+The application SHALL define a root route `/`, a story route `/:series/:story`, a chapter route `/:series/:story/chapter/:chapter`, plus `/settings` and `/tools` parent routes. The parents SHALL use lazy-loaded `SettingsLayout` and `ToolsLayout` components outside the main layout, redirecting to `/settings/prompt-editor` and `/tools/new-series`. `/tools` children SHALL come from `toolsChildren`, and `:chapter` SHALL be the 1-indexed sequential position in sorted order, not `ChapterData.number`.
 
 #### Scenario: Story route loads story at chapter 1
 - **WHEN** the user navigates to `/:series/:story` (e.g., `/my-series/my-story`)
@@ -42,6 +29,7 @@ The `:chapter` parameter in route 3 represents the **1-indexed sequential positi
 #### Scenario: Chapter route loads specific chapter by position
 - **WHEN** the user navigates to `/:series/:story/chapter/:chapter` (e.g., `/my-series/my-story/chapter/3`)
 - **THEN** the router SHALL resolve the route with `series`, `story`, and `chapter` params, and the application SHALL navigate to the 3rd chapter in sorted order (0-indexed: `currentIndex = 2`)
+- **AND** route params SHALL be typed as strings and parsed to appropriate types by consuming composables, with `series` and `story` loading the specified story
 
 #### Scenario: Invalid chapter position defaults to last chapter
 - **WHEN** the user navigates to a chapter route where `:chapter` exceeds the total number of chapters
@@ -58,6 +46,7 @@ The `:chapter` parameter in route 3 represents the **1-indexed sequential positi
 #### Scenario: Settings layout is lazy-loaded
 - **WHEN** the `/settings` route is matched for the first time
 - **THEN** the `SettingsLayout` component SHALL be loaded via dynamic `import()` (lazy-loading), not included in the initial bundle
+- **AND** `SettingsLayout` SHALL render as the `/settings` route's component and SHALL NOT be nested under `MainLayout`
 
 #### Scenario: Prompt editor page renders within settings layout
 - **WHEN** the user navigates to `/settings/prompt-editor`
@@ -79,9 +68,14 @@ The `:chapter` parameter in route 3 represents the **1-indexed sequential positi
 - **WHEN** the user navigates to `/tools/import-character-card`
 - **THEN** the router SHALL render `ImportCharacterCardPage.vue` inside the `ToolsLayout`'s `<router-view />` content area
 
+#### Scenario: Tools child routes declare names and titles
+- **WHEN** inspecting the router configuration
+- **THEN** `/tools/new-series` SHALL have route name `tools-new-series` and `meta.title = "快速新增"`, and `/tools/import-character-card` SHALL have route name `tools-import-character-card` and `meta.title = "ST 角色卡轉換工具"`
+
 #### Scenario: toolsChildren drives the /tools children
 - **WHEN** inspecting the router configuration
 - **THEN** the `/tools` route's `children` array SHALL be the exported `toolsChildren` array, so the router config and the tools menu render exactly the same set of child routes
+- **AND** the export SHALL be declared as `toolsChildren: RouteRecordRaw[]`, supplied in parallel to the `settingsChildren` pattern
 
 ### Requirement: No conflict with backend routes
 

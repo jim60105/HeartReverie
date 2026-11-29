@@ -8,15 +8,7 @@ Defines the `x-show-when` schema keyword: structural rules for declaring depende
 
 ### Requirement: `x-show-when` keyword grammar
 
-A schema property MAY declare an `x-show-when` keyword. When present, the keyword MUST be an object of the shape `{ field: string, equals?: JSONValue, notEquals?: JSONValue, in?: JSONValue[] }`. Exactly one of `equals`, `notEquals`, or `in` MUST be specified. The `field` value MUST be a sibling property name within the same `properties` object (no dotted paths, no `$ref`).
-
-The plugin manager SHALL reject a manifest at load time when:
-
-- `x-show-when` is present but `field` does not reference a sibling property in the same object
-- `x-show-when` is present but zero or more than one of `equals` / `notEquals` / `in` is set
-- The same property is listed in the parent object's `required` array AND declares `x-show-when` (dead configuration)
-
-The schema validator SHALL ignore `x-show-when` entirely; it is a UI-only keyword and contributes no validation errors.
+A schema property MAY declare an `x-show-when` keyword. When present, it MUST be an object `{ field: string, equals?: JSONValue, notEquals?: JSONValue, in?: JSONValue[] }`; exactly one of `equals`, `notEquals`, or `in` MUST be set, and `field` MUST be a sibling property in the same `properties` object (no dotted paths, no `$ref`). The plugin manager SHALL reject the manifest at load time for a non-sibling `field`, zero or several comparison operators, or a `required` conditional property.
 
 #### Scenario: Valid `x-show-when` passes manifest load
 
@@ -41,6 +33,19 @@ The schema validator SHALL ignore `x-show-when` entirely; it is a UI-only keywor
 - **GIVEN** a property whose `x-show-when` declares both `equals` and `in`
 - **WHEN** the plugin manager loads the manifest
 - **THEN** the manager SHALL reject the manifest
+
+#### Scenario: Zero comparison operators is rejected
+
+- **GIVEN** a property whose `x-show-when` declares only `field`
+- **WHEN** the plugin manager loads the manifest
+- **THEN** the manager SHALL reject the manifest because exactly one of `equals`, `notEquals`, or `in` is required
+
+#### Scenario: Schema validator ignores `x-show-when`
+
+- **GIVEN** a schema whose property declares `x-show-when`
+- **WHEN** the schema validator validates a settings value against that schema
+- **THEN** no validation error SHALL be attributed to `x-show-when`
+- **AND** the outcome SHALL be identical to validating the same schema without the keyword
 
 ### Requirement: `x-show-when` UI evaluation semantics
 

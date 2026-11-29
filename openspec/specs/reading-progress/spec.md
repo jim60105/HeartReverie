@@ -1,8 +1,12 @@
-## ADDED Requirements
+## Purpose
+
+Defines per-story reading progress persistence: the plugin's PUT, GET, DELETE, list, and import endpoints with revision-based conflict detection and atomic writes, plus the frontend scroll tracking, flush, and lifecycle behaviour that feeds them.
+
+## Requirements
 
 ### Requirement: Progress PUT endpoint
 
-The plugin SHALL expose `PUT /api/plugins/reading-progress/progress/:series/:story` that accepts a JSON body with fields: `chapterIndex` (non-negative integer), `scrollRatio` (number 0–1), `lastReadAt` (valid ISO 8601 date string), optional `selectionAnchor` (TextFragmentAnchor object or null), optional `clientId` (string), and optional `ifMatchRevision` (non-negative integer). The endpoint SHALL validate all fields and return `400` for invalid input. Request body SHALL NOT exceed 4096 bytes (return `413`).
+The plugin SHALL expose `PUT /api/plugins/reading-progress/progress/:series/:story` accepting a JSON body with `chapterIndex` (non-negative integer), `scrollRatio` (0–1), `lastReadAt` (ISO 8601), optional `selectionAnchor` (TextFragmentAnchor or null), optional `clientId`, and optional `ifMatchRevision`. It SHALL validate every field and return `400` for invalid input, and `413` when the body exceeds 4096 bytes.
 
 #### Scenario: Valid PUT creates progress file
 
@@ -120,9 +124,7 @@ The plugin SHALL expose `GET /api/plugins/reading-progress/progress` returning a
 
 ### Requirement: Import local progress endpoint
 
-The plugin SHALL expose `POST /api/plugins/reading-progress/import-local` accepting `{ entries: ProgressEntry[], dryRun: boolean }`. In dry-run mode, it SHALL return `{ wouldWrite: N, conflicts: M, skipped: K }` without writing. In write mode, it SHALL persist entries and return `{ written: N, conflicts: M, skipped: K }`. The endpoint SHALL be idempotent — re-sending the same payload with `dryRun: false` SHALL return `written: 0`.
-
-A **conflict** is defined as an existing stored entry for the same `(series, story)` with a different `clientId` or `lastReadAt`. In write mode, conflicts are resolved by last-writer-wins (import overwrites). **Skipped** entries are those where stored `(series, story, clientId, lastReadAt)` already matches the import entry exactly (idempotency). Each written entry SHALL receive a new server-assigned `revision` and `serverUpdatedAt`. Invalid entries (missing required fields) SHALL be skipped with a count in `skipped`.
+The plugin SHALL expose `POST /api/plugins/reading-progress/import-local` accepting `{ entries: ProgressEntry[], dryRun: boolean }`. Dry runs SHALL return `{ wouldWrite, conflicts, skipped }` without writing; write mode SHALL persist entries, return `{ written, conflicts, skipped }`, and be idempotent so a repeated payload yields `written: 0`. Each written entry SHALL receive a new `revision` and `serverUpdatedAt`, and invalid entries SHALL be counted in `skipped`.
 
 #### Scenario: Dry-run import preview
 
@@ -138,6 +140,12 @@ A **conflict** is defined as an existing stored entry for the same `(series, sto
 
 - **WHEN** the same payload is sent again with `dryRun: false`
 - **THEN** the server SHALL return `{ written: 0, conflicts: 0, skipped: 5 }`
+
+#### Scenario: Conflict and skip accounting uses the stored identity tuple
+
+- **GIVEN** storage holds an entry for `(series, story)` and the import payload contains one new entry, one entry with a different `clientId` or `lastReadAt` for the same `(series, story)`, and one entry whose `(series, story, clientId, lastReadAt)` matches storage exactly
+- **WHEN** `POST /api/plugins/reading-progress/import-local` runs with `dryRun: false`
+- **THEN** it SHALL return `{ written: N, conflicts: M, skipped: K }`, overwrite the conflicting entry (last-writer-wins), count the exact match as `skipped`, and the same payload with `dryRun: true` SHALL report `{ wouldWrite: N, conflicts: M, skipped: K }` without writing
 
 ### Requirement: Authentication via passphrase middleware
 
@@ -155,7 +163,7 @@ All reading-progress endpoints SHALL be mounted under `/api/plugins/reading-prog
 
 ### Requirement: Frontend scroll tracking
 
-The frontend module SHALL subscribe to `chapter:dom:ready` and install a throttled scroll listener on `window` (the actual page scroll container, since `.chapter-content` has `overflow: visible`). The throttle interval is configurable via `syncIntervalSeconds` setting (default 5s). The throttle SHALL use trailing strategy. Each scroll event SHALL update an in-memory `lastEntryByIndex` map keyed by chapter index. Text fragment anchor lookup SHALL use the `ctx.container` element (where chapter text nodes reside).
+The frontend module SHALL subscribe to `chapter:dom:ready` and install a trailing-throttled scroll listener on `window` (the real scroll container, since `.chapter-content` is `overflow: visible`), throttled by `syncIntervalSeconds` (default 5s). Each scroll SHALL update the in-memory `lastEntryByIndex` map keyed by chapter index, and text-fragment anchor lookup SHALL use the `ctx.container` element.
 
 #### Scenario: Scroll triggers throttled PUT
 
@@ -205,27 +213,7 @@ On `visibilitychange → hidden` and `pagehide`, the frontend SHALL call `flushA
 
 ### Requirement: Scroll restoration on mount
 
-On `chapter:dom:ready`, the frontend SHALL maintain a per-story-load boolean guard (`crossChapterCheckUsed`) initialised to `false`. On every fresh `(container, chapterIndex)` mount (as determined by the per-container idempotency record), the frontend SHALL capture `wasFirstCheck = !crossChapterCheckUsed` and set `crossChapterCheckUsed = true` **synchronously, before any `queueMicrotask` / `await` boundary**, then `GET` the stored progress.
-
-If the response is non-null and `saved.chapterIndex` differs from the current chapter, the frontend SHALL show a cross-chapter navigation dialog (or auto-navigate if `confirmRemoteJump` is false) **only when `wasFirstCheck` is `true` AND the current in-app identity (series/story/chapterIndex) still matches the `ctx` that scheduled the GET**; when `wasFirstCheck` is `false`, OR when the identity has changed in-app while the GET was in flight (stale GET), the frontend SHALL NOT show the dialog, SHALL NOT auto-navigate, and SHALL return after refreshing the cached server revision (`cachedRevision`) only — without mutating the current local identity and without invoking the same-chapter restore path.
-
-If `saved.chapterIndex` matches the current chapter, the frontend SHALL restore scroll position on `document.scrollingElement` subject to the following ordered rules:
-
-1. **"At the top" snap.** The frontend SHALL compute `savedTop = (saved.scrollRatio ?? 0) * max(1, scrollEl.scrollHeight - window.innerHeight)`. When `savedTop < 1` (i.e. the saved entry decodes to a sub-pixel scroll target), the frontend SHALL leave `scrollEl.scrollTop` untouched, SHALL NOT invoke the Text Fragment anchor lookup, and SHALL NOT install the ResizeObserver retry window for this mount. This branch SHALL fire regardless of whether `saved.selectionAnchor` is present in the stored entry. Because no programmatic scroll event is dispatched on the snap path, the file-mode caller SHALL clear any `applyingRemote` sentinel it set in anticipation of a programmatic scroll, so the next genuine user-driven scroll is observed and saved.
-2. **Anchor branch.** When the snap branch above does not apply AND `saved.selectionAnchor` is non-null, the frontend SHALL resolve the anchor via the existing Text Fragment lookup and SHALL set `scrollEl.scrollTop` to the anchor's absolute document position.
-3. **Ratio fallback.** When neither the snap nor the anchor branch produces a target, the frontend SHALL set `scrollEl.scrollTop = saved.scrollRatio * max(1, scrollEl.scrollHeight - window.innerHeight)`.
-
-Branches 2 and 3 SHALL use ResizeObserver + `document.fonts.ready` for stabilization with a 1.5s maximum retry window. User scroll SHALL immediately cancel restoration. The same-chapter scroll-restoration branch SHALL run on every fresh `(container, chapterIndex)` mount and SHALL NOT be affected by the `crossChapterCheckUsed` guard.
-
-The `crossChapterCheckUsed` guard SHALL be reset to `false` on every `story:switch` event. A "story-load session" begins on `story:switch` (which fires on initial page load and when the user opens a different story) and ends on the next `story:switch` or page unload. Because the guard is set synchronously in the outer fresh-mount callback, a failed or null `GET` response SHALL still consume the guard for that story-load session (this is the desired behaviour: a transient network blip on page load SHALL NOT defer the first-check until later in-app navigation, where it would surface the false prompt this requirement is designed to prevent).
-
-Because `chapter:dom:ready` is dispatched on every render commit (including every LLM streaming chunk for the current chapter), the handler SHALL be idempotent per `(container, chapterIndex)` pair. The plugin SHALL maintain a per-container state record keyed by the chapter container element that includes the `chapterIndex` for which scroll restoration was already performed. On a subsequent `chapter:dom:ready` dispatch with the same `(container, chapterIndex)`, the handler SHALL refresh the in-memory `currentIdentity` (story / chapter index) and return without re-fetching progress, without re-installing the ResizeObserver restoration window, and without re-scrolling. Streaming chunk re-dispatches SHALL NOT consume the `crossChapterCheckUsed` guard.
-
-When there is no stored progress for the current `(series, story)` (the GET resolves to `null` / 404 / empty body), the frontend SHALL NOT perform any scroll mutation.
-
-The capture-side helper that produces `selectionAnchor` SHALL return `null` when `scrollEl.scrollTop === 0` at the moment of capture (no anchor is meaningful at the absolute top of the document). The throttled PUT in this case SHALL persist `selectionAnchor: null` alongside `scrollRatio: 0` so that future restores hit the snap branch directly without an anchor-resolution detour.
-
-The local-storage-backed restore path used when `storageBackend === "local"` SHALL apply the same snap rule: when `saved.scrollRatio * max(1, scrollHeight - innerHeight) < 1`, the local-mode restore SHALL NOT mutate `scrollEl.scrollTop`.
+On every fresh `(container, chapterIndex)` mount the frontend SHALL `GET` stored progress once per story-load session, guarded by `crossChapterCheckUsed`, which is reset on `story:switch` and consumed even by a failed GET. Scroll SHALL be restored on `document.scrollingElement` in this order: snap when `savedTop < 1`, else the `selectionAnchor` position, else the `scrollRatio` fallback. Restores SHALL stabilise with `ResizeObserver` and `document.fonts.ready` inside a 1.5s window.
 
 #### Scenario: Restore scroll from ratio
 
@@ -241,6 +229,15 @@ The local-storage-backed restore path used when `storageBackend === "local"` SHA
 
 - **WHEN** `lastReadAt` exceeds `retainDays` setting
 - **THEN** scroll restoration SHALL NOT be applied
+
+#### Scenario: Stale cross-chapter GET is ignored
+- **WHEN** the first `chapter:dom:ready` GET after a `story:switch` is still in flight and the user navigates in-app to a different chapter or story
+- **THEN** when the older GET resolves, the frontend SHALL NOT show the cross-chapter dialog, SHALL NOT auto-navigate, SHALL NOT mutate the current local identity, and SHALL only refresh `cachedRevision`
+
+#### Scenario: Snap path leaves a sub-pixel target untouched
+- **WHEN** the stored entry decodes to `savedTop = (saved.scrollRatio ?? 0) * max(1, scrollEl.scrollHeight - window.innerHeight)` below `1`
+- **THEN** the frontend SHALL leave `scrollEl.scrollTop` untouched and SHALL NOT install the `ResizeObserver` retry window
+- **AND** the file-mode caller SHALL clear the `applyingRemote` sentinel it set before the restore, so the next genuine user scroll is observed and saved
 
 #### Scenario: Streaming chunks do not re-restore scroll
 
@@ -302,10 +299,21 @@ The local-storage-backed restore path used when `storageBackend === "local"` SHA
 - **WHEN** `storageBackend === "local"` and the localStorage entry for the current chapter has `scrollRatio` such that `scrollRatio * max(1, scrollHeight - innerHeight) < 1`
 - **THEN** the local-mode restore SHALL NOT mutate `scrollEl.scrollTop`
 
+#### Scenario: Guard is armed before the first await boundary
+
+- **WHEN** a fresh `(container, chapterIndex)` mount runs after `story:switch`
+- **THEN** the handler SHALL capture `wasFirstCheck = !crossChapterCheckUsed` and set `crossChapterCheckUsed = true` synchronously, before any `queueMicrotask` or `await` boundary
+- **AND** a later `chapter:dom:ready` for the same pair SHALL refresh `currentIdentity` to the current `series/story/chapterIndex` without consuming the guard
+
+#### Scenario: Ratio fallback and local-mode threshold share one formula
+
+- **WHEN** neither the snap nor the anchor branch produces a scroll target
+- **THEN** the frontend SHALL set `scrollEl.scrollTop = saved.scrollRatio * max(1, scrollEl.scrollHeight - window.innerHeight)`
+- **AND** the local-storage restore SHALL skip the mutation when `saved.scrollRatio * max(1, scrollHeight - innerHeight) < 1`
 
 ### Requirement: Multi-device conflict detection
 
-On `visibilitychange → visible` (when `pollOnFocus` is true) or on the periodic poll interval (`pollIntervalMs > 0`), the frontend SHALL `GET` current progress. If `remote.revision > cachedRevision` and `remote.chapterIndex > local.chapterIndex`, it SHALL display an inline dialog offering to jump to the remote chapter. If `confirmRemoteJump` setting is false, it SHALL jump silently. The direction check SHALL be strictly greater-than (`>`), not inequality (`!==`): when `remote.chapterIndex < local.chapterIndex` (e.g. immediately after local chapter generation, before the local PUT has flushed), the frontend SHALL NOT display the dialog, SHALL NOT auto-navigate, and SHALL fall through to the same-chapter scroll-divergence hint only when `remote.chapterIndex === local.chapterIndex`.
+On `visibilitychange → visible` (when `pollOnFocus` is true) and on each poll (`pollIntervalMs > 0`) the frontend SHALL `GET` progress and SHALL prompt to jump only when `remote.revision > cachedRevision` and `remote.chapterIndex > local.chapterIndex`; `confirmRemoteJump: false` SHALL make the jump silent. The check SHALL be strictly greater-than, not `!==`: a lower remote index SHALL neither prompt nor navigate, and the divergence hint SHALL apply only when the indexes are equal.
 
 #### Scenario: Remote chapter ahead with confirmation
 
@@ -324,8 +332,9 @@ On `visibilitychange → visible` (when `pollOnFocus` is true) or on the periodi
 
 #### Scenario: Remote chapter equal to local — scroll-divergence hint only
 
-- **WHEN** local is at `chapterIndex: 4`, remote also at `chapterIndex: 4`, `remote.revision > cachedRevision`, and `|remote.scrollRatio − localRatio| > 0.1`
+- **WHEN** local is at `chapterIndex: 4`, remote also at `chapterIndex: 4` (so `remote.chapterIndex === local.chapterIndex`), `remote.revision > cachedRevision`, and `|remote.scrollRatio − localRatio| > 0.1`
 - **THEN** the frontend SHALL show the inline scroll-divergence hint (non-modal `showScrollHint`) and SHALL NOT show the cross-chapter dialog
+- **AND** the local `PUT` SHALL proceed unaffected
 
 ### Requirement: Anti-echo protection
 

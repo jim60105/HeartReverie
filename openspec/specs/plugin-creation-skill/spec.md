@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD — Specification for the plugin creation skill that guides agents through scaffolding new plugins for the MD Story Tools plugin system.
+Specification for the plugin creation skill that guides agents through scaffolding new plugins for the MD Story Tools plugin system, covering plugin type selection, manifest generation, tag strip configuration, backend and frontend module scaffolding, prompt fragment files, README generation, and progressive disclosure.
 
 ## Requirements
 
@@ -135,12 +135,22 @@ The skill SHALL instruct the agent to declare `x-schema-version: 1` at the top l
 
 ### Requirement: Extended-keyword authoring guidance
 
-The skill SHALL document and use the extended keyword set when scaffolding `settingsSchema`:
+The skill SHALL document and use the extended keyword set when scaffolding `settingsSchema`, covering single- and multi-choice enumeration, free-form tag arrays, constrained string and number inputs, grouped object properties, and repeatable object rows.
 
-- Use `enum` for single-choice; use `type: array, items: { enum: [...] }` for multi-choice; use `type: array, items: { type: string }` for free-form tags.
-- Use `pattern`, `format` (whitelist: `path`, `color`, `url`, `email`, `uuid`), `writeOnly` (for secrets), and `minimum`/`maximum` (with `multipleOf`) when modeling constrained inputs.
-- Use `type: object` with `properties` for grouped settings; the form renders these as collapsible fieldsets.
-- Use `type: array, items: { type: object, ... }` for repeatable rows; the form renders these as repeaters.
+#### Scenario: Skill documents enumeration keyword shapes
+
+- **WHEN** an agent consults the skill's references on schema authoring for choice fields
+- **THEN** the references SHALL prescribe `enum` for single-choice fields, `type: array, items: { enum: [...] }` for multi-choice fields, and `type: array, items: { type: string }` for free-form tags
+
+#### Scenario: Skill documents constraint keywords
+
+- **WHEN** the skill scaffolds a constrained string or number property
+- **THEN** it SHALL use `pattern`, one of the whitelisted `format` values, `writeOnly` for secrets, and `minimum`/`maximum` (optionally with `multipleOf`) as appropriate
+
+#### Scenario: Skill documents grouped and repeatable layouts
+
+- **WHEN** the skill scaffolds grouped or repeating settings
+- **THEN** it SHALL use `type: object` with `properties` for grouped settings (rendered as collapsible fieldsets) and `type: array, items: { type: object, ... }` for repeatable rows (rendered as repeaters)
 
 #### Scenario: Skill documents the format whitelist
 

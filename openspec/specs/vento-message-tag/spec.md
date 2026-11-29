@@ -6,14 +6,14 @@ Defines the custom Vento `{{ message }}` block tag that allows `system.md` templ
 ## Requirements
 ### Requirement: `{{ message }}` custom Vento tag
 
-The server SHALL register a Vento plugin (installed on the shared `Environment` via `ventoEnv.use(...)`) that introduces a block-style custom tag pair `{{ message <role-expression> }} … {{ /message }}`. The opening tag MAY take either a double-quoted string literal whose value is one of `"system"`, `"user"`, `"assistant"`, or a bare identifier whose runtime value SHALL be one of those three role strings. The tag's inner content SHALL be compiled by Vento exactly like any other block body — variable interpolation, `{{ if }}`, `{{ for }}`, pipe filters, plugin-injected fragments, and lore variables SHALL all work inside the body.
-
-The tag SHALL NOT append its rendered content to the parent output stream as text. Instead, the tag SHALL push a `{ role: <validated-role>, content: <rendered-inner-content> }` object onto a side-channel array that lives on the data object passed to `runString` (the array SHALL be reachable as `__messages` on the data context). The tag SHALL also append a per-render unique sentinel string of the form `\u0000MSG_<nonce>_<index>\u0000` to the parent output, where `<nonce>` is a UUID generated once per render and propagated via the data context (`__msgNonce`), and `<index>` is the zero-based position of the message in the side-channel array at insertion time.
+The server SHALL register a Vento plugin on the shared `Environment` via `ventoEnv.use(...)` that introduces the block tag pair `{{ message <role-expression> }} … {{ /message }}`, whose opening tag takes a double-quoted role literal or a bare identifier resolving to `system`, `user`, or `assistant`. The body SHALL compile like any block body, but the tag SHALL push `{ role, content }` onto a side-channel `__messages` array on the `runString` data context instead of emitting it as text.
 
 #### Scenario: Tag with string-literal role
 - **WHEN** a template contains `{{ message "user" }}{{ user_input }}{{ /message }}` and `user_input` is `"hello"`
 - **THEN** after rendering the side-channel buffer SHALL contain `[{ role: "user", content: "hello" }]`
 - **AND** the rendered output stream SHALL contain a sentinel `\u0000MSG_<nonce>_0\u0000` at the position the tag occupied
+- **AND** the opening tag MAY take either a double-quoted role literal or a bare identifier
+- **AND** the pushed object SHALL be `{ role: <validated-role>, content: <rendered-inner-content> }`
 
 #### Scenario: Tag with identifier role
 - **WHEN** a template contains `{{ message dynamic_role }}body{{ /message }}` and the data context has `dynamic_role: "assistant"`
@@ -31,17 +31,24 @@ The tag SHALL NOT append its rendered content to the parent output stream as tex
 - **WHEN** a template contains `{{ for ex of examples }}{{ message "user" }}{{ ex.q }}{{ /message }}{{ message "assistant" }}{{ ex.a }}{{ /message }}{{ /for }}` and `examples` has two entries
 - **THEN** the side-channel buffer SHALL contain four messages in iteration order, alternating `user` / `assistant`
 
+#### Scenario: Body supports full Vento features
+
+- **WHEN** the tag body uses variable interpolation, `{{ if }}`, `{{ for }}`, pipe filters, plugin-injected fragments, or lore variables
+- **THEN** each SHALL render inside the message body exactly as in any other block body
+
+#### Scenario: Sentinel records nonce and buffer index
+
+- **WHEN** the tag renders a message
+- **THEN** the sentinel SHALL be `\u0000MSG_<nonce>_<index>\u0000`, where `<nonce>` is a UUID generated once per render and propagated via `__msgNonce`, and `<index>` is the zero-based position of the message in the side-channel array at insertion time
+
 ### Requirement: Role validation
 
-The tag SHALL validate roles against the allow-list `{"system", "user", "assistant"}`. The validation strategy depends on the role expression's syntactic shape:
-- **String-literal roles**: validated at COMPILE time inside the tag handler. An invalid literal SHALL cause `env.compileTokens` / the tag's compile function to throw a Vento `SourceError` carrying `multi-message:invalid-role` and the offending tag's source position. No JS is emitted for an invalid literal.
-- **Identifier (variable) roles**: validated at RUNTIME inside the emitted JS. An identifier resolving to a value outside the allow-list SHALL throw a `multi-message:invalid-role` error from the compiled function, which propagates out of `runString` and is caught by `renderSystemPrompt()`'s existing try/catch.
-
-Both paths SHALL surface to the caller through the same `multi-message:invalid-role` Vento-error variant.
+The tag SHALL validate roles against the allow-list `{"system", "user", "assistant"}`. String-literal roles SHALL be validated at COMPILE time in the tag handler, where an invalid literal throws a Vento `SourceError` carrying `multi-message:invalid-role` and the tag's source position. Identifier roles SHALL be validated at RUNTIME in the emitted JS, where an out-of-allow-list value throws the same error out of `runString` into `renderSystemPrompt()`'s try/catch.
 
 #### Scenario: Invalid string-literal role
 - **WHEN** a template contains `{{ message "sytsem" }}body{{ /message }}` (typo)
-- **THEN** template compilation SHALL fail with a `multi-message:invalid-role` `SourceError` referencing the offending tag's source position; no rendering attempt SHALL occur
+- **THEN** template compilation SHALL fail with a `multi-message:invalid-role` `SourceError` referencing the offending tag's source position; no rendering attempt SHALL occur and no JS SHALL be emitted for the invalid literal
+- **AND** the failure SHALL be raised by `env.compileTokens` / the tag's compile function
 
 #### Scenario: Invalid identifier-resolved role
 - **WHEN** the role identifier resolves at runtime to a value not in the allow-list (e.g. `null`, `""`, `"tool"`)
@@ -49,7 +56,7 @@ Both paths SHALL surface to the caller through the same `multi-message:invalid-r
 
 ### Requirement: Nested `{{ message }}` rejection
 
-The tag handler SHALL reject nested `message` blocks at COMPILE time by scanning the body token slice (between the opener and the matching `/message`) before invoking `compileTokens`. If another `message` opener appears in the body before the matching closer, the tag handler SHALL throw a Vento `SourceError` carrying `multi-message:nested` and the inner opener's source position. Compile-time detection ensures nested tags are rejected even when they appear inside `{{ if }}` branches that would never execute.
+The tag handler SHALL reject nested `message` blocks at COMPILE time by scanning the body token slice between the opener and its matching `/message` before invoking `compileTokens`. Another `message` opener before the closer SHALL throw a Vento `SourceError` carrying `multi-message:nested` and the inner opener's source position. Compile-time detection SHALL reject nesting even inside `{{ if }}` branches that never execute.
 
 #### Scenario: Nested tags rejected
 - **WHEN** a template contains `{{ message "system" }}outer{{ message "user" }}inner{{ /message }}{{ /message }}`
@@ -61,20 +68,12 @@ The tag handler SHALL reject nested `message` blocks at COMPILE time by scanning
 
 ### Requirement: Post-render assembly into `ChatMessage[]`
 
-After `runString()` resolves, the server SHALL run a `splitRenderedMessages()` post-processor that:
-- Reads the per-render `nonce`, the side-channel `messages` buffer, and the rendered string returned by Vento.
-- Splits the rendered string by the regex `/\u0000MSG_<nonce>_(\d+)\u0000/g`, walking matches and intervening text segments in source order.
-- For each match, validates the captured index is an integer within the buffer's bounds and that the buffer slot has not already been consumed; replaces the match with the `{role, content}` taken from the buffer at the captured index.
-- Treats each non-empty intervening text segment as a `{role: "system", content: <segment-trimmed>}` message.
-- Coalesces any run of adjacent `system` messages (after assembly) into a single `system` message whose `content` is the concatenation of the run's contents joined with a single `"\n"`.
-- Discards segments that contain only whitespace.
-- Returns the final `ChatMessage[]`.
-
-If the rendered string contains a sentinel whose index is out-of-bounds or duplicate, `splitRenderedMessages()` SHALL throw a `multi-message:assembly-corrupt` error rather than silently mis-rendering.
+After `runString()` resolves, `splitRenderedMessages()` SHALL split the rendered string on `/\u0000MSG_<nonce>_(\d+)\u0000/g` in source order and replace each sentinel with the buffer's `{role, content}` at its captured index. Non-empty intervening text SHALL become a trimmed `system` message, adjacent `system` runs SHALL be coalesced with a single `"\n"` join, whitespace-only segments SHALL be discarded, and out-of-bounds or duplicate indices SHALL throw `multi-message:assembly-corrupt`.
 
 #### Scenario: Top-level text becomes leading system message
 - **WHEN** a template renders to `"persona block\n<sentinel>"` where the sentinel resolves to a `user`-role message `"hi"`
 - **THEN** `splitRenderedMessages()` SHALL return `[{role: "system", content: "persona block"}, {role: "user", content: "hi"}]`
+- **AND** each non-empty intervening text segment SHALL be represented as `{role: "system", content: <segment-trimmed>}`
 
 #### Scenario: Multiple top-level segments coalesced
 - **WHEN** a template emits text-A, then a `user` message, then text-B, then text-C, then an `assistant` message, then text-D
@@ -102,9 +101,7 @@ If the rendered string contains a sentinel whose index is out-of-bounds or dupli
 
 ### Requirement: At least one user-role message required
 
-After assembly, the resulting `ChatMessage[]` MUST contain at least one element with `role: "user"`. If it does not, the server SHALL surface a `multi-message:no-user-message` Vento error and SHALL NOT call the upstream LLM API. (Note: this requirement does NOT mandate that the user message be the LAST element — templates that intentionally end with an `assistant` priming turn followed by streaming continuation are out of scope for v1; authors should normally place the live user turn last in `system.md`.)
-
-Additionally, after assembly, every message in the resulting `ChatMessage[]` MUST have non-whitespace `content`. If any message has `content.trim().length === 0`, the server SHALL surface a `multi-message:empty-message` Vento error and SHALL NOT call the upstream LLM API. (Whitespace-only `system` blocks are already silently dropped by `splitRenderedMessages()` and therefore never reach this check; the check primarily catches empty author-emitted `user` and `assistant` blocks that would otherwise waste tokens or be rejected by the upstream chat API.)
+After assembly, the resulting `ChatMessage[]` MUST contain at least one `role: "user"` message and every message MUST have non-whitespace `content`. Otherwise the server SHALL surface a `multi-message:no-user-message` or `multi-message:empty-message` Vento error respectively and SHALL NOT call the upstream LLM API. The user message need not be last; templates ending with an `assistant` priming turn are out of scope for v1, and authors SHOULD normally place the live user turn last in `system.md`.
 
 #### Scenario: No user message in result
 - **WHEN** the assembled `ChatMessage[]` contains only `system` and/or `assistant` messages
@@ -117,27 +114,35 @@ Additionally, after assembly, every message in the resulting `ChatMessage[]` MUS
 #### Scenario: Empty or whitespace-only message content
 - **WHEN** the assembled `ChatMessage[]` contains a `user` or `assistant` message whose `content.trim().length === 0` (e.g. `{{ message "user" }}{{ /message }}` or `{{ message "assistant" }}   {{ /message }}`)
 - **THEN** the server SHALL return a 422 RFC 9457 Problem Details error with `type` derived from `multi-message:empty-message` and SHALL NOT issue an upstream `fetch` to the LLM API
+- **AND** whitespace-only `system` blocks are already dropped by `splitRenderedMessages()` and never reach this check
+- **AND** the check primarily catches empty author-emitted `user` and `assistant` blocks that would otherwise waste tokens or be rejected by the upstream chat API
 
 ### Requirement: Per-render nonce isolation
 
-The render pipeline SHALL generate a fresh nonce (using `crypto.randomUUID()`) for each call to `renderSystemPrompt()` and store it together with the side-channel message buffer on the per-render data context as a single nested object `__messageState: { nonce: string; messages: ChatMessage[] }`. Sentinels from one render SHALL NOT be interpreted by another render's `splitRenderedMessages()` call. The `__messageState` object SHALL be a fresh object per render, never a shared module-level singleton. The internal name `__messageState` SHALL NOT be reachable through the SSTI whitelist — `validateTemplate()` SHALL reject any expression containing an identifier token whose name begins with `__` (the double-underscore prefix is reserved for internal side-channel state), preventing user-supplied templates from reading the nonce or forging sentinels in any expression shape (bare identifier, pipe chain, `if`/`for`/`message` operand, or index access).
+The render pipeline SHALL generate a fresh nonce via `crypto.randomUUID()` per `renderSystemPrompt()` call and store it with the side-channel buffer as a per-render `__messageState: { nonce: string; messages: ChatMessage[] }` object, never a shared module-level singleton. The `__` prefix is reserved for internal side-channel state, and `validateTemplate()` SHALL reject any expression whose identifier token begins with `__`, preventing user templates from reading the nonce or forging sentinels.
 
 #### Scenario: Concurrent renders are isolated
 - **WHEN** two `renderSystemPrompt()` calls execute concurrently with overlapping content
 - **THEN** each call SHALL receive its own nonce and its own `__messages` buffer, and the assembled `ChatMessage[]` for each SHALL contain only its own messages
+- **AND** sentinels from one render SHALL NOT be interpreted by another render's `splitRenderedMessages()` call
 
 #### Scenario: User content containing the sentinel pattern
 - **WHEN** a user input or chapter contains a literal NUL byte followed by `MSG_` followed by digits and another NUL byte (i.e. an arbitrary collision attempt)
 - **THEN** because the literal text uses a different (or no) UUID than the per-render nonce, the assembler SHALL NOT match it as a sentinel and SHALL preserve it inside the corresponding system message content
 
+#### Scenario: Internal side-channel identifiers are unreachable
+
+- **WHEN** a user-supplied template references an identifier beginning with `__` as a bare identifier, pipe chain, `if`/`for`/`message` operand, or index access
+- **THEN** `validateTemplate()` SHALL reject the expression
+
 ### Requirement: SSTI whitelist for user-supplied templates
 
-The `validateTemplate()` SSTI whitelist (used for user-provided template overrides via the Prompt Editor) SHALL accept the following additional expressions:
-- `^message\s+"(system|user|assistant)"$` — opening tag with a string-literal role
-- `^message\s+[a-zA-Z_]\w*$` — opening tag with a bare identifier role
-- `^/message$` — closing tag
+The `validateTemplate()` SSTI whitelist used for user-provided template overrides via the Prompt Editor SHALL additionally accept the literal-role opener, identifier-role opener, and closer expressions enumerated below. It SHALL NOT permit any other expression in the role slot: no pipes, no function calls, no property access. Templates that use any other shape for `message` SHALL be rejected with the existing `Unsafe template expression` error.
 
-The whitelist SHALL NOT permit any other expressions in the role slot (no pipes, no function calls, no property access). Templates that use any other shape for `message` SHALL be rejected with the existing `Unsafe template expression` error.
+#### Scenario: Whitelisted message tag expressions
+
+- **WHEN** the whitelist is inspected
+- **THEN** it SHALL accept `^message\s+"(system|user|assistant)"$` for a string-literal role opener, `^message\s+[a-zA-Z_]\w*$` for a bare identifier role opener, and `^/message$` for the closing tag
 
 #### Scenario: Literal-role opening tag accepted
 - **WHEN** a user-uploaded template contains `{{ message "user" }}…{{ /message }}`
@@ -153,10 +158,7 @@ The whitelist SHALL NOT permit any other expressions in the role slot (no pipes,
 
 ### Requirement: Plugin compatibility
 
-The `{{ message }}` tag SHALL compose with the existing plugin contract without changes to plugin manifest schemas or hook signatures:
-- The existing `prompt-assembly` plugin hook SHALL continue to populate the `plugin_fragments` array (string array of fragment bodies). Template authors who want a plugin's fragment to belong to a specific role wrap the rendering loop (e.g. `{{ for fragment of plugin_fragments }}{{ message "system" }}{{ fragment }}{{ /message }}{{ /for }}`) inside `system.md`.
-- Vento renders `{{ fragment }}` interpolation as plain text (`output += fragment`); the fragment string SHALL NOT be re-parsed as Vento source. A plugin author CANNOT emit a discrete `{{ message }}` block by including the tag characters inside its fragment body — those characters render literally. Plugins requiring richer injection SHALL use the existing dynamic-variables mechanism instead.
-- No new plugin lifecycle hook is introduced by this capability.
+The `{{ message }}` tag SHALL compose with the existing plugin contract without changing plugin manifest schemas or hook signatures. The `prompt-assembly` hook SHALL continue to populate the `plugin_fragments` array of fragment bodies, wrappable in `{{ message }}` blocks inside `system.md`. Vento SHALL render `{{ fragment }}` interpolation as plain text (`output += fragment`) without re-parsing the fragment as Vento source, and no new plugin lifecycle hook SHALL be introduced.
 
 #### Scenario: Plugin fragment wrapped by template
 - **WHEN** the template wraps the `plugin_fragments` for-loop in `{{ message "system" }}…{{ /message }}` and a plugin contributes a plain-text fragment
@@ -165,6 +167,8 @@ The `{{ message }}` tag SHALL compose with the existing plugin contract without 
 #### Scenario: Fragment-embedded message tag is rendered literally
 - **WHEN** a plugin's `prompt-assembly` handler returns a fragment whose content is `"{{ message \"user\" }}few-shot question{{ /message }}"` and the template renders it as `{{ fragment }}`
 - **THEN** the rendered output SHALL contain the literal characters `{{ message "user" }}…{{ /message }}` (NOT a `user` chat message); the `messages` assembly SHALL NOT include a `user` entry derived from the fragment
+- **AND** plugins requiring richer injection SHALL use the existing dynamic-variables mechanism instead
+- **AND** a plugin author CANNOT emit a discrete `{{ message }}` block by including the tag characters inside its fragment body, because those characters render literally
 
 ### Requirement: Parse-time multi-message errors map to vento.message-* lint diagnostics
 

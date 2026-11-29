@@ -8,7 +8,7 @@ Makes the `LLM_API_KEY` environment variable optional so the server works agains
 
 ### Requirement: LLM_API_KEY is optional for keyless local providers
 
-The `LLM_API_KEY` environment variable SHALL be optional. When it is set to a non-empty value, the server SHALL attach an `Authorization: Bearer <key>` header to every upstream LLM chat-completion request. When `LLM_API_KEY` is unset or empty, the server SHALL proceed with the request without an `Authorization` header, so that keyless local or private LLM providers (e.g. Ollama, vLLM, LM Studio) work without configuration changes. The missing key SHALL NOT cause an HTTP 500 error in the chat flow or in plugin-action preflight.
+The `LLM_API_KEY` environment variable SHALL be optional. A non-empty value SHALL cause every upstream LLM chat-completion request to carry `Authorization: Bearer <key>`; when unset or empty, requests SHALL omit that header so keyless local or private providers (e.g. Ollama, vLLM, LM Studio) work without configuration changes. A missing key SHALL NOT cause HTTP 500 in the chat flow or plugin-action preflight.
 
 #### Scenario: Request succeeds without LLM_API_KEY
 
@@ -33,7 +33,7 @@ The `LLM_API_KEY` environment variable SHALL be optional. When it is set to a no
 
 ### Requirement: Conditional Authorization header construction
 
-The upstream LLM `fetch()` call SHALL build its request headers conditionally: the `Authorization` header SHALL be included only when `LLM_API_KEY` resolves to a non-empty value. When the variable is unset or empty, the request headers SHALL contain `Content-Type: application/json` and the three hard-coded OpenRouter attribution headers, and SHALL NOT contain an `Authorization` key at all. The previous unconditional `Bearer ${Deno.env.get("LLM_API_KEY")}` interpolation (which produced the literal value `Bearer undefined` when the variable was missing) SHALL be removed.
+The upstream LLM `fetch()` call SHALL build its request headers conditionally, including `Authorization` only when `LLM_API_KEY` resolves to a non-empty value. With the variable unset or empty, headers SHALL contain `Content-Type: application/json` and the three hard-coded OpenRouter attribution headers, and SHALL NOT contain an `Authorization` key at all. The previous unconditional `Bearer ${Deno.env.get("LLM_API_KEY")}` interpolation SHALL be removed.
 
 #### Scenario: Header map built without key
 
@@ -44,4 +44,4 @@ The upstream LLM `fetch()` call SHALL build its request headers conditionally: t
 
 - **GIVEN** the previous behaviour of unconditionally interpolating the env var into `Bearer ${Deno.env.get("LLM_API_KEY")}`
 - **WHEN** `LLM_API_KEY` is unset
-- **THEN** the upstream request SHALL NOT contain the literal header value `Bearer undefined`
+- **THEN** the upstream request SHALL NOT contain the literal header value `Bearer undefined`, and no code path SHALL interpolate the variable unconditionally

@@ -6,9 +6,20 @@ Plugin manifest format, loader, registry, and lifecycle management for extending
 ## Requirements
 ### Requirement: Plugin manifest format
 
-Each plugin SHALL have a `plugin.json` (or `plugin.yaml`) manifest file in its root directory. The manifest SHALL contain the following fields: `name` (string, unique identifier), `version` (semver string), `description` (string), `type` (one of `full-stack`, `prompt-only`, `frontend-only`, `hook-only`), `prompts` (array of relative paths to prompt files to contribute), `frontend` (array of relative paths to frontend ES module scripts), `frontendStyles` (array of relative paths to CSS files to inject into the frontend), `hooks` (array of declarative hook entries — see below), and `dependencies` (array of plugin names this plugin depends on). The `name` and `version` fields SHALL be required; all other fields SHALL be optional with sensible defaults (empty arrays/objects).
+Each plugin SHALL have a `plugin.json` (or `plugin.yaml`) manifest file in its root directory containing a required `name` and `version` plus optional `description`, `type`, `prompts`, `frontend`, `frontendStyles`, `hooks`, `dependencies`, and `settingsSchema`, with omitted optional fields defaulting to empty values. The `hooks` array SHALL declare hook entries whose shape, validation rules, and parallel-dispatch constraints are specified by the scenarios below.
 
-The `hooks` field, when present, SHALL be an array of declarative entries with the following shape. **The `hooks[]` array serves dual purposes**: (1) for ALL stages, it declares `reads`/`writes`/`note` annotations for the hook-inspector's conflict detection (C1 multi-write, C2 stale-read); (2) for stages in `PARALLEL_ALLOWED = {"prompt-assembly", "post-response", "response-stream"}`, it additionally declares `parallel`/`readOnly`/`concurrency`/`dependsOn` for the backend parallel-dispatch system. Any valid hook stage name MAY appear in `hooks[]`. Frontend hook subscriptions are enforced at SPA boot by `FrontendHookDispatcher.finalizeBoot()` (see the `plugin-hooks` capability).
+#### Scenario: Manifest field types and defaults
+
+- **WHEN** a manifest's fields are inspected
+- **THEN** `name` SHALL be a unique identifier string and `version` SHALL be a semver string, both required
+- **AND** `type` SHALL be one of `full-stack`, `prompt-only`, `frontend-only`, `hook-only`
+- **AND** `prompts` SHALL list relative paths to prompt files, `frontend` relative paths to frontend ES module scripts, `frontendStyles` relative paths to CSS files to inject into the frontend, `hooks` declarative hook entries, and `dependencies` plugin names this plugin depends on
+- **AND** all other fields SHALL be optional with sensible defaults (empty arrays/objects)
+
+#### Scenario: `PluginHookDeclaration` shape
+
+- **WHEN** a manifest's `hooks[]` array is read
+- **THEN** each entry SHALL conform to the `PluginHookDeclaration` TypeScript shape:
 
 ```ts
 interface PluginHookDeclaration {
@@ -29,25 +40,38 @@ interface PluginHookDeclaration {
 }
 ```
 
-The `hooks` field MAY be omitted (the plugin is treated as "undeclared" for conflict analysis and for parallel dispatch — see the `plugin-hooks` capability's "Parallel hook dispatch" requirement) OR supplied as `[]`. When present and non-empty, entries MAY target any valid hook stage; the plugin's manifest declaration set for PARALLEL_ALLOWED stages MUST match the subset of its actual `register()` calls that target PARALLEL_ALLOWED stages (see the "Hook declaration consistency check at plugin load" requirement). Non-PARALLEL_ALLOWED entries in `hooks[]` are informational (for hook-inspector annotations) and are not subject to the consistency cross-check. The previous schema describing `hooks` as `object mapping hook stage names to handler file paths` is removed; that shape was never implemented and is replaced by the imperative `register()` + declarative-metadata pattern described here.
+- **AND** **the `hooks[]` array SHALL serve dual purposes**: for ALL stages it declares `reads`/`writes`/`note` annotations for the hook-inspector's conflict detection (C1 multi-write, C2 stale-read); for stages in `PARALLEL_ALLOWED = {"prompt-assembly", "post-response", "response-stream"}` it additionally declares `parallel`/`readOnly`/`concurrency`/`dependsOn` for the backend parallel-dispatch system
+- **AND** any valid hook stage name MAY appear in `hooks[]`, while frontend hook subscriptions are enforced at SPA boot by `FrontendHookDispatcher.finalizeBoot()` (see the `plugin-hooks` capability)
 
-The manifest validator SHALL reject `hooks[]` entries that:
+#### Scenario: hooks omission and declaration consistency
 
-- Lack a `stage` field, OR
-- Specify a `note` longer than 200 characters, OR
-- Specify a `reads` / `writes` entry that is not a non-empty string.
+- **WHEN** the `hooks` field is omitted or supplied as `[]`
+- **THEN** the plugin SHALL be treated as "undeclared" for conflict analysis and for parallel dispatch (see the `plugin-hooks` capability's "Parallel hook dispatch" requirement)
+- **AND** when present and non-empty, entries MAY target any valid hook stage, and the plugin's manifest declaration set for PARALLEL_ALLOWED stages MUST match the subset of its actual `register()` calls that target PARALLEL_ALLOWED stages (see the "Hook declaration consistency check at plugin load" requirement)
+- **AND** non-PARALLEL_ALLOWED entries in `hooks[]` SHALL be informational (for hook-inspector annotations) and excluded from the consistency cross-check
+- **AND** the previous schema describing `hooks` as `object mapping hook stage names to handler file paths` SHALL be removed; that shape was never implemented and is replaced by the imperative `register()` + declarative-metadata pattern
 
-The manifest validator SHALL also reject any `hooks[]` array that contains two or more entries with the same `stage` value (one declaration per `(plugin, stage)` pair). This keeps the one-handler-per-`(plugin, stage)` invariant the conflict-detector relies on.
+#### Scenario: hooks entry validation rules
 
-**Parallel-dispatch field constraints (v1)**: full normative semantics live in the `hook-parallel-dispatch` capability. Parallel-dispatch fields (`parallel`, `readOnly`, `concurrency`, `dependsOn`) are only meaningful for entries whose `stage` is in `PARALLEL_ALLOWED`. On entries with a non-PARALLEL_ALLOWED stage, `parallel: true` SHALL be coerced to `false` with `log.warn` containing `parallel:true is only allowed for stages in PARALLEL_ALLOWED`. Track B auto-promotion (`readOnly:true` without `parallel` → `parallel:true`) SHALL only apply to PARALLEL_ALLOWED stages. The v1 constraints for PARALLEL_ALLOWED entries:
+- **WHEN** the manifest validator inspects `hooks[]` entries
+- **THEN** it SHALL reject an entry that lacks a `stage` field, specifies a `note` longer than 200 characters, or specifies a `reads` / `writes` member that is not a non-empty string
+- **AND** it SHALL reject any `hooks[]` array containing two or more entries with the same `stage` value (one declaration per `(plugin, stage)` pair), keeping the one-handler-per-`(plugin, stage)` invariant the conflict-detector relies on
+- **AND** a manifest carrying any entry whose `stage` is empty or missing SHALL be reported via `log.error` and that entry dropped; remaining well-formed entries SHALL still be processed (a single malformed entry SHALL NOT abort the plugin load by itself, but failing the consistency check downstream still can)
 
-- `parallel: true` SHALL require `readOnly: true` on the same entry. For `prompt-assembly` and `post-response`, missing `readOnly` with `parallel: true` SHALL coerce `parallel` to `false` with `log.warn`. For `response-stream`, missing `readOnly` with `parallel: true` SHALL be **rejected** (`log.error`) and the entry's `parallel` SHALL be set to `false` (the plugin SHALL still load).
-- `readOnly: true` with `parallel` undefined SHALL be treated as `parallel: true` (Track B default-on; `log.debug`, not warn).
-- `parallel: true` with `priority < 100` SHALL trigger a `log.warn` reminding the author that parallel handlers run after all serial handlers regardless of priority.
-- `concurrency` SHALL be an integer `>= 1`; non-integer or `<1` values SHALL be coerced to `undefined` with `log.warn`.
-- `dependsOn` SHALL be an array of plugin names. After all plugins have completed loading, the manager SHALL build a per-stage `(stage, plugin)` DAG; cycles or any unknown plugin name on a given stage SHALL cause **every** `dependsOn` declaration on that stage to be ignored (`log.error`), with that stage's parallel bucket falling back to priority-only ordering (stage-wide conservative fallback).
+#### Scenario: Parallel-dispatch field constraints (v1)
 
-The JSON schema fragment used by the plugin manager for the `hooks[]` array SHALL enforce the field shape (the `stage` field accepts any string, not an enum):
+- **WHEN** a `hooks[]` entry declares parallel-dispatch fields (`parallel`, `readOnly`, `concurrency`, `dependsOn`)
+- **THEN** those fields SHALL only be meaningful for entries whose `stage` is in `PARALLEL_ALLOWED`; on other stages `parallel: true` SHALL be coerced to `false` with `log.warn` containing `parallel:true is only allowed for stages in PARALLEL_ALLOWED`, and Track B auto-promotion (`readOnly:true` without `parallel` → `parallel:true`) SHALL only apply to PARALLEL_ALLOWED stages (full normative semantics live in the `hook-parallel-dispatch` capability)
+- **AND** `parallel: true` SHALL require `readOnly: true` on the same entry: for `prompt-assembly` and `post-response`, a missing `readOnly` SHALL coerce `parallel` to `false` with `log.warn`; for `response-stream`, it SHALL be **rejected** (`log.error`) and `parallel` SHALL be set to `false` (the plugin SHALL still load)
+- **AND** `readOnly: true` with `parallel` undefined SHALL be treated as `parallel: true` (Track B default-on; `log.debug`, not warn)
+- **AND** `parallel: true` with `priority < 100` SHALL trigger a `log.warn` reminding the author that parallel handlers run after all serial handlers regardless of priority
+- **AND** `concurrency` SHALL be an integer `>= 1`; non-integer or `<1` values SHALL be coerced to `undefined` with `log.warn`
+- **AND** `dependsOn` SHALL be an array of plugin names; after all plugins have completed loading, the manager SHALL build a per-stage `(stage, plugin)` DAG, and cycles or any unknown plugin name on a given stage SHALL cause **every** `dependsOn` declaration on that stage to be ignored (`log.error`), with that stage's parallel bucket falling back to priority-only ordering (stage-wide conservative fallback)
+
+#### Scenario: hooks array JSON schema fragment
+
+- **WHEN** the plugin manager validates `hooks[]` against its JSON schema fragment
+- **THEN** the fragment SHALL enforce the field shape below, with the `stage` field accepting any non-empty string rather than an enum:
 
 ```json
 {
@@ -72,8 +96,6 @@ The JSON schema fragment used by the plugin manager for the `hooks[]` array SHAL
   }
 }
 ```
-
-A manifest carrying any `hooks[]` entry whose `stage` is empty or missing SHALL be reported via `log.error` and that entry SHALL be dropped; remaining well-formed entries SHALL still be processed (a single malformed entry SHALL NOT abort the plugin load by itself, but failing the consistency check downstream still can).
 
 #### Scenario: Valid full-stack plugin manifest
 
@@ -208,53 +230,49 @@ A manifest carrying any `hooks[]` entry whose `stage` is empty or missing SHALL 
 - **AND** if `parallel: true` is present, it SHALL be coerced to `false` with `log.warn` (since `chapter:dom:ready` is not in PARALLEL_ALLOWED)
 - **AND** the plugin's frontend hook subscription (if any) continues to be enforced at SPA boot by `FrontendHookDispatcher.finalizeBoot()`
 
-The plugin manifest (`plugin.json`) SHALL support the following additional optional fields:
-
-- `settingsSchema` — a JSON Schema object defining the plugin's configurable settings. When present, the plugin system SHALL expose settings API endpoints and the frontend SHALL render a settings page for this plugin.
-- The backend module MAY export a `registerRoutes` function accepting `(app: Hono, basePath: string)` that registers custom HTTP routes under the plugin's namespace.
-
-#### Scenario: Plugin with settingsSchema is discovered
-
-- **WHEN** the plugin manager loads a plugin whose manifest contains a valid `settingsSchema` object
-- **THEN** the plugin SHALL be flagged as having settings, and `GET /api/plugins` SHALL include `hasSettings: true` in that plugin's metadata
-
-#### Scenario: Plugin without settingsSchema has no settings endpoints
-
-- **WHEN** a client requests `GET /api/plugins/no-settings-plugin/settings`
-- **THEN** the server SHALL respond with 404
-
-#### Scenario: Plugin backend module registers custom routes
-
-- **WHEN** a plugin's backend module exports a `registerRoutes(app, basePath)` function
-- **THEN** the plugin manager SHALL call it during plugin loading, mounting routes at `/api/plugins/<pluginName>/`
-
-#### Scenario: GET /api/plugins exposes hooks declarations
-
-- **WHEN** a client requests `GET /api/plugins` and a plugin's manifest contains a non-empty `hooks` array
-- **THEN** that plugin's entry in the response SHALL include the `hooks` array verbatim (including the v1-added `parallel`, `readOnly`, `concurrency`, and `dependsOn` fields when present) so the frontend can correlate manifest declarations with `frontendHooks.introspect()` results
-
 ### Requirement: Hook declaration consistency check at plugin load
 
-When a plugin manifest contains a non-empty `hooks` array, the `PluginManager` SHALL compare the manifest's `hooks[]` entries against the subset of stages on which the plugin actually registers backend handlers during its `register(ctx)` execution that lie in `PARALLEL_ALLOWED = {"prompt-assembly", "post-response", "response-stream"}`. The comparison rules:
+When a manifest contains a non-empty `hooks` array, the `PluginManager` SHALL compare its PARALLEL_ALLOWED entries against the PARALLEL_ALLOWED stages on which the plugin actually registers backend handlers during `register(ctx)`, failing the load on any symmetric difference. `ctx.hooks.register(stage, …)` calls SHALL be staged in a per-plugin buffer during `register(ctx)` and committed to the live `HookDispatcher` only after the check passes.
 
-1. `declaredParallelAllowed = manifest.hooks.filter(h => PARALLEL_ALLOWED.has(h.stage)).map(h => h.stage)` — only PARALLEL_ALLOWED entries participate in this check. Non-PARALLEL_ALLOWED entries in `hooks[]` are informational (for hook-inspector annotations) and are excluded.
-2. `registeredParallelAllowed = stages in PARALLEL_ALLOWED on which ctx.hooks.register(stage, …) was called during register(ctx)`
-3. Mismatch if `symmetricDifference(declaredParallelAllowed, registeredParallelAllowed)` is non-empty.
+#### Scenario: Consistency comparison terms
 
-Backend stages outside `PARALLEL_ALLOWED` (e.g. `pre-write`, the declarative `strip-tags` channel) and ALL frontend stages MAY appear in `hooks[]` for introspection annotations but SHALL be excluded from this consistency check entirely. The declarative `strip-tags` stage SHALL NOT be declared in `manifest.hooks[]` — strip-tag intent is conveyed via the existing `promptStripTags` / `displayStripTags` fields. Frontend `register()` cross-checking continues to be performed at SPA boot by `FrontendHookDispatcher.finalizeBoot()` and is specified in the `plugin-hooks` capability. Frontend `finalizeBoot` SHALL only flag `registeredOnly` mismatches when the plugin declares at least one frontend stage in `hooks[]` (no false alarms when `hooks[]` has only backend stages).
+- **WHEN** the consistency check runs for a plugin with a non-empty `hooks` array
+- **THEN** `declaredParallelAllowed` SHALL be `manifest.hooks.filter(h => PARALLEL_ALLOWED.has(h.stage)).map(h => h.stage)`, with only PARALLEL_ALLOWED entries participating
+- **AND** `registeredParallelAllowed` SHALL be the stages in `PARALLEL_ALLOWED` on which `ctx.hooks.register(stage, …)` was called during `register(ctx)`
+- **AND** a mismatch SHALL exist when `symmetricDifference(declaredParallelAllowed, registeredParallelAllowed)` is non-empty
 
-On mismatch, plugin loading SHALL fail with a thrown error whose message:
+#### Scenario: Non-PARALLEL_ALLOWED and frontend stages excluded
 
-1. Names the plugin.
-2. Lists every PARALLEL_ALLOWED stage declared in the manifest but not registered (`declaredOnly`).
-3. Lists every PARALLEL_ALLOWED stage registered but not declared (`registeredOnly`).
-4. Includes a one-line remediation hint suggesting the user add the registered stage(s) to `manifest.hooks[]` or remove the declared-only entries.
+- **WHEN** `hooks[]` contains backend stages outside `PARALLEL_ALLOWED` (e.g. `pre-write`, the declarative `strip-tags` channel) or frontend stages
+- **THEN** they MAY appear in `hooks[]` for introspection annotations but SHALL be excluded from this consistency check entirely
+- **AND** the declarative `strip-tags` stage SHALL NOT be declared in `manifest.hooks[]`, since strip-tag intent is conveyed via the existing `promptStripTags` / `displayStripTags` fields. Frontend stage declarations SHALL be excluded from this backend check
+- **AND** frontend `register()` cross-checking SHALL still be performed at SPA boot by `FrontendHookDispatcher.finalizeBoot()` as specified in the `plugin-hooks` capability. Frontend `finalizeBoot` SHALL flag `registeredOnly` mismatches only when the plugin declares at least one frontend stage in `hooks[]` (no false alarms when `hooks[]` has only backend stages)
 
-To make the load transactional, `PluginManager` SHALL collect `ctx.hooks.register(stage, …)` calls into a per-plugin staging buffer during the plugin's `register(ctx)` execution. Only after the consistency check passes SHALL the buffered registrations be committed to the live `HookDispatcher`. If the check fails (or any other error is thrown by `register(ctx)`), the staging buffer SHALL be discarded so that **no** backend handlers from the failing plugin appear in `HookDispatcher.introspect()`, AND the plugin SHALL NOT appear in the central plugin registry exposed by `GET /api/plugins`.
+#### Scenario: Mismatch error contents
 
-Plugins whose manifest omits the `hooks` field entirely (or supplies `hooks: []`) SHALL be exempt from this check — they are treated as "undeclared" and load without cross-checking.
+- **WHEN** the consistency check finds a mismatch
+- **THEN** plugin loading SHALL fail with a thrown error whose message names the plugin
+- **AND** the message SHALL list every PARALLEL_ALLOWED stage declared in the manifest but not registered (`declaredOnly`)
+- **AND** it SHALL list every PARALLEL_ALLOWED stage registered but not declared (`registeredOnly`)
+- **AND** it SHALL include a one-line remediation hint suggesting the user add the registered stage(s) to `manifest.hooks[]` or remove the declared-only entries
 
-This is a **breaking change**: parallel handlers now run after all serial handlers regardless of priority — any plugin relying on a low-priority parallel handler preempting a high-priority serial handler SHALL be updated. The `hooks[]` stage restriction is NOT a breaking change because all stages are now accepted. Built-in plugins shipped in the engine repository (`HeartReverie/plugins/context-compaction`, `dialogue-colorize`, `polish`, `response-notify`, `start-hints`, `thinking`, `user-message`) SHALL be updated in the same change that introduces this rule.
+#### Scenario: Failed load discards staged registrations
+
+- **WHEN** the consistency check fails or `register(ctx)` throws any other error
+- **THEN** the per-plugin staging buffer SHALL be discarded so that **no** backend handlers from the failing plugin appear in `HookDispatcher.introspect()`
+- **AND** the plugin SHALL NOT appear in the central plugin registry exposed by `GET /api/plugins`
+
+#### Scenario: Plugins omitting hooks are exempt from cross-checking
+
+- **WHEN** a manifest omits the `hooks` field entirely or supplies `hooks: []`
+- **THEN** the plugin SHALL be exempt from this check, treated as "undeclared", and load without cross-checking
+
+#### Scenario: Breaking change and built-in plugin updates
+
+- **WHEN** this rule is introduced
+- **THEN** it SHALL be a **breaking change** because parallel handlers now run after all serial handlers regardless of priority, so any plugin relying on a low-priority parallel handler preempting a high-priority serial handler SHALL be updated
+- **AND** the `hooks[]` stage restriction SHALL NOT be a breaking change because all stages are now accepted
+- **AND** the built-in plugins `HeartReverie/plugins/context-compaction`, `dialogue-colorize`, `polish`, `response-notify`, `start-hints`, `thinking`, and `user-message` SHALL be updated in the same change
 
 #### Scenario: Manifest declares hooks matching registrations
 - **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "post-response"}]` and its backend `register(ctx)` calls `ctx.hooks.register("prompt-assembly", ...)` and `ctx.hooks.register("post-response", ...)`
@@ -298,7 +316,12 @@ This is a **breaking change**: parallel handlers now run after all serial handle
 
 ### Requirement: `hooks.register()` options-object overload
 
-The plugin context's `hooks.register()` function SHALL accept the following signature:
+The plugin context's `hooks.register()` SHALL accept a third `priorityOrOptions` argument of type `number | RegisterOptions | undefined`. Options fields SHALL override the corresponding manifest `hooks[]` entry's value entry-by-entry, except `dependsOn`, which SHALL be unioned with the manifest's list. The allowlist and `readOnly` contract gating manifest declarations SHALL apply to the options object too, with violations coerced (or for `response-stream`, rejected) using the same log messages.
+
+#### Scenario: register signature
+
+- **WHEN** the plugin context's `hooks.register()` signature is inspected
+- **THEN** it SHALL be:
 
 ```ts
 type RegisterOptions = {
@@ -315,13 +338,12 @@ function register(
 ): void;
 ```
 
-The dispatcher SHALL treat the third argument as follows:
+#### Scenario: Third-argument semantics
 
-- `undefined` → equivalent to `{ priority: 100 }`.
-- `number` → equivalent to `{ priority: number }` (a thin shim; zero behaviour change from today's API).
-- `RegisterOptions` object → per-handler override of the corresponding manifest `hooks[]` entry's defaults. The override SHALL be applied entry-by-entry: any field present on the options object SHALL replace the manifest-supplied value; any field absent SHALL fall back to the manifest value. `dependsOn` is the only field combined via union (manifest ∪ options); all other fields use replacement semantics.
-
-The same allowlist + readOnly contract that gates manifest declarations SHALL apply to the options object at register time. Violations SHALL be coerced (or for `response-stream`, rejected) with the same log messages as the manifest validator emits.
+- **WHEN** the dispatcher processes the third argument
+- **THEN** `undefined` SHALL be equivalent to `{ priority: 100 }`
+- **AND** a `number` SHALL be equivalent to `{ priority: number }` (a thin shim; zero behaviour change from today's API)
+- **AND** a `RegisterOptions` object SHALL apply a per-handler override of the corresponding manifest `hooks[]` entry's defaults field by field: any field present on the options object replaces the manifest-supplied value, any absent field falls back to the manifest value, and `dependsOn` alone is combined via union (manifest ∪ options)
 
 #### Scenario: number form is equivalent to today's register API
 
@@ -360,7 +382,21 @@ The same allowlist + readOnly contract that gates manifest declarations SHALL ap
 
 ### Requirement: Plugin discovery and loading
 
-The server SHALL scan the built-in plugins directory (`plugins/`) at startup to discover and load plugins. The server SHALL also scan an external plugin path specified by the `PLUGIN_DIR` environment variable if set. File system operations SHALL use Deno native APIs (`Deno.readDir()`, `Deno.readTextFile()`). Path operations SHALL use `@std/path`. Dynamic module loading SHALL use `import()` which is compatible in both Node.js and Deno. The frontend SHALL discover available plugins via a `GET /api/plugins` endpoint that returns the list of loaded plugins with their manifest metadata and enabled status. Frontend plugin loading SHALL be managed by a `usePlugins()` composable that handles discovery, dynamic import of `frontend.js` modules, and hook registration. The plugin contract (`export function register(hooks)` in `frontend.js`) SHALL remain unchanged for backward compatibility with existing plugin modules. The `initPlugins()` initialization logic SHALL move into the `usePlugins()` composable's initialization. The existing backend plugin directory structure SHALL remain unchanged — this refactor only affects frontend module loading.
+The server SHALL scan the built-in `plugins/` directory at startup, plus an external plugin path from the `PLUGIN_DIR` environment variable when set. The frontend SHALL discover available plugins through a `GET /api/plugins` endpoint returning manifest metadata and enabled status, and frontend plugin loading SHALL be managed by a `usePlugins()` composable handling discovery, dynamic import of `frontend.js` modules, and hook registration.
+
+#### Scenario: Loader implementation primitives
+
+- **WHEN** the loader's implementation is inspected
+- **THEN** file system operations SHALL use Deno native APIs (`Deno.readDir()`, `Deno.readTextFile()`)
+- **AND** path operations SHALL use `@std/path`
+- **AND** dynamic module loading SHALL use `import()`, which is compatible in both Node.js and Deno
+
+#### Scenario: Composable absorbs initPlugins and preserves structure
+
+- **WHEN** the `usePlugins()` composable is implemented
+- **THEN** the plugin contract (`export function register(hooks)` in `frontend.js`) SHALL remain unchanged for backward compatibility with existing plugin modules
+- **AND** the `initPlugins()` initialization logic SHALL move into the composable's initialization
+- **AND** the existing backend plugin directory structure SHALL remain unchanged, because this refactor only affects frontend module loading
 
 #### Scenario: Built-in plugin discovery at startup
 - **WHEN** the server starts and the `plugins/` directory contains subdirectories with valid `plugin.json` manifests
@@ -464,7 +500,7 @@ Built-in plugins SHALL ship with the project in the `plugins/` directory. Extern
 
 ### Requirement: Plugin isolation
 
-Plugins SHALL NOT modify global state directly. Plugins SHALL interact with the system exclusively through the hook system and registry API. Plugin frontend scripts SHALL be loaded as ES modules with their own scope. Plugin prompt fragments SHALL be assembled by the hook system rather than directly modifying the system prompt template. In the Vue architecture, plugin frontend modules SHALL continue to be loaded as standard ES modules (not Vue components) to preserve the existing `register(hooks)` contract.
+Plugins SHALL NOT modify global state directly and SHALL interact with the system exclusively through the hook system and registry API. Plugin frontend scripts SHALL load as ES modules with their own scope — standard ES modules, not Vue components, preserving the existing `register(hooks)` contract — and plugin prompt fragments SHALL be assembled by the hook system rather than by directly modifying the system prompt template.
 
 #### Scenario: Plugin uses hook system for interaction
 - **WHEN** a plugin needs to contribute to prompt assembly
@@ -500,11 +536,14 @@ The system SHALL support both plain tag names and regex pattern strings in the `
 
 ### Requirement: Plugin frontend.js path compatibility
 
-Plugin `frontend.js` modules SHALL be served at `/plugins/{name}/frontend.js` after the Vite migration. Built-in plugin `frontend.js` modules currently import from absolute paths such as `/js/utils.js` and `/js/chat-input.js`. After the Vite migration, raw source files will no longer be served at `/js/*` paths — the build output goes to `reader-dist/` with hashed filenames.
+Plugin `frontend.js` modules SHALL be served at `/plugins/{name}/frontend.js` in both dev and production modes, and the Vite dev server proxy SHALL forward `/plugins/*` requests to the Deno backend. After the Vite migration, built-in plugin modules SHALL drop their `/js/*` imports and obtain utilities such as `escapeHtml` by other means, which is a **BREAKING** change for third-party plugins importing from `/js/*` paths.
 
-The server SHALL continue serving plugin `frontend.js` files at `/plugins/{name}/frontend.js` in both dev and production modes. Built-in plugin `frontend.js` modules SHALL be updated to remove `/js/*` imports and instead receive needed utilities (e.g., `escapeHtml`) through alternative means (inline implementation, shared module re-export, or hook context injection). This is a **BREAKING** change for any third-party plugins that import from `/js/*` paths.
+#### Scenario: Vite migration retires /js/* paths
 
-The Vite dev server proxy SHALL forward `/plugins/*` requests to the Deno backend (already specified). No additional `/js/*` proxy route is required because built-in plugins will be updated to remove those imports.
+- **WHEN** the Vite migration is complete
+- **THEN** raw source files SHALL no longer be served at `/js/*` paths, because build output goes to `reader-dist/` with hashed filenames
+- **AND** built-in plugin modules SHALL receive needed utilities (e.g. `escapeHtml`) via inline implementation, shared module re-export, or hook context injection
+- **AND** no additional `/js/*` proxy route SHALL be required because built-in plugins are updated to remove those imports
 
 #### Scenario: Built-in plugin `/js/*` imports removed
 - **WHEN** the Vue/TypeScript migration is complete
@@ -520,7 +559,12 @@ The Vite dev server proxy SHALL forward `/plugins/*` requests to the Deno backen
 
 ### Requirement: Plugin name identity preservation
 
-Plugin manifest `name` fields and directory names SHALL remain unchanged during this refactor. The actual plugin names are: `status`, `options`, `state`, `thinking`, `context-compaction`, `de-robotization`, `imgthink`, `threshold-lord`, `t-task`, `user-message`, `writestyle`, `start-hints`. Delta specs and Vue components MAY use descriptive names (e.g., `StatusBar.vue`, `OptionsPanel.vue`, `VariableDisplay.vue`) for component file names, but plugin manifests, directory names, and any code referencing plugin names (e.g., `/plugins/{name}/frontend.js`) SHALL use the original names.
+Plugin manifest `name` fields and directory names SHALL remain unchanged during this refactor. Delta specs and Vue components MAY use descriptive names for component file names (e.g., `StatusBar.vue`, `OptionsPanel.vue`, `VariableDisplay.vue`), but plugin manifests, directory names, and any code referencing plugin names (e.g., `/plugins/{name}/frontend.js`) SHALL use the original names.
+
+#### Scenario: Original plugin names are preserved
+
+- **WHEN** the set of plugin names is inspected after the refactor
+- **THEN** it SHALL remain `status`, `options`, `state`, `thinking`, `context-compaction`, `de-robotization`, `imgthink`, `threshold-lord`, `t-task`, `user-message`, `writestyle`, `start-hints`
 
 #### Scenario: Plugin directory names unchanged
 - **WHEN** the Vue refactor is complete
@@ -533,11 +577,12 @@ Plugin manifest `name` fields and directory names SHALL remain unchanged during 
 
 ### Requirement: usePlugins composable
 
-The `usePlugins()` composable SHALL manage frontend plugin lifecycle using Vue's Composition API. It SHALL expose: a reactive `plugins` ref containing the list of loaded plugin manifests, an `isLoaded` computed indicating whether plugin initialization is complete, and the `FrontendHookDispatcher` instance for use by rendering components. The composable SHALL use a shared singleton pattern so all components share the same plugin state. The composable SHALL encapsulate the full `initPlugins()` flow: fetching `GET /api/plugins`, dynamically importing each enabled plugin's `frontend.js`, and calling `register(frontendHooks)`.
+The `usePlugins()` composable SHALL manage frontend plugin lifecycle using Vue's Composition API, exposing a reactive `plugins` ref, an `isLoaded` computed, and the `FrontendHookDispatcher` instance, and SHALL use a shared singleton pattern so all components share the same plugin state. It SHALL encapsulate the full `initPlugins()` flow: fetching `GET /api/plugins`, dynamically importing each enabled plugin's `frontend.js`, and calling `register(frontendHooks)`.
 
 #### Scenario: Composable initializes plugins on first use
 - **WHEN** `usePlugins()` is called for the first time during Vue app initialization
 - **THEN** it SHALL fetch the plugin list, dynamically import frontend modules, call `register(frontendHooks)` for each, and set `isLoaded` to `true`
+- **AND** `plugins` SHALL contain the list of loaded plugin manifests, `isLoaded` SHALL indicate whether plugin initialization is complete, and the `FrontendHookDispatcher` SHALL be available for rendering components
 
 #### Scenario: Subsequent calls return shared state
 - **WHEN** `usePlugins()` is called from multiple components
@@ -565,7 +610,16 @@ The plugin routes SHALL serve frontend modules for registered plugins at `/plugi
 
 ### Requirement: Plugin manifest action buttons field
 
-Plugin manifests SHALL accept an optional `actionButtons` field at the top level of `plugin.json` / `plugin.yaml`. The value SHALL be an array of `ActionButtonDescriptor` objects, defaulting to `[]` when absent. Each descriptor SHALL have the required fields `id` (kebab-case identifier matching `^[a-z0-9-]+$`, unique within the plugin) and `label` (non-empty string of 1..40 characters after trim), and the optional fields `icon` (short emoji or symbol prefix), `tooltip` (string of up to 200 characters), `priority` (finite number, defaulting to 100, lower renders first), and `visibleWhen` (one of the literal strings `"last-chapter-backend"` or `"backend-only"`, defaulting to `"last-chapter-backend"`). Invalid descriptor entries SHALL be dropped individually with a logged warning while the rest of the plugin continues to load. Duplicate `id` values within a single plugin's `actionButtons` array SHALL keep the first occurrence and drop subsequent duplicates with a warning.
+Plugin manifests SHALL accept an optional `actionButtons` field (default `[]`) holding `ActionButtonDescriptor` objects, each requiring a unique kebab-case `id` matching `^[a-z0-9-]+$` and `label` (non-empty, 1..40 characters), plus optional `icon`, `tooltip`, `priority`, and `visibleWhen` fields. Invalid entries SHALL be dropped individually with a logged warning while the rest of the plugin still loads, and duplicate `id` values within one plugin's array SHALL keep the first occurrence.
+
+#### Scenario: ActionButtonDescriptor field constraints
+
+- **WHEN** an `actionButtons` descriptor is validated
+- **THEN** `label` SHALL be non-empty with 1..40 characters after trim
+- **AND** `icon` SHALL be a short emoji or symbol prefix
+- **AND** `tooltip` SHALL be a string of up to 200 characters
+- **AND** `priority` SHALL be a finite number defaulting to 100, with lower values rendering first
+- **AND** `visibleWhen` SHALL be one of the literal strings `"last-chapter-backend"` or `"backend-only"`, defaulting to `"last-chapter-backend"`
 
 #### Scenario: Manifest declares actionButtons
 - **WHEN** a plugin directory contains a `plugin.json` with `"actionButtons": [{ "id": "recompute-state", "label": "🧮 重算狀態" }]`
@@ -589,7 +643,12 @@ Plugin manifests SHALL accept an optional `actionButtons` field at the top level
 
 ### Requirement: Plugin route registration
 
-The plugin system SHALL allow backend modules to register custom HTTP routes by exporting a `registerRoutes(context: PluginRouteContext)` function. The context provides `app` (Hono instance), `basePath` (computed as `/api/plugins/<name>`), `logger`, `getSettings`, `saveSettings`, and `config`. Routes MUST be registered using `ctx.app.<method>(\`${ctx.basePath}/<path>\`, handler)` to ensure they fall under the `/api/plugins/<name>/` prefix and inherit the global passphrase middleware. The core SHALL apply passphrase authentication middleware to all `/api/*` routes (except explicitly exempted paths). Plugin routes SHALL NOT be able to escape their namespace prefix.
+The plugin system SHALL allow backend modules to register custom HTTP routes by exporting a `registerRoutes(context: PluginRouteContext)` function. Routes MUST be registered as `ctx.app.<method>(\`${ctx.basePath}/<path>\`, handler)` so they stay under the `/api/plugins/<name>/` namespace prefix and inherit the global passphrase middleware the core applies to all `/api/*` routes except explicitly exempted paths, and plugin routes SHALL NOT escape that prefix.
+
+#### Scenario: PluginRouteContext fields
+
+- **WHEN** a plugin's `registerRoutes(context)` is invoked
+- **THEN** the context SHALL provide `app` (a Hono instance), `basePath` (computed as `/api/plugins/<name>`), `logger`, `getSettings`, `saveSettings`, and `config`
 
 #### Scenario: Plugin route responds to request
 
@@ -643,9 +702,7 @@ The SPA fallback registration SHALL be extracted from `createApp()` into an inde
 
 ### Requirement: Pending async plugin route registrations tracked in a WeakMap
 
-`writer/app.ts` SHALL track the async plugin route registrations started during `createApp()` in a module-level `WeakMap<Hono, Promise<unknown>[]>` keyed by the app instance, rather than by attaching a `_pendingPluginInits` property to the Hono instance. `createApp()` SHALL append each async `registerRoutes()` promise to the array associated with that app instance in the WeakMap. `initPluginRoutes(app)` SHALL read the array for the given app from the WeakMap, await all promises with `Promise.all`, and then delete the WeakMap entry. Keying by app instance SHALL ensure concurrent `createApp()` calls (e.g. in tests) never share state, and WeakMap entries SHALL be eligible for garbage collection with their app.
-
-This SHALL be a behavior-preserving change: the `createApp → initPluginRoutes → registerSpaFallback` ordering contract and the guarantee that the SPA fallback is registered only after all async plugin routes are initialized SHALL be unchanged. The public signatures of `createApp`, `initPluginRoutes`, and `registerSpaFallback` SHALL be unchanged, and `writer/server.ts`'s call sequence SHALL be untouched.
+`writer/app.ts` SHALL track the async plugin route registrations from `createApp()` in a module-level `WeakMap<Hono, Promise<unknown>[]>` keyed by the app instance, rather than via a `_pendingPluginInits` property on the Hono instance. `createApp()` SHALL append each async `registerRoutes()` promise to that instance's array, and `initPluginRoutes(app)` SHALL read, await with `Promise.all`, and then delete that app's entry. App-instance keying SHALL keep concurrent `createApp()` calls isolated.
 
 #### Scenario: Async registrars are collected and awaited per app instance
 
@@ -657,6 +714,7 @@ This SHALL be a behavior-preserving change: the `createApp → initPluginRoutes 
 
 - **WHEN** two `createApp()` calls run concurrently (e.g. two test app instances)
 - **THEN** each app's pending async registrations SHALL be tracked under its own WeakMap key and `initPluginRoutes` SHALL await only the promises registered for the app passed to it
+- **AND** each WeakMap entry SHALL be eligible for garbage collection together with its app
 
 #### Scenario: SPA fallback still registers after async plugin routes
 
@@ -669,9 +727,20 @@ This SHALL be a behavior-preserving change: the `createApp → initPluginRoutes 
 - **WHEN** `writer/app.ts` is searched for `_pendingPluginInits`
 - **THEN** no matches SHALL be returned
 
+### Requirement: Async plugin initialization remains behavior-preserving
+
+The `createApp → initPluginRoutes → registerSpaFallback` ordering contract and the guarantee that the SPA fallback is registered only after all async plugin routes are initialized SHALL be unchanged. The public signatures of `createApp`, `initPluginRoutes`, and `registerSpaFallback` SHALL be unchanged, and `writer/server.ts`'s call sequence SHALL be untouched.
+
+#### Scenario: Public signatures and call sequence unchanged
+
+- **WHEN** the WeakMap-based tracking is applied
+- **THEN** the public signatures of `createApp`, `initPluginRoutes`, and `registerSpaFallback` SHALL be unchanged
+- **AND** `writer/server.ts`'s call sequence SHALL be untouched
+- **AND** the SPA fallback SHALL still be registered only after all async plugin routes are initialized
+
 ### Requirement: Plugin promptFragments validate against SSTI whitelist at load time
 
-During plugin discovery/initialization, the engine SHALL read each `promptFragments[].file` source and invoke `validateTemplate(fragmentSource)`. If the result is non-empty (any forbidden tokens detected), the plugin SHALL fail to load: the manager SHALL log an `error`-level message naming the plugin, the offending fragment file, and the offending expressions, and SHALL NOT register the plugin's hooks, settings, or fragments. Other plugins SHALL remain unaffected. Validation SHALL occur before any hook is registered so that a failed plugin leaves no observable side effects (no orphaned hooks, no settings entries, no introspection records).
+During plugin discovery/initialization, the engine SHALL read each `promptFragments[].file` source and invoke `validateTemplate(fragmentSource)`. Any forbidden token SHALL fail the plugin's load: the manager SHALL log an `error`-level message naming the plugin, the offending fragment file, and the offending expressions, and SHALL NOT register the plugin's hooks, settings, or fragments. Other plugins SHALL remain unaffected.
 
 #### Scenario: Plugin with unsafe fragment fails to load
 
@@ -680,6 +749,7 @@ During plugin discovery/initialization, the engine SHALL read each `promptFragme
 - **THEN** that plugin is not present in the active list
 - **AND** an `error`-level log entry is emitted naming the plugin, file, and the unsafe fragment
 - **AND** the plugin's hooks, settings, and fragment variables are NOT registered
+- **AND** validation SHALL occur before any hook is registered, so the failed plugin leaves no observable side effects (no orphaned hooks, no settings entries, no introspection records)
 
 #### Scenario: Sibling plugins remain active
 
@@ -690,7 +760,7 @@ During plugin discovery/initialization, the engine SHALL read each `promptFragme
 
 ### Requirement: Plugin promptFragments revalidate before each render
 
-The engine SHALL invoke `validateTemplate(fragmentSource)` again immediately before composing each `promptFragments[]` source into the system prompt at render time. This catches the case where a fragment file on disk has been edited between plugin load and the current render (e.g. plugin author saving from their own editor, or a deployment hot-swap). If the validator detects forbidden tokens, the render SHALL skip that fragment, log a warning naming the plugin and file, and continue with remaining fragments.
+The engine SHALL invoke `validateTemplate(fragmentSource)` again immediately before composing each `promptFragments[]` source into the system prompt at render time, catching fragment files edited on disk between plugin load and the current render (e.g. a plugin author saving from their own editor, or a deployment hot-swap). If forbidden tokens are detected, the render SHALL skip that fragment, log a warning naming the plugin and file, and continue with remaining fragments.
 
 #### Scenario: Fragment edited on disk after load is caught
 
@@ -719,7 +789,12 @@ The `PUT /api/templates` endpoint SHALL refuse any `templatePath` beginning with
 
 ### Requirement: Plugin data directory convention
 
-Plugins MAY create persistent data directories under `${PLAYGROUND_DIR}/_plugins/<plugin-name>/` for storing runtime data (e.g., progress files, caches, user-generated content). The engine SHALL NOT manage or clean up these directories automatically. Plugin documentation SHALL specify the data directory path and how to remove it for complete data cleanup. The engine already creates `${PLAYGROUND_DIR}/_plugins/` at startup for plugin settings storage (`config.json`); plugins storing additional data SHALL create subdirectories within their own `_plugins/<name>/` namespace.
+Plugins MAY create persistent data directories under `${PLAYGROUND_DIR}/_plugins/<plugin-name>/` for runtime data (e.g., progress files, caches, user-generated content). The engine SHALL NOT manage or clean up these directories automatically. The engine already creates `${PLAYGROUND_DIR}/_plugins/` at startup for plugin settings storage (`config.json`); plugins storing additional data SHALL create subdirectories within their own `_plugins/<name>/` namespace.
+
+#### Scenario: Data directory documentation
+
+- **WHEN** plugin documentation is written
+- **THEN** it SHALL specify the data directory path and how to remove it for complete data cleanup
 
 #### Scenario: Plugin creates data directory at startup
 
@@ -733,15 +808,15 @@ Plugins MAY create persistent data directories under `${PLAYGROUND_DIR}/_plugins
 
 ### Requirement: Plugin manifest `frontendImports` field
 
-The plugin manifest schema SHALL accept an optional `frontendImports: readonly string[]` field. When present, each entry SHALL be a relative path (forward-slash or `./`-prefixed) to a sibling `.js` ES module that the plugin's `frontendModule` statically imports and which the SPA needs to fetch over HTTP. When absent, the field SHALL default to `[]`. The field SHALL NOT change any existing behaviour for plugins that do not ship sibling import targets.
+The plugin manifest schema SHALL accept an optional `frontendImports: readonly string[]` field, each entry a relative path to a sibling `.js` ES module, defaulting to `[]` when absent. The loader SHALL pass it through `validateFrontendImports(manifest, pluginDir)` (defined in the `plugin-asset-allowlist` capability) and store the normalized, deduplicated result as `validatedImports: readonly string[]`, dropping invalid entries with `log.warn`.
 
-The loader SHALL pass `frontendImports` through `validateFrontendImports(manifest, pluginDir)` (defined in the `plugin-asset-allowlist` capability) and store the validated, normalized, deduplicated result on the in-memory plugin entry as `validatedImports: readonly string[]`. Validation failures on individual entries SHALL be logged via `log.warn` and the offending entries SHALL be dropped; the rest of the manifest SHALL load normally.
+#### Scenario: frontendImports type declaration and no-op behaviour
 
-The `PluginManifest` TypeScript type in `writer/types/plugin.ts` SHALL declare:
-
-```ts
-readonly frontendImports?: readonly string[];
-```
+- **WHEN** `writer/types/plugin.ts` is inspected
+- **THEN** the `PluginManifest` type SHALL declare `readonly frontendImports?: readonly string[];`
+- **AND** each entry SHALL be a relative path, either forward-slash or `./`-prefixed
+- **AND** each entry SHALL point to a sibling `.js` ES module that the plugin's `frontendModule` statically imports and which the SPA needs to fetch over HTTP
+- **AND** the field SHALL NOT change any existing behaviour for plugins that do not ship sibling import targets
 
 #### Scenario: Manifest without `frontendImports` loads normally
 
@@ -765,19 +840,21 @@ readonly frontendImports?: readonly string[];
 
 ### Requirement: Plugin manifest declares a human-readable displayName
 
-Each plugin's `plugin.json` (or `plugin.yaml`) manifest SHALL include a `displayName` field whose value is a non-empty string intended as a short, human-readable label for the reader UI (sidebar navigation, drawer menus, future plugin pickers). The `displayName` field is distinct from `name` (which is the kebab-case slug, the URL parameter, the settings-storage key, and the impersonation-guard match against the plugin directory name) and from `description` (which is a paragraph-shaped blurb).
+Each plugin's `plugin.json` (or `plugin.yaml`) manifest SHALL include a required `displayName` field: a non-empty string serving as a short, human-readable label for the reader UI. The loader SHALL reject and skip any manifest whose `displayName` is missing, not a `string`, or empty after `String.prototype.trim()`, emitting a `log.warn`; the rejected plugin SHALL NOT appear in the registry or `GET /api/plugins` and SHALL have no backend hooks or routes registered.
 
-The `displayName` field SHALL be required. The manifest loader (`writer/lib/plugin-loader-manifest.ts::parseManifestFile`) SHALL reject and skip any plugin whose manifest:
+#### Scenario: displayName purpose and distinctness
 
-- omits the `displayName` field, OR
-- contains a `displayName` value that is not a `string`, OR
-- contains a `displayName` whose value, after `String.prototype.trim()`, has length 0.
+- **WHEN** the `displayName` field is used
+- **THEN** its value SHALL be a short, human-readable label for reader UI surfaces such as sidebar navigation, drawer menus, and future plugin pickers
+- **AND** it SHALL be distinct from `name` (the kebab-case slug, URL parameter, settings-storage key, and impersonation-guard match against the plugin directory name) and from `description` (a paragraph-shaped blurb)
 
-The rejection SHALL emit a `log.warn` (consistent with the existing missing-`name` rejection log) that identifies the plugin directory path and the reason. The plugin SHALL NOT appear in the in-memory plugin registry exposed by `pluginManager.getPlugins()`, SHALL NOT appear in the JSON returned by `GET /api/plugins`, and SHALL NOT have any backend hooks or routes registered.
+#### Scenario: displayName rejection details and schema limits
 
-The TypeScript `PluginManifest` interface in `writer/types/plugin.ts` SHALL declare `displayName` as a required (non-optional) `readonly string` property.
-
-The validator SHALL NOT impose an upper length bound, a character-class constraint (no zh-TW-only check), or a uniqueness check across plugins. Cosmetic concerns (truncation, duplicate labels) are surfaced through UI styling and operator review, not the schema.
+- **WHEN** the manifest loader (`writer/lib/plugin-loader-manifest.ts::parseManifestFile`) rejects a manifest
+- **THEN** the `log.warn` (consistent with the existing missing-`name` rejection log) SHALL identify the plugin directory path and the reason
+- **AND** the validator SHALL NOT impose an upper length bound, a character-class constraint (no zh-TW-only check), or a uniqueness check across plugins
+- **AND** cosmetic concerns (truncation, duplicate labels) SHALL be surfaced through UI styling and operator review, not the schema
+- **AND** the TypeScript `PluginManifest` interface in `writer/types/plugin.ts` SHALL declare `displayName` as a required (non-optional) `readonly string` property
 
 #### Scenario: Manifest with non-empty displayName loads successfully
 
@@ -818,9 +895,13 @@ The validator SHALL NOT impose an upper length bound, a character-class constrai
 
 ### Requirement: GET /api/plugins exposes displayName
 
-The `GET /api/plugins` endpoint registered in `writer/routes/plugins.ts` SHALL include a `displayName: string` field on every returned plugin record. The value SHALL be the verbatim `displayName` string from the plugin's manifest as accepted by the loader (no normalisation, trimming, or transformation beyond what the loader already applied — which is none). Because the loader's validation guarantees every loaded plugin has a non-empty `displayName`, this field SHALL always be present and non-empty in the API response for every plugin record; clients MAY rely on it without a defined-and-non-empty guard.
+The `GET /api/plugins` endpoint SHALL include a `displayName: string` field on every returned plugin record, whose value SHALL be the verbatim `displayName` string from the plugin's manifest as accepted by the loader, with no normalisation, trimming, or transformation. Because the loader's validation guarantees a non-empty `displayName`, this field SHALL always be present and non-empty for every record, so clients MAY rely on it without a defined-and-non-empty guard.
 
-The field SHALL appear at the top level of each plugin record (a peer of `name`, `version`, `description`, `type`, `tags`, `hasSettings`, etc.), not nested inside `description` or any other field.
+#### Scenario: displayName field placement and route
+
+- **WHEN** the plugin list response is produced
+- **THEN** the endpoint registered in `writer/routes/plugins.ts` SHALL expose `displayName` at the top level of each plugin record (a peer of `name`, `version`, `description`, `type`, `tags`, `hasSettings`, etc.)
+- **AND** it SHALL NOT be nested inside `description` or any other field
 
 #### Scenario: API response includes displayName for every plugin
 

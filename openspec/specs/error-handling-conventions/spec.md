@@ -127,9 +127,7 @@ Route handlers SHALL NOT return success responses (2xx) with empty/fallback data
 
 ### Requirement: Centralized chat-pipeline error translation
 
-The mapping from a thrown chat-pipeline error to a client-facing response SHALL be centralized in a single shared translator `translateChatError(err, fallbackDetail)` in `writer/lib/chat-error-translate.ts`. The translator SHALL own the `ChatErrorCode` → RFC 9457 title table (formerly the route-local `ERROR_TITLES`) and SHALL classify a thrown value into exactly one transport-agnostic outcome: `aborted` (for `ChatAbortError`), `vento` (for a `ChatError` whose `code === "vento"` and which carries a `ventoError` payload), `chat` (for any other `ChatError`), or `unexpected` (for a non-`ChatError` throw, carrying a `problemJson` built from `fallbackDetail`). Each non-`aborted` outcome SHALL carry the structured server-side log fields for the caller to log.
-
-Both HTTP chat catch blocks (`writer/routes/chat.ts` send and continue) and both WebSocket chat catch blocks (`writer/routes/ws-chat.ts` send and continue) SHALL delegate to this translator rather than re-implementing the classification. No route file SHALL retain its own `ERROR_TITLES` table or `instanceof ChatError` translation branch. Every translated error other than an abort SHALL be logged server-side before the response is sent, preserving the existing route log-message strings. Adding a new `ChatErrorCode` SHALL require only two edits: the union in `chat-types.ts` and one title row in the translator.
+The thrown chat-pipeline error → client response mapping SHALL be centralized in `translateChatError(err, fallbackDetail)` in `writer/lib/chat-error-translate.ts`, which owns the `ChatErrorCode` → RFC 9457 title table and classifies a throw into exactly one outcome: `aborted`, `vento`, `chat`, or `unexpected`. Both HTTP chat catch blocks and both WebSocket chat catch blocks SHALL delegate to it, retaining no local title table or `instanceof ChatError` branch.
 
 #### Scenario: Known ChatError code is translated to its title and status
 - **WHEN** `translateChatError` receives a `ChatError` with `code === "llm-api"` and `httpStatus === 502`
@@ -147,6 +145,19 @@ Both HTTP chat catch blocks (`writer/routes/chat.ts` send and continue) and both
 - **WHEN** `translateChatError` receives a `ChatAbortError`
 - **THEN** it SHALL return the `aborted` outcome and the caller SHALL NOT log it as an error
 
+#### Scenario: Vento failure maps to the vento outcome
+- **WHEN** `translateChatError` receives a `ChatError` whose `code === "vento"` and which carries a `ventoError` payload
+- **THEN** it SHALL return the `vento` outcome carrying that `ventoError` payload, while any other `ChatError` SHALL return the `chat` outcome and a non-`ChatError` throw SHALL return `unexpected`
+
+#### Scenario: Every non-abort translated error is logged server-side
+- **WHEN** an HTTP or WebSocket chat catch block translates a non-abort error
+- **THEN** each non-`aborted` outcome SHALL carry structured server-side log fields, and the caller SHALL log the error before sending the response while preserving the existing route log-message strings
+- **AND** the former route-local `ERROR_TITLES` table SHALL live only in the translator, and `writer/routes/chat.ts` plus `writer/routes/ws-chat.ts` SHALL retain no local table or `instanceof ChatError` branch
+
+#### Scenario: Adding a ChatErrorCode requires two edits
+- **WHEN** a new `ChatErrorCode` is introduced
+- **THEN** only the union in `chat-types.ts` and one title row in the translator SHALL need editing
+
 #### Scenario: HTTP responses are byte-identical after centralization
 - **WHEN** the HTTP send or continue route catches a `ChatError` (including the vento case) or a non-`ChatError` throw
 - **THEN** the resulting HTTP status, RFC 9457 title, and response body SHALL be identical to the pre-centralization behavior (the 422 vento body remains `{ type: "vento-error", ... }`)
@@ -161,11 +172,13 @@ Both HTTP chat catch blocks (`writer/routes/chat.ts` send and continue) and both
 
 ### Requirement: WebSocket plugin-action failures are logged and use the shared problem helper
 
-The WebSocket plugin-action handler (`writer/routes/ws-plugin-action.ts`) SHALL NOT return a `plugin-action:error` response to the client without first logging the failure server-side. The handler SHALL acquire a scoped logger via `createLogger("ws")` and, in its unexpected-error catch block, SHALL call `log.error(...)` with context including the `correlationId`, the `pluginName`, the serialized error message, and the stack when available, before sending the error envelope. The handler SHALL construct the `plugin-action:error` problem object via the shared `problemJson("Internal Server Error", 500, detail)` helper rather than a hand-built inline RFC 9457 literal. The resulting wire bytes SHALL be byte-identical to the prior literal (`{ type: "about:blank", title: "Internal Server Error", status: 500, detail }`), so existing clients observe no change.
+The WebSocket plugin-action handler SHALL NOT return a `plugin-action:error` response without first logging the failure server-side, at error level with the `correlationId`, `pluginName`, serialized error message, and stack when available. The problem object SHALL be built with `problemJson("Internal Server Error", 500, detail)` so the wire bytes stay byte-identical to the prior hand-built literal.
 
 #### Scenario: Unexpected plugin-action failure is logged before responding
 - **WHEN** the plugin-action handler's catch block runs for an unexpected error
 - **THEN** the handler SHALL call `log.error(...)` with the `correlationId`, `pluginName`, the serialized error message, and the stack (when available) before sending the `plugin-action:error` envelope
+- **AND** the logger SHALL be a scoped logger acquired via `createLogger("ws")`
+- **AND** the handler SHALL be `writer/routes/ws-plugin-action.ts`
 
 #### Scenario: Plugin-action error envelope uses problemJson with an identical wire shape
 - **WHEN** the handler sends a `plugin-action:error` response
@@ -173,32 +186,25 @@ The WebSocket plugin-action handler (`writer/routes/ws-plugin-action.ts`) SHALL 
 
 ### Requirement: State-diff YAML reads distinguish NotFound from other failures
 
-The state-diff YAML read sites in `writer/routes/chapters.ts` (the batch-list mode and the single-chapter read) SHALL NOT use a bare `catch {}` that treats every failure as "no diff". The catch block SHALL distinguish `Deno.errors.NotFound` — which remains the silent, expected "this chapter has no diff" case — from all other errors (e.g. YAML parse failure, `PermissionDenied`), which SHALL be logged at warn level with context including the operation and the in-scope chapter number. The HTTP response behavior SHALL be unchanged: the resolved `stateDiff` SHALL remain `undefined` in every failure case, including non-NotFound failures; only the logging side effect is added.
+The state-diff YAML read sites in `writer/routes/chapters.ts` — the batch-list mode and the single-chapter read — SHALL NOT use a bare `catch {}` that treats every failure as "no diff". They SHALL treat `Deno.errors.NotFound` as the silent expected case and SHALL log every other failure at warn level with the operation and the in-scope chapter number. The HTTP response SHALL be unchanged: the resolved `stateDiff` SHALL remain `undefined` in every failure case.
 
 #### Scenario: Absent state-diff file stays silent
 - **WHEN** a state-diff read in `chapters.ts` throws `Deno.errors.NotFound`
 - **THEN** the catch block SHALL NOT log an error and the resolved `stateDiff` SHALL be `undefined`
 
 #### Scenario: Corrupt or unreadable state-diff file is logged
-- **WHEN** a state-diff read in `chapters.ts` fails with an error other than `Deno.errors.NotFound` (e.g. malformed YAML or permission denied)
+- **WHEN** a state-diff read in `chapters.ts` fails with an error other than `Deno.errors.NotFound` (e.g. malformed YAML or `PermissionDenied`)
 - **THEN** the catch block SHALL log at warn level with the operation and the in-scope chapter number, and the resolved `stateDiff` SHALL still be `undefined` so the HTTP response is unchanged
 
 ### Requirement: Single frontend ApiError structured error for problem details
 
-The frontend SHALL define a single structured error class `ApiError extends Error` (in `reader-src/src/lib/api.ts`, or `reader-src/src/lib/errors.ts` if that is the better home) representing an RFC 9457 Problem Details response. `ApiError` SHALL carry:
-
-- `message: string` — the human-readable string, computed **detail-first** and byte-identical to the prior `apiFetch` throw logic (`detail ?? errorMessage ?? (res.statusText || \`Request failed: ${url}\`)`).
-- `status: number` — the HTTP status code.
-- `type?: string` — the problem `type` slug, when present in the body.
-- `title?: string` — the problem `title`, when present in the body.
-- `body?: unknown` — the raw parsed JSON body, when the response body parsed as JSON.
-
-The shared `apiFetch` SHALL throw `ApiError` on non-2xx responses when `throwOnError` is enabled (its default), parsing `type` / `title` / `status` / `body` alongside `detail`. The `message` value SHALL be unchanged from the prior implementation so existing consumers that match on `err.message` continue to work without edits.
+The frontend SHALL define one structured error class `ApiError extends Error` in `reader-src/src/lib/api.ts` (or `errors.ts`) carrying `message`, `status`, `type?`, `title?`, and `body?`. The shared `apiFetch` SHALL throw `ApiError` on non-2xx responses when `throwOnError` is enabled by default, parsing `type`, `title`, `status`, and `body` alongside `detail`, and `message` SHALL remain byte-identical to the prior implementation so `err.message` matchers keep working.
 
 #### Scenario: Problem body yields a populated ApiError
 
-- **WHEN** `apiFetch` receives a non-2xx response whose JSON body is `{ type, title, detail }`
+- **WHEN** `apiFetch` receives a non-2xx response representing an RFC 9457 Problem Details body `{ type, title, detail }`
 - **THEN** it SHALL throw an `ApiError` whose `status` equals the response status, `type` equals the body `type`, `title` equals the body `title`, and `message` equals the body `detail`
+- **AND** the class's `message: string` SHALL be declared in `reader-src/src/lib/errors.ts` or `reader-src/src/lib/api.ts`, one of the two permitted homes
 
 #### Scenario: Non-JSON body yields a fallback-message ApiError
 
@@ -209,6 +215,7 @@ The shared `apiFetch` SHALL throw `ApiError` on non-2xx responses when `throwOnE
 
 - **WHEN** any non-2xx response is thrown as an `ApiError`
 - **THEN** `ApiError.message` SHALL equal the exact human string the prior `apiFetch` would have thrown, so message-matching catch sites elsewhere keep working without edits
+- **AND** the string SHALL be computed detail-first as `detail ?? errorMessage ?? (res.statusText || \`Request failed: ${url}\`)`
 
 ### Requirement: Redundant frontend problem-details parsers are eliminated
 

@@ -8,11 +8,7 @@ Defines the schema-driven plugin settings form renderer: a per-mount widget regi
 
 ### Requirement: Widget registry factory and resolution
 
-The frontend SHALL provide a `WidgetRegistry` class and a `createDefaultWidgetRegistry()` factory function that populates a fresh registry instance with the built-in widget set. The factory MUST return a new instance on each call; the system SHALL NOT use a module-level singleton.
-
-The registry SHALL implement `resolve(schema): WidgetDescriptor` using priority-based matching. Each widget descriptor MUST expose a `match(schema): number` predicate where `0` means "no match" and positive values indicate match priority. `resolve()` SHALL return the descriptor with the highest non-zero priority, falling back to a built-in text widget when no widget matches.
-
-`PluginSettingsPage.vue` SHALL invoke `createDefaultWidgetRegistry()` once during its `setup` phase and `provide()` the resulting registry to its `<SchemaField>` subtree via a typed `FormContext` injection key.
+The frontend SHALL provide a `WidgetRegistry` class and a `createDefaultWidgetRegistry()` factory populating a fresh instance with the built-in widget set. `resolve(schema)` SHALL return the descriptor whose `match(schema)` predicate yields the highest positive priority, `0` meaning no match, and fall back to the built-in text widget otherwise. `PluginSettingsPage.vue` SHALL call the factory once in `setup` and `provide()` the registry to its `<SchemaField>` subtree.
 
 #### Scenario: Default registry contains the phase-1 widget set
 
@@ -25,6 +21,7 @@ The registry SHALL implement `resolve(schema): WidgetDescriptor` using priority-
 - **AND** a `multi-select` widget with `match` returning `60` for schemas with `type=array` and `items.enum`
 - **WHEN** the registry resolves a schema declaring both `type=array` and `items.enum`
 - **THEN** the registry SHALL return the `multi-select` descriptor
+- **AND** the descriptor predicate SHALL be typed `match(schema): number` and the public resolver `resolve(schema): WidgetDescriptor`
 
 #### Scenario: Resolution falls back to text widget on no match
 
@@ -35,6 +32,7 @@ The registry SHALL implement `resolve(schema): WidgetDescriptor` using priority-
 
 - **WHEN** `PluginSettingsPage.vue` mounts twice (e.g., navigation away and back)
 - **THEN** each mount SHALL call `createDefaultWidgetRegistry()` and own its own registry instance
+- **AND** the factory SHALL return a new instance on every call, with no module-level singleton, and the mount SHALL provide it to its `<SchemaField>` subtree via a typed `FormContext` injection key
 
 ### Requirement: Phase-1 prohibition on plugin-supplied widgets
 
@@ -47,9 +45,7 @@ Phase 1 SHALL NOT expose any mechanism for plugins to register widgets in the re
 
 ### Requirement: Recursive `<SchemaField>` form renderer
 
-The frontend SHALL provide a `<SchemaField>` Vue single-file component that accepts `{ schema, path, modelValue, errors, context }` props, emits `update:modelValue`, and renders the resolved widget component. `object-fieldset` and `repeater` widgets SHALL each render `<SchemaField>` recursively for their children so the renderer composes to arbitrary nesting depth.
-
-The `path` prop SHALL use JSON-Pointer-shaped strings (`items[2].notifyTitle`). The `errors` prop SHALL contain only the errors filtered to `path` or its descendants.
+The frontend SHALL provide a `<SchemaField>` Vue single-file component accepting `{ schema, path, modelValue, errors, context }` props, emitting `update:modelValue`, and rendering the resolved widget, with `object-fieldset` and `repeater` rendering `<SchemaField>` recursively to arbitrary depth. `path` SHALL be a JSON-Pointer-shaped string such as `items[2].notifyTitle`, and `errors` SHALL contain only errors filtered to `path` or its descendants.
 
 #### Scenario: Nested object schema renders nested fieldsets
 
@@ -71,9 +67,7 @@ The `path` prop SHALL use JSON-Pointer-shaped strings (`items[2].notifyTitle`). 
 
 ### Requirement: `x-options-url` dynamic option fetching
 
-The `select`, `multi-select`, and `combobox` widgets SHALL honour an `x-options-url` keyword on the underlying schema (or on `schema.items` for array types). When present, the widget SHALL fetch the URL at mount time with the passphrase header, expect a JSON response of `{ options: Array<{ value: string, label: string }> }`, and use that list as the available options.
-
-A failed fetch SHALL display an inline error inside the widget and fall back to the schema's `enum` list when one is declared. The widget SHALL NOT block the form from rendering.
+The `select`, `multi-select` and `combobox` widgets SHALL honour an `x-options-url` keyword on the schema, or on `schema.items` for array types, fetching it at mount with the passphrase header and expecting `{ options: Array<{ value: string, label: string }> }` as the available options. A failed fetch SHALL show an inline error inside the widget, fall back to a declared `enum`, and never block form rendering.
 
 #### Scenario: Select widget fetches dynamic options
 

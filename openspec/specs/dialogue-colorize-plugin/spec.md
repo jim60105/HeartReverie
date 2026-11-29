@@ -8,14 +8,7 @@ Built-in frontend-only plugin that visually colourizes dialogue runs (text insid
 
 ### Requirement: Plugin manifest and assets
 
-The repository SHALL ship a built-in plugin at `plugins/dialogue-colorize/` whose `plugin.json` declares:
-- `"name": "dialogue-colorize"` (matching the directory name exactly).
-- `"type": "frontend-only"` (the type already used by other frontend-module-with-CSS built-in plugins such as `response-notify`).
-- `"frontendModule": "./frontend.js"` pointing at a frontend ES module that registers the `chapter:dom:ready` handler.
-- `"frontendStyles"` containing at least `"./styles.css"`.
-- No `tags`, no `displayStripTags`, no `promptFragments`, no `backendModule`.
-
-The plugin directory SHALL contain `plugin.json`, `frontend.js`, `styles.css`, and `README.md` (Traditional Chinese user documentation).
+The repository SHALL ship a built-in plugin at `plugins/dialogue-colorize/`. Its `plugin.json` SHALL declare `"name": "dialogue-colorize"`, `"type": "frontend-only"`, `"frontendModule": "./frontend.js"` registering the `chapter:dom:ready` handler, and `"frontendStyles"` containing at least `"./styles.css"`; it SHALL NOT declare `tags`, `displayStripTags`, `promptFragments`, or `backendModule`.
 
 #### Scenario: Plugin loads cleanly under standard plugin discovery
 - **WHEN** the server boots with the default plugin directory and no `PLUGIN_DIR` override
@@ -25,13 +18,18 @@ The plugin directory SHALL contain `plugin.json`, `frontend.js`, `styles.css`, a
 - **WHEN** an operator inspects `plugins/dialogue-colorize/plugin.json`
 - **THEN** the file SHALL NOT declare `tags`, `displayStripTags`, `promptFragments`, or `backendModule`, and the loader SHALL still consider the plugin valid
 
+#### Scenario: Manifest identity and documentation are exact
+- **WHEN** an operator inspects `plugins/dialogue-colorize/`
+- **THEN** `plugin.json`'s `name` SHALL equal the directory name `dialogue-colorize`, `type` SHALL be `frontend-only` (the type used by frontend-module-with-CSS plugins such as `response-notify`), and the directory SHALL contain `plugin.json`, `frontend.js`, `styles.css`, and `README.md` as Traditional Chinese user documentation
+
 ### Requirement: DOM-preserving highlight contract
 
-The plugin SHALL paint dialogue runs exclusively through the CSS Custom Highlight API (`CSS.highlights` registry + `Highlight` instances + `Range` objects). The plugin SHALL NOT mutate the DOM in any way: it SHALL NOT insert, remove, replace, or reorder elements; SHALL NOT modify text content of existing nodes; SHALL NOT call `innerHTML`, `outerHTML`, `textContent =`, `replaceWith`, or any equivalent mutation API on nodes inside the chapter container; SHALL NOT mutate `tok.content` of any `RenderToken`. The only state the plugin maintains is its own `Highlight` instances registered on `CSS.highlights` and a `WeakMap<HTMLElement, Range[]>` for cleanup bookkeeping.
+The plugin SHALL paint dialogue runs exclusively through the CSS Custom Highlight API (`CSS.highlights`, `Highlight`, `Range`). It SHALL NOT mutate the DOM: no element insertion, removal, replacement, or reordering; no text-content changes; no mutation APIs such as `innerHTML`, `outerHTML`, `textContent =`, or `replaceWith` inside the chapter container; and no mutation of any `RenderToken.content`. Its only state SHALL be its `Highlight` instances and a `WeakMap<HTMLElement, Range[]>`.
 
 #### Scenario: DOM tree is byte-identical before and after dispatch
 - **WHEN** a chapter container's DOM tree is serialised via `container.outerHTML` before and after the plugin's `chapter:dom:ready` handler runs
 - **THEN** the two serialisations SHALL be identical (no element insertions, no attribute changes, no text changes)
+- **AND** no mutation of `tok.content` of any token SHALL occur
 
 #### Scenario: Copy and paste yield original characters
 - **WHEN** a user selects a coloured dialogue run (e.g., `「你好」`) in the rendered chapter and copies it to the clipboard
@@ -39,11 +37,7 @@ The plugin SHALL paint dialogue runs exclusively through the CSS Custom Highligh
 
 ### Requirement: Frontend hook subscription
 
-The plugin's frontend module SHALL export a `register(hooks, context)` function that subscribes:
-- exactly one handler to the `chapter:dom:ready` hook stage at default priority (`100`); and
-- exactly one handler to the `chapter:dom:dispose` hook stage at default priority (`100`) that releases container-keyed range bookkeeping for the disposed container.
-
-The signature SHALL match the dispatcher used by `usePlugins.ts` (`mod.register(frontendHooks, ctx)` where the first argument is the dispatcher itself). The plugin SHALL NOT subscribe to `chapter:render:after` and SHALL NOT modify any token's `.content`.
+The plugin's frontend module SHALL export `register(hooks, context)` subscribing exactly one handler to `chapter:dom:ready` and exactly one to `chapter:dom:dispose`, both at default priority (`100`); the dispose handler SHALL release container-keyed range bookkeeping. The signature SHALL match the `usePlugins.ts` dispatcher (`mod.register(frontendHooks, ctx)`). The plugin SHALL NOT subscribe to `chapter:render:after` and SHALL NOT modify any token's `.content`.
 
 #### Scenario: Single handler registered on each correct stage
 - **WHEN** the frontend bundle loads and `usePlugins` calls `mod.register(frontendHooks, …)`
@@ -55,7 +49,7 @@ The signature SHALL match the dispatcher used by `usePlugins.ts` (`mod.register(
 
 ### Requirement: Browser-support feature detection and fallback
 
-At plugin module load time, the plugin SHALL feature-detect the CSS Custom Highlight API by checking that `globalThis.CSS` is an object with a `highlights` property AND that `globalThis.Highlight` is a constructor function. When the API is missing, the plugin's `register()` SHALL skip subscribing the handler and SHALL emit one informational log line via the `PluginRegisterContext.logger` indicating the no-op fallback is active. The plugin SHALL NOT throw, SHALL NOT block other plugins from loading, and SHALL NOT break rendering.
+At module load the plugin SHALL feature-detect the CSS Custom Highlight API, requiring `globalThis.CSS` to be an object with a `highlights` property AND `globalThis.Highlight` to be a constructor function. When the API is missing, `register()` SHALL skip subscribing and SHALL emit one informational log line via `PluginRegisterContext.logger` noting the no-op fallback is active; it SHALL NOT throw, block other plugins, or break rendering.
 
 #### Scenario: API present — handler registers
 - **WHEN** the plugin loads in a browser where `CSS.highlights` and `Highlight` are defined
@@ -67,7 +61,12 @@ At plugin module load time, the plugin SHALL feature-detect the CSS Custom Highl
 
 ### Requirement: Quote pair set, regex, and Highlight registry naming
 
-The plugin SHALL recognise exactly the following quote pairs, mapped to the listed CSS class suffix and `CSS.highlights` registry name:
+The plugin SHALL recognise exactly six quote pairs — ASCII straight, curly, guillemet, corner, corner-half, and book — each mapped to a CSS class suffix and its own `CSS.highlights` registry named `dialogue-quote-<suffix>`. For the symmetric ASCII straight pair the regex SHALL use first-quote-is-opener (`/"([^"\n]+?)"/g`); asymmetric pairs SHALL use `/<open>([^<close>\n]+?)<close>/g`. Body length MUST be ≥1, so empty pairs yield no range.
+
+#### Scenario: Quote pair table is exact
+- **WHEN** the plugin scans chapter text
+- **THEN** the recognised pairs SHALL be exactly: `"` (U+0022, ASCII straight) / `"` (U+0022) → suffix `straight`, registry `dialogue-quote-straight`; `"` (U+201C) / `"` (U+201D) → `curly`, `dialogue-quote-curly`; `«` (U+00AB) / `»` (U+00BB) → `guillemet`, `dialogue-quote-guillemet`; `「` (U+300C) / `」` (U+300D) → `corner`, `dialogue-quote-corner`; `｢` (U+FF62) / `｣` (U+FF63) → `corner-half`, `dialogue-quote-corner-half`; `《` (U+300A) / `》` (U+300B) → `book`, `dialogue-quote-book`
+- **AND** the authoritative table SHALL be:
 
 | Opener | Closer | Suffix | Registry name |
 |--------|--------|--------|---------------|
@@ -78,15 +77,13 @@ The plugin SHALL recognise exactly the following quote pairs, mapped to the list
 | `｢` (U+FF62) | `｣` (U+FF63) | `corner-half` | `dialogue-quote-corner-half` |
 | `《` (U+300A) | `》` (U+300B) | `book` | `dialogue-quote-book` |
 
-For symmetric pairs (ASCII straight only), the regex SHALL consume opener…body…closer with first-quote-is-opener convention (`/"([^"\n]+?)"/g`). For asymmetric pairs the regex SHALL be `/<open>([^<close>\n]+?)<close>/g`. Body length MUST be ≥1; empty pairs SHALL NOT produce a range. The German low quote `„` (U+201E), the white square brackets `『…』`, and any other Unicode quote not listed in the table SHALL NOT be highlighted (deferred to a future change).
-
 #### Scenario: Each supported pair produces a range under its registry name
 - **WHEN** an `html` chapter container's text contains every supported pair, e.g. `"a" "b" «c» 「d」 ｢e｣ 《f》` separated by spaces
 - **THEN** each pair SHALL contribute one `Range` to the corresponding registry (`dialogue-quote-straight` … `dialogue-quote-book`); after the handler returns, each named `Highlight` SHALL contain the expected number of ranges
 
 #### Scenario: Lone low quote produces no range
 - **WHEN** the chapter contains `„unfinished` (U+201E, no closer)
-- **THEN** no `Highlight` SHALL receive a range for that text and the original `„` SHALL render normally
+- **THEN** no `Highlight` SHALL receive a range for that text and the original `„` SHALL render normally; `『…』` and any other Unicode quote not listed in the pair table SHALL likewise not be highlighted (deferred to a future change)
 
 #### Scenario: Empty pair body produces no range
 - **WHEN** the chapter contains `「」` or `""` with no characters between opener and closer
@@ -122,15 +119,12 @@ The handler SHALL walk text nodes inside the dispatch context's `container` elem
 
 ### Requirement: Highlight registry lifecycle
 
-The plugin SHALL maintain six module-scoped `Highlight` instances (one per suffix), created lazily on first dispatch and registered exactly once with `CSS.highlights.set(name, highlight)` per name. The plugin SHALL track per-container ranges via a `WeakMap<HTMLElement, Range[]>` keyed by the dispatch context's `container`. On every `chapter:dom:ready` dispatch:
-
-1. Look up the WeakMap entry for `container`. For each previously-stored range, call `highlight.delete(range)` on the appropriate suffix's `Highlight` instance.
-2. Walk the container with the TreeWalker, compute fresh ranges using the leftmost-longest rule, and add each one to the appropriate suffix's `Highlight` via `highlight.add(range)`.
-3. Replace the WeakMap entry for `container` with the freshly-collected range list.
+The plugin SHALL keep six module-scoped `Highlight` instances (one per suffix), created lazily on first dispatch and registered exactly once via `CSS.highlights.set(name, highlight)`. It SHALL track per-container ranges in a `WeakMap<HTMLElement, Range[]>` keyed by `container`. On each `chapter:dom:ready` dispatch it SHALL delete previously stored ranges from their suffix's `Highlight`, compute fresh leftmost-longest ranges and add them, then replace the WeakMap entry with the fresh list.
 
 #### Scenario: Re-render of same container clears stale ranges
 - **WHEN** a chapter is rendered, then the user edits and cancels (causing a render-epoch bump and a fresh dispatch with a new container reference) — OR the user edits a chapter and re-saves it (causing the same container to receive new tokens)
 - **THEN** ranges from the prior dispatch SHALL be removed from the relevant `Highlight` instances before new ranges are added; the plugin SHALL NOT accumulate stale ranges that could paint detached or moved DOM positions
+- **AND** stored ranges SHALL be removed via `highlight.delete(range)` and fresh ranges added via `highlight.add(range)`
 
 #### Scenario: Multiple chapter containers coexist
 - **WHEN** the reader displays two chapters simultaneously (each with its own `ChapterContent` instance and its own dispatched `chapter:dom:ready`)
@@ -176,11 +170,7 @@ Installing or uninstalling the plugin SHALL NOT change chapter `.md` file conten
 
 ### Requirement: Color override is applied via dedicated stylesheet
 
-The plugin SHALL inject a `<style id="plugin-dialogue-color-override">` element appended to `<head>` AFTER the theme's `#theme-highlight-override` element. The injected rule SHALL target the same six `::highlight()` selectors as the theme override and set `color` to the validated `dialogueColor` value.
-
-The plugin SHALL validate `dialogueColor` via `CSS.supports("color", value)` before injecting. Invalid or empty values SHALL cause the plugin's override stylesheet to be removed, allowing the theme override to take effect (today's behaviour).
-
-The plugin MUST NOT use `!important` in its override rule; source-order precedence is sufficient because the theme's override also avoids `!important` outside its single existing usage.
+The plugin SHALL append a `<style id="plugin-dialogue-color-override">` element to `<head>` after the theme's `#theme-highlight-override`, targeting the same six `::highlight()` selectors with `color` set to the validated `dialogueColor`. It SHALL validate the value with `CSS.supports("color", value)` before injecting; invalid or empty values SHALL remove the override stylesheet so the theme override applies. The rule MUST NOT use `!important`, since source-order precedence is sufficient.
 
 #### Scenario: Valid color overrides theme
 
@@ -188,6 +178,7 @@ The plugin MUST NOT use `!important` in its override rule; source-order preceden
 - **AND** `CSS.supports("color", "#aa5500")` returns `true`
 - **THEN** the plugin injects the override stylesheet
 - **AND** dialogue quote runs paint with `#aa5500`
+- **AND** neither the injected rule nor the theme override uses `!important` outside the theme's single existing usage
 
 #### Scenario: Invalid color falls back to theme
 

@@ -42,7 +42,7 @@ The export endpoint SHALL require the same passphrase authentication enforced on
 - **THEN** the response status is `401` with an RFC 9457 Problem Details body
 
 ### Requirement: Tag stripping on export
-The exported content SHALL have all plugin-declared tags removed, including BOTH `promptStripTags` and `displayStripTags` declarations across all loaded plugin manifests. The system SHALL provide a combined accessor (e.g., `PluginManager.getCombinedStripTagPatterns()`) that merges the patterns from both fields and returns a single regex used by the export route. The existing `getStripTagPatterns()` helper (which reads only `promptStripTags`) SHALL remain unchanged so prompt-assembly behaviour is preserved.
+Exported content SHALL have all plugin-declared tags from both `promptStripTags` and `displayStripTags` across every loaded plugin manifest removed. A combined accessor (e.g., `PluginManager.getCombinedStripTagPatterns()`) SHALL merge both fields into a single regex used by the export route, while the existing `getStripTagPatterns()` helper (which reads only `promptStripTags`) SHALL remain unchanged to preserve prompt assembly.
 
 #### Scenario: Prompt-strip tags removed
 - **WHEN** a chapter contains `<thinking>inner monologue</thinking>` content (a `promptStripTags` tag)

@@ -1,7 +1,9 @@
 # template-editor Specification
 
 ## Purpose
-TBD - created by archiving change template-lint-preview. Update Purpose after archive.
+
+Provides a browser-based Template Editor for the engine system prompt, plugin prompt fragments, and lore passages — listing and reading templates, introspecting the available variable catalog, linting and previewing Vento sources against fixtures, and saving through atomic writes with backups.
+
 ## Requirements
 ### Requirement: Templates listing endpoint
 
@@ -33,7 +35,7 @@ The system SHALL provide `GET /api/templates` returning all editable / inspectab
 
 ### Requirement: Template source read endpoint
 
-The system SHALL provide `GET /api/templates/source?templatePath=<path>` returning `{ templatePath, source }` for any template kind enumerated by `GET /api/templates` (system, plugin-fragment, lore). The endpoint SHALL be read-only and SHALL apply the same path-safety rules as `PUT /api/templates`. Plugin-fragment paths SHALL be readable (so the editor can show their contents in the read-only view) even though `PUT` refuses them with `403`. For files that do not yet exist on disk the endpoint SHALL return `source: ""` (HTTP 200) rather than `404`, so the editor can offer the user a blank buffer for a not-yet-created `system.md` or lore file.
+The system SHALL provide `GET /api/templates/source?templatePath=<path>` returning `{ templatePath, source }` for any template kind enumerated by `GET /api/templates`. The endpoint SHALL be read-only and SHALL apply the same path-safety rules as `PUT /api/templates`. Plugin-fragment paths SHALL be readable even though `PUT` refuses them with `403`. Files that do not yet exist SHALL return `source: ""` with HTTP 200 rather than `404`, so the editor can offer a blank buffer.
 
 #### Scenario: Reads existing template source
 
@@ -68,13 +70,7 @@ The system SHALL provide `GET /api/templates/source?templatePath=<path>` returni
 
 ### Requirement: Variable catalog introspection endpoint
 
-The system SHALL provide `GET /api/templates/variables?kind=&series=&story=&pluginName=` returning a flat list of available template variables drawn from (a) the engine core variable set, (b) plugin `promptFragments[].variable` declarations from manifests, (c) plugin `parameters` declarations from manifests, (d) plugin `getDynamicVariables()` runtime returns, and (e) lore `lore_*` variables. The `kind` query parameter SHALL accept `system | plugin-fragment | lore | prompt-message-body`; when omitted, it defaults to `system` (back-compat with pre-existing callers). The catalog returned SHALL match what `buildVariableCatalog(kind, { series, story, pluginName })` produces for the engine's own lint pipeline. Specifically:
-
-- `kind=system` (default) and `kind=prompt-message-body`: core + plugin-fragment (manifest) + plugin-parameters + (when `series`+`story` resolve to an existing story) plugin-dynamic + lore.
-- `kind=lore`: core-lore subset only — `lore_<tag>` for every tag resolved from the supplied `series`+`story`, plus `series_name` and `story_name`. NO plugin variables, NO `user_input`/`previous_context`/`isFirstRound`/`plugin_fragments`/`chapter_number`.
-- `kind=plugin-fragment`: core + plugin-fragment + plugin-parameters + plugin-dynamic (for the named `pluginName`, when supplied).
-
-Plugin **manifest-declared** variables ((b)+(c)) SHALL always be returned for kinds `system` / `prompt-message-body` / `plugin-fragment` regardless of `series`/`story`. Plugin **runtime dynamic** variables ((d)) and lore variables ((e)) SHALL be returned ONLY when both `series` and `story` query params are provided and resolve to an existing story; otherwise those sources SHALL be omitted (catalog SHALL NOT execute `getDynamicVariables()` without context). Runtime dynamic variable collection SHALL isolate per-plugin errors: a throwing plugin SHALL produce a `warnings[]` entry naming the plugin and SHALL NOT prevent the catalog from returning.
+The system SHALL provide `GET /api/templates/variables?kind=&series=&story=&pluginName=` returning a list of variables from the engine core set, plugin manifest `promptFragments[].variable` and `parameters` declarations, plugin `getDynamicVariables()` returns, and lore `lore_*` variables. `kind` SHALL accept `system | plugin-fragment | lore | prompt-message-body` and SHALL default to `system`. The catalog SHALL match `buildVariableCatalog(kind, { series, story, pluginName })`.
 
 #### Scenario: Returns merged catalog with source attribution
 
@@ -85,12 +81,9 @@ Plugin **manifest-declared** variables ((b)+(c)) SHALL always be returned for ki
 - **AND** core variables (`previous_context`, `user_input`, `isFirstRound`, `series_name`, `story_name`, `chapter_number`, `plugin_fragments`) appear with `source: "core"`
 - **AND** lore variables `lore_<tag>` appear with `source: "lore"`
 
-#### Scenario: Returns manifest-only catalog without series
+### Requirement: Variable catalog composition per kind
 
-- **WHEN** the caller `GET /api/templates/variables` without `series`/`story` params
-- **THEN** the response contains core + plugin-fragment (manifest) + plugin-parameters entries
-- **AND** does NOT include `plugin-dynamic` runtime entries
-- **AND** does NOT include lore entries
+The catalog SHALL be composed per `kind`. `system` and `prompt-message-body` return core, plugin-fragment, plugin-parameter, plugin-dynamic and lore entries; `lore` returns only `lore_<tag>` plus `series_name` and `story_name`; `plugin-fragment` returns core, plugin-fragment, plugin-parameter and plugin-dynamic entries. The `lore` kind SHALL exclude plugin and engine message variables.
 
 #### Scenario: kind=lore returns the restricted lore catalog
 
@@ -105,6 +98,17 @@ Plugin **manifest-declared** variables ((b)+(c)) SHALL always be returned for ki
 - **WHEN** the caller `GET /api/templates/variables?kind=prompt-message-body&series=demo&story=intro`
 - **THEN** the response `variables[]` matches what `kind=system` would return for the same `series`/`story`
 
+### Requirement: Variable catalog context gating and error isolation
+
+Manifest-declared variables SHALL always be returned for kinds `system`, `prompt-message-body`, and `plugin-fragment`. Plugin runtime dynamic variables and lore variables SHALL be returned only when both `series` and `story` are supplied and resolve to an existing story; otherwise the catalog SHALL omit them and SHALL NOT execute `getDynamicVariables()` without context. Per-plugin errors SHALL be isolated: a throwing plugin SHALL add a `warnings[]` entry naming it without blocking the catalog.
+
+#### Scenario: Returns manifest-only catalog without series
+
+- **WHEN** the caller `GET /api/templates/variables` without `series`/`story` params
+- **THEN** the response contains core + plugin-fragment (manifest) + plugin-parameters entries
+- **AND** does NOT include `plugin-dynamic` runtime entries
+- **AND** does NOT include lore entries
+
 #### Scenario: Throwing plugin does not block catalog
 
 - **GIVEN** plugin A's `getDynamicVariables()` throws
@@ -114,12 +118,7 @@ Plugin **manifest-declared** variables ((b)+(c)) SHALL always be returned for ki
 
 ### Requirement: Template lint endpoint
 
-The system SHALL provide `POST /api/templates/lint` accepting EITHER of two request shapes:
-
-1. **Path-form**: `{ templatePath, source, series?, story? }` — used by the Template Editor page for templates that live on disk (system.md, plugin fragments, lore files). `templatePath` is parsed by `parseTemplatePath()`; the lint kind is inferred from the path prefix.
-2. **Source-form**: `{ kind, source, series?, story?, scope?, role?, pluginName? }` — used by hosts that mount the shared editor on virtual / in-memory content (prompt-editor message cards, lore drafts). The route SHALL skip `parseTemplatePath` entirely when `templatePath` is absent. The `kind` field SHALL be one of `system | plugin-fragment | lore | prompt-message-body`. For `kind=lore`, `scope` SHALL be `global | series | story` and `series`/`story` SHALL be provided as the scope requires. For `kind=plugin-fragment`, `pluginName` SHALL be provided. For `kind=prompt-message-body`, `role` SHALL be one of `system | user | assistant` and the lint pipeline SHALL synthesize a parse buffer equal to `{{ message "<role>" }}\n${source}\n{{ /message }}` before invoking `ventoEnv.compile()`. Diagnostics whose offset falls inside the synthetic wrapper SHALL be dropped from the response, and all remaining diagnostics SHALL have their line/column offsets translated back so they reference positions in the original user-supplied `source` (not the wrapped buffer).
-
-Both shapes return the same `diagnostics: Diagnostic[]` payload. Each diagnostic has `{ ruleId, severity, line, column, message }`. The lint pipeline SHALL parse the template via `ventoEnv.compile()` and SHALL NOT execute (`runString`) the template.
+The system SHALL provide `POST /api/templates/lint` accepting either a path-form body `{ templatePath, source, series?, story? }`, where `parseTemplatePath()` parses `templatePath` and the lint kind follows its prefix, or a source-form body `{ kind, source, series?, story?, scope?, role?, pluginName? }` for in-memory content. Both shapes SHALL return identical `diagnostics: Diagnostic[]` of `{ ruleId, severity, line, column, message }`.
 
 #### Scenario: Returns parse error for malformed template
 
@@ -149,6 +148,21 @@ Both shapes return the same `diagnostics: Diagnostic[]` payload. Each diagnostic
 - **WHEN** the source exceeds 500,000 characters
 - **THEN** `diagnostics[]` contains a single `vento.long-template` error and no parse is attempted
 
+#### Scenario: Source-form lint needs no template path
+
+- **WHEN** the caller posts `{ kind: "system", source: "{{ user_input }}" }` without `templatePath`
+- **THEN** the route SHALL NOT call `parseTemplatePath` and SHALL lint `source` against the source-form catalog
+
+#### Scenario: prompt-message-body lint synthesizes the message wrapper
+
+- **WHEN** the caller posts `{ kind: "prompt-message-body", role: "system", source }`
+- **THEN** the backend SHALL synthesize a parse buffer equal to `{{ message "<role>" }}\n${source}\n{{ /message }}` before invoking `ventoEnv.compile()`
+- **AND** diagnostics originating inside that wrapper SHALL be dropped, with the remaining offsets translated back to the original `source`
+
+### Requirement: Source-form lint kinds and message wrapping
+
+`kind` SHALL be `system | plugin-fragment | lore | prompt-message-body`. `kind=lore` SHALL require `scope` of `global | series | story` with `series`/`story` supplied as the scope requires; `kind=plugin-fragment` SHALL require `pluginName`; `kind=prompt-message-body` SHALL require `role` of `system | user | assistant` and lint a buffer wrapped in `{{ message "<role>" }}`. Wrapper-interior diagnostics SHALL be dropped and remaining offsets translated back to the original `source`.
+
 #### Scenario: Source-form lint with kind=lore uses the lore catalog
 
 - **GIVEN** the story `demo/intro` resolves lore tags `character` only
@@ -168,20 +182,32 @@ Both shapes return the same `diagnostics: Diagnostic[]` payload. Each diagnostic
 - **THEN** the response status is `400`
 - **AND** the error body identifies the missing `role` field
 
+#### Scenario: Diagnostics inside the synthetic wrapper are dropped
+
+- **WHEN** a `kind=prompt-message-body` lint produces a diagnostic whose offset lies inside the injected `{{ message "<role>" }}` wrapper
+- **THEN** that diagnostic SHALL be omitted from the response
+- **AND** every diagnostic returned SHALL have line/column positions referencing the original user-supplied `source`
+
+### Requirement: Lint compiles without executing templates
+
+The lint pipeline SHALL parse the template via `ventoEnv.compile()` and SHALL NOT execute it with `runString()`.
+
+#### Scenario: Linting never runs the template
+
+- **WHEN** a template is linted through `POST /api/templates/lint`
+- **THEN** the pipeline SHALL compile it with `ventoEnv.compile()`
+- **AND** SHALL NOT invoke `runString()` on it
+
 ### Requirement: Template preview endpoint with three fixture modes
 
-The system SHALL provide `POST /api/templates/preview` accepting `{ templatePath, source, fixture: "default" | "current" | object, series?, story? }` and returning a discriminated-union response:
-
-- For `templatePath === "system.md"` (or overrides): `{ kind: "messages", messages, variables, ventoError?, fixtureUsed }` — full system prompt rendered to `messages[]`.
-- For `templatePath` beginning with `plugin:` or `lore:`: `{ kind: "markdown", content, variables, ventoError?, fixtureUsed }` — the fragment rendered as a standalone Vento string (no message-tag composition, no `no-user-message` enforcement).
-
-The `default` and inline (object) fixture modes SHALL execute pure-Vento rendering without contacting `pluginManager`, `storyDir`, or `PLAYGROUND_DIR`. The `current` mode SHALL reuse the existing `buildPromptFromStory()` pipeline for `system.md`, or render the fragment in isolation with the live first-pass lore snapshot for `lore:` paths.
+The system SHALL provide `POST /api/templates/preview` accepting `{ templatePath, source, fixture: "default" | "current" | object, series?, story? }`. `system.md` paths (or overrides) SHALL return `{ kind: "messages", messages, variables, ventoError?, fixtureUsed }`; `plugin:` and `lore:` paths SHALL return `{ kind: "markdown", content, variables, ventoError?, fixtureUsed }`, the fragment rendered standalone as Vento with no message-tag composition and no `no-user-message` enforcement.
 
 #### Scenario: system.md default fixture renders messages without IO
 
 - **GIVEN** the engine's bundled `writer/fixtures/template-preview.json` exists
 - **WHEN** the caller posts `{ source: "{{ message \"user\" }}{{ user_input }}{{ /message }}", fixture: "default", templatePath: "system.md" }`
 - **THEN** the response `kind` is `"messages"`
+- **AND** the `messages` shape SHALL be selected for `templatePath === "system.md"` (or overrides), rendering the full system prompt into `messages[]`
 - **AND** `messages[]` contains at least one entry with role and content
 - **AND** the server log shows no filesystem reads under `playground/` or plugin directories
 
@@ -198,6 +224,10 @@ The `default` and inline (object) fixture modes SHALL execute pure-Vento renderi
 - **WHEN** the caller posts `{ source, fixture: "default", templatePath: "lore:series:demo:characters/alice.md" }`
 - **THEN** the response `kind` is `"markdown"`
 - **AND** `content` is the rendered passage body
+
+### Requirement: Preview fixture resolution modes
+
+The `default` and inline (object) fixture modes SHALL render through pure Vento without contacting `pluginManager`, `storyDir`, or `PLAYGROUND_DIR`. The `current` mode SHALL reuse the existing `buildPromptFromStory()` pipeline for `system.md`, and for `lore:` paths SHALL render the fragment in isolation using the live first-pass lore snapshot.
 
 #### Scenario: Inline fixture accepts user JSON override
 
@@ -349,16 +379,7 @@ The engine SHALL expose `isPathContained(base: string, candidate: string): boole
 
 ### Requirement: Vento editor is a shared, reusable component
 
-The CodeMirror 6 Vento editor previously bundled inline as `reader-src/src/components/TemplateEditor.vue` SHALL be exposed as a standalone, prop-driven Vue component at `reader-src/src/components/VentoCodeEditor.vue`. The component SHALL be the single source of truth for the Vento editing experience and SHALL be consumed by every page that edits Vento content — `/settings/template-editor` (via `TemplateEditorPage.vue`), `/settings/prompt-editor` (via `PromptEditorMessageCard.vue`), and `/settings/lore` (via `lore/LoreEditor.vue`).
-
-The component's external surface SHALL include:
-
-- **Inputs** (props): `source: string`, `templatePath?: string` (real on-disk path for the Template Editor page; omitted by host sites that use the source-form lint request), `variables: VariableEntry[]`, `readOnly?: boolean`, `series?: string`, `story?: string`, `minLines?: number` (default `3`), `maxLines?: number` (default `30`), `enableSaveShortcut?: boolean` (default `false`).
-- **Outputs** (emits): `update:source` (string payload of the current buffer), `lint` (array of `Diagnostic` payloads), `save-request` (no payload, emitted on `Mod-s` ONLY when `enableSaveShortcut` is `true`).
-- **Exposed methods** (via `defineExpose`): `focus(): void`, `insertAtCursor(text: string): void`. The component SHALL NOT expose the raw `EditorView` or any other CodeMirror internal — hosts mutate the buffer only through these narrow methods.
-- **Behaviour**: Vento language support, autocomplete via `ventoCompletions`, hover docs, lint diagnostics (using either `{ templatePath, source }` when `templatePath` is provided OR the source-form `{ kind, source, ... }` request otherwise), the theme-reactive `ventoHighlightStyle`, the theme-tokenised gutter styles, and a `Mod-s` keymap that is enabled only when `enableSaveShortcut` is `true`. Editor host `<div>` height SHALL be `min(content-line-count, maxLines)` lines with `min-height` of `minLines` lines; content beyond `maxLines` scrolls inside the editor. No file-tree, preview modal, save toolbar, or page chrome SHALL live inside this component — those belong to host pages.
-
-The original `TemplateEditor.vue` file MAY be renamed in place to `VentoCodeEditor.vue`. `TemplateEditorPage.vue` SHALL be updated to import the renamed component; no behaviour observable through the `template-editor` capability's other requirements changes as a result.
+The CodeMirror 6 Vento editor previously inline as `reader-src/src/components/TemplateEditor.vue` SHALL be exposed as a standalone, prop-driven Vue component at `reader-src/src/components/VentoCodeEditor.vue`. It SHALL be the single source of truth for Vento editing, consumed by every Vento-editing page: `/settings/template-editor` (via `TemplateEditorPage.vue`), `/settings/prompt-editor` (via `PromptEditorMessageCard.vue`), and `/settings/lore` (via `lore/LoreEditor.vue`).
 
 #### Scenario: Three call sites import the same component
 
@@ -366,12 +387,24 @@ The original `TemplateEditor.vue` file MAY be renamed in place to `VentoCodeEdit
 - **THEN** the matches include `TemplateEditorPage.vue`, `PromptEditorMessageCard.vue`, and `lore/LoreEditor.vue`
 - **AND** no other Vue Single File Component in `reader-src/src/components/` constructs its own `EditorView` from `@codemirror/view` to host Vento content
 
+### Requirement: Vento editor component surface
+
+The component SHALL accept props `source: string`, `templatePath?: string` (on-disk only), `variables: VariableEntry[]`, `readOnly?: boolean`, `series?: string`, `story?: string`, `minLines?: number` (default `3`), `maxLines?: number` (default `30`), and `enableSaveShortcut?: boolean` (default `false`). It SHALL emit `update:source`, `lint` (`Diagnostic[]`), and `save-request` (empty, on `Mod-s` with `enableSaveShortcut`). `defineExpose` SHALL expose only `focus()` and `insertAtCursor(text)`.
+
 #### Scenario: Component is prop-driven and emits update:source
 
 - **GIVEN** a host mounts `<VentoCodeEditor :source="value" template-path="..." :variables="[]" @update:source="(v) => value = v" />`
 - **WHEN** the user types `hello`
 - **THEN** the host's `value` ref SHALL update to `"hello"`
 - **AND** the component SHALL emit one `lint` event after the debounced lint completes
+- **AND** the component SHALL NOT expose the raw `EditorView` or any other CodeMirror internal
+- **AND** the emitted surface SHALL be `update:source` (string payload of the current buffer), `lint` (array of `Diagnostic` payloads), `save-request` (no payload, emitted on `Mod-s` ONLY when `enableSaveShortcut` is `true`)
+
+#### Scenario: Lint request adapts to templatePath presence
+
+- **WHEN** the shared component issues a lint request
+- **THEN** it SHALL send `{ templatePath, source }` when `templatePath` is provided
+- **AND** it SHALL send the source-form `{ kind, source, ... }` request otherwise
 
 #### Scenario: readOnly prop disables editing
 
@@ -398,12 +431,9 @@ The original `TemplateEditor.vue` file MAY be renamed in place to `VentoCodeEdit
 - **WHEN** the user presses `Mod-s` while the editor has focus
 - **THEN** the editor SHALL emit `save-request` exactly once and call `preventDefault` on the key event
 
-#### Scenario: maxLines triggers internal scrolling
+### Requirement: Vento editor editing behaviour
 
-- **GIVEN** `<VentoCodeEditor ... :max-lines="10" />`
-- **WHEN** the editor renders source containing 30 newline-separated lines
-- **THEN** the editor host `<div>` SHALL have a height equivalent to 10 lines
-- **AND** the additional 20 lines SHALL be reachable via the editor's internal scrollbar
+The component SHALL provide Vento language support, autocomplete via `ventoCompletions`, hover docs, lint diagnostics (using `{ templatePath, source }` when `templatePath` is provided and the source-form body otherwise), the theme-reactive `ventoHighlightStyle`, theme-tokenised gutter styles, and a `Mod-s` keymap enabled only when `enableSaveShortcut` is `true`.
 
 #### Scenario: Theme switch retints highlight and gutters live
 
@@ -412,20 +442,26 @@ The original `TemplateEditor.vue` file MAY be renamed in place to `VentoCodeEdit
 - **THEN** the Vento token colours SHALL re-resolve to the new theme's CSS variables WITHOUT remounting the EditorView or swapping a CodeMirror Compartment
 - **AND** the gutter (`.cm-gutters`), active-line gutter, and line-number cells SHALL update to the new theme tokens
 
+### Requirement: Vento editor sizing and chrome boundaries
+
+The editor host `<div>` SHALL be `min(content-line-count, maxLines)` lines tall with a `min-height` of `minLines` lines, content beyond `maxLines` scrolling inside the editor. No file-tree, preview modal, save toolbar, or page chrome SHALL live inside this component — those belong to host pages. `TemplateEditor.vue` MAY be renamed in place to `VentoCodeEditor.vue`, with `TemplateEditorPage.vue` importing the renamed component and no observable behaviour change elsewhere in this capability.
+
+#### Scenario: maxLines triggers internal scrolling
+
+- **GIVEN** `<VentoCodeEditor ... :max-lines="10" />`
+- **WHEN** the editor renders source containing 30 newline-separated lines
+- **THEN** the editor host `<div>` SHALL have a height equivalent to 10 lines
+- **AND** the additional 20 lines SHALL be reachable via the editor's internal scrollbar
+
 ### Requirement: Lore template paths SHALL be `.md`-only with no dotfile or empty segments
 
-`parseTemplatePath()` SHALL reject any `lore:<scope>[:<series>[:<story>]]:<rel>` template path whose `<rel>` portion:
-
-- Does not end (case-insensitively) in `.md`, OR
-- Contains any empty segment after splitting on `/`, OR
-- Contains any segment whose first character is `.` (dotfile segment, at any depth).
-
-A rejected path SHALL produce an HTTP `400` response from any endpoint that consumes the parsed path (`GET /api/templates/source`, `PUT /api/templates`, `POST /api/templates/preview`, `POST /api/templates/lint`). This closes the audit-core F-1 arbitrary-extension-write primitive under `playground/_lore/`.
+`parseTemplatePath()` SHALL reject any `lore:<scope>[:<series>[:<story>]]:<rel>` path whose `<rel>` does not end (case-insensitively) in `.md`, contains an empty segment after splitting on `/`, or contains any segment whose first character is `.` (dotfile, at any depth). A rejected path SHALL produce HTTP `400` from every endpoint consuming the parsed path (`GET /api/templates/source`, `PUT /api/templates`, `POST /api/templates/preview`, `POST /api/templates/lint`).
 
 #### Scenario: Lore path with non-`.md` extension rejected
 
 - **WHEN** the caller `GET /api/templates/source?templatePath=lore:global:foo.html`
 - **THEN** the response status is `400`
+- **AND** this SHALL close the audit-core F-1 arbitrary-extension-write primitive under `playground/_lore/`
 
 #### Scenario: Lore path with `.md` extension accepted
 
@@ -445,11 +481,7 @@ A rejected path SHALL produce an HTTP `400` response from any endpoint that cons
 
 ### Requirement: Plugin-fragment template paths SHALL reject script-y and markup extensions
 
-`resolveTemplatePath()` SHALL reject any `plugin:<name>:<rel>` template path whose `<rel>` portion either ends (case-insensitively) in one of `.js`, `.mjs`, `.cjs`, `.html`, `.htm`, `.svg`, OR — after stripping any leading `./` segments — contains any path segment whose first character is `.`, OR contains any path segment equal to `..`. Rejection SHALL result in HTTP `400` from the consuming endpoint. This is defense-in-depth: the `PUT /api/templates` route already refuses plugin-fragment writes with `403`, but the GET surface is read-allowed and the constraint prevents the editor from inadvertently exposing executable assets or traversing outside the plugin directory through the template channel.
-
-The reject list SHALL NOT block other extensions (e.g. `.md`, `.vento`, `.txt`) that plugin authors legitimately use for fragments.
-
-Plugin-fragment relative paths in `promptFragments[].file` MAY use a leading `./` prefix per the Node.js relative-import convention, matching the examples documented in `docs/plugin-system/overview.md` and `docs/prompt-template/overview.md`. The resolver SHALL normalize any number of leading `./` segments off the relative path before applying the dotfile-segment rejection, so that `./snippet.md` is accepted as equivalent to `snippet.md`. The `..` rejection SHALL be a segment-equals check (a path segment whose entire value is `..`), not a substring check, so legitimate file names containing two consecutive dots (e.g. `foo..bar.md`) are not falsely rejected; the post-resolution `isPathContained()` check remains the authoritative guard against directory escape.
+`resolveTemplatePath()` SHALL reject any `plugin:<name>:<rel>` template path whose `<rel>` ends (case-insensitively) in `.js`, `.mjs`, `.cjs`, `.html`, `.htm`, or `.svg`, or — after stripping leading `./` segments — contains any segment whose first character is `.` or any segment equal to `..`. Rejection SHALL yield HTTP `400` from the consuming endpoint. The reject list SHALL NOT block other extensions such as `.md`, `.vento`, or `.txt`.
 
 #### Scenario: Plugin-fragment path with `.js` extension rejected
 
@@ -471,6 +503,16 @@ Plugin-fragment relative paths in `promptFragments[].file` MAY use a leading `./
 
 - **WHEN** the caller `GET /api/templates/source?templatePath=plugin:thinking:.secret/think.md`
 - **THEN** the response status is `400`
+
+#### Scenario: Plugin-fragment rejection is defense-in-depth
+
+- **WHEN** a `PUT /api/templates` targets a plugin-fragment path
+- **THEN** the write route SHALL refuse it with `403`
+- **AND** the read surface SHALL additionally enforce the extension and segment rules so the editor cannot expose executable assets or traverse outside the plugin directory through the template channel
+
+### Requirement: Plugin-fragment path normalisation
+
+`promptFragments[].file` MAY use a leading `./` prefix per Node's relative-import convention documented in `docs/plugin-system/overview.md` and `docs/prompt-template/overview.md`; the resolver SHALL normalise any number of leading `./` segments so `./snippet.md` equals `snippet.md`. The `..` rejection SHALL be a segment-equals check, not a substring check, so `foo..bar.md` is accepted; the post-resolution `isPathContained()` check SHALL remain the authoritative guard against directory escape.
 
 #### Scenario: Plugin-fragment path with leading ./ accepted
 
@@ -534,12 +576,13 @@ Plugin-fragment relative paths in `promptFragments[].file` MAY use a leading `./
 
 ### Requirement: TemplateApiError unified onto ApiError
 
-The template REST client (`reader-src/src/lib/template-api.ts`) SHALL route its error handling through the shared `ApiError`. `TemplateApiError` SHALL be a subclass of `ApiError` (or, when its fields align 1:1 and no consumer constructs a separate instance to test `instanceof TemplateApiError`, an alias of `ApiError`), preserving every consumer-visible public field name it exposes today. Template calls SHALL use the default-throwing `apiFetch` (no `throwOnError: false` opt-out) so non-2xx responses surface as `ApiError`/`TemplateApiError` instances, and the bespoke `parseError` helper SHALL be deleted. Template-editor consumers that catch template errors SHALL continue to work unchanged.
+The template REST client (`reader-src/src/lib/template-api.ts`) SHALL route error handling through the shared `ApiError`: `TemplateApiError` SHALL be a subclass of `ApiError` (or an alias when its fields align 1:1 and no consumer constructs a separate instance to test `instanceof`), preserving every public field name. Template calls SHALL use the default-throwing `apiFetch` (no `throwOnError: false`) and the bespoke `parseError` helper SHALL be deleted.
 
 #### Scenario: Template error surfaces as a structured error
 
 - **WHEN** a template REST call receives a non-2xx RFC 9457 response
 - **THEN** it SHALL throw a `TemplateApiError` (a subclass or alias of `ApiError`) carrying `status`, `type`, and a `detail`-first `message`, with its existing public field names preserved
+- **AND** the alias form SHALL be used when its fields align 1:1 and no consumer constructs a separate instance to test `instanceof TemplateApiError`
 
 #### Scenario: Existing template-editor catch sites keep working
 

@@ -8,13 +8,7 @@ Defines the HTTP contract that gates the wildcard `GET /plugins/:plugin/:path{.+
 
 ### Requirement: Plugin asset allowlist enforcement on the wildcard `.js` route
 
-The server SHALL expose `GET /plugins/:plugin/:path{.+\.js}` to serve plugin-provided `.js` assets to the SPA. A request SHALL be served **only if** the requested path appears in the per-plugin allowlist returned by `PluginManager.getPluginAllowedJsFiles(name)`, which is the normalized union of `manifest.frontendModule` and each entry validated from `manifest.frontendImports`. Any other request SHALL return `404 Not Found`. The allowlist comparison SHALL be performed before any filesystem access (no `Deno.stat` / `Deno.realPath` call on rejected requests).
-
-The wildcard `.js` route SHALL be registered **after** the existing `/plugins/_shared/*` shared-utility route so that the more-specific shared route is matched first. A request to `/plugins/_shared/<file>` SHALL be handled by the shared route under its own containment + `.js` checks and SHALL NOT be subjected to a per-plugin manifest allowlist (no plugin named `_shared` exists).
-
-The route SHALL reject — before normalization — any request path containing a literal backslash (`\`). This prevents a normalization-mismatch bypass where an allowlist entry stored in slash form (`dir/helper.js`) appears to match a request that resolves to a literal `dir\helper.js` filename on POSIX.
-
-After the allowlist gate passes, the route SHALL continue to enforce: dotfile segment rejection, plugin-directory containment via raw `String.startsWith(pluginDir + SEP)`, and symlink-safe containment via `Deno.realPath()`. The response Content-Type SHALL be `application/javascript`.
+The server SHALL expose `GET /plugins/:plugin/:path{.+\.js}` to serve plugin `.js` assets. A request SHALL be served only when its path appears in `PluginManager.getPluginAllowedJsFiles(name)`; every other request SHALL return `404`. The route SHALL be registered after `/plugins/_shared/*`, and SHALL reject, before normalization, any path containing a literal backslash. After the allowlist gate it SHALL enforce dotfile-segment rejection and raw plus symlink-resolved plugin-directory containment.
 
 #### Scenario: Declared frontendModule is served
 
@@ -33,11 +27,13 @@ After the allowlist gate passes, the route SHALL continue to enforce: dotfile se
 - **GIVEN** a plugin `acme` whose manifest declares only `frontendModule: "ui.js"`, **and** an additional file `dropped.js` physically exists inside the plugin directory
 - **WHEN** any client requests `GET /plugins/acme/dropped.js`
 - **THEN** the server SHALL respond `404` and SHALL NOT read the file from disk
+- **AND** the allowlist comparison SHALL occur before any filesystem access (no `Deno.stat` / `Deno.realPath` call for rejected requests)
 
 #### Scenario: Request with backslash is rejected outright
 
 - **WHEN** a client requests `GET /plugins/acme/dir%5Chelper.js` (decoded path contains `\`)
 - **THEN** the server SHALL respond `404` regardless of the allowlist contents or filesystem state
+- **AND** this SHALL prevent a normalization-mismatch bypass where an allowlist entry stored in slash form (`dir/helper.js`) appears to match a request that resolves to a literal `dir\helper.js` filename on POSIX
 
 #### Scenario: Dotfile segments are rejected
 
@@ -48,6 +44,14 @@ After the allowlist gate passes, the route SHALL continue to enforce: dotfile se
 
 - **WHEN** a client requests `GET /plugins/acme/../../etc/passwd.js`
 - **THEN** the server SHALL respond `404` and SHALL NOT read any file outside the plugin directory
+- **AND** the containment check SHALL use raw `String.startsWith(pluginDir + SEP)` on the request path
+
+#### Scenario: Symlink escaping the plugin directory is rejected
+
+- **GIVEN** a declared asset path inside the plugin directory is a symlink whose `Deno.realPath()` resolves outside that directory
+- **WHEN** a client requests that asset
+- **THEN** the server SHALL respond `404`
+- **AND** SHALL NOT serve content from the symlink target
 
 #### Scenario: Unknown plugin name is rejected
 
@@ -60,6 +64,8 @@ After the allowlist gate passes, the route SHALL continue to enforce: dotfile se
 - **WHEN** the SPA requests `GET /plugins/_shared/utils.js`
 - **THEN** the request SHALL be handled by the `_shared` route, not by the per-plugin wildcard allowlist route
 - **AND** the response SHALL preserve the existing shared-module containment and `.js` checks
+- **AND** it SHALL NOT be subjected to a per-plugin manifest allowlist, because no plugin named `_shared` exists
+- **AND** a request to `/plugins/_shared/<file>` SHALL be handled by the shared route under its own containment and `.js` checks
 
 #### Scenario: URL-encoded traversal is rejected before disk access
 
@@ -69,19 +75,7 @@ After the allowlist gate passes, the route SHALL continue to enforce: dotfile se
 
 ### Requirement: `frontendImports` entry validation
 
-The `PluginManager.init()` flow SHALL invoke a dedicated `validateFrontendImports(manifest, pluginDir)` validator that ingests `manifest.frontendImports` and returns the validated, normalized, deduplicated list of relative paths (forward slashes, no leading `./`). Each entry SHALL be subjected to syntactic and filesystem checks; failed entries SHALL be logged with `log.warn` and dropped without aborting the plugin load.
-
-Entries SHALL be rejected when any of the following hold:
-- The entry is not a non-empty string.
-- The entry does not end (case-insensitively) in `.js`.
-- The entry is an absolute path (`isAbsolute(entry)`).
-- The entry contains a `..` segment under either `/` or `\` separators.
-- The entry contains any of `\`, `#`, `?`, `%`.
-- After normalization, any segment begins with `.` (dotfile / traversal artefact).
-- After resolution, the path is not contained within the plugin directory (`isPathContained` returns `false`).
-- The file does not exist on disk, is not a regular file, or its `realPath` lies outside the plugin directory's `realPath`.
-
-Duplicate entries (those that resolve to the same absolute path) SHALL be silently collapsed.
+`PluginManager.init()` SHALL invoke `validateFrontendImports(manifest, pluginDir)`, which returns the validated, normalized, deduplicated list of relative paths (forward slashes, no leading `./`). Failed entries SHALL be logged with `log.warn` and dropped without aborting the plugin load, and duplicates resolving to the same absolute path SHALL be silently collapsed. Every returned entry SHALL have passed syntactic and filesystem checks.
 
 #### Scenario: Non-.js entry rejected
 
@@ -89,11 +83,43 @@ Duplicate entries (those that resolve to the same absolute path) SHALL be silent
 - **WHEN** `validateFrontendImports` runs
 - **THEN** the validator SHALL emit `log.warn` and the returned list SHALL NOT contain `helper.txt`
 
+#### Scenario: Syntactically invalid entries are rejected
+
+- **GIVEN** a manifest with `frontendImports: ["", 42, "/etc/evil.js", "a\\\\b.js", "a#b.js", "a?b.js", "a%b.js", ".hidden.js", "sub/../escape.js"]`
+- **WHEN** `validateFrontendImports` runs
+- **THEN** the returned list SHALL be empty
+- **AND** the validator SHALL emit `log.warn` for each dropped entry without aborting the plugin load
+
+#### Scenario: Upper-case .JS suffix is accepted
+
+- **GIVEN** a manifest with `frontendImports: ["HELPER.JS"]` and that file exists as a regular file inside the plugin directory
+- **WHEN** `validateFrontendImports` runs
+- **THEN** the `.js` suffix check SHALL pass case-insensitively and the returned list SHALL contain `"HELPER.JS"`
+
+#### Scenario: Missing or non-regular files are rejected
+
+- **GIVEN** a manifest with `frontendImports: ["missing.js", "subdir"]` where `missing.js` does not exist and `subdir` is a directory
+- **WHEN** `validateFrontendImports` runs
+- **THEN** both entries SHALL be dropped and each SHALL emit `log.warn`
+
+#### Scenario: Duplicate entries collapse
+
+- **GIVEN** a manifest with `frontendImports: ["./a.js", "a.js"]` and the file exists inside the plugin directory
+- **WHEN** `validateFrontendImports` runs
+- **THEN** the returned list SHALL contain exactly one `"a.js"`
+
 #### Scenario: Traversal entry rejected
 
 - **GIVEN** a manifest with `frontendImports: ["../escape.js"]`
 - **WHEN** `validateFrontendImports` runs
 - **THEN** the returned list SHALL be empty
+
+#### Scenario: Absolute path entry is rejected
+
+- **GIVEN** a manifest with `frontendImports: ["/etc/evil.js"]`
+- **WHEN** `validateFrontendImports` runs
+- **THEN** the entry SHALL be rejected because it is an absolute path (`isAbsolute(entry)`)
+- **AND** the validator SHALL emit `log.warn` and drop the entry
 
 #### Scenario: Symlink to outside the plugin directory rejected
 

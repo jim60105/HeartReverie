@@ -21,7 +21,7 @@ The `HeartReverie/docs/` directory SHALL contain a runnable docsify site compose
 
 ### Requirement: index.html SHALL load docsify and its plugins from a CDN with exact-version pins and subresource integrity
 
-The `docs/index.html` file SHALL load `docsify` (version range `4.x`, pinned to an **exact `MAJOR.MINOR.PATCH` version**) and the plugins `search`, `docsify-copy-code`, and `docsify-pagination`, plus the Prism language components for `markdown`, `bash`, `json`, `typescript`, and `yaml`, from `https://cdn.jsdelivr.net/npm/...` URLs that contain a `@MAJOR.MINOR.PATCH` version specifier. URLs SHALL NOT use a partial range (`@4`) or `@latest`. Every external `<script>` and `<link>` tag SHALL carry an `integrity="sha384-..."` Subresource Integrity attribute and `crossorigin="anonymous"`.
+The `docs/index.html` file SHALL load `docsify` and the plugins `search`, `docsify-copy-code`, and `docsify-pagination`, plus the Prism language components for `markdown`, `bash`, `json`, `typescript`, and `yaml`, from `https://cdn.jsdelivr.net/npm/...` URLs pinned to an exact `MAJOR.MINOR.PATCH` version — never a partial range like `@4` or `@latest`. Every external `<script>` and `<link>` tag SHALL carry `integrity="sha384-..."` and `crossorigin="anonymous"`.
 
 #### Scenario: All external resources carry SRI hashes
 - **WHEN** an auditor inspects every `<script src="https://...">` and `<link href="https://...">` tag in `docs/index.html`
@@ -30,10 +30,12 @@ The `docs/index.html` file SHALL load `docsify` (version range `4.x`, pinned to 
 #### Scenario: Exact-version pin (not a range)
 - **WHEN** an auditor inspects every CDN URL in `docs/index.html`
 - **THEN** each URL SHALL match the regex `@\d+\.\d+\.\d+(/|$)` (an exact `MAJOR.MINOR.PATCH` version), and SHALL NOT contain `@latest`, nor a bare major like `@4/` without minor and patch components
+- **AND** the canonical version notation SHALL be written as `@MAJOR.MINOR.PATCH`
+- **AND** the file SHALL NOT use floating ranges such as `4.x`
 
 ### Requirement: index.html SHALL configure docsify with the project-specific options
 
-The `docs/index.html` SHALL declare a global `window.$docsify` configuration with at least the following keys and values: `name: 'HeartReverie 浮心夜夢'`, `repo: 'https://github.com/jim60105/HeartReverie'`, `loadSidebar: true`, `loadNavbar: true`, `coverpage: true`, `auto2top: true`, `subMaxLevel: 3`. The configuration SHALL also enable the `search`, `pagination`, and `copyCode` plugins with zh-Hant UI strings ("搜尋文件…", "找不到結果", "上一頁", "下一頁", "複製", "已複製"). The `<html>` tag SHALL declare `lang="zh-Hant"`.
+The `docs/index.html` SHALL declare a global `window.$docsify` configuration with at least `name: 'HeartReverie 浮心夜夢'`, `repo: 'https://github.com/jim60105/HeartReverie'`, `loadSidebar: true`, `loadNavbar: true`, `coverpage: true`, `auto2top: true`, and `subMaxLevel: 3`. It SHALL enable the `search`, `pagination`, and `copyCode` plugins with zh-Hant UI strings, and the `<html>` tag SHALL declare `lang="zh-Hant"`.
 
 #### Scenario: Sidebar, navbar, and coverpage are enabled
 - **WHEN** a reader opens the site
@@ -42,6 +44,12 @@ The `docs/index.html` SHALL declare a global `window.$docsify` configuration wit
 #### Scenario: Search box uses Chinese placeholder
 - **WHEN** a reader opens the site
 - **THEN** the search input SHALL display the placeholder text `搜尋文件…`
+
+#### Scenario: Pagination and copy-code use Chinese UI strings
+- **WHEN** a reader opens the site
+- **THEN** the search plugin's empty-result text SHALL be `找不到結果`
+- **AND** the pagination labels SHALL be `上一頁` and `下一頁`
+- **AND** the copy-code labels SHALL be `複製` and `已複製`
 
 ### Requirement: The sidebar SHALL mirror the on-disk folder hierarchy
 
@@ -59,12 +67,15 @@ The `docs/index.html` SHALL declare a global `window.$docsify` configuration wit
 
 ### Requirement: Internal repo references to the legacy doc paths SHALL be updated
 
-每個出現在 *活躍* 倉庫內容（README、`AGENTS.md`、原始碼註解、`openspec/specs/` 下的主規格、skill 文件）內、指向以下舊路徑或舊 docsify 雜湊連結之引用 SHALL 於本變更內更新為對應新路徑：(a) 倉庫內檔案路徑 `docs/guides/*.md`、`docs/plugin-system/*.md`、`docs/prompt-template/*.md`、`docs/lore-codex/*.md`、`docs/deployment/*.md`、`docs/getting-started/installation.md`、`docs/getting-started/first-story.md`；(b) docsify 雜湊連結 `#/guides/...`、`#/plugin-system/...`、`#/prompt-template/...`、`#/lore-codex/...`、`#/deployment/...`、`#/getting-started/installation`、`#/getting-started/first-story`。`openspec/changes/archive/` 與 `CHANGELOG.md` 之歷史引用 SHALL 保留不動。
+每個出現在 *活躍* 倉庫內容（README、`AGENTS.md`、原始碼註解、`openspec/specs/` 下的主規格、skill 文件）內、指向舊路徑 `docs/guides/`、`docs/plugin-system/`、`docs/prompt-template/`、`docs/lore-codex/`、`docs/deployment/` 之檔案或其 docsify 雜湊連結、以及舊的 `docs/getting-started/` 安裝／首篇故事路徑與雜湊連結之引用 SHALL 更新為對應新路徑。`openspec/changes/archive/` 與 `CHANGELOG.md` 之歷史引用 SHALL 保留不動。
 
 #### Scenario: grep 無殘留的舊路徑引用
 
 - **WHEN** 稽核者於倉庫根執行 `git grep -nE '(docs/(guides|plugin-system|prompt-template|lore-codex|deployment)/|#/(guides|plugin-system|prompt-template|lore-codex|deployment)/|#/getting-started/(installation|first-story))' -- ':!openspec/changes/archive/' ':!CHANGELOG.md' ':!openspec/specs/docs-site/spec.md'`
 - **THEN** 輸出 SHALL 為空
+- **AND** 檔案形式的舊路徑 SHALL 包含 `docs/guides/*.md`、`docs/plugin-system/*.md`、`docs/prompt-template/*.md`、`docs/lore-codex/*.md`、`docs/deployment/*.md`、`docs/getting-started/installation.md`、`docs/getting-started/first-story.md`
+- **AND** docsify 雜湊形式的舊路徑 SHALL 包含 `#/guides/...`、`#/plugin-system/...`、`#/prompt-template/...`、`#/lore-codex/...`、`#/deployment/...`、`#/getting-started/installation`、`#/getting-started/first-story`
+- **AND** 相對連結形式 `getting-started/first-story` SHALL 一併改寫為對應新路徑
 
 ### Requirement: HeartReverie/README.md SHALL document how to view the docs
 
@@ -76,7 +87,7 @@ The `HeartReverie/README.md` file SHALL contain a `## 📚 Documentation` sectio
 
 ### Requirement: GitHub Pages SHALL be published automatically via GitHub Actions
 
-The `jim60105/HeartReverie` repository (i.e. the standalone repo rooted at `HeartReverie/` in this workspace) SHALL contain a workflow file at `.github/workflows/docs-pages.yaml` that, on push to `master` with paths matching `docs/**` (repo-relative) and on `workflow_dispatch`, uploads the contents of `docs/` as a GitHub Pages artifact and deploys it. The workflow SHALL use a concurrency group keyed by `pages` with `cancel-in-progress: false` so concurrent deploys do not abort each other. The workflow SHALL grant the minimum permissions required (`pages: write`, `id-token: write`, `contents: read`).
+The `jim60105/HeartReverie` repository (the standalone repo rooted at `HeartReverie/`) SHALL contain `.github/workflows/docs-pages.yaml` that uploads the contents of `docs/` as a GitHub Pages artifact and deploys it on push to `master` with paths matching `docs/**` and on `workflow_dispatch`. It SHALL use a concurrency group keyed by `pages` with `cancel-in-progress: false`, and SHALL grant only `pages: write`, `id-token: write`, and `contents: read`.
 
 #### Scenario: Workflow exists and is path-scoped
 - **WHEN** an auditor inspects `.github/workflows/docs-pages.yaml` (inside the `HeartReverie/` repo)
@@ -136,11 +147,12 @@ The change SHALL NOT add any entry to `deno.json`'s `imports` map, SHALL NOT int
 
 ### Requirement: 每張截圖 SHALL 配備可解析的截圖配方註解
 
-文件站中每個 `![alt](assets/screenshots/...)` 圖片連結之前 SHALL 緊鄰一段以 `<!-- screenshot-recipe` 起始、`-->` 結尾的 docsify HTML 註解區塊。註解內容 SHALL 採 YAML-like 縮排鍵值對，並 SHALL 至少包含下列必填欄位：`schema`、`url`、`viewport`、`theme`、`preconditions`、`capture`、`output`、`captured_at`、`app_commit`；`steps`、`notes` 為選填，但凡需要任何互動（含切換主題、關閉 modal、滾動、輸入、登入、設定 localStorage）的截圖 SHALL 提供 `steps`。`schema` 欄位的值 SHALL 為固定字串 `v1`。`output` 欄位的值 SHALL 以 `docs/assets/screenshots/` 為前綴並與緊鄰的 `![alt](...)` 路徑一致。`captured_at` SHALL 為 ISO 8601 日期，`app_commit` SHALL 為有效的 git SHA（短或長），兩者 SHALL NOT 為 `TBD` 或空字串。
+文件站中每個 `![alt](assets/screenshots/...)` 圖片連結之前 SHALL 緊鄰一段以 `<!-- screenshot-recipe` 起始、`-->` 結尾的 docsify HTML 註解區塊，內容採 YAML-like 縮排鍵值對。`schema` 的值 SHALL 固定為 `v1`；`output` SHALL 以 `docs/assets/screenshots/` 為前綴並與緊鄰圖片路徑一致；`captured_at` SHALL 為 ISO 8601 日期、`app_commit` SHALL 為有效 git SHA，兩者 SHALL NOT 為 `TBD` 或空字串。
 
 #### Scenario: 每張截圖都有對應配方
 - **WHEN** 稽核者對任一含 `assets/screenshots/` 圖片連結的 `.md` 檔執行 `grep -B 20 'assets/screenshots/' <file>`
 - **THEN** 圖片連結上方 SHALL 出現一段以 `<!-- screenshot-recipe` 起始、以 `-->` 結尾的註解，且該註解 SHALL 包含 `schema:`、`url:`、`viewport:`、`theme:`、`preconditions:`、`capture:`、`output:`、`captured_at:`、`app_commit:` 九個必填鍵
+- **AND** `steps:` 與 `notes:` SHALL 為選填，但凡需要任何互動（含切換主題、關閉 modal、滾動、輸入、登入、設定 localStorage）的截圖 SHALL 提供 `steps:`
 
 #### Scenario: captured_at 與 app_commit 已填值
 - **WHEN** 稽核者對任一配方提取 `captured_at` 與 `app_commit` 欄位
@@ -160,18 +172,13 @@ The change SHALL NOT add any entry to `deno.json`'s `imports` map, SHALL NOT int
 
 ### Requirement: in-app 截圖 SHALL 僅取自指定 SFW 來源
 
-凡涉及 Reader、Writer、章節內容、Tools 選單、Plugin 設定、Template Editor 之 UI 截圖，其配方 `url` 欄位的值 SHALL 比對下列 allow-list 之一作為前綴（容許其後接續 query 與 anchor）：
-
-1. `http://localhost:8080/悠奈悠花姊妹大冒險/放學後/`
-2. `http://localhost:8080/tools`、`http://localhost:8080/tools/new-series`、`http://localhost:8080/tools/import-character-card`
-3. `http://localhost:8080/settings/`
-4. `http://localhost:8080/`（僅限不顯示其他故事資訊的首頁）
-
-文件站 SHALL NOT 出現引用其他 playground 故事（含其他系列、其他章節名稱）的截圖；同時，畫面中側邊欄、最近開啟清單、章節下拉、列表縮圖等元素 SHALL NOT 顯示「悠奈悠花姊妹大冒險／放學後」以外的故事或章節名稱（必要時於 `preconditions` 或 `steps` 中明文清除最近紀錄）。
+凡涉及 Reader、Writer、章節內容、Tools 選單、Plugin 設定、Template Editor 之 UI 截圖，其配方 `url` 欄位的值 SHALL 以指定 SFW allow-list 之一作為前綴（容許其後接續 query 與 anchor）。文件站 SHALL NOT 出現引用其他 playground 故事（含其他系列、其他章節名稱）的截圖；畫面中側邊欄、最近開啟清單、章節下拉、列表縮圖等元素 SHALL NOT 顯示「悠奈悠花姊妹大冒險／放學後」以外的故事或章節名稱（必要時於 `preconditions` 或 `steps` 中明文清除最近紀錄）。
 
 #### Scenario: SFW 故事 URL 為唯一許可來源
 - **WHEN** 稽核者執行 `grep -REn '^\s*url:\s*http://localhost:8080/' HeartReverie/docs/`
 - **THEN** 每筆比對結果的 URL SHALL 以下列前綴之一開頭：`http://localhost:8080/悠奈悠花姊妹大冒險/放學後/`、`http://localhost:8080/tools`、`http://localhost:8080/settings/`、`http://localhost:8080/`（結尾為 `/` 且不含後續路徑）
+- **AND** Tools 操作截圖的許可前綴另含 `http://localhost:8080/tools/import-character-card` 與 `http://localhost:8080/tools/new-series`
+- **AND** 若配方以省略 scheme 的形式記錄，其等價前綴為 `8080/tools/import-character-card` 與 `8080/tools/new-series`
 
 #### Scenario: 截圖畫面不顯示其他故事名稱
 - **WHEN** 稽核者開啟任一截圖檔
@@ -199,11 +206,11 @@ The change SHALL NOT add any entry to `deno.json`'s `imports` map, SHALL NOT int
 
 ### Requirement: 指定頁面 SHALL 嵌入對應截圖
 
-下列文件頁面 SHALL 各自至少嵌入一張對應截圖（含配方註解）：`author/reader-ui.md`、`author/writer-ui.md`、`author/tools-menu.md`、`author/prompt-template.md`、`author/plugin-settings.md`、`author/builtin-plugins.md`、`plugin-dev/hook-inspector.md`、`plugin-dev/action-buttons.md`。`author/builtin-plugins.md` 因須逐一介紹每個內建外掛，SHALL 至少嵌入 4 張截圖。三種內建主題（default、light、dark）SHALL 於 `getting-started/configuration.md` 以同一場景之三張截圖呈現，SHALL NOT 為了主題比較另建獨立頁面。`author/lore-codex.md`（或同等檔名）因 `/settings/lore` 標籤聯集會跨 scope 暴露其他 NSFW 系列資料而暫不擷取畫面，SHALL NOT 列為必須嵌入截圖的頁面。
+下列指定文件頁面 SHALL 各自至少嵌入一張對應截圖（含配方註解），`author/builtin-plugins.md` 因須逐一介紹每個內建外掛而 SHALL 至少嵌入 4 張。三種內建主題（default、light、dark）SHALL 於 `getting-started/configuration.md` 以同一場景之三張截圖呈現，SHALL NOT 為了主題比較另建獨立頁面。`author/lore-codex.md`（或同等檔名）因 `/settings/lore` 標籤聯集會跨 scope 暴露其他 NSFW 系列資料而暫不擷取畫面，SHALL NOT 列為必須嵌入截圖的頁面。
 
 #### Scenario: 列舉的頁面都已嵌入截圖
 
-- **WHEN** 稽核者對上列每個 `.md` 檔執行 `grep -c 'assets/screenshots/' <file>`
+- **WHEN** 稽核者對 `author/reader-ui.md`、`author/writer-ui.md`、`author/tools-menu.md`、`author/prompt-template.md`、`author/plugin-settings.md`、`author/builtin-plugins.md`、`plugin-dev/hook-inspector.md`、`plugin-dev/action-buttons.md` 各執行 `grep -c 'assets/screenshots/' <file>`
 - **THEN** 每個檔案的計數 SHALL ≥ 1，其中 `author/builtin-plugins.md` SHALL ≥ 4
 
 #### Scenario: 三主題以同一場景呈現
@@ -252,21 +259,26 @@ The change SHALL NOT add any entry to `deno.json`'s `imports` map, SHALL NOT int
 
 ### Requirement: 外掛開發指南 SHALL 於入口導向 Agent Skill
 
-`docs/plugin-dev/overview.md` 在 H1 之後 SHALL 出現一個文字為 `Agent Skill` 之二級標題（`## Agent Skill`），其下段落 SHALL 同時滿足：(a) 包含字串 `heartreverie-create-plugin`；(b) 包含字串「Agent Skill」或 `agent skill`（不區分大小寫）；(c) 包含一行可執行的安裝指令 `npx skills add https://github.com/jim60105/HeartReverie -s heartreverie-create-plugin`；(d) 包含至少兩句說明 `heartreverie-create-plugin` 產出範圍（涵蓋 manifest、hook 樣板、prompt fragment 任一以上）；(e) 包含一條 Markdown 連結，目標為 `../../README.md#撰寫自訂外掛` 或等義 HTTPS URL（`https://github.com/jim60105/HeartReverie#撰寫自訂外掛`、`https://github.com/jim60105/HeartReverie/blob/main/README.md#撰寫自訂外掛`）。
+`docs/plugin-dev/overview.md` 在 H1 之後 SHALL 出現 `## Agent Skill` 二級標題，其下段落 SHALL 提及 `heartreverie-create-plugin`、包含安裝指令、以至少兩句說明其產出範圍（manifest、hook 樣板、prompt fragment 任一以上），並連結至 `../../README.md#撰寫自訂外掛` 或等義 HTTPS URL。
 
-`README.md` SHALL 新增一個文字為「撰寫自訂外掛」之二級標題（`## 撰寫自訂外掛`），其下段落 SHALL 同時滿足：(a) 提及 `heartreverie-create-plugin`；(b) 提供一行安裝指令；(c) 包含一條連結至 `https://jim60105.github.io/HeartReverie/#/plugin-dev/overview`（或 `#/plugin-dev/overview#agent-skill`）。此段落建立 README 端穩定錨點 `#撰寫自訂外掛`，供 HRP 倉庫等外部來源引用。
+`README.md` SHALL 新增 `## 撰寫自訂外掛` 二級標題，其下段落 SHALL 提及該 skill、提供安裝指令並連結至 GitHub Pages 的 `plugin-dev/overview`，為外部來源建立穩定錨點 `#撰寫自訂外掛`。
 
-`docs/plugin-dev/manifest.md` 與 `docs/plugin-dev/hooks.md` 兩頁 H1 之後 SHALL 各自至少出現一行指向 `plugin-dev/overview.md#agent-skill` 或等義連結之短句，提醒讀者可直接以 Agent Skill 產生樣板。
+`docs/plugin-dev/manifest.md` 與 `docs/plugin-dev/hooks.md` 兩頁 H1 後 SHALL 各自至少出現一行指向 `plugin-dev/overview.md#agent-skill` 或等義連結之短句，提醒讀者可用 Agent Skill 產生樣板。
 
 #### Scenario: plugin-dev/overview 含 `## Agent Skill` 段落且引導完整
 
 - **WHEN** 稽核者讀取 `docs/plugin-dev/overview.md`
 - **THEN** 該檔 SHALL 出現一行 `## Agent Skill`，且該標題之後至下一個同級或更高級標題之前的內容 SHALL 同時包含字串 `heartreverie-create-plugin`、字串「Agent Skill」或 `agent skill`（不區分大小寫）、一行安裝指令，以及一條指向 `README.md#撰寫自訂外掛`（或對應 HTTPS URL）之連結
+- **AND** 該安裝指令 SHALL 為 `npx skills add https://github.com/jim60105/HeartReverie -s heartreverie-create-plugin`
+- **AND** 該段落 SHALL 以至少兩句說明產出範圍，涵蓋 manifest、hook 樣板、prompt fragment 任一以上
+- **AND** 站內錨點 SHALL 可供 HRP 倉庫引用為 `#/plugin-dev/overview#agent-skill`
+- **AND** README 連結的等效絕對形式包含 `https://github.com/jim60105/HeartReverie/blob/main/README.md#撰寫自訂外掛`、`https://github.com/jim60105/HeartReverie#撰寫自訂外掛` 與 `github.com/jim60105/HeartReverie/blob/main/README.md`
 
 #### Scenario: README 含「撰寫自訂外掛」段落
 
 - **WHEN** 稽核者讀取 `README.md`
 - **THEN** 該檔 SHALL 出現一行 `## 撰寫自訂外掛`，且該標題之後至下一個同級或更高級標題之前的內容 SHALL 包含字串 `heartreverie-create-plugin`、一行安裝指令，以及一條指向 `https://jim60105.github.io/HeartReverie/#/plugin-dev/overview`（容許含 `#agent-skill` 子錨點）之連結
+- **AND** 該安裝指令 SHALL 為 `npx skills add https://github.com/jim60105/HeartReverie -s heartreverie-create-plugin`
 
 #### Scenario: manifest 與 hooks 頁亦引導至 skill
 

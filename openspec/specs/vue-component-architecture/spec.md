@@ -8,17 +8,7 @@ Vue 3 component hierarchy, Single File Component structure, composables for shar
 
 ### Requirement: Component hierarchy
 
-The Vue application SHALL follow a single root hierarchy with two top-level routed layouts: `App.vue` → `PassphraseGate` → (router-view renders either `MainLayout` or `SettingsLayout` based on current route).
-
-**MainLayout branch**: `MainLayout` → (`AppHeader`, `ContentArea`, `Sidebar`, `ChatInput`, `StorySelector`, `ChapterContent`, `VentoErrorCard`). `MainLayout` SHALL orchestrate the grid layout and conditionally render child components based on application state. The `AppHeader` within `MainLayout` SHALL replace the previous `⚙️ Prompt` button with a gear icon that navigates to the `/settings` route via `router.push('/settings')`. The `AppHeader` SHALL NOT contain `showEditor`, `showPreview` state, or `<Teleport>` directives for editor/preview overlays. The `AppHeader` SHALL wrap the 5 chapter navigation controls (first/prev/progress/next/last) in a `<nav data-chapter-list>` element — this marks the navigation area, not a full chapter list — and annotate each of the 5 elements with `data-chapter-number` attributes for plugin discoverability (see the `chapter-list-data-attrs` capability).
-
-**ContentArea SHALL gate `<ChapterContent>` on the conjunction of `currentContent` (non-empty) AND `pluginsSettled` (true). When `currentContent` is non-empty but plugins have not yet settled, ContentArea SHALL render a minimal loading placeholder instead of `<ChapterContent>`. ContentArea SHALL also relocate `.plugin-sidebar` elements into `<Sidebar>` via an explicit `watch` whose dependencies cover every render-invalidation signal (`currentContent`, `isLastChapter`, `pluginsReady`, `renderEpoch`).**
-
-**SettingsLayout branch**: `SettingsLayout` → (sidebar with tab navigation, `<router-view />` content area rendering `PromptEditorPage`). `SettingsLayout` is a top-level routed component alongside `MainLayout`, not nested within it. `PromptEditorPage` wraps `PromptEditor` and inline `PromptPreview`.
-
-The component hierarchy SHALL NOT include plugin-specific components such as `StatusBar`, `OptionsPanel`, or `VariableDisplay` — these are rendered as HTML strings by their respective plugins' `frontend.js` modules and injected via `v-html` in `html` tokens. `App.vue` SHALL be the mount point registered via `createApp()`. `PassphraseGate` SHALL gate all content behind authentication.
-
-This change does NOT relocate ownership of deep-link backend chapter loading. `App.vue#handleUnlocked` continues to await `Promise.all([initPlugins(), applyBackground()])` before any `loadFromBackend()` call, which is sufficient ordering given the new readiness gate. A future change MAY relocate that ownership to the route watcher; doing so is explicitly out of scope here.
+The Vue application SHALL follow a single root hierarchy: `App.vue` → `PassphraseGate` → router-view, rendering either `MainLayout` or `SettingsLayout`. `App.vue` SHALL be the mount point registered via `createApp()`, and `PassphraseGate` SHALL gate all content behind authentication. `MainLayout` SHALL orchestrate the grid layout and conditionally render `AppHeader`, `ContentArea`, `Sidebar`, `ChatInput`, `StorySelector`, `ChapterContent`, and `VentoErrorCard` per application state.
 
 #### Scenario: App mounts root component
 - **WHEN** the application entry point (`main.ts`) is executed
@@ -32,26 +22,55 @@ This change does NOT relocate ownership of deep-link backend chapter loading. `A
 - **WHEN** the user successfully authenticates and is on a reader route (`/`, `/:series/:story`, or `/:series/:story/chapter/:chapter`)
 - **THEN** `MainLayout` SHALL render and display `AppHeader`, `ContentArea`, `Sidebar`, `ChatInput`, and other child components according to current application state
 
+### Requirement: SettingsLayout branch and plugin-agnostic tree
+
+`SettingsLayout` SHALL be a top-level routed component alongside `MainLayout`, not nested within it: it renders a sidebar with tab navigation and a `<router-view />` content area rendering `PromptEditorPage`, which wraps `PromptEditor` and inline `PromptPreview`. The hierarchy SHALL NOT include plugin-specific components such as `StatusBar`, `OptionsPanel`, or `VariableDisplay`, which plugins render as HTML strings in their `frontend.js` and inject via `v-html` in `html` tokens.
+
 #### Scenario: SettingsLayout renders on settings routes
 - **WHEN** the user navigates to `/settings/prompt-editor`
 - **THEN** `SettingsLayout` SHALL render with a sidebar and content area, and the content area SHALL display `PromptEditorPage`
-
-#### Scenario: AppHeader uses gear icon for settings navigation
-- **WHEN** the `AppHeader` component is rendered within `MainLayout`
-- **THEN** it SHALL display a gear icon button that calls `router.push('/settings')` when clicked, replacing the previous `⚙️ Prompt` button and removing any `showEditor`/`showPreview` state or `<Teleport>` overlay logic
+- **AND** the router-view SHALL select `SettingsLayout` or `MainLayout` from the current route
 
 #### Scenario: No plugin-specific Vue components in reader-src
 - **WHEN** listing Vue component files in `reader-src/src/components/`
 - **THEN** no `StatusBar.vue`, `OptionsPanel.vue`, or `VariableDisplay.vue` SHALL exist — plugin rendering is done by plugin `frontend.js` modules producing HTML strings
 
-#### Scenario: ContentArea defers ChapterContent until plugins are settled
-- **WHEN** `currentContent` is non-empty but `pluginsSettled` is still `false`
-- **THEN** `ContentArea` SHALL render the loading placeholder element and SHALL NOT mount `<ChapterContent>`
+### Requirement: AppHeader settings navigation and chapter navigation markup
+
+`AppHeader` in `MainLayout` SHALL replace the previous `⚙️ Prompt` button with a gear icon navigating to `/settings` via `router.push('/settings')`, and SHALL NOT contain `showEditor`, `showPreview` state, or `<Teleport>` directives for editor/preview overlays. It SHALL wrap the 5 chapter navigation controls (first/prev/progress/next/last) in a `<nav data-chapter-list>` element marking the navigation area, not a full chapter list.
+
+#### Scenario: AppHeader uses gear icon for settings navigation
+- **WHEN** the `AppHeader` component is rendered within `MainLayout`
+- **THEN** it SHALL display a gear icon button that calls `router.push('/settings')` when clicked, replacing the previous `⚙️ Prompt` button and removing any `showEditor`/`showPreview` state or `<Teleport>` overlay logic
 
 #### Scenario: AppHeader exposes chapter navigation via data attributes
 - **WHEN** a story with chapters is loaded and `AppHeader` renders the chapter navigation controls
 - **THEN** the navigation controls SHALL be wrapped in a `<nav data-chapter-list>` element
 - **AND** each of the 5 navigation elements (first, previous, progress, next, last) SHALL carry a `data-chapter-number` attribute with the appropriate 1-based chapter number
+- **AND** those attributes SHALL be annotated on the 5 elements for plugin discoverability, as documented by the `chapter-list-data-attrs` capability
+
+#### Scenario: Deep-link loading ownership is not relocated
+- **WHEN** the plugin readiness gate is introduced for chapter rendering
+- **THEN** this change SHALL NOT relocate ownership of deep-link backend chapter loading from `App.vue#handleUnlocked`, which continues to await `Promise.all([initPlugins(), applyBackground()])` before any `loadFromBackend()` call
+- **AND** a future change MAY relocate that ownership to the route watcher; doing so is explicitly out of scope here
+
+### Requirement: ContentArea gates ChapterContent and relocation dependencies
+
+`ContentArea` SHALL gate `<ChapterContent>` on a non-empty `currentContent` AND `pluginsSettled === true`, rendering a minimal loading placeholder while plugins settle, and SHALL relocate `.plugin-sidebar` elements into `<Sidebar>` via an explicit `watch` whose dependencies cover every render-invalidation signal (`currentContent`, `isLastChapter`, `pluginsReady`, `renderEpoch`).
+
+#### Scenario: ContentArea defers ChapterContent until plugins are settled
+- **WHEN** `currentContent` is non-empty but `pluginsSettled` is still `false`
+- **THEN** `ContentArea` SHALL render the loading placeholder element and SHALL NOT mount `<ChapterContent>`
+
+### Requirement: Deep-link chapter loading ownership
+
+`App.vue#handleUnlocked` SHALL continue to await `Promise.all([initPlugins(), applyBackground()])` before any `loadFromBackend()` call; ownership of deep-link backend chapter loading SHALL NOT be relocated by this capability, and moving it to the route watcher is out of scope.
+
+#### Scenario: Deep-link loading order preserved
+
+- **WHEN** a deep link is opened and `PassphraseGate` unlocks
+- **THEN** `handleUnlocked` SHALL await `Promise.all([initPlugins(), applyBackground()])` before calling `loadFromBackend()`
+- **AND** the route watcher SHALL NOT take over that loading responsibility
 
 ### Requirement: Single File Component structure
 
@@ -71,7 +90,7 @@ All Vue components SHALL use the `<script setup lang="ts">` syntax with the Comp
 
 ### Requirement: Composables for shared state
 
-Shared reactive state SHALL be encapsulated in composable functions following the `use*()` naming convention. The following composables SHALL be implemented: `useAuth()` (passphrase state and verification), `useChapterNav()` (chapter index, content, navigation, polling, **`renderEpoch` notification counter, `remountToken` force-remount counter, `notifyRenderInvalidated()` / `forceTokenRemount()` helpers, `refreshAfterEdit(targetChapter)` entry point**), `usePlugins()` (plugin loading, hook dispatcher initialization, **`pluginsReady` and `pluginsSettled` reactive readiness flags**), `useStorySelector()` (series/story reactive selection state), and `usePromptEditor()` (template content, localStorage sync). Composable files SHALL reside in `reader-src/src/composables/` and SHALL export typed return interfaces.
+Shared reactive state SHALL live in composables named `use*()`: `useAuth()`, `useChapterNav()` (chapter index, content, navigation, polling, `renderEpoch`, `remountToken`, `notifyRenderInvalidated()`, `forceTokenRemount()`, `refreshAfterEdit(targetChapter)`), `usePlugins()` (loading, hook dispatcher init, `pluginsReady`, `pluginsSettled`), `useStorySelector()`, and `usePromptEditor()`. Composable files SHALL reside in `reader-src/src/composables/` and export typed return interfaces.
 
 #### Scenario: useAuth composable provides reactive auth state
 - **WHEN** a component calls `useAuth()`
@@ -88,6 +107,7 @@ Shared reactive state SHALL be encapsulated in composable functions following th
 #### Scenario: useStorySelector composable provides cascading state
 - **WHEN** a component calls `useStorySelector()`
 - **THEN** it SHALL receive reactive refs for `seriesList`, `selectedSeries`, `storyList`, `selectedStory`, and functions `loadSeries()`, `loadStories()`
+- **AND** it SHALL encapsulate the `series/story` reactive selection state for the whole application
 
 #### Scenario: usePromptEditor composable syncs with localStorage
 - **WHEN** a component calls `usePromptEditor()`
@@ -119,7 +139,7 @@ All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar val
 
 ### Requirement: TypeScript strict mode with interface definitions
 
-All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. All component props SHALL be defined using `defineProps<T>()` with an explicit TypeScript interface. All component emits SHALL be defined using `defineEmits<T>()` with typed event signatures. All composable return types SHALL have explicit interface definitions exported from the composable file. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces such as `StatusBarProps`, `CloseUpEntry`, `OptionItem`, `OptionsPanelProps`, `VariableDisplayProps`, or `OptionsPanelEmits` — these types belong within their respective plugins.
+All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. Component props SHALL use `defineProps<T>()` and emits `defineEmits<T>()` with explicit TypeScript interfaces, and every composable SHALL export an explicit return interface. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces; these belong within their respective plugins.
 
 #### Scenario: Props defined with TypeScript interface
 - **WHEN** a component accepts props (e.g., `ContentArea` receiving chapter content)
@@ -132,6 +152,7 @@ All frontend TypeScript code SHALL compile under `strict: true` with `noImplicit
 #### Scenario: No plugin-specific types in shared types module
 - **WHEN** inspecting `reader-src/src/types/index.ts`
 - **THEN** no plugin-specific interfaces (such as `StatusBarProps`, `OptionItem`, `VariableDisplayProps`) SHALL be defined — only core application types
+- **AND** the excluded plugin-specific interfaces SHALL also include `CloseUpEntry`, `OptionsPanelProps`, and `OptionsPanelEmits`
 
 #### Scenario: Strict compilation passes
 - **WHEN** `deno task build:reader` is executed
@@ -227,29 +248,13 @@ The Vite production build SHALL output a valid single-page application structure
 
 ### Requirement: RenderToken type definition
 
-The frontend type system SHALL define a discriminated union type `RenderToken` representing all possible rendering output segments from the markdown pipeline. The type SHALL be defined as:
-
-```typescript
-type RenderToken =
-  | HtmlToken
-  | VentoErrorToken;
-
-interface HtmlToken {
-  type: 'html';
-  content: string;
-}
-
-interface VentoErrorToken {
-  type: 'vento-error';
-  data: VentoErrorCardProps;
-}
-```
-
-Where `VentoErrorCardProps` contains the `message`, `source?`, `line?`, and `suggestion?` fields from the vento-error-handling spec. The `RenderToken` type SHALL NOT include plugin-specific variants (such as `status`, `options`, or `variable`) — plugin-rendered content is embedded as HTML strings within `html` tokens after `frontend-render` hook dispatch and placeholder reinsertion. The `RenderToken` type SHALL be exported from a shared types module (e.g., `reader-src/src/types/index.ts`) and used by the markdown renderer composable and the content display component.
+The frontend type system SHALL define and export a discriminated union `RenderToken` from a shared types module (`reader-src/src/types/index.ts`), with exactly two variants: `HtmlToken` (`type: 'html'`, `content: string`) and `VentoErrorToken` (`type: 'vento-error'`, `data: VentoErrorCardProps`). `RenderToken` SHALL NOT include plugin-specific variants; plugin content is embedded as HTML strings within `html` tokens after `frontend-render` dispatch and placeholder reinsertion.
 
 #### Scenario: RenderToken discriminated union enables type narrowing
 - **WHEN** a component iterates over a `RenderToken[]` array
 - **THEN** TypeScript SHALL allow narrowing via `token.type` to access the correct data shape (`content: string` when `token.type === 'html'`, `data: VentoErrorCardProps` when `token.type === 'vento-error'`)
+- **AND** `RenderToken` SHALL be `HtmlToken | VentoErrorToken`, where `HtmlToken` is `{ type: 'html'; content: string }` and `VentoErrorToken` is `{ type: 'vento-error'; data: VentoErrorCardProps }`
+- **AND** `VentoErrorCardProps` SHALL contain the `message`, `source?`, `line?`, and `suggestion?` fields from the vento-error-handling spec
 
 #### Scenario: RenderToken type used by markdown renderer
 - **WHEN** the `useMarkdownRenderer()` composable returns rendered output
@@ -261,11 +266,7 @@ Where `VentoErrorCardProps` contains the `message`, `source?`, `line?`, and `sug
 
 ### Requirement: ChapterContent token-based rendering
 
-The `ChapterContent.vue` component (or equivalent content display component within `ContentArea`) SHALL receive a `RenderToken[]` array from the `useMarkdownRenderer()` composable and render it using `v-for` iteration. For each token:
-- `{ type: 'html' }` tokens SHALL be rendered as `<div v-html="token.content"></div>` — this includes plugin-rendered HTML (status bars, options panels, variable displays) that was embedded via placeholder reinsertion during `frontend-render` hook processing
-- `{ type: 'vento-error' }` tokens SHALL be rendered as `<VentoErrorCard v-bind="token.data" />`
-
-The component SHALL NOT import or branch on plugin-specific Vue components (such as `StatusBar`, `OptionsPanel`, `VariableDisplay`). Plugin rendering is fully delegated to `frontend-render` hooks that produce HTML strings, keeping the core content component plugin-agnostic.
+`ChapterContent.vue` SHALL receive a `RenderToken[]` array from `useMarkdownRenderer()` and render it via `v-for`. `{ type: 'html' }` tokens SHALL render as `<div v-html="token.content"></div>`, including plugin-rendered HTML (status bars, options panels, variable displays) embedded during `frontend-render` processing; `{ type: 'vento-error' }` tokens SHALL render as `<VentoErrorCard v-bind="token.data" />`. The component SHALL NOT import or branch on plugin-specific Vue components.
 
 #### Scenario: Mixed prose and plugin-rendered blocks render correctly
 - **WHEN** the markdown renderer returns tokens containing prose HTML and plugin-rendered HTML (from `frontend-render` hooks that extracted and rendered `<status>` and `<options>` blocks)
@@ -281,7 +282,7 @@ The component SHALL NOT import or branch on plugin-specific Vue components (such
 
 ### Requirement: ContentArea gates ChapterContent on pluginsSettled
 
-`reader-src/src/components/ContentArea.vue` SHALL render `<ChapterContent>` only when both `currentContent` (from `useChapterNav()`) is non-empty AND `pluginsSettled` (from `usePlugins()`) is `true`. When `currentContent` is non-empty but `pluginsSettled` is `false`, `ContentArea` SHALL render a minimal loading placeholder so the reader does not show a half-rendered chapter. When `currentContent` is empty, the existing welcome content SHALL render unchanged. Note that the gate intentionally uses `pluginsSettled` (not `pluginsReady`) so that a plugin-load failure still allows chapter content to render against the empty handler set.
+`reader-src/src/components/ContentArea.vue` SHALL render `<ChapterContent>` only when `currentContent` (from `useChapterNav()`) is non-empty AND `pluginsSettled` (from `usePlugins()`) is `true`. When content exists but plugins have not settled, it SHALL render a minimal loading placeholder so no half-rendered chapter appears; when `currentContent` is empty the existing welcome content SHALL render unchanged. The gate intentionally uses `pluginsSettled` rather than `pluginsReady`.
 
 #### Scenario: ChapterContent waits for pluginsSettled on initial load
 - **WHEN** the user reloads the page at a chapter URL and `currentContent` becomes non-empty before `pluginsSettled` is `true`
@@ -297,23 +298,28 @@ The component SHALL NOT import or branch on plugin-specific Vue components (such
 
 ### Requirement: ChapterContent v-html token list keys on remountToken
 
-`reader-src/src/components/ChapterContent.vue` SHALL render its rendered-token list with a `v-for` whose `:key` includes the current `remountToken` value (e.g. `:key="\`${idx}-${remountToken}\`"`). The key SHALL NOT include `renderEpoch`. As a result, ordinary `commitContent()` invocations — which bump `renderEpoch` but NOT `remountToken` — SHALL NOT cause any `<div v-html="token.content">` (nor any `<VentoErrorCard>`) to unmount. Vue's `v-html` directive SHALL patch the existing element's `innerHTML` in place when the bound string changes.
-
-A force-remount is only required when a caller has externally mutated the rendered DOM in a way Vue cannot recover from on its own — specifically: `ContentArea.vue`'s sidebar-relocation watch moves `.plugin-sidebar` children out of the v-html div via `appendChild`. If a subsequent re-render produces byte-identical token strings (cancel-edit is the canonical case), Vue's `v-html` short-circuits and the moved children never reappear. The dedicated `forceTokenRemount()` helper exposed by `useChapterNav()` SHALL be used by such callers; it increments `remountToken` (forcing the v-for to remount the affected node) AND `renderEpoch` (so downstream watchers — sidebar relocation, `chapter:dom:ready` dispatch — still fire).
-
-When `ChapterContent` toggles out of edit mode via `cancelEdit` (the user pressed 取消), the v-if-gated tokens template is re-mounted and recreates `.plugin-sidebar` nodes inside chapter content. Because cancel does NOT mutate chapter content, no other reactive signal would notify `ContentArea`'s sidebar-relocation watch. `cancelEdit` SHALL therefore call `forceTokenRemount()` (exposed by `useChapterNav()`) so the relocation watch re-runs, clears the stale sidebar copies, and moves the freshly-recreated panels into place. Without this call the user ends up with duplicated panels (originals in sidebar plus new copies in content) after pressing 取消.
+`ChapterContent.vue` SHALL render its rendered-token list with a `v-for` whose `:key` includes the current `remountToken` value (e.g. `:key="\`${idx}-${remountToken}\`"`) and SHALL NOT include `renderEpoch`. Ordinary `commitContent()` invocations, which bump `renderEpoch` but not `remountToken`, SHALL therefore not unmount any `<div v-html="token.content">`; Vue's `v-html` SHALL patch the existing element's `innerHTML` in place when the bound string changes.
 
 #### Scenario: Streaming commit does not remount v-html nodes
 - **WHEN** `commitContent()` is invoked with a new chapter content string (e.g. on each WebSocket `chapters:content` push during LLM streaming) so that `currentContent` and `renderEpoch` change but `remountToken` does NOT
 - **THEN** the existing rendered `<div v-html>` root element instance SHALL be reused (Vue patches its `innerHTML` in place, which still re-parses descendants — only the wrapper element instance is guaranteed stable); an imperative marker placed on the v-html ROOT element before the commit (e.g. `el.setAttribute('data-test-marker', 'kept')`) SHALL survive the commit; the document scroll position SHALL be preserved for a reader who has scrolled below the fold
+- **AND** the `v-for` producing that list SHALL live in `reader-src/src/components/ChapterContent.vue` and key on the current `remountToken` value
 
 #### Scenario: Chapter navigation reuses v-html root and re-parses descendants
 - **WHEN** `currentContent` changes to a different chapter's content (different `tokens` string contents) without `remountToken` changing — e.g. the user clicks Next while the WebSocket subscription stays on the same story
 - **THEN** the v-html ROOT element instance at v-for index 0 SHALL still be reused (Vue patches `innerHTML`); the rendered descendants are re-parsed from the new content; `chapter:dom:ready` SHALL be dispatched via the `renderEpoch` bump so plugins re-walk the new descendants
 
+### Requirement: Force-remount for externally mutated v-html DOM
+
+A force-remount SHALL be required only when a caller externally mutated the rendered DOM in a way Vue cannot recover from — `ContentArea.vue`'s relocation watch moving `.plugin-sidebar` children out via `appendChild`, where a byte-identical re-render makes `v-html` short-circuit. Such callers SHALL use the dedicated `forceTokenRemount()` helper from `useChapterNav()`, which increments `remountToken` AND `renderEpoch` so sidebar relocation and `chapter:dom:ready` dispatch still fire.
+
 #### Scenario: Byte-identical re-render via forceTokenRemount restores externally-mutated v-html children
 - **WHEN** a caller invokes `forceTokenRemount()` while the rendered-token list is byte-identical to the previous render
 - **THEN** `ChapterContent` SHALL remount each token element so that any DOM children removed externally (e.g. by the sidebar relocation watch) are recreated from the v-html string
+
+### Requirement: Cancel edit forces a token remount
+
+When `ChapterContent` exits edit mode via `cancelEdit` (the user pressed 取消), the `v-if`-gated tokens template re-mounts and recreates `.plugin-sidebar` nodes, but cancel does not mutate chapter content, so no other signal notifies the relocation watch. `cancelEdit` SHALL therefore call `forceTokenRemount()` so the watch re-runs, clears stale sidebar copies, and moves the fresh panels into place; without it the user sees duplicated panels.
 
 #### Scenario: Cancel from edit mode does not duplicate sidebar panels
 - **WHEN** the user clicks 編輯 to enter edit mode and then 取消 to leave without saving
@@ -321,17 +327,13 @@ When `ChapterContent` toggles out of edit mode via `cancelEdit` (the user presse
 
 ### Requirement: ContentArea sidebar relocation tracks render invalidation
 
-`reader-src/src/components/ContentArea.vue` SHALL relocate every `.plugin-sidebar` element produced inside `<ChapterContent>` into the `<Sidebar>` element. The relocation effect SHALL track `currentContent`, `isLastChapter`, `pluginsReady`, AND `renderEpoch` (from `useChapterNav()`) as dependencies — at minimum the union sufficient to re-run whenever the chapter view is re-rendered for any reason. The effect SHALL run with `flush: "post"` and SHALL `await nextTick()` before reading `.plugin-sidebar` so Vue's `v-html` patches have completed. The effect SHALL clear the `<Sidebar>` contents at the start of a relocation pass that actually rewrites the sidebar so stale panels from a previous chapter or a previous render cannot leak. The effect SHALL skip the relocation step entirely when `pluginsSettled` is `false` or `currentContent` is empty.
-
-Because `commitContent()` now leaves rendered v-html DOM intact (no remount during streaming), the relocation effect SHALL be idempotent across consecutive streaming bumps of `renderEpoch`. On each run, after collecting the set of `.plugin-sidebar` candidate panels currently rendered inside `<ChapterContent>`, the effect SHALL compare them against the panels already mounted inside `<Sidebar>` using a stable fingerprint derived from each panel's serialized DOM (e.g. `outerHTML` joined with a separator that cannot appear in HTML such as `\u0000`). The effect SHALL choose its branch as follows:
-
-1. **Fingerprint matches AND `<Sidebar>` already has panels** — the effect SHALL NOT clear `<Sidebar>` (no `innerHTML = ""`), SHALL NOT re-append panels (existing sidebar child node references SHALL remain identical before and after the run), and SHALL remove the duplicate `.plugin-sidebar` nodes from `<ChapterContent>` so the same panel is not rendered in both columns.
-2. **`currentContent` actually changed (chapter navigation, edit/save) OR `<Sidebar>` is currently empty** — the effect SHALL clear `<Sidebar>` and move every candidate panel into it.
-3. **Same `currentContent`, fingerprint differs, sidebar populated** — the effect SHALL remove the candidate panels from `<ChapterContent>` and leave the existing sidebar panels intact. This covers transient re-render states where the candidate panel is a placeholder that will be replaced by the plugin's full output in a subsequent commit; the next commit will hit branch 1 (fingerprint match) once the plugin re-injects its panel, or branch 2 if `currentContent` is invalidated.
+`ContentArea.vue` SHALL relocate every `.plugin-sidebar` element produced inside `<ChapterContent>` into `<Sidebar>`. The relocation effect SHALL track `currentContent`, `isLastChapter`, `pluginsReady`, and `renderEpoch` as dependencies, run with `flush: "post"`, and `await nextTick()` before reading panels. It SHALL skip relocation when `pluginsSettled` is `false` or `currentContent` is empty, and be idempotent across streaming bumps by fingerprinting candidate panels via their serialized DOM.
 
 #### Scenario: Sidebar relocation re-runs after byte-identical edit
 - **WHEN** the user edits the current chapter to byte-identical content and saves
 - **THEN** the rendered chapter view is invalidated, `renderEpoch` increments, and the relocation watch SHALL re-run, populating `<Sidebar>` with the freshly-rendered `.plugin-sidebar` panels
+- **AND** the effect SHALL clear `<Sidebar>` when `currentContent` actually changed (chapter navigation, `edit/save`) OR `<Sidebar>` is currently empty, moving every candidate panel into it
+- **AND** when the fingerprint matches AND `<Sidebar>` already has panels, the effect SHALL NOT clear `<Sidebar>` (no `innerHTML = ""`) and the existing sidebar child node references SHALL remain identical before and after the run
 
 #### Scenario: Sidebar is cleared when navigating to a chapter without plugin panels
 - **WHEN** the user navigates from a chapter whose render produced `.plugin-sidebar` panels to a chapter whose render does not
@@ -341,8 +343,13 @@ Because `commitContent()` now leaves rendered v-html DOM intact (no remount duri
 - **WHEN** `pluginsReady` flips from `false` to `true` while `currentContent` is non-empty (e.g. async plugin registration completes after the initial render)
 - **THEN** the relocation watch SHALL re-run and SHALL relocate any newly-produced `.plugin-sidebar` panels into `<Sidebar>`
 
+### Requirement: Sidebar relocation branch selection
+
+On each run the effect SHALL compare candidate panels against those already in `<Sidebar>`: a fingerprint match with a populated sidebar SHALL leave the sidebar nodes untouched and remove the duplicate candidates from `<ChapterContent>`; a changed `currentContent` or empty sidebar SHALL clear `<Sidebar>` and move every candidate in; same content with a differing fingerprint and populated sidebar SHALL drop the candidates and keep the existing sidebar panels.
+
 #### Scenario: Streaming bumps do not destroy already-relocated sidebar panels
 - **WHEN** `commitContent()` fires repeatedly during LLM streaming, bumping `renderEpoch` once per chunk, AND the produced `.plugin-sidebar` panels serialize to the same HTML as the panels already in `<Sidebar>`
+- **AND** fingerprints SHALL be derived from each panel's serialized DOM (`outerHTML` joined with a separator that cannot appear in HTML such as `\u0000`)
 - **THEN** sidebar panels already moved into `<Sidebar>` by an earlier relocation pass SHALL remain in place across every chunk; the relocation watch SHALL NOT clear `<Sidebar>` and SHALL NOT re-append the panels; duplicate panel nodes in `<ChapterContent>` for that chunk SHALL be removed so the panel does not appear twice
 
 #### Scenario: Streaming bump that actually changes chapter text re-relocates
@@ -355,15 +362,7 @@ Because `commitContent()` now leaves rendered v-html DOM intact (no remount duri
 
 ### Requirement: ChapterContent dispatches chapter:dom:ready after render commits
 
-The `ChapterContent.vue` component SHALL dispatch the frontend hook stage `chapter:dom:ready` exactly once per render commit, including the initial mount commit and every subsequent commit triggered by a change to its `tokens` prop or to `renderEpoch`. The dispatch SHALL be wired via a Vue `watch` (or equivalent reactivity primitive) on `[tokens, renderEpoch]` configured with `flush: "post"` and `immediate: true`, ensuring the dispatch fires AFTER Vue has applied the v-html update to the live DOM.
-
-The dispatch context SHALL contain:
-- `container`: the chapter's root `HTMLElement` (the `<div class="chapter-content">` element rendered by the component template).
-- `tokens`: the same `RenderToken[]` array consumed by the template's `v-for`.
-- `rawMarkdown`: the original chapter content string the tokens were produced from.
-- `chapterIndex`: the zero-based index of the chapter (the value already exposed to the template for navigation).
-
-The component SHALL NOT dispatch `chapter:dom:ready` in edit mode (when the chapter editor textarea is showing instead of the rendered tokens), because the rendered DOM does not exist in that state. When edit mode exits and the v-html template re-mounts, the watcher's normal commit-driven dispatch SHALL fire.
+`ChapterContent.vue` SHALL dispatch the frontend hook stage `chapter:dom:ready` exactly once per render commit, including the initial mount and every commit caused by a change to its `tokens` prop or `renderEpoch`. The dispatch SHALL be wired via a Vue `watch` on `[tokens, renderEpoch]` configured with `flush: "post"` and `immediate: true`, so it fires after Vue applies the v-html update to the live DOM.
 
 #### Scenario: Initial mount dispatches chapter:dom:ready once
 - **WHEN** a `ChapterContent` instance mounts for the first time with a non-empty `tokens` prop
@@ -372,6 +371,10 @@ The component SHALL NOT dispatch `chapter:dom:ready` in edit mode (when the chap
 #### Scenario: Render-epoch bump dispatches again
 - **WHEN** the parent calls `forceTokenRemount()` (e.g., after cancelling an edit) and the component re-mounts its v-html template
 - **THEN** after the post-flush tick, `chapter:dom:ready` SHALL be dispatched again with the freshly-mounted container element; the new container element reference SHALL be different from the previous one (because the template was re-mounted)
+
+### Requirement: chapter:dom:ready dispatch context
+
+The dispatch context SHALL contain `container` (the chapter's root `<div class="chapter-content">` element), `tokens` (the same `RenderToken[]` consumed by the template), `rawMarkdown` (the original content string the tokens came from), and `chapterIndex` (the zero-based chapter index). `chapter:dom:ready` SHALL NOT dispatch in edit mode, where the rendered DOM does not exist; when edit mode exits and the v-html template re-mounts, the normal commit-driven dispatch SHALL fire.
 
 #### Scenario: Edit mode does not dispatch
 - **WHEN** the user enters edit mode (the chapter editor textarea is shown instead of rendered tokens)
@@ -395,21 +398,31 @@ The `ChapterContent.vue` component SHALL dispatch the frontend hook stage `chapt
 
 ### Requirement: WebSocket request lifecycles consolidated behind a shared wrapper in useChatApi
 
-`reader-src/src/composables/useChatApi.ts` SHALL implement the WebSocket request lifecycle for `sendMessage`, `resendMessage`, `continueLastChapter`, and `runPluginPrompt`'s WS path through a single private helper (`wsRequest`), rather than four near-identical inline Promise wrappers. The helper SHALL NOT be exported — the module's public surface SHALL remain `sendMessage`, `resendMessage`, `continueLastChapter`, and `runPluginPrompt` with unchanged signatures.
-
-The shared helper SHALL encapsulate: per-message-type subscriptions for delta / done / error / aborted via `onMessage`, each guarded by a configurable correlation-id field (`"id"` or `"correlationId"`); a `watch(isConnected)` disconnect guard; a single configurable timeout (default 300000 ms); and a unified `cleanup()` that clears the timer, stops the watcher, unsubscribes all four handlers, and clears the module-level current-id variable. The done / error / aborted handlers SHALL call `cleanup()` before invoking their per-call callback. The helper SHALL set the module-level current-id before subscribing and send the envelope last. The helper SHALL support both resolve-on-error (chat paths) and reject-on-error (`runPluginPrompt`) by allowing the error callback to throw, in which case the returned promise rejects.
-
-The four duplicated WS wrappers SHALL be removed: the file SHALL contain at most one `setTimeout(` call (the wrapper's) plus at most one elsewhere, and at most one disconnect-watcher (`stopWatchClose`) reference.
+`reader-src/src/composables/useChatApi.ts` SHALL implement the WebSocket request lifecycle for `sendMessage`, `resendMessage`, `continueLastChapter`, and `runPluginPrompt`'s WS path through a single private `wsRequest` helper rather than four near-identical inline Promise wrappers. The helper SHALL NOT be exported; the module's public surface SHALL remain those four functions with unchanged signatures.
 
 #### Scenario: Public exports of useChatApi are unchanged
 
 - **WHEN** the public exports of `useChatApi` are compared before and after the change
 - **THEN** `sendMessage`, `resendMessage`, `continueLastChapter`, and `runPluginPrompt` SHALL retain their exact signatures and no new public symbol SHALL be exported
 
+### Requirement: Shared WebSocket helper responsibilities
+
+The helper SHALL encapsulate per-message-type subscriptions for delta / done / error / aborted via `onMessage`, guarded by a configurable correlation-id field (`"id"` or `"correlationId"`), a `watch(isConnected)` disconnect guard, one configurable timeout (default 300000 ms), and a unified `cleanup()` that clears the timer, stops the watcher, unsubscribes all four handlers, and clears the module-level current-id.
+
+#### Scenario: cleanup runs before per-call callbacks and envelope ordering holds
+
+- **WHEN** a done, error, or aborted message arrives
+- **THEN** the handler SHALL call `cleanup()` before invoking its per-call callback
+- **AND** the helper SHALL set the module-level current-id before subscribing and SHALL send the envelope last
+
 #### Scenario: Duplicated timeouts and disconnect watchers are gone
 
 - **WHEN** `useChatApi.ts` is searched after the change
 - **THEN** `grep -c "setTimeout(" reader-src/src/composables/useChatApi.ts` SHALL be at most 2 and `grep -c "stopWatchClose" reader-src/src/composables/useChatApi.ts` SHALL be at most 1
+
+### Requirement: Shared WebSocket helper error semantics
+
+The helper SHALL support both resolve-on-error (chat paths) and reject-on-error (`runPluginPrompt`) by allowing the error callback to throw, in which case the returned promise rejects. The four duplicated WS wrappers SHALL be removed: the file SHALL contain at most one `setTimeout(` call (the wrapper's) plus at most one elsewhere, and at most one disconnect-watcher (`stopWatchClose`) reference.
 
 #### Scenario: runPluginPrompt reject-on-error preserved
 
@@ -418,7 +431,7 @@ The four duplicated WS wrappers SHALL be removed: the file SHALL contain at most
 
 ### Requirement: runPluginPrompt derives its error code from ApiError.type
 
-`reader-src/src/composables/useChatApi.ts::runPluginPrompt`'s HTTP fallback SHALL NOT hand-parse RFC 9457 problem-details response bodies with a bespoke `!res.ok` block. It SHALL use the default-throwing `apiFetch`/`apiFetchJson` and, in its catch, derive the rethrown error's `code` property from `ApiError.type`. The rethrown shape SHALL remain `Error & { code?: string }` so cross-repo plugin handlers that branch on `err.code` continue to work unchanged. On catching an `ApiError`, the function SHALL set the reactive `errorMessage` to the **same human string the prior hand-parser produced** — `detail ?? title ?? \`HTTP <status>\``, where `detail`/`title` are read from `ApiError.body` / `ApiError.title`. This is byte-identical to the previous behavior (which fell back to `HTTP <status>` rather than `res.statusText` when the body carried no human-readable detail), so the displayed message does not change.
+`runPluginPrompt`'s HTTP fallback SHALL NOT hand-parse RFC 9457 problem-details bodies; it SHALL use the default-throwing `apiFetch`/`apiFetchJson` and, in its catch, derive the rethrown error's `code` property from `ApiError.type`. The rethrown shape SHALL remain `Error & { code?: string }`. `errorMessage` SHALL be the same human string as before — `detail ?? title ?? \`HTTP <status>\`` read from `ApiError.body` / `ApiError.title`.
 
 #### Scenario: code slug sourced from ApiError.type
 
@@ -429,8 +442,10 @@ The four duplicated WS wrappers SHALL be removed: the file SHALL contain at most
 
 - **WHEN** `runPluginPrompt`'s HTTP fallback catches an `ApiError`
 - **THEN** it SHALL set the reactive `errorMessage` to `detail ?? title ?? \`HTTP <status>\`` (read from `ApiError.body`/`ApiError.title`/`ApiError.status`) before rethrowing — byte-identical to the prior hand-parser's displayed message
+- **AND** the fallback SHALL remain `HTTP <status>` rather than `res.statusText` when the body carries no human-readable detail
 
 #### Scenario: Error-and-code rethrow contract preserved
 
 - **WHEN** a plugin handler awaits `runPluginPrompt` and the request fails with a known problem `type`
 - **THEN** the rejected error SHALL still expose that slug on its `code` property, unchanged from before this refactor
+- **AND** the HTTP fallback SHALL NOT hand-parse RFC 9457 problem-details response bodies with a bespoke `!res.ok` block; `reader-src/src/composables/useChatApi.ts::runPluginPrompt` SHALL derive the rethrown error's `code` from `ApiError.type`, so cross-repo plugin handlers that branch on `err.code` continue to work unchanged

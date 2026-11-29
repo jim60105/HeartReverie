@@ -8,22 +8,24 @@ Define how the HeartReverie server attributes itself to OpenRouter (and any othe
 
 ### Requirement: Hard-coded attribution headers attached to LLM requests
 
-The server SHALL attach exactly three OpenRouter app-attribution HTTP headers to every outbound chat completion request issued from the LLM proxy. The headers SHALL be sourced from a single module-level frozen constant and SHALL NOT be configurable at runtime via environment variables, story-level `_config.json`, the HTTP API, prompt template variables, or any frontend UI.
-
-The constant SHALL contain exactly the following three entries, with these exact wire values:
-
-- `HTTP-Referer: https://github.com/jim60105/HeartReverie`
-- `X-OpenRouter-Title: HeartReverie` (plain ASCII; OpenRouter's rankings UI does not render non-Latin-1 / percent-encoded titles legibly, so the project name's CJK suffix is intentionally omitted from the wire value)
-- `X-OpenRouter-Categories: roleplay,creative-writing`
-
-All three headers SHALL be present on every upstream chat `fetch()` call, alongside `Content-Type` and — when `LLM_API_KEY` is set — the `Authorization` header. The headers SHALL be sent regardless of the configured `LLM_API_BASE_URL` and of the transport (Responses or Chat Completions); the server SHALL NOT inspect the URL to decide whether to attach them. When `LLM_API_KEY` is unset or empty the `Authorization` header is omitted, but the three attribution headers are still attached.
-
-The constant SHALL be defined as a frozen object (e.g., via `Object.freeze` or `as const` + `Readonly<Record<string, string>>`) so accidental runtime mutation is not possible.
+The server SHALL attach exactly three OpenRouter app-attribution headers — `HTTP-Referer`, `X-OpenRouter-Title`, and `X-OpenRouter-Categories` — to every outbound chat completion request, sourced from a single frozen constant that SHALL NOT be runtime-configurable via environment variables, story `_config.json`, the HTTP API, prompt vars, or frontend UI. They SHALL be sent regardless of `LLM_API_BASE_URL` and transport, alongside `Content-Type` plus `Authorization` when `LLM_API_KEY` is set.
 
 #### Scenario: Default chat request carries all three attribution headers
 
 - **WHEN** the server dispatches a chat completion request to the configured `LLM_API_BASE_URL`
 - **THEN** the upstream `fetch` request SHALL include `HTTP-Referer: https://github.com/jim60105/HeartReverie`, `X-OpenRouter-Title: HeartReverie`, and `X-OpenRouter-Categories: roleplay,creative-writing`
+- **AND** these SHALL sit alongside `Content-Type` and, when `LLM_API_KEY` is set, an `Authorization` header
+- **AND** the headers SHALL be passed to the upstream `fetch()` `init.headers` on every transport attempt
+
+#### Scenario: Title header is plain ASCII
+
+- **WHEN** the `X-OpenRouter-Title` wire value is inspected
+- **THEN** it SHALL be the plain-ASCII string `HeartReverie`, intentionally omitting the project name's CJK suffix because OpenRouter's rankings UI does not render non-Latin-1 or percent-encoded titles legibly
+
+#### Scenario: Attribution constant is frozen
+
+- **WHEN** the attribution constant is defined in source
+- **THEN** it SHALL be a frozen object (e.g. via `Object.freeze` or `as const` plus `Readonly<Record<string, string>>`) so accidental runtime mutation is not possible
 
 #### Scenario: Headers attached even when LLM_API_URL is non-OpenRouter
 

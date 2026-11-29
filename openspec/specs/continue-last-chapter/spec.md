@@ -1,28 +1,35 @@
 # continue-last-chapter Specification
 
 ## Purpose
-TBD - created by archiving change continue-last-chapter. Update Purpose after archive.
+This capability lets a reader keep generating the latest chapter in place when a
+previous round stopped early. Continuing reuses the chapter file's own
+`<user_message>` block and prose as the upstream conversation state, so the model
+resumes from exactly what is on disk instead of starting a new chapter file.
 
 ## Requirements
 
 ### Requirement: Continue endpoint resumes generation in place
 
-The server SHALL expose two equivalent ways to resume LLM generation on the latest existing chapter without creating a new chapter file: an HTTP route `POST /api/stories/:series/:name/chat/continue` (no request body fields are required) and a WebSocket message `{ type: "chat:continue", id: string, series: string, story: string }`. Both SHALL execute through a single library function `executeContinue()` in `writer/lib/chat-shared.ts` that reuses the existing prompt-building, streaming, abort, mid-stream-error, and token-usage code paths.
+The server SHALL resume LLM generation on the latest existing chapter without creating a new chapter file, through `POST /api/stories/:series/:name/chat/continue` and the WebSocket `chat:continue` message, both executing `executeContinue()` in `writer/lib/chat-shared.ts`. It SHALL validate the story path, require an existing chapter, re-read and parse the latest chapter every invocation, and reject invalid requests with `ChatError` codes `bad-path`, `no-chapter`, `no-content` and `concurrent`.
 
-`executeContinue()` SHALL:
+#### Scenario: Continue request validation and persistence wiring
 
-1. Validate the resolved story directory through `safePath(series, name)` and reject path-traversal with `ChatError("bad-path", …, 400)`.
-2. Refuse with `ChatError("no-chapter", "Cannot continue: no existing chapter file", 400)` when the story directory contains zero `NNN.md` files.
-3. **Re-read the latest chapter file from disk on every invocation** (via `Deno.readTextFile`) so any manual edits the user has made to the file since the previous round — to the `<user_message>` block, to the LLM-generated prose, or to both — are picked up verbatim. There SHALL be no in-memory caching of chapter bytes between Continue calls.
-4. Parse the freshly-read chapter via a helper `parseChapterForContinue()` that returns `{ userMessageText, assistantPrefill }`, where `userMessageText` is the *content* of the **first** `<user_message>…</user_message>` block (with the wrapping tags removed; `""` when no such block exists) and `assistantPrefill` is the chapter bytes with that first user_message block removed and then run through `stripPromptTags()`.
-5. Refuse with `ChatError("no-content", "Latest chapter is empty; nothing to continue", 400)` when **both** `userMessageText.trim() === ""` *and* `assistantPrefill.trim() === ""`. Either part being non-empty is sufficient to allow continue.
-6. Acquire the per-story generation lock via `tryMarkGenerationActive(series, name)`; on failure throw `ChatError("concurrent", …, 409)`. Release the lock in `finally`.
-7. Build the prompt by re-using the same `previous_context` machinery as `buildPromptFromStory()` for chapters 1..n−1 (same Vento template, same plugin hooks, same lore resolution, same `stripPromptTags()` policy on prior chapters). The render SHALL be invoked with `userInput: userMessageText` (so the user's possibly-edited prompt drives the trailing user turn) and `isFirstRound` derived from the filtered prior-context length (`isFirstRound = filteredContext.length === 0`) so the render path matches `executeChat()` semantics: the first-ever continue (single chapter, empty `previous_context`) takes the first-round branch, while subsequent continues do not.
-8. After the rendered `messages` array is returned, conditionally append exactly one extra entry `{ role: "assistant", content: assistantPrefill }` as the **last** element of the array **only when `assistantPrefill.trim() !== ""`**. When `assistantPrefill` is empty (the `<user_message>` block exists but no prose has been generated yet, or the user manually deleted the prose tail), `executeContinue()` SHALL NOT append an empty assistant message — the request is genuinely equivalent to a `chat:send` carrying `userMessageText`, and the model produces a fresh continuation. This avoids sending an empty message that providers may reject (the project's own `assertNoEmptyMessages()` treats empty messages as malformed) or treat inconsistently.
-9. Before opening the chapter file for append in `streamLlmAndPersist()`, the persistence layer SHALL verify the on-disk bytes still match `existingContent` (the bytes captured during step 3). On mismatch (an external editor modified the file between the parse and the append) the function SHALL throw `ChatError("conflict", "Latest chapter changed during continue; please retry", 409)` before opening the file for writing. This is a defence-in-depth snapshot check; the per-story generation lock and the frontend's editor-disabled-during-loading already prevent the common cases.
-10. Call `streamLlmAndPersist()` with the new `WriteMode` variant `{ kind: "continue-last-chapter"; targetChapterNumber: <n>; existingContent: <unstripped chapter-n bytes read in step 3> }`.
+- **GIVEN** a continue invocation
+- **WHEN** `executeContinue()` validates and prepares the request
+- **THEN** it SHALL resolve the story directory via `safePath(series, name)` and reject traversal with `ChatError("bad-path", …, 400)`; SHALL refuse with `ChatError("no-chapter", "Cannot continue: no existing chapter file", 400)` when no `NNN.md` files exist; SHALL throw `ChatError("concurrent", "Another generation is already in progress for this story", 409)` when `tryMarkGenerationActive(series, name)` fails and release the lock in `finally`
+- **AND** `parseChapterForContinue()` SHALL return `userMessageText` as the content of the first `<user_message>…</user_message>` block with tags removed (`""` when absent) and `assistantPrefill` as the chapter bytes with that block removed and run through `stripPromptTags()`
+- **AND** it SHALL throw `ChatError("no-content", "Latest chapter is empty; nothing to continue", 400)` only when both `userMessageText.trim()` and `assistantPrefill.trim()` are empty, then call `streamLlmAndPersist()` with `{ kind: "continue-last-chapter"; targetChapterNumber: <n>; existingContent: <unstripped chapter-n bytes> }`
+- **AND** `parseChapterForContinue()` SHALL return `{ userMessageText, assistantPrefill }`, and `assertNoEmptyMessages()` SHALL reject an assembled request whose parsed parts are all blank — `userMessageText.trim() === ""` with an empty prefill — before any generation starts
+- **AND** `buildPromptFromStory()` SHALL assemble the upstream prompt from the parsed chapter and the story metadata, and a second concurrent request SHALL still be refused as `ChatError("concurrent", …, 409)` until the first releases the lock
 
-The HTTP route SHALL be subject to the same per-passphrase rate limiter that already guards `POST /api/stories/:series/:name/chat`. The WebSocket message SHALL be authenticated identically to `chat:send` (handler runs only after the connection has authenticated).
+#### Scenario: Transport guards and snapshot conflict check
+
+- **GIVEN** the HTTP route and the WebSocket `chat:continue` message
+- **WHEN** a continue request arrives
+- **THEN** the HTTP route SHALL pass the same per-passphrase rate limiter that guards `POST /api/stories/:series/:name/chat`, and the WebSocket handler SHALL run only after the connection has authenticated
+- **WHEN** the on-disk chapter bytes no longer match `existingContent` before `streamLlmAndPersist()` opens the file for append
+- **THEN** it SHALL throw `ChatError("conflict", "Latest chapter changed during continue; please retry", 409)` without opening the file
+- **AND** the WebSocket request envelope SHALL be `{ type: "chat:continue", id: string, series: string, story: string }`, correlated to its pending request by `id`
 
 #### Scenario: Continue refused when story has zero chapter files
 
@@ -50,18 +57,22 @@ The HTTP route SHALL be subject to the same per-passphrase rate limiter that alr
 
 ### Requirement: Prompt construction parses chapter n into user turn + assistant prefill
 
-The upstream chat/completions request body produced by `executeContinue()` SHALL contain a `messages` array structured as follows:
+The upstream request produced by `executeContinue()` SHALL contain a `messages` array whose leading entries come from `renderSystemPrompt()` invoked with `userInput: userMessageText`, using the same `system.md` template, prior-context stripping and plugin hooks as `executeChat()`. Only when `assistantPrefill.trim() !== ""` SHALL one extra `{ role: "assistant", content: assistantPrefill }` entry be appended as the last element.
 
-1. Entries 0..k−1 are the messages produced by `renderSystemPrompt()` invoked with `userInput: userMessageText` (where `userMessageText` is the content of the first `<user_message>…</user_message>` block extracted from chapter n's freshly-read on-disk bytes — see Requirement: Continue endpoint, step 4). The render uses the same Vento `system.md` template, the same `previous_context` array (chapters 1..n−1 stripped via `stripPromptTags()`), and the same plugin `prompt-assembly` hook dispatch as `executeChat()`. When `userMessageText === ""` the rendered trailing user turn carries empty content, exactly as it would on the first-round case where no user input has been typed.
-2. Entry k (the last entry) SHALL be `{ role: "assistant", content: assistantPrefill }` **only when `assistantPrefill.trim() !== ""`**. When `assistantPrefill` is empty, no trailing assistant message is appended — the request ends with whatever `system.md` rendered (so the upstream sees a normal user-driven request equivalent to `chat:send`, not a malformed empty assistant message). When non-empty, `assistantPrefill` is chapter n's bytes with the first `<user_message>…</user_message>` block removed and then run through `stripPromptTags()`. The terminal `assistant` role SHALL signal to OpenAI-compatible providers that they should *continue* that content rather than restart, per OpenRouter's prefix-completion documentation.
+#### Scenario: Leading messages and prefill parser details
 
-Splitting chapter n at the `<user_message>` boundary — rather than treating the whole chapter as one assistant prefill — ensures that user edits to either part are honoured: edits to `<user_message>` change the user turn; edits to the prose tail change the assistant prefill. Re-reading chapter n from disk on every Continue call (Requirement: Continue endpoint, step 3) is what makes those edits visible.
+- **WHEN** `executeContinue()` builds the request body
+- **THEN** entries 0..k−1 SHALL be the messages from `renderSystemPrompt()` with `userInput: userMessageText`, the same template, prior context and plugin hooks as `executeChat()`; when `userMessageText === ""` the trailing user turn carries empty content exactly as on the first-round case
+- **AND** when non-empty, `assistantPrefill` SHALL be chapter n's bytes with the first `<user_message>…</user_message>` block removed and run through `stripPromptTags()`, appended after `renderSystemPrompt()` returns without modifying `system.md`
+- **AND** if the rendered prompt already ends with an assistant message, the prefill SHALL still be appended separately, producing two consecutive assistant messages
+- **AND** the prompt SHALL otherwise follow the shared `prompt-assembly` pipeline, so plugin fragments and prior-context stripping are identical to `executeChat()`
 
-The Vento system prompt template (`system.md`) SHALL NOT be modified for this requirement; the trailing assistant prefill is appended to the rendered message array *after* `renderSystemPrompt()` returns.
+#### Scenario: Trailing prefill is provider-dependent and needs no request flag
 
-If the rendered prompt happens to already end with an assistant message (e.g. a future template variant), `executeContinue()` SHALL still append the chapter-n prefill as a separate trailing assistant message. The upstream provider SHALL receive two consecutive assistant messages with no intervening user message; this is documented OpenAI-compatible behaviour and most providers concatenate consecutive same-role messages internally.
-
-The provider-dependence of trailing-assistant prefill is a known limitation: OpenRouter (the project's default `LLM_API_BASE_URL`) and Anthropic-via-OpenRouter passthrough document the behaviour and treat it reliably; strict OpenAI (`api.openai.com/v1/chat/completions`) does not officially document prefill via trailing assistant message and may insert a leading newline or behave inconsistently with some models. Operators swapping `LLM_API_BASE_URL` to a strict provider accept this limitation; this capability SHALL NOT add a `prefill: true` / `continue_final_message: true` request flag because no supported provider requires one.
+- **GIVEN** the terminal `assistant` role signals OpenAI-compatible providers to continue rather than restart, per OpenRouter's prefix-completion documentation
+- **WHEN** the operator's `LLM_API_BASE_URL` is OpenRouter (the default) or Anthropic-via-OpenRouter
+- **THEN** prefill SHALL be treated reliably; on strict OpenAI (`api.openai.com/v1/chat/completions`), which does not document prefill, a leading newline or inconsistent behavior with some models is an accepted limitation
+- **AND** the capability SHALL NOT add a `prefill: true` / `continue_final_message: true` request flag
 
 #### Scenario: Trailing assistant prefill present only when non-empty
 
@@ -93,6 +104,7 @@ The provider-dependence of trailing-assistant prefill is a known limitation: Ope
 - **GIVEN** the project's `system.md` Vento template at the time of this change
 - **WHEN** `executeContinue()` runs
 - **THEN** the function SHALL invoke the same `renderSystemPrompt()` entry point as `executeChat()` with `userInput: userMessageText` and `isFirstRound = (filteredContext.length === 0)` (so single-chapter continues match the first-round semantics of `executeChat()`), AND SHALL NOT pass any `templateOverride` that mentions a continue-specific branch
+- **AND** the flag SHALL be computed as `isFirstRound = filteredContext.length === 0`
 
 #### Scenario: Stripping rules for prior chapters match `executeChat`
 
@@ -102,15 +114,21 @@ The provider-dependence of trailing-assistant prefill is a known limitation: Ope
 
 ### Requirement: Persistence appends in place without truncation
 
-In `WriteMode { kind: "continue-last-chapter" }`, `streamLlmAndPersist()` SHALL open the target chapter file with `Deno.open(chapterPath, { write: true, append: true, mode: 0o664 })` — explicitly NOT `truncate: true` and NOT `create: true`. The file MUST already exist on disk; if it does not (race condition between the precheck and the open), the function SHALL surface the `Deno.errors.NotFound` as a `ChatError("no-chapter", …, 400)`.
+In `WriteMode { kind: "continue-last-chapter" }`, `streamLlmAndPersist()` SHALL append to the existing chapter file without truncating or recreating it, passing each content delta through the `response-stream` hook. It SHALL NOT dispatch `pre-write`, SHALL dispatch `post-response` with `source: "continue"` and the full updated chapter as `content`, and SHALL expose that same full chapter as `StreamLlmResult.chapterContentAfter` while `content` remains the newly generated bytes.
 
-Each streamed content delta SHALL be passed through the `response-stream` plugin hook (identically to `write-new-chapter` mode) and the resulting transformed bytes SHALL be appended to the file's tail. The `<think>…</think>` framing for streaming reasoning text SHALL be emitted to the file using the same code path as `write-new-chapter` mode — reasoning bytes are wrapped in `<think>\n…\n</think>\n\n` and written before the corresponding content delta.
+#### Scenario: Append mode, think framing and missing file
 
-The `pre-write` plugin hook SHALL NOT be dispatched for `continue-last-chapter` mode (no new user message exists; there is nothing for `pre-write` to inject). The `post-response` plugin hook SHALL be dispatched after a successful continue, with all the same fields as the chat path (`correlationId`, `content`, `storyDir`, `series`, `name`, `rootDir`, `chapterNumber`, `chapterPath`) plus `source: "continue"` (a new value alongside the existing `"chat"` and `"plugin-action"`). The `content` field of the `post-response` payload SHALL carry **the full updated chapter** (original pre-continue bytes plus all bytes appended during this stream), NOT the per-call delta. This mirrors the `append-to-existing-chapter` flow in `writer/routes/plugin-actions.ts`, which already re-reads the chapter file from disk and dispatches `post-response` with full-chapter content; plugins (e.g. `context-compaction`) that consume `post-response` rely on receiving the full chapter and would silently misbehave if continue-mode events carried only a delta.
+- **WHEN** `streamLlmAndPersist()` runs in `continue-last-chapter` mode
+- **THEN** it SHALL open the chapter with `Deno.open(chapterPath, { write: true, append: true, mode: 0o664 })`, explicitly not `truncate: true` and not `create: true`, and surface `Deno.errors.NotFound` as `ChatError("no-chapter", …, 400)`
+- **AND** reasoning bytes SHALL be wrapped in `<think>\n…\n</think>\n\n` and written before the corresponding content delta
+- **AND** the `<user_message>…</user_message>` head written by the original `chat:send` SHALL remain on disk verbatim, with new bytes concatenated to the tail
+- **AND** this append-in-place behavior SHALL share the `<think_legacy>…</think_legacy>` framing convention used by the `"chat"` and `"plugin-action"` append flows and by the in-place `context-compaction` and `write-new-chapter` write modes
 
-To produce the full-chapter `content`, `streamLlmAndPersist()` SHALL re-read the chapter file from disk via `Deno.readTextFile(chapterPath)` after the stream completes (after all deltas have been written and flushed) and assign the result to the `chapterContentAfter` field of the returned `StreamLlmResult`. The existing `content` field of `StreamLlmResult` SHALL continue to be only the newly generated bytes (per its existing contract for `write-new-chapter` mode). Callers (the chat route handler, the WS handler) SHALL consume `chapterContentAfter` for the HTTP response body and SHALL NOT use `content`.
+#### Scenario: Post-response payload carries the full chapter
 
-The `<user_message>…</user_message>` block written at the head of chapter n by the original `chat:send` round SHALL remain on disk verbatim. The existing leading bytes of chapter n SHALL be preserved bit-for-bit; new bytes SHALL be concatenated to the file's tail.
+- **WHEN** a continue stream completes and all deltas are flushed
+- **THEN** `post-response` SHALL be dispatched with the same fields as the chat path (`correlationId`, `content`, `storyDir`, `series`, `name`, `rootDir`, `chapterNumber`, `chapterPath`) plus `source: "continue"`, mirroring the `append-to-existing-chapter` flow in `writer/routes/plugin-actions.ts`
+- **AND** `streamLlmAndPersist()` SHALL re-read the file with `Deno.readTextFile(chapterPath)` and assign the result to `chapterContentAfter`, which callers SHALL use for the HTTP response body instead of `content`
 
 #### Scenario: Append preserves existing bytes
 
@@ -131,14 +149,15 @@ The `<user_message>…</user_message>` block written at the head of chapter n by
 
 ### Requirement: Streaming, abort, mid-stream-error, and token-usage pipelines reused
 
-The continue path SHALL share the existing streaming and lifecycle infrastructure with `executeChat()`:
+The continue path SHALL share the streaming and lifecycle infrastructure of `executeChat()`: the same SSE parser for content deltas, `data: [DONE]` sentinels, mid-stream `error` chunks and `usage` blocks; the same `signal?.aborted === true` abort discriminator throwing `ChatAbortError("Generation aborted by client")`; and the same `TokenUsageRecord` handling. Both transports SHALL map outcomes exactly as `POST /chat` and `chat:send` do.
 
-1. The same SSE parser handles content deltas, `data: [DONE]` sentinels, mid-stream `error` chunks, and `usage` blocks.
-2. The same abort discriminator (`signal?.aborted === true`) detects client cancellation; on abort the function SHALL throw `ChatAbortError("Generation aborted by client")`. The chapter file SHALL retain whatever bytes were appended before the abort (no truncation, no rollback).
-3. Mid-stream provider errors SHALL surface as `ChatError("llm-stream", <provider message>, 502)` exactly as in `executeChat()`. Bytes appended before the error chunk SHALL be preserved on disk.
-4. When the upstream emits `usage`, `executeContinue()` SHALL append a `TokenUsageRecord` to the story's `_usage.json` with `chapter: <n>` and `model: <resolved model>`, identical to `executeChat()`. The HTTP response and `chat:done` envelope SHALL include the record (or `null` when the upstream omitted `usage`).
-5. The HTTP route SHALL convert `ChatAbortError` to HTTP 499 (Client Closed Request, RFC 9457) and `ChatError` to its declared `httpStatus` with a Problem Details body, identical to `POST /chat`.
-6. The WebSocket route SHALL emit `chat:delta` for each delta (transformed by `response-stream`), `chat:done` on success, `chat:aborted` on abort, and `chat:error` on `ChatError`. The per-id `AbortController` SHALL be registered in the same connection-scoped map used by `chat:send` and SHALL be torn down by the same on-close cleanup.
+#### Scenario: Transport outcome mapping and abort controller lifecycle
+
+- **WHEN** a continue request ends in abort, error or success
+- **THEN** the HTTP route SHALL answer 499 (Client Closed Request, RFC 9457) for `ChatAbortError` and the declared `httpStatus` with a Problem Details body for `ChatError`, while the WS route emits `chat:delta` per delta transformed by `response-stream`, `chat:done` on success, `chat:aborted` on abort and `chat:error` on `ChatError`
+- **AND** the per-id `AbortController` SHALL be registered in the same connection-scoped map used by `chat:send` and torn down by the same on-close cleanup
+- **AND** a mid-stream provider error SHALL surface as `ChatError("llm-stream", <provider message>, 502)` with bytes appended before the error chunk preserved on disk
+- **AND** a `usage` block SHALL append a `TokenUsageRecord` to the story's `_usage.json` with `chapter: <n>` and `model: <resolved model>`, included in the response or `null` when the upstream omitted `usage`
 
 #### Scenario: Abort during continue preserves appended bytes
 
@@ -169,7 +188,7 @@ The continue path SHALL share the existing streaming and lifecycle infrastructur
 
 ### Requirement: continueLastChapter WS path uses the shared request wrapper
 
-The `continueLastChapter` function's WebSocket path in `reader-src/src/composables/useChatApi.ts` SHALL be implemented as a call site of the shared `wsRequest` helper rather than a bespoke inline Promise wrapper. Its observable behavior SHALL be preserved exactly: it SHALL send the `chat:continue` envelope, correlate `chat:delta` / `chat:done` / `chat:error` / `chat:aborted` messages by request id, reset `streamingContent` and `isLoading` on every terminal path, push usage on `chat:done` where previously present, and surface its preserved zh-TW error strings. The public `continueLastChapter` signature SHALL be unchanged, and the HTTP fallback path SHALL be untouched.
+The `continueLastChapter` WebSocket path in `reader-src/src/composables/useChatApi.ts` SHALL be a call site of the shared `wsRequest` helper instead of a bespoke inline Promise wrapper. It SHALL preserve observable behavior: sending the `chat:continue` envelope, correlating messages by request id, resetting `streamingContent` and `isLoading` on every terminal path, pushing usage on `chat:done`, and surfacing its zh-TW error strings. The public signature and HTTP fallback SHALL be unchanged.
 
 #### Scenario: Continue streams over the shared wrapper
 

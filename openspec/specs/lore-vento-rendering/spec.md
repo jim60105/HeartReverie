@@ -24,12 +24,7 @@ Lore passage content SHALL be rendered through the Vento template engine before 
 
 ### Requirement: Two-pass rendering strategy
 
-A two-pass rendering strategy SHALL be used for lore variable generation:
-1. **First pass**: Collect all passage bodies and generate an initial set of lore variable names and raw concatenated values (used as the rendering context snapshot).
-2. **Second pass**: Render each **individual passage body** through the Vento template engine using an **immutable snapshot** of the first-pass lore variables plus core variables (such as `series_name` and `story_name`). The snapshot SHALL NOT be modified during iteration — every passage sees the same first-pass context regardless of rendering order.
-3. **After rendering**: Re-generate lore variables (`lore_all`, `lore_<tag>`) by concatenating the individually-rendered passage bodies (with separators and priority sorting as before).
-
-This approach ensures that lore passages can reference other lore variables and core variables while avoiding the need for complex dependency resolution. Rendering per-passage (rather than per-variable) ensures that each passage is rendered in isolation and cross-references resolve to the raw first-pass content.
+Lore variable generation SHALL use a two-pass strategy. The first pass SHALL collect every passage body into the initial lore variable names and raw concatenated values. The second pass SHALL render each individual passage body through Vento against an immutable snapshot of the first-pass lore variables plus core variables; the snapshot SHALL NOT change during iteration. Lore variables (`lore_all`, `lore_<tag>`) SHALL then be re-generated from the rendered bodies.
 
 #### Scenario: Two-pass produces correct inter-lore references via per-passage rendering
 - **WHEN** passage A (tagged "scenario") contains `The world of {{ series_name }}: {{ lore_character }}` and passage B (tagged "character") contains "Alice the Brave" and the current series is "fantasy"
@@ -42,6 +37,10 @@ This approach ensures that lore passages can reference other lore variables and 
 #### Scenario: Core variables available during second pass
 - **WHEN** a lore passage contains `{{ story_name }}` and the current story is "quest"
 - **THEN** the second pass SHALL resolve `{{ story_name }}` to "quest" because core variables are included in the rendering context
+
+#### Scenario: Re-generated lore variables keep separators and priority sorting
+- **WHEN** the individually-rendered passage bodies are concatenated into `lore_all` and `lore_<tag>` after the second pass
+- **THEN** the concatenation SHALL use the same separators and priority sorting as before Vento rendering
 
 ### Requirement: Graceful error handling for rendering failures
 
@@ -61,16 +60,13 @@ Rendering errors in individual lore passages SHALL NOT prevent other passages fr
 
 ### Requirement: SSTI revalidation before lore passage rendering
 
-Before rendering any individual lore passage body through the Vento engine (`ventoEnv.runString()`), the system SHALL revalidate that body against the Vento SSTI whitelist (`validateTemplate()`). If the body fails validation, the system SHALL NOT execute it through the engine; instead it SHALL use the raw (unrendered) passage content as the value for that passage and SHALL emit a `warn`-level log naming the passage's relative path and the diagnostic validation reason.
-
-This is a defense-in-depth control independent of the write-path validation in the `lore-api` capability. It guarantees that a passage body which reaches disk through any path — a future or alternate write route, a direct filesystem edit, or imported/shared lore content — cannot achieve code execution at render time. The control reuses the existing per-passage raw-content fallback contract, so a rejected body degrades to plain text rather than failing the whole render.
-
-The revalidation SHALL be applied to the same bodies that are candidates for rendering (those whose content includes `{{`), and SHALL run before the `runString()` call rather than relying on a `runString` failure.
+Before `ventoEnv.runString()` on a lore passage body, the system SHALL revalidate it against the Vento SSTI whitelist via `validateTemplate()`. A body failing validation SHALL NOT be executed; its raw content SHALL be used for that passage and a `warn`-level log SHALL be emitted. This defense-in-depth control is independent of write-path validation in the `lore-api` capability, so a body reaching disk by any route cannot execute code at render time.
 
 #### Scenario: Unsafe lore body is used raw and never executed at render time
 - **WHEN** a lore passage body on disk contains `{{ Deno.env.toObject() |> JSON.stringify }}` and prompt assembly resolves lore variables
 - **THEN** the system SHALL detect the body fails `validateTemplate()`, SHALL NOT call `runString()` on it, SHALL use the raw body text as that passage's value, and SHALL emit a `warn` log with the passage path and reason
 - **AND** no environment variables, file contents, or subprocess output SHALL appear in the rendered lore variables
+- **AND** the same holds for a body reaching disk through a direct filesystem edit or as `imported/shared` lore content, not only through the `lore-api` write path
 
 #### Scenario: Safe lore body still renders normally
 - **WHEN** a lore passage body contains only whitelist-safe Vento (e.g. `{{ series_name }}` or `{{ lore_character }}`)
@@ -82,7 +78,11 @@ The revalidation SHALL be applied to the same bodies that are candidates for ren
 
 ### Requirement: Whitelist parity for legitimate lore constructs
 
-Render-time SSTI enforcement SHALL NOT regress legitimate lore that renders correctly today. The implementation SHALL be accompanied by a regression corpus that exercises the lore constructs the whitelist permits — at minimum: simple variable references (`{{ series_name }}`, `{{ lore_<tag> }}`), pipe-filter chains (`{{ ident |> filter }}`, `{{ ident |> filter |> filter }}`), `for`/`if`/`else` control flow, the `{{ message ... }}` tag, and Vento comments. Every construct in the corpus SHALL pass `validateTemplate()` and continue to render to the same output it produced before this change. If any construct that legitimate lore genuinely requires is found to fail the whitelist, the whitelist SHALL be extended to admit it rather than disabling render-time enforcement.
+Render-time SSTI enforcement SHALL NOT regress legitimate lore that renders correctly today. The implementation SHALL ship a regression corpus exercising every lore construct the whitelist permits, and each corpus entry SHALL pass `validateTemplate()` and render to the output it produced before this change. If a construct that legitimate lore genuinely requires fails the whitelist, the whitelist SHALL be extended to admit it rather than disabling render-time enforcement.
+
+#### Scenario: Regression corpus covers all whitelist-permitted constructs
+- **WHEN** the regression corpus is rendered
+- **THEN** it SHALL exercise at minimum simple variable references (`{{ series_name }}`, `{{ lore_<tag> }}`), pipe-filter chains (`{{ ident |> filter }}`, `{{ ident |> filter |> filter }}`), `for`/`if`/`else` control flow, the `{{ message ... }}` tag, and Vento comments
 
 #### Scenario: Whitelist-permitted lore constructs still render unchanged
 - **WHEN** the regression corpus of whitelist-permitted lore bodies is rendered before and after this change

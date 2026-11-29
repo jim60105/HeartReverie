@@ -2,24 +2,20 @@
 
 ## Purpose
 
-TBD — specifies the `thinking` built-in plugin's settings schema, dynamic variable injection, and frontend hook registration.
+Specifies the `thinking` built-in plugin: its five user-facing settings, how `injectInstruction` is realised through a dynamic template variable, and its registration on the `frontend-render` hook for labelling rendered `<think>` blocks.
 
 ## Requirements
 
 ### Requirement: `thinking` exposes five settings
 
-`plugins/thinking/plugin.json` SHALL declare a `settingsSchema` block exposing:
-
-- `enabled` (boolean, default `true`).
-- `injectInstruction` (boolean, default `true`) — controls whether the plugin's "think before replying" guidance is injected into the system prompt. Useful for reasoning models that already emit `<think>` blocks natively.
-- `defaultCollapsed` (boolean, default `true`) — initial collapsed state of rendered `<think>` blocks.
-- `completeSummaryLabel` (string, default reproducing today's `"思考過程"`).
-- `streamingSummaryLabel` (string, default reproducing today's `"思考中..."`).
+`plugins/thinking/plugin.json` SHALL declare a `settingsSchema` block exposing five settings: `enabled` and `injectInstruction` (booleans, default `true`), `defaultCollapsed` (boolean, default `true`), and the strings `completeSummaryLabel` and `streamingSummaryLabel`, defaulting to `"思考過程"` and `"思考中..."`. `injectInstruction` SHALL control whether the plugin's "think before replying" guidance is injected into the system prompt.
 
 #### Scenario: Manifest renders five controls
 
 - **WHEN** the user opens the plugin settings page for `thinking`
 - **THEN** five form controls render with the documented defaults
+- **AND** `defaultCollapsed` SHALL set the initial collapsed state of rendered `<think>` blocks
+- **AND** disabling `injectInstruction` SHALL remain useful for reasoning models that already emit `<think>` blocks natively
 
 ### Requirement: `injectInstruction` is realised via dynamic variable
 

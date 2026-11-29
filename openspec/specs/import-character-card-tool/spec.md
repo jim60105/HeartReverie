@@ -8,24 +8,7 @@
 
 ### Requirement: Import page route and structure
 
-The application SHALL provide an `ImportCharacterCardPage.vue` component mounted at `/tools/import-character-card` (route name `tools-import-character-card`, registered through `toolsChildren`). The page SHALL contain three regions in vertical order:
-
-1. **File selector**: a drop-zone + `<input type="file" accept="image/png">` pair.
-2. **Editable form**: textareas for every parsed character field, plus a series/story picker (series name input, story name input — same UX semantics as `StorySelector.vue` allowing either selecting an existing pair or typing a new pair) and a character lore filename input pre-filled with a CJK-preserving slug derived from the parsed character `name` plus `.md` (see *Filename derivation* below), and a world_info name input (世界篇章名稱) pre-filled from `parsed.bookName`, and a world_info filename input (世界篇章檔案名稱) derived from `worldInfoName` using the same CJK-preserving slug logic with fallback to `world_info.md`.
-3. **Action region**: an 匯入 (Import) button and a status region for progress and errors.
-
-The page form SHALL be organised into visual sections using `<fieldset class="group">` with `<legend>` headers, matching the styling from QuickAddPage:
-
-1. **檔案選擇** — dropzone and file input
-2. **故事位置** — series name input, story name input
-3. **角色資料** — character filename input (角色檔案名稱), tags, name, description, personality, scenario, first message, example messages, creator notes, system prompt, post-history instructions, alternate greetings
-4. **世界篇章** — world_info filename input (世界篇章檔案名稱), world_info name input (世界篇章名稱), and the collapsible book entries
-
-The "角色檔案名稱" input SHALL be placed at the top of the 角色資料 section (before tags and name fields).
-
-The editable form region SHALL be hidden until a card has been successfully parsed. Only the 檔案選擇 fieldset SHALL be visible before a card is loaded; the 故事位置, 角色資料, and 世界篇章 fieldsets SHALL be hidden.
-
-**World_info filename auto-derivation:** The world_info name input (世界篇章名稱) SHALL be pre-filled from `parsed.bookName` (empty if absent). The world_info filename input (世界篇章檔案名稱) SHALL be derived from `worldInfoName` using the same CJK-preserving slug logic as the character filename, with fallback to `world_info.md` when derivation yields empty. If the user has NOT manually edited the world_info filename input, it SHALL automatically re-derive whenever `worldInfoName` changes (via a watcher or computed property). Once the user manually edits the filename, auto-derivation SHALL stop until the next card parse resets the form.
+The application SHALL provide an `ImportCharacterCardPage.vue` at `/tools/import-character-card` with file-selector, editable-form, and import-action regions as the scenarios detail, the editable form staying hidden until a card parses successfully. World_info name and filename inputs SHALL prefill from the parsed card, with the filename auto-deriving until the user edits it.
 
 #### Scenario: Page is reachable through the tools registry
 - **WHEN** the user clicks "ST 角色卡轉換工具" in the header tools dropdown or the tools sidebar
@@ -35,45 +18,32 @@ The editable form region SHALL be hidden until a card has been successfully pars
 - **WHEN** the page loads with no file selected
 - **THEN** only the 檔案選擇 fieldset SHALL be visible and active; the 角色資料, 故事位置, and 世界篇章 fieldsets SHALL be hidden
 
+#### Scenario: Route registration and page regions
+
+- **WHEN** the page module is registered
+- **THEN** it SHALL mount at `/tools/import-character-card` under route name `tools-import-character-card` via `toolsChildren`
+- **AND** the page SHALL render, in vertical order, the **檔案選擇** fieldset (drop-zone plus `<input type="file" accept="image/png">`), the **故事位置** fieldset (series and story name inputs), the **角色資料** fieldset (角色檔案名稱 at its top, then tags, name, description, personality, scenario, first message, example messages, creator notes, system prompt, post-history instructions, alternate greetings), the **世界篇章** fieldset (世界篇章檔案名稱, 世界篇章名稱, collapsible book entries), and an action region with the 匯入 button and status output
+- **AND** fieldsets SHALL use `<fieldset class="group">` with `<legend>` headers matching QuickAddPage styling
+
+#### Scenario: Series and story pickers accept existing or new pairs
+
+- **WHEN** the user edits the series or story name inputs
+- **THEN** they SHALL follow the same UX semantics as `StorySelector.vue`, allowing either selecting an existing pair or typing a new pair
+- **AND** the page SHALL track the chosen target as its `series/story` pair for the import flow
+
+#### Scenario: World_info inputs prefill from the parsed card
+
+- **WHEN** a card parses with `bookName` `"悠奈"`
+- **THEN** the 世界篇章名稱 input SHALL prefill with `"悠奈"` and the 世界篇章檔案名稱 input SHALL derive `"悠奈.md"` via the same CJK-preserving slug logic, falling back to `world_info.md` when derivation yields empty
+
+#### Scenario: World_info filename auto-derives until edited
+
+- **WHEN** the user has not manually edited 世界篇章檔案名稱 and changes 世界篇章名稱
+- **THEN** the filename SHALL re-derive automatically; once the user edits the filename, auto-derivation SHALL stop until the next card parse resets the form
+
 ### Requirement: PNG character card parsing
 
-The page SHALL parse the selected PNG client-side via a `parseCharacterCard(file: File): Promise<ParsedCharacterCard>` function that:
-
-1. Rejects files larger than 16 MiB (`16 * 1024 * 1024` bytes) BEFORE reading them into an `ArrayBuffer`. On over-cap files the function SHALL throw `Error("檔案過大（>16 MiB）")`.
-2. Reads the file's bytes via `await file.arrayBuffer()`.
-3. Verifies the 8-byte PNG signature `89 50 4E 47 0D 0A 1A 0A`. On mismatch the function SHALL throw `Error("Not a PNG file")`.
-4. Walks PNG chunks (`length(4) | type(4) | data | crc(4)`) until `IEND`, collecting every `tEXt` chunk's `(keyword, text)` pair where `keyword` is the bytes before the first `0x00` and `text` is the bytes after. If at any point a chunk's declared length plus its 12-byte framing would extend past the end of the buffer (i.e. the file is truncated mid-chunk), the function SHALL throw `Error("PNG 區塊不完整")` rather than silently returning whatever chunks were parsed so far.
-5. Inspects the collected pairs:
-   - If a pair with keyword `ccv3` is present and its base64-decoded JSON parses successfully, that JSON SHALL be the source of truth.
-   - Otherwise, if a pair with keyword `chara` is present and its base64-decoded JSON parses successfully, that JSON SHALL be the source of truth.
-   - If neither pair yields a parsable JSON, the function SHALL throw `Error("No SillyTavern character data found")`.
-6. Normalises the chosen JSON (whose `data` object follows the TavernCardV2 / V3 schema) into a `ParsedCharacterCard` shape with the keys `name`, `description`, `personality`, `scenario`, `firstMes`, `mesExample`, `creatorNotes`, `systemPrompt`, `postHistoryInstructions`, `alternateGreetings` (string array), `tags` (string array), `creator`, `characterVersion`, `bookName` (string, derived from `data.character_book.name` if present and non-empty after trim, otherwise `""`), `bookEntries` (array of `{ name: string, keys: string[], content: string }` derived from `data.character_book.entries[]` if present, else empty array). Missing fields SHALL be normalised to empty strings or empty arrays.
-
-   The TypeScript interfaces SHALL include:
-
-   ```ts
-   interface CharacterBookEntry {
-     comment?: string;   // display name in SillyTavern cards
-     name?: string;
-     keys?: string[];
-     content?: string;
-   }
-
-   interface ParsedCharacterCard {
-     // ... existing fields ...
-     bookName: string;   // from character_book.name
-     bookEntries: ParsedBookEntry[];
-   }
-   ```
-
-   Each `bookEntries[].name` SHALL be derived using the following trim-aware fallback chain:
-   - `entry.comment` trimmed (if non-empty after trim)
-   - `entry.name` trimmed (if non-empty after trim)
-   - First non-empty-after-trim element of `entry.keys`
-   - Empty string `""`
-7. Enforces a safety ceiling on `bookEntries`: if `data.character_book.entries.length > 1000`, the function SHALL throw `Error("character_book.entries 超過 1000 筆，無法匯入")`. Inside the cap, all entries are preserved (no display-only truncation).
-
-The page SHALL invoke `parseCharacterCard(file)` whenever the user picks a new file (drag-drop or file input). On success the editable form SHALL hydrate from the parsed shape. On failure the page SHALL display the thrown error message inline above the file selector and SHALL NOT clear any previously-shown form state.
+The page SHALL parse the selected PNG client-side via `parseCharacterCard(file: File): Promise<ParsedCharacterCard>` on every file pick, rejecting oversized, non-PNG, truncated, or unparsable cards with the errors the scenarios specify and otherwise normalising the preferred `ccv3`/`chara` JSON into `ParsedCharacterCard`. Success SHALL hydrate the form; failure SHALL show the thrown message inline above the file selector without clearing prior form state.
 
 #### Scenario: V3 card is preferred over V2 when both chunks are present
 - **WHEN** the file contains both a `ccv3` chunk and a `chara` chunk and both decode successfully
@@ -135,9 +105,69 @@ The page SHALL invoke `parseCharacterCard(file)` whenever the user picks a new f
 - **WHEN** an entry has `comment: ""`, `name: ""`, and `keys: []`
 - **THEN** its parsed `bookEntries[].name` SHALL be `""`
 
+#### Scenario: Parse pipeline order and chunk walking
+
+- **WHEN** `parseCharacterCard(file)` runs
+- **THEN** it SHALL reject files larger than `16 * 1024 * 1024` bytes before calling `await file.arrayBuffer()`, then verify the 8-byte signature `89 50 4E 47 0D 0A 1A 0A`
+- **AND** it SHALL walk chunks (`length(4) | type(4) | data | crc(4)`) until `IEND`, collecting each `tEXt` pair's keyword (bytes before the first `0x00`) and text (bytes after)
+- **AND** if a chunk's declared length plus its 12-byte framing would extend past the buffer, it SHALL throw `Error("PNG 區塊不完整")` instead of returning partial results
+- **AND** it SHALL prefer a parsable `ccv3` pair, else a parsable `chara` pair, else throw `Error("No SillyTavern character data found")`
+- **AND** over-cap files SHALL throw `Error("檔案過大（>16 MiB）")` before reading them into an `ArrayBuffer`
+- **AND** the `tEXt` chunks SHALL be collected as `(keyword, text)` pairs
+
+#### Scenario: Normalised ParsedCharacterCard shape
+
+- **WHEN** a parsable TavernCardV2/V3 JSON is chosen
+- **THEN** the result SHALL carry `name`, `description`, `personality`, `scenario`, `firstMes`, `mesExample`, `creatorNotes`, `systemPrompt`, `postHistoryInstructions`, `alternateGreetings` and `tags` string arrays, `creator`, `characterVersion`, `bookName` (from `data.character_book.name` when present and non-empty after trim, else `""`), and `bookEntries` (from `data.character_book.entries[]`, else an empty array)
+- **AND** missing fields SHALL become empty strings or empty arrays
+- **AND** each `bookEntries` element SHALL be `{ name: string, keys: string[], content: string }`
+- **AND** the TypeScript interfaces SHALL include:
+```ts
+interface CharacterBookEntry {
+  comment?: string;   // display name in SillyTavern cards
+  name?: string;
+  keys?: string[];
+  content?: string;
+}
+
+interface ParsedCharacterCard {
+  // ... existing fields ...
+  bookName: string;   // from character_book.name
+  bookEntries: ParsedBookEntry[];
+}
+```
+
+#### Scenario: bookEntries name fallback chain
+
+- **WHEN** an entry is normalised
+- **THEN** its name SHALL be the trimmed `entry.comment` when non-empty, else trimmed `entry.name` when non-empty, else the first non-empty-after-trim element of `entry.keys`, else `""`
+- **AND** the chain's final alternative SHALL be `- Empty string`
+
+#### Scenario: Entries inside the cap are preserved
+
+- **WHEN** `data.character_book.entries.length` is at most 1000
+- **THEN** all entries SHALL be preserved without display-only truncation
+
+#### Scenario: Parse runs on every pick and failure keeps prior state
+
+- **WHEN** the user picks a new file by drag-drop or file input
+- **THEN** `parseCharacterCard(file)` SHALL run, success SHALL hydrate the form, and failure SHALL display the error inline above the file selector without clearing any previously shown form state
+
 ### Requirement: Editable form bound to parsed shape
 
-The page SHALL render one textarea per scalar character field (`name`, `description`, `personality`, `scenario`, `firstMes`, `mesExample`, `creatorNotes`, `systemPrompt`, `postHistoryInstructions`), one textarea per element of `alternateGreetings`, and one collapsible block per element of `bookEntries` containing three controls (name input, comma-separated keys input, body textarea). Every control SHALL be `v-model`-bound to a writable form state object that was hydrated from the parser output. The user SHALL be able to edit, add, or delete `alternateGreetings` and `bookEntries` items before clicking 匯入.
+The page SHALL render a textarea per scalar character field, a textarea per `alternateGreetings` element, and a collapsible block per `bookEntries` item with name, comma-separated keys, and body controls, all `v-model`-bound to a writable form state hydrated from the parser output. The user SHALL be able to edit, add, or delete `alternateGreetings` and `bookEntries` items before clicking 匯入.
+
+#### Scenario: Editable form controls cover every parsed field
+
+- **WHEN** the form renders after a successful parse
+- **THEN** there SHALL be one textarea each for `name`, `description`, `personality`, `scenario`, `firstMes`, `mesExample`, `creatorNotes`, `systemPrompt`, and `postHistoryInstructions`
+- **AND** one textarea per `alternateGreetings` element
+- **AND** one collapsible block per `bookEntries` element containing a name input, a comma-separated keys input, and a body textarea
+
+#### Scenario: Alternate greetings and book entries can be added, edited, or deleted
+
+- **WHEN** the user adds, edits, or deletes an `alternateGreetings` or `bookEntries` item
+- **THEN** the form state and rendered controls SHALL reflect the change before 匯入
 
 #### Scenario: Edits persist into form state
 - **WHEN** the user types into any textarea after parsing
@@ -153,41 +183,8 @@ The page SHALL render one textarea per scalar character field (`name`, `descript
 
 ### Requirement: Import writes the edited form state
 
-The 匯入 button SHALL read the **current form state** (the values currently bound to the textareas at click time, NOT the original `ParsedCharacterCard` returned by the parser) and SHALL execute the following sequence with `useAuth().getAuthHeaders()` for every request, stopping at the first failure. All lore PUT URLs SHALL be **series-scope** — the backend prepends `_lore/` internally; including it client-side would write to a duplicated `_lore/_lore/` directory.
+The 匯入 button SHALL read the current form state (not the original parsed card) and run the scenario-defined sequence, stopping at the first failure: validate names/filenames, sanitise tags, run collision preflight, `POST /api/stories/:seriesName/:storyName/init`, then series-scope character and, when `bookEntries` is non-empty, world_info lore PUTs. Bodies SHALL carry only the documented frontmatter and markdown, omitting fields empty after trim. Success SHALL navigate to the story route.
 
-1. Validate the series name, story name, and resolved filenames per the same rules as the Quick-Add tool, including the *Filename derivation and validation* requirement below. If validation fails, display the error inline and issue no network calls.
-2. Sanitise `form.tags` per the *Tag sanitisation* requirement. Display any drop-warnings inline above the 匯入 button.
-3. Run the *Collision preflight* requirement against both the character filename and (if applicable) the world_info filename. If either collides and the user has not yet acknowledged, abort the import and surface the warning + overwrite checkbox.
-4. `POST /api/stories/:seriesName/:storyName/init` (idempotent — 200 or 201 both treated as success; 200 surfaces a non-blocking notice "已沿用現有故事資料夾").
-5. `PUT /api/lore/series/:seriesName/character/<characterFilename>` with body:
-   - `frontmatter`: `{ enabled: true, priority: 0 }` plus `tags: <sanitisedTags>` only if `sanitisedTags.length > 0`. Frontmatter SHALL NOT contain a `name` key (the backend frontmatter validator at `writer/routes/lore.ts` accepts only `tags`/`priority`/`enabled` and silently drops every other key — the human display name is preserved as the body H1 instead).
-   - `content`: a markdown document beginning with `# <form.name>` (omitted only if `form.name` is empty after trim) followed by a blank line, then the major sections joined by `\n\n` and skipping any section whose source field is empty after trimming, in this order:
-     - `## Description\n<form.description>`
-     - `## Personality\n<form.personality>`
-     - `## Scenario\n<form.scenario>`
-     - `## First Message\n<form.firstMes>`
-     - `## Example Messages\n<form.mesExample>`
-     - `## System Prompt\n<form.systemPrompt>`
-     - `## Post-History Instructions\n<form.postHistoryInstructions>`
-     - `## Alternate Greetings` followed by one bullet `- <greeting>` per non-empty entry of `form.alternateGreetings`
-     - `## Creator Notes\n<form.creatorNotes>`
-
-   **Path construction:** The `characterFilename` is the user-editable basename (e.g. `hero.md`). The full lore path is `character/<characterFilename>`. URL construction SHALL encode each path segment individually — the slash between `character` and the filename is a literal path separator, NOT part of a single encoded value:
-
-   ```
-   /api/lore/series/${encodeURIComponent(series)}/character/${encodeURIComponent(characterFilename)}
-   ```
-
-   The filename validation (`validateLoreFilename`) SHALL only validate the basename portion (e.g. `hero.md`), NOT the `character/` prefix.
-
-6. If `form.bookEntries.length > 0`, `PUT /api/lore/series/:seriesName/<worldInfoFilename>` with body:
-   - `frontmatter`: `{ enabled: true, priority: 0 }`. SHALL NOT contain a `name` key.
-   - `content`: a markdown document beginning with `# <form.worldInfoName>` (the world_info display name input; omitted if empty), followed by one section per `bookEntries` item. Each section format depends on whether `entry.keys` is non-empty after filtering empty strings:
-     - If keys is non-empty: `## <entry.name>\n**Keys:** <entry.keys joined by ", ">\n\n<entry.content>`
-     - If keys is empty (length 0 after filtering): `## <entry.name>\n<entry.content>`
-     Sections are separated by `\n\n`.
-
-The character lore PUT body SHALL NOT include any field whose form state value is empty after trimming (other than the explicit defaults named above for frontmatter). On full success the page SHALL navigate to `router.push({ name: "story", params: { series, story } })`.
 
 #### Scenario: Edited textarea content is what gets written
 - **WHEN** the user parses a card whose `description` is "original" then edits the description textarea to "edited" and clicks 匯入
@@ -225,15 +222,48 @@ The character lore PUT body SHALL NOT include any field whose form state value i
 - **WHEN** the form issues either lore PUT
 - **THEN** the request URL SHALL NOT contain the substring `/_lore/` anywhere in its pathname
 
+#### Scenario: Import call sequence and auth headers
+
+- **WHEN** the user clicks 匯入 with a valid form
+- **THEN** the page SHALL issue the calls in order — validate, tag sanitisation, collision preflight, `POST /api/stories/:seriesName/:storyName/init`, character lore PUT, optional world_info lore PUT — attaching `useAuth().getAuthHeaders()` to every request and stopping at the first failure
+- **AND** all lore PUT URLs SHALL be series-scope (`/api/lore/series/...`), since the backend prepends `_lore/` internally; no `_lore` segment SHALL appear client-side
+- **AND** including `_lore` client-side would write to a duplicated `_lore/_lore/` directory
+
+#### Scenario: Story init is idempotent and notices an existing folder
+
+- **WHEN** `POST /api/stories/:seriesName/:storyName/init` returns 200 (existing folder) or 201 (created)
+- **THEN** both SHALL be treated as success, and a 200 SHALL surface the non-blocking notice "已沿用現有故事資料夾"
+
+#### Scenario: Character lore PUT body layout
+
+- **WHEN** the character lore PUT is issued for a populated form
+- **THEN** `frontmatter` SHALL be `{ enabled: true, priority: 0 }` plus `tags` only when the sanitised tag array is non-empty, and SHALL NOT contain a `name` key (the backend `writer/routes/lore.ts` validator accepts only `tags`/`priority`/`enabled` and silently drops others, so the display name lives in the body H1)
+- **AND** `content` SHALL begin with `# <form.name>` (omitted when the trimmed name is empty) followed by a blank line and sections joined by `\n\n`, skipping empty-after-trim sources, in order: `## Description`, `## Personality`, `## Scenario`, `## First Message`, `## Example Messages`, `## System Prompt`, `## Post-History Instructions`, `## Alternate Greetings` (one `- <greeting>` bullet per non-empty entry), `## Creator Notes`
+- **AND** the section sources SHALL be `## Description\n<form.description>`, `## Personality\n<form.personality>`, `## Scenario\n<form.scenario>`, `## First Message\n<form.firstMes>`, `## Example Messages\n<form.mesExample>`, `## System Prompt\n<form.systemPrompt>`, `## Post-History Instructions\n<form.postHistoryInstructions>`, and `## Creator Notes\n<form.creatorNotes>`
+- **AND** the 匯入 flow SHALL issue `PUT /api/lore/series/:seriesName/character/<characterFilename>` with frontmatter carrying `tags: <sanitisedTags>` only when `sanitisedTags.length > 0`
+- **AND** the greeting bullets SHALL be emitted for each non-empty entry of `form.alternateGreetings`
+
+#### Scenario: Lore path construction and basename validation
+
+- **WHEN** a lore PUT URL is built for series `MyCharacters` and character filename `hero.md`
+- **THEN** it SHALL be `/api/lore/series/MyCharacters/character/hero.md`, encoding each path segment individually as `/api/lore/series/${encodeURIComponent(series)}/character/${encodeURIComponent(characterFilename)}` with the slash between `character` and the filename kept literal
+- **AND** `validateLoreFilename` SHALL validate only the basename (`hero.md`), never the `character/` prefix
+- **AND** the scoped route SHALL read `/api/lore/series/:seriesName/character/<characterFilename>`, so the `seriesName/character/` portion is a literal path prefix
+
+#### Scenario: World_info lore PUT body layout
+
+- **WHEN** `bookEntries` is non-empty
+- **THEN** the world_info PUT SHALL target `/api/lore/series/:seriesName/<worldInfoFilename>` with `frontmatter` `{ enabled: true, priority: 0 }` and no `name` key
+- **AND** `content` SHALL begin with `# <form.worldInfoName>` (omitted when empty), followed by one `\n\n`-separated section per entry: `## <entry.name>\n**Keys:** <keys joined by ", ">\n\n<entry.content>` when filtered keys are non-empty, else `## <entry.name>\n<entry.content>`
+
+#### Scenario: Successful import navigates to the story
+
+- **WHEN** every call succeeds
+- **THEN** the page SHALL `router.push({ name: "story", params: { series, story } })`
+
 ### Requirement: Tag sanitisation against backend validator
 
-Before any lore PUT, `form.tags` SHALL be sanitised against the same `isValidTag` rule the backend enforces (`writer/routes/lore.ts`: a tag must be a non-empty string, ≤ 100 characters, and contain none of `[`, `]`, `,`, `\n`, `\r`). For each tag in `form.tags`:
-
-- If it is empty after trim, drop it silently.
-- If it is over 100 characters, drop it and surface an inline warning "已忽略過長標籤：<truncated preview>".
-- If it contains any of `[`, `]`, `,`, `\n`, `\r`, drop it and surface an inline warning "已忽略含特殊字元的標籤：<tag>".
-
-The sanitised array SHALL be used in the lore PUT body. The original `form.tags` SHALL remain untouched in form state so the user sees what the parser produced and which entries were dropped.
+Before any lore PUT, `form.tags` SHALL be sanitised against the backend `isValidTag` rule (`writer/routes/lore.ts`: non-empty string, ≤ 100 characters, free of `[`, `]`, `,`, `\n`, `\r`), dropping empty-after-trim tags silently, over-length tags with the inline long-tag warning, and special-character tags with the inline warning naming the tag. The sanitised array SHALL feed the PUT body while `form.tags` stays untouched so users can see what was dropped.
 
 #### Scenario: Tag with comma is dropped with warning
 - **WHEN** the imported card supplies tag `"adventure, fantasy"`
@@ -243,28 +273,23 @@ The sanitised array SHALL be used in the lore PUT body. The original `form.tags`
 - **WHEN** every tag in `form.tags` passes `isValidTag`
 - **THEN** the character lore PUT's `frontmatter.tags` SHALL equal the input array verbatim and no warning SHALL be displayed
 
+#### Scenario: Empty and over-length tags are dropped
+- **WHEN** `form.tags` contains `""`, `"   "`, and a 101-character tag
+- **THEN** the empty tags SHALL be dropped silently, the over-length tag SHALL be dropped with the inline warning "已忽略過長標籤：<truncated preview>", and `form.tags` SHALL remain unchanged
+
 ### Requirement: Collision preflight before lore PUT
 
-Because the lore PUT endpoint silently overwrites any existing file at the same scope-relative path, the importer SHALL run a preflight before each lore PUT:
-
-- For the character file: `GET /api/lore/series/:series/character/<characterFilename>`. A 200 response means the file exists; 404 means it does not.
-- For the world_info file (only when `bookEntries.length > 0`): `GET /api/lore/series/:series/<worldInfoFilename>`.
-
-**Any preflight response other than 200 or 404 (e.g., 401, 403, 500), and any thrown network error, SHALL be treated as a preflight failure**: the page SHALL surface an inline error "預檢篇章失敗：<reason>", SHALL abort the submission, and SHALL NOT issue any `POST /init` or lore PUT.
-
-Acknowledgement is **per-resolved-filename**: the page SHALL track, for each lore group, the exact filename that the user explicitly acknowledged via the 覆寫現有篇章 checkbox. Whenever the resolved filename for a group changes (because the user edited the filename input, the source name used for derivation, or—for world_info—the world_info name), any prior acknowledgement for that group SHALL be cleared and the page SHALL re-run preflight on the next submit.
-
-When any preflight returns 200 the importer SHALL:
-
-- Display the inline warning "已存在同名篇章：<filename>" beside the corresponding filename input.
-- Render an unchecked "覆寫現有篇章" checkbox beside the warning.
-- Disable the 匯入 button until either (a) every colliding file's checkbox is toggled on for its *current* resolved filename, or (b) the user changes the offending filename to one whose preflight returns 404.
-
-Once acknowledged, the import proceeds to the PUT(s) as normal.
+The lore PUT silently overwrites, so each PUT SHALL be preflighted with `GET /api/lore/series/:series/character/<characterFilename>` and, when `bookEntries.length > 0`, `GET /api/lore/series/:series/<worldInfoFilename>`, where 200 means collision and 404 clear. Any other status or thrown error SHALL fail closed with no `POST /init` or lore PUT. Acknowledgements SHALL be tracked per resolved filename and cleared whenever the filename changes.
 
 #### Scenario: Existing character file blocks import until acknowledged
 - **WHEN** the preflight GET against `<characterFilename>` returns 200
 - **THEN** the page SHALL display the warning, render the unchecked overwrite checkbox, and disable 匯入
+
+#### Scenario: Collision warning gates the import
+- **WHEN** a preflight returns 200 for a resolved filename
+- **THEN** the page SHALL display "已存在同名篇章：<filename>" beside that input and render an unchecked "覆寫現有篇章" checkbox
+- **AND** 匯入 SHALL stay disabled until every colliding file's checkbox is on for its current resolved filename, or that filename is changed to one returning 404
+- **AND** once acknowledged, the import SHALL proceed to the PUTs
 
 #### Scenario: Acknowledged collision proceeds with PUT
 - **WHEN** a collision was surfaced for the character file and the user toggles the overwrite checkbox on, then clicks 匯入
@@ -292,25 +317,19 @@ Once acknowledged, the import proceeds to the PUT(s) as normal.
 
 ### Requirement: Series and story name validation
 
-The page SHALL validate `seriesName` and `storyName` against the same rules the backend `isValidParam` enforces in `writer/lib/middleware.ts`:
-
-- The trimmed value SHALL NOT be empty.
-- It SHALL NOT contain `..`, `/`, `\`, or NUL.
-- It SHALL NOT start with `_`.
-- It SHALL NOT match any reserved platform directory name: `lost+found`, `$RECYCLE.BIN`, `System Volume Information`, `.Spotlight-V100`, `.Trashes`, `.fseventsd`.
-
-If either field fails validation, the page SHALL block submission with "系列名稱無效" or "故事名稱無效" beside the offending field, and SHALL NOT issue any backend request.
+The page SHALL validate `seriesName` and `storyName` against the backend `isValidParam` rules in `writer/lib/middleware.ts` as the scenarios enumerate (non-empty trimmed, no `..`, `/`, `\`, or NUL, no leading `_`, no reserved platform directory name). Failure SHALL block submission with "系列名稱無效" or "故事名稱無效" beside the offending field and issue no backend request.
 
 #### Scenario: Underscore-prefixed series name is rejected client-side
 - **WHEN** the user enters `_bad` in 系列名稱 and clicks 匯入
 - **THEN** the page SHALL block submission with "系列名稱無效" and SHALL NOT issue any backend request
 
+#### Scenario: Reserved names and unsafe characters are rejected
+- **WHEN** either name is empty or whitespace-only, contains `..`, `/`, `\`, or NUL, starts with `_`, or equals `lost+found`, `$RECYCLE.BIN`, `System Volume Information`, `.Spotlight-V100`, `.Trashes`, or `.fseventsd`
+- **THEN** the corresponding "系列名稱無效" / "故事名稱無效" message SHALL block submission and no backend request SHALL be issued
+
 ### Requirement: Dirty-form guard on subsequent file pick
 
-The page SHALL maintain a *hydration snapshot* whenever `parseCharacterCard` succeeds — capturing both (a) a deep clone of the structured form state and (b) a scalar snapshot of the per-import scalar fields: `seriesName`, `storyName`, `characterFilename`, `worldInfoName`, `worldInfoFilename`. When the user picks a *different* file (drag-drop or file input) while the form is visible, the page SHALL compare the current form state and current scalar fields to the snapshot.
-
-- If both are deeply equal (form is *clean*), the page SHALL parse the new file and replace the form state without prompting.
-- If either differs in any field (form is *dirty*), the page SHALL display a confirmation prompt "丟棄目前編輯並載入新檔案？" before parsing. On cancel the file pick SHALL be discarded and the current form state and scalar fields SHALL be preserved. On confirm the page SHALL parse the new file, replace the form state, reset the scalar fields, and capture a fresh hydration snapshot.
+On each successful parse the page SHALL capture a hydration snapshot: a deep clone of the structured form state plus a snapshot of the per-import scalar fields. Picking a different file while the form is visible SHALL silently replace a deeply equal (clean) form; if any structured or scalar field differs, the page SHALL show the discard-confirmation prompt, where cancel discards the pick and preserves state, and confirm parses, replaces state, resets scalars, and takes a fresh snapshot.
 
 #### Scenario: Clean form replaces silently on second pick
 - **WHEN** the user has parsed a card and not edited any field, then picks a different PNG
@@ -328,29 +347,14 @@ The page SHALL maintain a *hydration snapshot* whenever `parseCharacterCard` suc
 - **WHEN** the user has parsed a card and edited only one of `seriesName` / `storyName` / `characterFilename` / `worldInfoName` / `worldInfoFilename` (and no structured form field), then picks a different PNG
 - **THEN** the page SHALL display the discard confirmation prompt before parsing the new file
 
+#### Scenario: Confirming the discard prompt resets scalars and snapshots the new card
+- **WHEN** the user confirms the dirty-form prompt
+- **THEN** the new file SHALL be parsed, the form state replaced, the scalar fields reset from the new parse, and a fresh hydration snapshot captured
+
 
 ### Requirement: Filename derivation and validation
 
-The character filename input SHALL be pre-filled, on each successful parse, with a CJK-preserving slug derived from `parsed.name`:
-
-- NFC-normalise the string.
-- Replace each character matching `[\\/:*?"<>|\u0000-\u001F]` with `-`.
-- Collapse runs of whitespace to a single `-`.
-- Trim leading/trailing `-` and `.`.
-- Append `.md`.
-- CJK Unified Ideographs (`\u3400-\u9FFF`, `\u4E00-\u9FFF`), Hiragana, Katakana, Hangul, and other non-ASCII letters SHALL be preserved verbatim — no transliteration, no romanisation.
-- If the result before appending `.md` is empty, the pre-fill SHALL fall back to `character.md`.
-
-The user MAY override the pre-filled value at any time. The world_info filename input SHALL be derived from `worldInfoName` (pre-filled from `parsed.bookName`) using the same CJK-preserving slug logic, with fallback to `world_info.md` when derivation yields empty.
-
-The resolved filenames (after any user edits, with `.md` appended if missing) SHALL be validated as follows before any network call:
-
-- They SHALL match `^[^\\/:*?"<>|\u0000-\u001F]+\.md$` (no path separators, no Windows-reserved characters, no control characters; CJK and other non-ASCII letters allowed).
-- They SHALL NOT contain `..` as a substring.
-- They SHALL NOT start with `.` or `_` (matching the backend's reserved-name rule).
-- Their UTF-8 byte length SHALL NOT exceed 255 bytes.
-
-If validation fails the form SHALL block 匯入 and display "檔案名稱無效" beside the offending input.
+Each successful parse SHALL prefill the character filename input with a CJK-preserving slug of `parsed.name` plus `.md`, falling back to `character.md`, via the derivation pipeline in the scenarios. The world_info filename SHALL derive identically from `worldInfoName` (prefilled from `parsed.bookName`), falling back to `world_info.md`, and auto-re-derive on name changes until edited. Resolved filenames SHALL pass the scenario-listed validation or block 匯入 with the inline filename error.
 
 #### Scenario: CJK character name yields a CJK filename
 - **WHEN** the parsed card's `name` is `林小美`
@@ -375,6 +379,17 @@ If validation fails the form SHALL block 匯入 and display "檔案名稱無效"
 #### Scenario: Manual filename edit stops auto-derivation
 - **WHEN** the user manually edits the world_info filename input from "悠奈.md" to "custom.md", then changes 世界篇章名稱
 - **THEN** the filename SHALL remain "custom.md" and SHALL NOT re-derive from the name
+
+#### Scenario: Filename slug derivation pipeline
+- **WHEN** a character name is slugified
+- **THEN** the steps SHALL be: NFC-normalise; replace each character matching `[\\/:*?"<>|\u0000-\u001F]` with `-`; collapse whitespace runs to a single `-`; trim leading/trailing `-` and `.`; append `.md`
+- **AND** CJK Unified Ideographs (`\u3400-\u9FFF`, `\u4E00-\u9FFF`), Hiragana, Katakana, Hangul, and other non-ASCII letters SHALL be preserved verbatim with no transliteration or romanisation
+- **AND** the user MAY override the pre-filled value at any time
+
+#### Scenario: Resolved filename validation rules
+- **WHEN** a resolved filename (with `.md` appended if missing) is validated before any network call
+- **THEN** it SHALL match `^[^\\/:*?"<>|\u0000-\u001F]+\.md$`, SHALL NOT contain `..`, SHALL NOT start with `.` or `_`, and its UTF-8 byte length SHALL NOT exceed 255 bytes
+- **AND** failure SHALL block 匯入 with "檔案名稱無效" beside the offending input
 
 ### Requirement: Source file bytes are never sent to the backend
 

@@ -42,15 +42,9 @@ When an action button is clicked, the core SHALL send a request to the action's 
 
 ### Requirement: Action response contract
 
-Action endpoints SHOULD return JSON matching:
+Action endpoints SHOULD return JSON matching `{ ok: boolean; error?: string; message?: string }`.
 
-```ts
-{ ok: boolean; error?: string; message?: string }
-```
-
-The core UI interprets:
-- `ok: true` → success display
-- `ok: false` → error display using `error` field text
+The core UI SHALL interpret `ok: true` as a success display and `ok: false` as an error display using the `error` field text.
 
 #### Scenario: Successful response
 
@@ -61,6 +55,7 @@ The core UI interprets:
 
 - **WHEN** backend returns `{ ok: false, error: "some error" }` with any HTTP status
 - **THEN** a red error indicator is shown with "✗ some error"
+- **AND** the interpretation SHALL be `ok: false` `→ error display using` the `error` field text
 
 #### Scenario: Network failure
 
@@ -101,7 +96,9 @@ While an action request is in-flight, the corresponding button SHALL be disabled
 
 ### Requirement: Success display text
 
-**Known limitation:** The current success text is hardcoded to "✓ 連線成功". Future improvement should support `message` from backend response or a `successLabel` in the action schema for generic usage.
+The success display SHALL show the hardcoded text "✓ 連線成功" when an action response is `{ ok: true }`.
+
+**Known limitation:** The text is hardcoded; future improvement should support `message` from the backend response or a `successLabel` in the action schema for generic usage.
 
 #### Scenario: Success message
 

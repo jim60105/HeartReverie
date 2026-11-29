@@ -14,7 +14,7 @@ When the user selects a folder and chapter files are successfully identified, th
 - **THEN** the `useChapterNav()` composable SHALL set its `currentIndex` ref to `0` and the application SHALL reactively render the content of `001.md` as the current chapter
 
 ### Requirement: Next chapter navigation
-The application SHALL provide a "Next" navigation button rendered within a Vue header component. Clicking it SHALL update the `currentIndex` reactive ref in `useChapterNav()`, causing Vue's reactivity system to load and render the next chapter in numeric order. The button's visibility SHALL be controlled by a computed property derived from the composable's reactive state. When new chapter files are detected by the polling mechanism, the "Next" button SHALL become enabled if the user is currently on the last known chapter.
+The application SHALL provide a "Next" navigation button in a Vue header component. Clicking it SHALL update the `currentIndex` ref in `useChapterNav()`, reactively loading and rendering the next chapter in numeric order. Its visibility SHALL be a computed property derived from the composable's reactive state. Polling-detected new chapters SHALL enable the button when the user is on the last known chapter.
 
 #### Scenario: Next button loads subsequent chapter via reactive state
 - **WHEN** the user clicks the "Next" button in the header component
@@ -67,19 +67,7 @@ The application SHALL display a chapter progress indicator in the header compone
 
 ### Requirement: Current chapter state tracking
 
-The `useChapterNav()` composable SHALL synchronize the current chapter index with the Vue Router route params. When `currentIndex` changes, the composable SHALL call `router.replace()` to update the URL to `/:series/:story/chapter/:chapter` where `:chapter` is the **1-indexed sequential position** (`currentIndex + 1`), NOT the `ChapterData.number` field. On initialization, the composable SHALL read the `:chapter` route param (if present), parse it as a 1-indexed position, and set `currentIndex` to `position - 1`.
-
-The `:chapter` URL parameter represents "the Nth chapter in sorted order" — it is always a contiguous integer from 1 to `totalChapters`. Chapter numbers (`ChapterData.number`) are internal identifiers used for file naming and sort ordering; they may not start from 1, may have gaps, and SHALL NOT appear in the URL.
-
-The composable's series, story, and backend-mode flag SHALL be reactive Vue refs (or computed values derived from such refs). Any consumer that reads them inside a `computed` or `watchEffect` SHALL receive subscription updates whenever the backend mode is entered, left, or switched to a different series/story. The function `getBackendContext()` SHALL read these refs so that reactive consumers, including the chat-input visibility predicate, subscribe transitively.
-
-When the composable loads (or reloads) a story from the backend — including via `loadFromBackend`, `reloadToLast`, `refreshAfterEdit`, and the `chapters:updated` WebSocket handler — the writes to `chapters` and `currentIndex` for the resulting transition SHALL satisfy all of the following:
-
-- The two writes SHALL occur in the same synchronous code path, with **no `await` and no `nextTick`/microtask boundary** between them.
-- No plugin hook (including `dispatchStorySwitch` and `dispatchChapterChange`) SHALL fire until both writes have completed.
-- Any consumer that reads these refs via Vue's default flush timing (rendered DOM, default-flush watchers, computeds read from templates) SHALL never observe a committed state in which `chapters.length` reflects the newly loaded story but `currentIndex` reflects a stale prior story such that `isLastChapter` returns an incorrect value for the post-load state.
-
-(Note: a `flush: "sync"` watcher could in principle observe one of the two writes before the other; that observability is not part of the contract. The contract is about plugin hooks, default-flush effects, and rendered output.)
+The `useChapterNav()` composable SHALL synchronize `currentIndex` with the Vue Router params. When it changes, the composable SHALL call `router.replace()` to `/:series/:story/chapter/:chapter`, where `:chapter` is the **1-indexed sequential position** (`currentIndex + 1`), never `ChapterData.number`. On initialization it SHALL read `:chapter`, parse it as a 1-indexed position, and set `currentIndex` to `position - 1`. The param is therefore a contiguous integer from 1 to `totalChapters`.
 
 #### Scenario: URL updates on navigation
 
@@ -101,10 +89,18 @@ When the composable loads (or reloads) a story from the backend — including vi
 - **WHEN** the browser navigates to `/:series/:story/chapter/10` via back/forward
 - **THEN** the route watcher SHALL set `currentIndex` to `9` (position 10 → index 9) and display the 10th chapter in sorted order
 
+### Requirement: Backend-mode context refs are reactive
+
+The composable's series, story, and backend-mode flag SHALL be reactive Vue refs (or computed values derived from them), so any consumer reading them inside a `computed` or `watchEffect` receives updates when backend mode is entered, left, or switched to another series/story. `getBackendContext()` SHALL read these refs so reactive consumers, including the chat-input visibility predicate, subscribe transitively.
+
 #### Scenario: Backend-mode flags are reactive
 
 - **WHEN** a Vue computed reads `useChapterNav().getBackendContext().isBackendMode` and the composable subsequently loads a story from the backend for the first time
 - **THEN** the computed SHALL re-evaluate on the same Vue tick that the backend-mode transition completes, without requiring a page reload
+
+### Requirement: Atomic chapter and index updates on backend load
+
+When the composable loads or reloads a story from the backend (`loadFromBackend`, `reloadToLast`, `refreshAfterEdit`, or the `chapters:updated` WebSocket handler), the `chapters` and `currentIndex` writes SHALL occur in one synchronous path with no `await` or `nextTick`/microtask boundary between them. No plugin hook SHALL fire until both writes complete. Default-flush consumers SHALL never see the new `chapters.length` with a stale `currentIndex` (wrong `isLastChapter`).
 
 #### Scenario: Atomic update of `chapters` and `currentIndex` on backend load
 
@@ -121,17 +117,14 @@ When the composable loads (or reloads) a story from the backend — including vi
 - **WHEN** `loadFromBackend` is invoked for a transition between two distinct stories
 - **THEN** `dispatchStorySwitch` and the subsequent `dispatchChapterChange` SHALL fire only after `chapters.value` AND `currentIndex.value` have both been assigned to their post-load values
 
+#### Scenario: Sync-flush watcher observability is outside the contract
+
+- **WHEN** a `flush: "sync"` watcher observes the `chapters` and `currentIndex` writes during a backend load
+- **THEN** it MAY run between the two writes; the atomicity contract applies only to plugin hooks, default-flush effects, and rendered output
+
 ### Requirement: Auto-reload polling with content awareness
 
-In backend mode, the `useChapterNav()` composable SHALL receive chapter updates via two channels:
-
-1. **WebSocket push (primary)**: When a WebSocket connection is active, the composable SHALL process incoming `chapters:updated` and `chapters:content` messages to update reactive state in real time. On receiving `chapters:updated`, the composable SHALL update its `chapters` reactive ref to reflect the new chapter count. On receiving `chapters:content`, the composable SHALL update the cached content for the specified chapter, triggering a re-render if the user is viewing that chapter.
-
-2. **HTTP polling (fallback)**: When the WebSocket connection is unavailable, the composable SHALL fall back to the existing 3-second polling mechanism that fetches the last chapter's content and compares it with the cached content.
-
-Only the last chapter's content SHALL be fetched on each poll tick (not all chapters) to keep polling efficient.
-
-The rendering pipeline SHALL strip `<user_message>…</user_message>` blocks and their enclosed content from chapter markdown before conversion to HTML.
+In backend mode, `useChapterNav()` SHALL receive chapter updates over two channels. WebSocket push is primary: it SHALL process `chapters:updated` by refreshing the `chapters` ref, and `chapters:content` by updating the cached content of the specified chapter, re-rendering if that chapter is displayed. When the WebSocket is unavailable it SHALL fall back to 3-second HTTP polling of the last chapter's content, compared against the cached content.
 
 #### Scenario: New chapter detected via WebSocket push
 - **WHEN** the WebSocket delivers `{ type: "chapters:updated", series: "s1", story: "n1", count: 6 }` and the current chapter count is 5
@@ -152,6 +145,10 @@ The rendering pipeline SHALL strip `<user_message>…</user_message>` blocks and
 #### Scenario: Content unchanged during polling
 - **WHEN** the polling mechanism fetches the last chapter's content and it matches the cached version
 - **THEN** no reactive update SHALL occur and the cached state SHALL remain unchanged
+
+### Requirement: User message blocks are stripped from rendered output
+
+The rendering pipeline SHALL strip `<user_message>…</user_message>` blocks and their enclosed content from chapter markdown before conversion to HTML.
 
 #### Scenario: User message hidden in rendered output
 - **WHEN** a chapter's raw content contains a `<user_message>…</user_message>` block
@@ -186,75 +183,32 @@ The `useChapterNav()` composable SHALL expose a reactive computed property `isLa
 
 ### Requirement: Vue composable API contract
 
-The `useChapterNav()` composable SHALL return a well-typed interface including at minimum: `currentIndex` (Ref<number>), `chapters` (Ref<ChapterData[]>), `totalChapters` (ComputedRef<number>), `isFirst` (ComputedRef<boolean>), `isLast` (ComputedRef<boolean>), `isLastChapter` (ComputedRef<boolean>), **`currentContent` (`ShallowRef<string>`)**, **`renderEpoch` (Ref<number>)**, **`remountToken` (Ref<number>)**, `folderName` (Ref<string>), `next()`, `previous()`, `reloadToLast(): Promise<void>`, **`refreshAfterEdit(targetChapter: number): Promise<void>`**, `loadFromBackend(series, story, startChapter?, options?)`, **`notifyRenderInvalidated(): void`**, **`forceTokenRemount(): void`**, and `getBackendContext()`.
-
-`currentContent` SHALL be implemented as a `shallowRef<string>` so the composable can use `triggerRef` to invalidate dependents when committing a string that is `===` to the previous value. All writes to `currentContent` from inside `useChapterNav` SHALL go through a private `commitContent(next: string): void` helper which (a) assigns `next` if different OR calls `triggerRef(currentContent)` if equal, and (b) always increments `renderEpoch`. `commitContent` SHALL NOT touch `remountToken`. Direct `currentContent.value = ...` assignments SHALL NOT exist outside `commitContent`. Consumers outside `useChapterNav` SHALL treat `currentContent` as read-only.
-
-`renderEpoch` SHALL be a `ref<number>` exposed on the return value, monotonically non-decreasing for the lifetime of the page, used by other composables and components (notably the sidebar relocation watch in `ContentArea.vue` and the `chapter:dom:ready` dispatch watch in `ChapterContent.vue`) to react to render-invalidation events that don't surface as a `currentContent` reference change. `renderEpoch` is a **notification** signal and SHALL NOT be used as a v-for key suffix in any component.
-
-`remountToken` SHALL be a `ref<number>` exposed on the return value, monotonically non-decreasing for the lifetime of the page. `remountToken` is a **force-remount** signal: it is consulted by `ChapterContent.vue`'s v-for key so that a change to `remountToken` causes Vue to unmount and remount each rendered token element. `remountToken` SHALL be incremented ONLY by the exported `forceTokenRemount()` helper. `commitContent()`, `notifyRenderInvalidated()`, and all streaming code paths SHALL NOT touch `remountToken`.
-
-`notifyRenderInvalidated(): void` SHALL increment `renderEpoch` only. It is the helper used by callers that need downstream watchers (`chapter:dom:ready` dispatch, `ContentArea` sidebar relocation) to re-run but have NOT externally mutated the rendered DOM. The canonical caller is `usePlugins.ts#subscribeSettingsChanged`, which fires after a plugin's settings change so plugins can re-walk the existing rendered chapter and re-apply.
-
-`forceTokenRemount(): void` SHALL increment **both** `remountToken` and `renderEpoch`, in that order, within a single synchronous call. It is the only public way to force `ChapterContent`'s rendered token elements to remount even when the rendered token strings are byte-identical to the previous render. Its sole legitimate caller in the current codebase is `ChapterContent.vue#cancelEditAction` (the cancel-edit recovery path). Future callers SHALL document why a byte-identical remount is required before adding additional call sites.
-
-The previously-exported `bumpRenderEpoch()` function is REMOVED. Replace every call to `bumpRenderEpoch()` with the appropriate narrower helper based on intent: `usePlugins.ts#subscribeSettingsChanged` → `notifyRenderInvalidated()` (settings change does not externally mutate the rendered DOM); `ChapterContent.vue#cancelEditAction` → `forceTokenRemount()` (cancel-edit recovery from sidebar relocation moving children out of v-html). Future call sites SHALL audit at the call site whether the caller has externally mutated the rendered DOM. If yes, use `forceTokenRemount()`; otherwise use `notifyRenderInvalidated()`. Test mocks that exposed `bumpRenderEpoch` SHALL be updated to expose `notifyRenderInvalidated`, `forceTokenRemount`, and a `remountToken: Ref<number>` field.
-
-The `next()` and `previous()` methods SHALL update `currentIndex`, which triggers a `watch` effect that calls `syncRoute()` to update the URL via `router.replace()`. The `loadFromBackend(series, story, startChapter?, options?)` method SHALL load chapter data from the backend API, set `currentIndex` to `startChapter` (clamped to valid range) or 0, and — unless `options.syncRoute === false` — call `syncRoute()` to update the URL. Story-level navigation (e.g., from the story selector when on a reading route) SHALL use `navigateToStory()` in `useStorySelector` which calls `router.push()`, and the route watcher in `useChapterNav` SHALL react to load the new story. When `StorySelector` is invoked from a non-reading route (e.g., `/settings/*` or `/tools/*`), it SHALL call `loadFromBackend(..., { syncRoute: false })` directly so the user remains on the current page while the story is loaded into the backend context.
-
-The `reloadToLast()` method SHALL reload chapters and update the route to the **new last chapter**. It is reserved for callers whose semantics genuinely are "go to the new last chapter": post-LLM-stream navigation in `MainLayout`, the rewind toolbar action, and the branch toolbar action. **The edit-save flow SHALL NOT use `reloadToLast()`; it SHALL use `refreshAfterEdit(targetChapter)` instead so the user stays on the chapter they edited.**
-
-A module-level `loadToken` counter SHALL protect against stale results from concurrent loads. Additionally, `loadFromBackend` SHALL trigger a WebSocket `subscribe` message for the loaded story when a WebSocket connection is active, regardless of the `options.syncRoute` value.
-
-This change does NOT relocate ownership of the initial deep-link backend load away from `App.vue#handleUnlocked`. The existing path — `Promise.all([initPlugins(), applyBackground()])` then `loadFromBackend(...)` — combined with the new `pluginsSettled` gate in `ContentArea.vue`, is sufficient to guarantee that chapter rendering does not run before plugins have settled. A future change MAY relocate this ownership to a route watcher; doing so is out of scope here.
+The `useChapterNav()` composable SHALL return a well-typed interface including reactive refs `currentIndex` (`Ref<number>`), `chapters` (`Ref<ChapterData[]>`), `currentContent` (`ShallowRef<string>`), `renderEpoch` and `remountToken` (`Ref<number>`), `folderName` (`Ref<string>`); computed `totalChapters`, `isFirst`, `isLast`, `isLastChapter`; and the methods enumerated in the "Composable returns typed reactive interface" scenario.
 
 #### Scenario: Composable returns typed reactive interface
 - **WHEN** a Vue component calls `useChapterNav()`
 - **THEN** the returned object SHALL contain typed reactive refs (`currentIndex`, `chapters`, `currentContent` as `ShallowRef<string>`, `renderEpoch`, `remountToken`, `folderName`), computed properties (`totalChapters`, `isFirst`, `isLast`, `isLastChapter`), and methods (`next`, `previous`, `loadFromBackend`, `reloadToLast`, `refreshAfterEdit`, `notifyRenderInvalidated`, `forceTokenRemount`, `getBackendContext`)
-
-#### Scenario: reloadToLast navigates to the newest chapter
-- **WHEN** the chat input component calls `reloadToLast()` after sending a message
-- **THEN** the composable SHALL reload chapters from the backend API, set `currentIndex` to the last chapter, commit the new content via `commitContent`, and call `syncRoute()` to update the URL
-
-#### Scenario: refreshAfterEdit stays on the edited chapter
-- **WHEN** `ChapterContent.vue#saveEdit` calls `refreshAfterEdit(targetChapter)`
-- **THEN** the composable SHALL reload the chapter list, clamp `targetChapter` into the valid range, set `currentIndex` to `targetChapter - 1`, commit the new content via `commitContent` (which invalidates dependents even when string-equal), and call `syncRoute()`
+- **AND** `reloadToLast(): Promise<void>` and `forceTokenRemount(): void` SHALL carry those exact signatures, and callers on non-reading routes (`/settings/*`, `/tools/*`) SHALL reach the composable through `StorySelector` and `useStorySelector`, which SHALL call `loadFromBackend(..., { syncRoute: false })` so the user remains on the current page while the story loads
 
 #### Scenario: Backend context available for prompt preview
 - **WHEN** the prompt preview component calls `useChapterNav()`
 - **THEN** it SHALL have access to `getBackendContext()` which returns `{ series, story, isBackendMode }` to construct API requests for prompt rendering
 
-#### Scenario: next() updates route
-- **WHEN** the user clicks the Next button viewing chapter 3 of 10
-- **THEN** `next()` SHALL increment `currentIndex` to `3`, and the `watch(currentIndex)` effect SHALL call `syncRoute()` → `router.replace()` to update the URL to `/:series/:story/chapter/4`
+### Requirement: Content commits flow through commitContent
 
-#### Scenario: Story loading triggers via route watcher
-- **WHEN** the story selector calls `navigateToStory('my-series', 'my-story')` which pushes to `/:series/:story`
-- **THEN** the route watcher in `useChapterNav` SHALL detect the series/story params change and call `loadFromBackend()` to load the story's chapters
-
-#### Scenario: Concurrent loads discard stale results
-- **WHEN** `loadFromBackend()` is called twice in rapid succession (e.g., user switches stories quickly)
-- **THEN** the first load's results SHALL be discarded via the `loadToken` counter, and only the second load's results SHALL be applied
-
-#### Scenario: loadFromBackend subscribes via WebSocket
-- **WHEN** `loadFromBackend('my-series', 'my-story')` is called and a WebSocket connection is active
-- **THEN** the composable SHALL send `{ type: "subscribe", series: "my-series", story: "my-story" }` via the WebSocket to receive real-time chapter updates
-
-#### Scenario: loadFromBackend with syncRoute:false does not change URL
-- **WHEN** a caller invokes `loadFromBackend('my-series', 'my-story', undefined, { syncRoute: false })` while the current route is `/settings/prompt-editor`
-- **THEN** chapters SHALL be loaded, `folderName` SHALL be set to `my-series / my-story`, the `story:switch` hook SHALL dispatch, and `router.replace()` SHALL NOT be called — the URL SHALL remain `/settings/prompt-editor`
-
-#### Scenario: loadFromBackend without options preserves existing behavior
-- **WHEN** an existing caller invokes `loadFromBackend('my-series', 'my-story')` without the `options` parameter
-- **THEN** the behavior SHALL be unchanged from before this change: chapters load AND `syncRoute()` is invoked to update the URL to the chapter route
+`currentContent` SHALL be a `shallowRef<string>` so `triggerRef` can invalidate dependents when committing a `===` value. All internal writes SHALL go through a private `commitContent(next: string): void` that assigns `next` if different (or calls `triggerRef` if equal) and always increments `renderEpoch`; it SHALL NOT touch `remountToken`. Direct `currentContent.value = ...` assignments SHALL NOT exist outside `commitContent`, and external consumers SHALL treat `currentContent` as read-only.
 
 #### Scenario: commitContent never touches remountToken
 - **WHEN** any code path (load, navigation, edit save, polling, WebSocket `chapters:content` handler) invokes `commitContent(next)`
 - **THEN** `currentContent` SHALL be updated (assigned or `triggerRef`'d) AND `renderEpoch` SHALL be incremented AND `remountToken` SHALL remain at its previous value
 
-#### Scenario: forceTokenRemount bumps both counters
-- **WHEN** a caller (currently only `ChapterContent.vue#cancelEditAction`) invokes `forceTokenRemount()`
-- **THEN** both `remountToken` and `renderEpoch` SHALL increment by 1, in the same synchronous call
+#### Scenario: All content writes go through commitContent
+- **WHEN** any load path (`loadFromBackend`, `reloadToLast`, `refreshAfterEdit`, `pollBackend`, the WebSocket `chapters:content` handler) commits a chapter content value
+- **THEN** the value SHALL be assigned via the private `commitContent` helper, the `renderEpoch` ref SHALL be incremented, `remountToken` SHALL NOT change, and a string-equal commit SHALL additionally call `triggerRef(currentContent)` so dependents that read `currentContent` re-evaluate
+
+### Requirement: Render-invalidation signals
+
+`renderEpoch` SHALL be a monotonic `ref<number>` for the page lifetime, used by other composables/components (notably the `ContentArea.vue` sidebar relocation watch and `ChapterContent.vue`'s `chapter:dom:ready` dispatch watch) to react to render invalidations not surfacing as a `currentContent` reference change. It is a notification signal and SHALL NOT be a v-for key suffix. `notifyRenderInvalidated(): void` SHALL increment `renderEpoch` only.
 
 #### Scenario: notifyRenderInvalidated bumps renderEpoch only
 - **WHEN** a caller (currently `usePlugins.ts#subscribeSettingsChanged`) invokes `notifyRenderInvalidated()`
@@ -264,26 +218,85 @@ This change does NOT relocate ownership of the initial deep-link backend load aw
 - **WHEN** the user toggles a plugin setting that affects rendering (e.g. dialogue-colorize colors) and `usePlugins.ts` calls `notifyRenderInvalidated()` after the debounce timer fires
 - **THEN** `ChapterContent.vue`'s rendered token elements SHALL NOT be remounted (their DOM instances persist), AND `chapter:dom:ready` SHALL be dispatched at least once so the plugin can re-walk and re-apply
 
-#### Scenario: All content writes go through commitContent
-- **WHEN** any load path (`loadFromBackend`, `reloadToLast`, `refreshAfterEdit`, `pollBackend`, the WebSocket `chapters:content` handler) commits a chapter content value
-- **THEN** the value SHALL be assigned via the private `commitContent` helper, the `renderEpoch` ref SHALL be incremented, `remountToken` SHALL NOT change, and a string-equal commit SHALL additionally call `triggerRef(currentContent)` so dependents that read `currentContent` re-evaluate
+### Requirement: Force-remount signal
+
+`remountToken` SHALL be a monotonic `ref<number>` for the page lifetime. It is a force-remount signal consulted by `ChapterContent.vue`'s v-for key so a change remounts each rendered token element. `remountToken` SHALL be incremented ONLY by `forceTokenRemount()`, which SHALL increment both `remountToken` and `renderEpoch`, in that order, within one synchronous call. `commitContent()`, `notifyRenderInvalidated()`, and all streaming paths SHALL NOT touch `remountToken`.
+
+#### Scenario: forceTokenRemount bumps both counters
+- **WHEN** a caller (currently only `ChapterContent.vue#cancelEditAction`) invokes `forceTokenRemount()`
+- **THEN** both `remountToken` and `renderEpoch` SHALL increment by 1, in the same synchronous call
+
+### Requirement: Replace bumpRenderEpoch with narrower helpers
+
+The previously-exported `bumpRenderEpoch()` function is REMOVED; callers SHALL use the narrower helper matching intent: `usePlugins.ts#subscribeSettingsChanged` → `notifyRenderInvalidated()` (no external DOM mutation), `ChapterContent.vue#cancelEditAction` → `forceTokenRemount()`. Future call sites SHALL audit whether they externally mutated the rendered DOM. Test mocks that exposed `bumpRenderEpoch` SHALL expose `notifyRenderInvalidated`, `forceTokenRemount`, and a `remountToken: Ref<number>`.
+
+#### Scenario: bumpRenderEpoch is no longer exported
+- **WHEN** a component or test mock consumes the `useChapterNav()` return value
+- **THEN** `bumpRenderEpoch` SHALL be absent, and the mock SHALL instead expose `notifyRenderInvalidated`, `forceTokenRemount`, and a `remountToken` ref
+
+### Requirement: Navigation and loadFromBackend semantics
+
+`next()` and `previous()` SHALL update `currentIndex`, whose `watch` effect calls `syncRoute()` to update the URL. `loadFromBackend(series, story, startChapter?, options?)` SHALL load chapter data, set `currentIndex` to `startChapter` (clamped) or `0`, and — unless `options.syncRoute === false` — call `syncRoute()`. Story-level navigation SHALL use `navigateToStory()` (`router.push()`), which the route watcher reacts to; on non-reading routes it SHALL load with `{ syncRoute: false }`.
+
+#### Scenario: next() updates route
+- **WHEN** the user clicks the Next button viewing chapter 3 of 10
+- **THEN** `next()` SHALL increment `currentIndex` to `3`, and the `watch(currentIndex)` effect SHALL call `syncRoute()` → `router.replace()` to update the URL to `/:series/:story/chapter/4`
+
+#### Scenario: Story loading triggers via route watcher
+- **WHEN** the story selector calls `navigateToStory('my-series', 'my-story')` which pushes to `/:series/:story`
+- **THEN** the route watcher in `useChapterNav` SHALL detect the series/story params change and call `loadFromBackend()` to load the story's chapters
+
+#### Scenario: loadFromBackend with syncRoute:false does not change URL
+- **WHEN** a caller invokes `loadFromBackend('my-series', 'my-story', undefined, { syncRoute: false })` while the current route is `/settings/prompt-editor`
+- **THEN** chapters SHALL be loaded, `folderName` SHALL be set to `my-series / my-story`, the `story:switch` hook SHALL dispatch, and `router.replace()` SHALL NOT be called — the URL SHALL remain `/settings/prompt-editor`
+
+#### Scenario: loadFromBackend without options preserves existing behavior
+- **WHEN** an existing caller invokes `loadFromBackend('my-series', 'my-story')` without the `options` parameter
+- **THEN** the behavior SHALL be unchanged from before this change: chapters load AND `syncRoute()` is invoked to update the URL to the chapter route
+
+### Requirement: reloadToLast targets the new last chapter
+
+`reloadToLast()` SHALL reload chapters and update the route to the new last chapter. It is reserved for post-LLM-stream navigation in `MainLayout`, the rewind toolbar action, and the branch toolbar action. The edit-save flow SHALL NOT use it; it SHALL use `refreshAfterEdit(targetChapter)` so the user stays on the edited chapter.
+
+#### Scenario: reloadToLast navigates to the newest chapter
+- **WHEN** the chat input component calls `reloadToLast()` after sending a message
+- **THEN** the composable SHALL reload chapters from the backend API, set `currentIndex` to the last chapter, commit the new content via `commitContent`, and call `syncRoute()` to update the URL
+
+#### Scenario: refreshAfterEdit stays on the edited chapter
+- **WHEN** `ChapterContent.vue#saveEdit` calls `refreshAfterEdit(targetChapter)`
+- **THEN** the composable SHALL reload the chapter list, clamp `targetChapter` into the valid range, set `currentIndex` to `targetChapter - 1`, commit the new content via `commitContent` (which invalidates dependents even when string-equal), and call `syncRoute()`
+
+### Requirement: Load guard and WebSocket subscription
+
+A module-level `loadToken` counter SHALL protect against stale results from concurrent loads. `loadFromBackend` SHALL trigger a WebSocket `subscribe` message for the loaded story when a WebSocket connection is active, regardless of the `options.syncRoute` value.
+
+#### Scenario: Concurrent loads discard stale results
+- **WHEN** `loadFromBackend()` is called twice in rapid succession (e.g., user switches stories quickly)
+- **THEN** the first load's results SHALL be discarded via the `loadToken` counter, and only the second load's results SHALL be applied
+
+#### Scenario: loadFromBackend subscribes via WebSocket
+- **WHEN** `loadFromBackend('my-series', 'my-story')` is called and a WebSocket connection is active
+- **THEN** the composable SHALL send `{ type: "subscribe", series: "my-series", story: "my-story" }` via the WebSocket to receive real-time chapter updates
+
+### Requirement: Initial deep-link backend load ownership
+
+This capability SHALL NOT relocate ownership of the initial deep-link backend load away from `App.vue#handleUnlocked`. The existing path — `Promise.all([initPlugins(), applyBackground()])` then `loadFromBackend(...)` — combined with the `pluginsSettled` gate in `ContentArea.vue` is sufficient to guarantee chapter rendering does not run before plugins settle. Relocating this ownership to a route watcher remains out of scope.
+
+#### Scenario: Deep-link load stays in App.vue
+- **WHEN** the user unlocks the app on a deep link to a story chapter
+- **THEN** `App.vue#handleUnlocked` SHALL await `Promise.all([initPlugins(), applyBackground()])` before calling `loadFromBackend(...)`, and `ContentArea.vue`'s `pluginsSettled` gate SHALL hold rendering until plugins settle
 
 ### Requirement: refreshAfterEdit preserves the edited chapter and forces re-render
 
-The `useChapterNav()` composable SHALL expose `refreshAfterEdit(targetChapter: number): Promise<void>` for callers (notably `ChapterContent.vue#saveEdit`) that need to reload the chapter list and stay on the chapter the user just modified. The function SHALL:
-
-1. Reuse the existing `loadToken` discard mechanism so a stale call from an earlier edit cannot overwrite a newer one.
-2. Call `loadFromBackendInternal(currentSeries, currentStory)` to refresh the chapter array.
-3. Clamp `targetChapter` into `[1, chapters.length]` and set `currentIndex` to `targetChapter - 1`.
-4. Commit the resulting `chapters[targetChapter - 1].content` to `currentContent` via the private `commitContent` helper, which guarantees the rendered chapter view is invalidated even when the new content is `===` to the previous `currentContent.value` (using `triggerRef` plus `renderEpoch` increment — see the modified `Vue composable API contract` requirement above).
-5. Dispatch the `chapter:change` hook only if `currentIndex` actually changed (i.e. the user edited a chapter different from the one they were viewing — uncommon but legal).
-6. Call `syncRoute()` and `startPollingIfNeeded()` like the other backend load paths.
-
-`refreshAfterEdit` SHALL NOT navigate to the last chapter; that contract belongs exclusively to `reloadToLast()`.
+The `useChapterNav()` composable SHALL expose `refreshAfterEdit(targetChapter: number): Promise<void>` for callers such as `ChapterContent.vue#saveEdit` that must reload the chapter list while staying on the chapter they just modified. It SHALL NOT navigate to the last chapter; that contract belongs exclusively to `reloadToLast()`.
 
 #### Scenario: Edit save stays on the edited chapter
 - **WHEN** the user is viewing chapter 2 of a 5-chapter story, edits chapter 2, and saves
 - **THEN** `ChapterContent.vue` SHALL call `refreshAfterEdit(2)`; after the call resolves, `currentIndex.value` SHALL be `1` (chapter 2), `currentContent.value` SHALL hold the new content of chapter 2, and the URL SHALL be `/<series>/<story>/chapter/2`
+
+### Requirement: refreshAfterEdit reload, clamp, commit, and sync
+
+`refreshAfterEdit` SHALL reuse the `loadToken` discard mechanism, call `loadFromBackendInternal(currentSeries, currentStory)`, clamp `targetChapter` into `[1, chapters.length]`, set `currentIndex` to `targetChapter - 1`, and commit `chapters[targetChapter - 1].content` via `commitContent` so a byte-identical edit still invalidates the view. It SHALL dispatch `chapter:change` only if `currentIndex` actually changed, then call `syncRoute()` and `startPollingIfNeeded()`.
 
 #### Scenario: Byte-identical edit invalidates the rendered view
 - **WHEN** the user opens the editor on chapter 3, makes no changes, clicks save, and the server returns the unchanged content
@@ -298,7 +311,7 @@ The `useChapterNav()` composable SHALL expose `refreshAfterEdit(targetChapter: n
 - **THEN** the second call SHALL increment `loadToken` and the first call's results SHALL be discarded, leaving the composable in a consistent state aligned with the second call
 
 ### Requirement: Singleton initialization guard for side effects
-The `useChapterNav()` composable SHALL initialize side effects (polling intervals, route param watchers, `watch` effects for scroll-to-top) exactly once on the first invocation, using a module-level `initialized` flag as a guard. Subsequent calls to `useChapterNav()` from other components SHALL return the shared reactive state and methods without creating duplicate polling timers, event listeners, or watchers. The composable SHALL set up a `watch` on the route's `:chapter` param to sync `currentIndex` when the route changes externally (e.g., browser back/forward). This follows the standard Vue singleton composable pattern.
+The composable SHALL initialize side effects (polling intervals, route param watchers, scroll-to-top `watch` effects) exactly once on first invocation, guarded by a module-level `initialized` flag. Subsequent `useChapterNav()` calls SHALL return the shared reactive state and methods without duplicate timers, listeners, or watchers. The composable SHALL watch the route's `:chapter` param to sync `currentIndex` on external route changes.
 
 #### Scenario: First call initializes side effects
 - **WHEN** the first Vue component calls `useChapterNav()`
@@ -340,9 +353,7 @@ During the initial story load or story switching, the chapter navigation system 
 
 ### Requirement: First-chapter jump button
 
-The reader header SHALL render a first-chapter jump button immediately to the left of the existing `← 上一章` button. The button SHALL display the glyph `⇇` (U+21C7), SHALL set its native tooltip via `title="第一章"`, and SHALL set `aria-label="第一章"` for assistive technologies. Clicking the button SHALL invoke the public helper `goToFirst()` exported from `useChapterNav()` which sets `currentIndex` to `0` via the same FSA / backend branching that `next()` and `previous()` use, so `chapter:change` hook dispatch and `commitContent()` are unchanged. The button SHALL be disabled when `isFirst` is `true`. The button SHALL NOT render when `chapters.value.length === 0` (no story loaded), gated by the same `v-if="hasChapters"` block as the existing previous / next buttons.
-
-The button SHALL carry a stable CSS class hook (`header-btn--boundary`) on its root `<button>` element so a viewport-scoped media query can hide it without affecting the other icon-only header buttons (`🔄`, `⚙️`). At a viewport width of 767 px or less, the button SHALL NOT be visible, focusable, or exposed to assistive tech. Resizing the viewport from below 768 px to 768 px or wider SHALL restore the button's visibility without remounting the `AppHeader` component.
+The reader header SHALL render a first-chapter jump button immediately left of `← 上一章`. The button SHALL display `⇇` (U+21C7), set `title="第一章"` and `aria-label="第一章"`, and invoke the public `goToFirst()` from `useChapterNav()`, which sets `currentIndex` to `0` through the same FSA/backend branching as `next()` and `previous()`. It SHALL be disabled when `isFirst` is `true` and SHALL NOT render when `chapters.value.length === 0`, gated by `v-if="hasChapters"`.
 
 #### Scenario: First-chapter button jumps to chapter index 0
 
@@ -364,6 +375,10 @@ The button SHALL carry a stable CSS class hook (`header-btn--boundary`) on its r
 - **WHEN** the user hovers the `⇇` button on a viewport where it is visible
 - **THEN** the browser SHALL show the native tooltip `第一章` from the `title` attribute
 
+### Requirement: First-chapter button responsive visibility
+
+The first-chapter button SHALL carry the stable CSS class hook `header-btn--boundary` on its root `<button>` so a viewport-scoped media query can hide it without affecting the other icon-only header buttons (`🔄`, `⚙️`). At 767 px or less it SHALL NOT be visible, focusable, or exposed to assistive tech. Resizing from below 768 px to 768 px or wider SHALL restore visibility without remounting `AppHeader`.
+
 #### Scenario: First-chapter button has stable class hook
 
 - **WHEN** inspecting the rendered `⇇` button
@@ -376,9 +391,7 @@ The button SHALL carry a stable CSS class hook (`header-btn--boundary`) on its r
 
 ### Requirement: Last-chapter jump button
 
-The reader header SHALL render a last-chapter jump button immediately to the right of the existing `下一章 →` button. The button SHALL display the glyph `⇉` (U+21C9), SHALL set its native tooltip via `title="最後一章"`, and SHALL set `aria-label="最後一章"` for assistive technologies. Clicking the button SHALL invoke the public helper `goToLast()` exported from `useChapterNav()` which sets `currentIndex` to `chapters.value.length - 1` via the same FSA / backend branching that `next()` and `previous()` use. The button SHALL be disabled when `isLast` is `true`. The button SHALL NOT render when `chapters.value.length === 0`.
-
-The button SHALL carry a stable CSS class hook (`header-btn--boundary`) on its root `<button>` element. At a viewport width of 767 px or less, the button SHALL NOT be visible, focusable, or exposed to assistive tech. Resizing the viewport from below 768 px to 768 px or wider SHALL restore the button's visibility without remounting the `AppHeader` component.
+The reader header SHALL render a last-chapter jump button immediately right of `下一章 →`. The button SHALL display `⇉` (U+21C9), set `title="最後一章"` and `aria-label="最後一章"`, and invoke the public `goToLast()` from `useChapterNav()`, which sets `currentIndex` to `chapters.value.length - 1` through the same FSA/backend branching as `next()` and `previous()`. It SHALL be disabled when `isLast` is `true` and SHALL NOT render when `chapters.value.length === 0`.
 
 #### Scenario: Last-chapter button jumps to highest index
 
@@ -399,6 +412,10 @@ The button SHALL carry a stable CSS class hook (`header-btn--boundary`) on its r
 
 - **WHEN** the user hovers the `⇉` button on a viewport where it is visible
 - **THEN** the browser SHALL show the native tooltip `最後一章`
+
+### Requirement: Last-chapter button responsive visibility
+
+The last-chapter button SHALL carry the stable CSS class hook `header-btn--boundary` on its root `<button>`. At 767 px or less it SHALL NOT be visible, focusable, or exposed to assistive tech. Resizing from below 768 px to 768 px or wider SHALL restore visibility without remounting `AppHeader`.
 
 #### Scenario: Last-chapter button has stable class hook
 

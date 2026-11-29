@@ -8,11 +8,12 @@ Root serve script that starts the unified writer backend serving both the fronte
 
 ### Requirement: Server initialization
 
-The writer backend SHALL be a Deno application using Hono framework with ESM modules. The server SHALL serve the `reader/` directory (or `reader-dist/` for built output) as static files at the root path `/` via Hono's `serveStatic()` middleware. The server SHALL listen on plain HTTP using `Deno.serve()` with no `cert`/`key` options. The server SHALL read the port from the `PORT` environment variable via `Deno.env.get()` or default to `8080`. The server SHALL include an SPA fallback route that serves `index.html` for any GET request not matched by API routes, plugin routes, asset routes, the legacy `/js/` route, or existing static files. This enables Vue Router's HTML5 history mode to work correctly on page refresh and direct URL access.
+The writer backend SHALL be a Deno application using the Hono framework with ESM modules. It SHALL serve `reader/` (or `reader-dist/` for built output) as static files at `/` via `serveStatic()`, and SHALL listen on plain HTTP via `Deno.serve()`. The port SHALL come from `PORT` via `Deno.env.get()`, defaulting to `8080`. An SPA fallback SHALL serve `index.html` for any GET request not matched by API routes, plugin routes, asset routes, the legacy `/js/` route, or existing static files.
 
 #### Scenario: Server starts and serves static frontend
 - **WHEN** the server process is started via `deno run`
-- **THEN** the server SHALL listen on plain HTTP and serve files from the reader directory at the root path `/`
+- **THEN** the server SHALL listen on plain HTTP with no `cert`/`key` options and serve files from the reader directory at the root path `/`
+- **AND** static files SHALL be served `via Hono's` `serveStatic()` middleware
 
 #### Scenario: API routes are mounted
 - **WHEN** the server starts
@@ -25,6 +26,7 @@ The writer backend SHALL be a Deno application using Hono framework with ESM mod
 #### Scenario: SPA fallback serves index.html for frontend routes
 - **WHEN** a client sends a GET request to a path like `/my-series/my-story/chapter/3` that does not match any API route, plugin route, asset file, or static file
 - **THEN** the server SHALL respond with the contents of `index.html` and `Content-Type: text/html` so Vue Router can handle the route client-side
+- **AND** this SPA fallback SHALL enable Vue Router's `HTML5` history mode on page refresh and direct URL access
 
 #### Scenario: SPA fallback does not affect API routes
 - **WHEN** a client sends a GET request to `/api/stories`
@@ -62,7 +64,27 @@ The `scripts/serve.sh` script SHALL start the writer backend via `deno run` with
 
 ### Requirement: Configuration
 
-The server SHALL be configurable via environment variables. The `PORT` variable SHALL set the listening port (default `8080`). The `LLM_API_KEY` variable SHALL be optional: when set to a non-empty value it provides the API key used in the upstream `Authorization` header for LLM authentication; when unset or empty, upstream requests are sent without that header so keyless local or private LLM providers (e.g. Ollama, vLLM, LM Studio) work. The `LLM_MODEL` variable SHALL set the LLM model, defaulting to `deepseek/deepseek-v4-pro` if not specified. The `LLM_API_BASE_URL` variable SHALL set the OpenAI-compatible API base URL (without a `/responses` or `/chat/completions` suffix), defaulting to `https://openrouter.ai/api/v1` if not specified; the engine appends the transport path per the `llm-api-transport` capability. The `LLM_API_MODE` variable SHALL select the transport mode (`auto`, `responses`, `chat-completions`; default `auto`). The removed `LLM_API_URL` variable SHALL NOT be read; setting it SHALL stop startup with an error per the `llm-api-transport` capability. The `PASSPHRASE` variable SHALL set an optional shared passphrase for access control; when set, all API requests require this passphrase in the `X-Passphrase` header. The `LLM_TEMPERATURE`, `LLM_FREQUENCY_PENALTY`, `LLM_PRESENCE_PENALTY`, `LLM_TOP_K`, `LLM_TOP_P`, `LLM_REPETITION_PENALTY`, `LLM_MIN_P`, and `LLM_TOP_A` variables SHALL override the corresponding default generation parameters.
+The server SHALL be configurable via environment variables: `PORT`, `LLM_MODEL`, `LLM_API_BASE_URL`, `LLM_API_MODE`, optional `LLM_API_KEY`, optional `PASSPHRASE`, and the `LLM_*` sampling parameters, which SHALL override the default generation values. A non-empty `LLM_API_KEY` SHALL be sent in the upstream `Authorization` header; when unset or empty, upstream requests SHALL omit that header. The removed `LLM_API_URL` variable SHALL NOT be read and SHALL stop startup with an error.
+
+#### Scenario: LLM API key is sent upstream
+- **WHEN** `LLM_API_KEY` is set to a non-empty value
+- **THEN** upstream LLM requests SHALL include it in the `Authorization` header
+
+#### Scenario: Base URL carries no transport suffix
+- **WHEN** `LLM_API_BASE_URL` is set
+- **THEN** its value SHALL be treated as the OpenAI-compatible API base URL (without a `/responses` or `/chat/completions` suffix) and the engine SHALL append the transport path per the `llm-api-transport` capability
+
+#### Scenario: Transport mode selection
+- **WHEN** `LLM_API_MODE` is unset
+- **THEN** the server SHALL default to `auto`, and it SHALL accept `auto`, `responses`, or `chat-completions` as explicit values
+
+#### Scenario: Removed LLM_API_URL variable stops startup
+- **WHEN** an operator sets the removed `LLM_API_URL` variable
+- **THEN** the server SHALL NOT read it and SHALL stop startup with an error per the `llm-api-transport` capability
+
+#### Scenario: LLM sampling parameter overrides
+- **WHEN** any of `LLM_TEMPERATURE`, `LLM_FREQUENCY_PENALTY`, `LLM_PRESENCE_PENALTY`, `LLM_TOP_K`, `LLM_TOP_P`, `LLM_REPETITION_PENALTY`, `LLM_MIN_P`, or `LLM_TOP_A` is set
+- **THEN** that variable SHALL override the corresponding default generation parameter
 
 #### Scenario: Custom port configuration
 - **WHEN** the `PORT` environment variable is set

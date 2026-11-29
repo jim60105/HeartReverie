@@ -8,17 +8,16 @@ Defines the canonical chapter paragraph-segmentation function and the reserved `
 
 ### Requirement: Canonical chapter paragraph segmentation
 
-The engine SHALL provide a single, deterministic paragraph-segmentation function (e.g. `splitChapterParagraphs`) used as the SOLE source of truth for both the `numbered_paragraphs` Vento variable and `insertAfterParagraph` resolution (capability `chapter-paragraph-insertion`).
+The engine SHALL provide one deterministic segmentation function (e.g. `splitChapterParagraphs`) as the sole source of truth for both `numbered_paragraphs` and `insertAfterParagraph` resolution, masking stripped spans with equal-length whitespace, splitting on runs of two or more newlines, dropping empty segments and numbering survivors 1..N. Each paragraph SHALL return its 1-based `index`, trimmed visible `text` and raw `start`/`end` offsets, and segmentation SHALL be stable.
 
-The function SHALL operate on a chapter content string and:
-1. Produce a **position-preserving masked view** of the raw content: every span matched by the combined `promptStripTags` patterns returned by `pluginManager.getStripTagPatterns()` (the same patterns used for chapter history and the `draft` variable) SHALL be replaced with whitespace of **identical length in UTF-16 code units** (the unit JavaScript string indexing/slicing operates on — each stripped UTF-16 code unit replaced by a space, except newline code units which MAY be preserved as newlines to keep line structure; an astral character occupying two UTF-16 code units SHALL be replaced by two spaces). The masked view SHALL therefore have the SAME `.length` as the raw content, and every offset in the masked view SHALL correspond 1:1 to the same offset in the raw content. Free-form length-changing stripping (or per-code-point replacement that collapses surrogate pairs) SHALL NOT be used, because raw-offset mapping depends on exact UTF-16-length preservation.
-2. Segment the masked view on runs of two-or-more newlines (blank-line-delimited paragraphs), treating a Windows `\r\n` as a newline. Because masked stripped content is whitespace, a stripped block surrounded by blank lines does not split a visible paragraph, and a stripped-only region between two visible paragraphs collapses into inter-paragraph whitespace.
-3. For each candidate segment, compute its trimmed visible text from the masked view; DROP segments whose masked text is empty after trimming (these are stripped-only or whitespace-only regions).
-4. Number the surviving segments with a 1-based sequence (`1..N`).
+#### Scenario: Masking preserves UTF-16 length and line structure
 
-For each surviving paragraph the function SHALL return its 1-based `index`, its trimmed visible `text` (for display; sourced from the masked view so stripped markup is absent), and the source span (`start`/`end` offsets). Because the masked view is length-identical to the raw content, these offsets index the ORIGINAL (raw, unscrubbed) chapter string directly: slicing the RAW string by `[start, end)` yields that paragraph's raw source span (which MAY still contain stripped markup if a stripped tag sat inside the visible paragraph's bounds — that is acceptable; the splice point is paragraph `end`, never inside a stripped span between paragraphs). An "after paragraph N" splice SHALL use paragraph N's `end` offset. A chapter whose masked content has no non-empty paragraphs SHALL yield an empty list (count 0).
-
-The segmentation SHALL be stable: numbering the same content twice SHALL yield identical indices, texts, and offsets.
+- **WHEN** the function builds the masked view
+- **THEN** it SHALL use the same combined `promptStripTags` patterns as chapter history and the `draft` variable, replacing each stripped UTF-16 code unit with a space except newline units, which MAY be preserved to keep line structure, and an astral character occupying two code units SHALL become two spaces
+- **AND** free-form length-changing stripping or per-code-point replacement that collapses surrogate pairs SHALL NOT be used, so the masked view has the same `.length` as the raw content and every offset maps 1:1
+- **AND** CRLF input SHALL be supported: `\r\n` sequences SHALL be treated as newlines and preserved so `indexing/slicing` offsets remain exact
+- **AND** because masked content is whitespace, a stripped block surrounded by blank lines SHALL NOT split a visible paragraph, and a stripped-only region between two visible paragraphs SHALL collapse into inter-paragraph whitespace
+- **AND** numbering the same content twice SHALL yield identical indices, texts and offsets, and a chapter with no non-empty masked paragraph SHALL yield an empty list with count 0
 
 #### Scenario: blank-line-delimited paragraphs are numbered 1..N
 
@@ -29,6 +28,7 @@ The segmentation SHALL be stable: numbering the same content twice SHALL yield i
 
 - **WHEN** a chapter contains `<user_message>玩家輸入</user_message>\n\n正文段落。` and the loaded plugin set declares `promptStripTags: ["user_message"]`
 - **THEN** the `<user_message>` block SHALL be masked (replaced by equal-length whitespace) and SHALL NOT be counted as a paragraph
+- **AND** the masked patterns SHALL be obtained from `pluginManager.getStripTagPatterns()`
 - **AND** `正文段落。` SHALL be numbered paragraph 1
 
 #### Scenario: stripped tag between two paragraphs does not merge or split them
@@ -61,14 +61,13 @@ The segmentation SHALL be stable: numbering the same content twice SHALL yield i
 
 ### Requirement: numbered_paragraphs reserved Vento variable
 
-The engine SHALL inject a reserved Vento variable `numbered_paragraphs` into the prompt variable map for plugin-action runs. In `insert` mode the variable SHALL be a pre-rendered string derived deterministically from the canonical segmentation of the highest-numbered chapter (read inside the generation lock), with one entry per numbered paragraph showing the paragraph's sequence number and its display text, entries separated by blank lines. In all non-insert modes `numbered_paragraphs` SHALL be the empty string.
-
-`numbered_paragraphs` SHALL be a RESERVED variable name: a request whose `extraVariables` includes `numbered_paragraphs` SHALL be rejected with HTTP 400 `type` slug `plugin-action:extra-variables-collision`, and SHALL NOT load any chapter content. The rendered string SHALL be derived from the SAME snapshot and SAME segmentation used for `insertAfterParagraph` resolution, so the indices shown to the LLM match the indices the splice resolves against.
+The engine SHALL inject a reserved Vento variable `numbered_paragraphs` for plugin-action runs: a pre-rendered string in `insert` mode, derived from the canonical segmentation of the highest-numbered chapter read inside the generation lock with one numbered entry per paragraph separated by blank lines, and the empty string in all other modes. Because it is reserved, an `extraVariables` override SHALL be rejected with HTTP 400 `plugin-action:extra-variables-collision`.
 
 #### Scenario: numbered_paragraphs is populated in insert mode
 
 - **WHEN** an insert-mode run is dispatched against a chapter with three numbered paragraphs
 - **THEN** the rendered prompt SHALL receive `numbered_paragraphs` as a non-empty string containing each paragraph's 1-based sequence number alongside its text, separated by blank lines
+- **AND** the variable's declared `type` SHALL be `string`
 
 #### Scenario: numbered_paragraphs is empty outside insert mode
 
