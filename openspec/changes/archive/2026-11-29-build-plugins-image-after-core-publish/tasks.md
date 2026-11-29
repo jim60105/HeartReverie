@@ -4,12 +4,12 @@ Implementation scope is one engineer-day and two files. Use the symbols and valu
 
 ## 1. Prepare the publishing interfaces
 
-- [ ] 1.1 In `.github/workflows/docker-publish-latest.yaml`, add the metadata file option to the `merge` manifest-create step, change `merge.steps.get_digest` to emit the validated descriptor digest from that file, and expose it as `jobs.merge.outputs.manifest_digest`. Preserve `merge.needs: build`, all publish destinations, and the three existing attestation consumers. The local check verifies the output link and runs `get_digest` against valid, missing, and malformed digest metadata.
-- [ ] 1.2 In `.github/workflows/docker-reused-setup-steps/action.yaml`, add the `quay-only` input and gate the three named steps in “Reuse the core setup action with a Quay-only mode.” Leave Buildx, Quay login, and all core call sites in `docker-publish-latest.yaml` and `release.yaml` as described in design. The local check verifies the input default and which steps the mode skips.
+- [x] 1.1 In `.github/workflows/docker-publish-latest.yaml`, add the metadata file option to the `merge` manifest-create step, change `merge.steps.get_digest` to emit the validated descriptor digest from that file, and expose it as `jobs.merge.outputs.manifest_digest`. Preserve `merge.needs: build`, all publish destinations, and the three existing attestation consumers. The local check verifies the output link and runs `get_digest` against valid, missing, and malformed digest metadata.
+- [x] 1.2 In `.github/workflows/docker-reused-setup-steps/action.yaml`, add the `quay-only` input and gate the three named steps in “Reuse the core setup action with a Quay-only mode.” Leave Buildx, Quay login, and all core call sites in `docker-publish-latest.yaml` and `release.yaml` as described in design. The local check verifies the input default and which steps the mode skips.
 
 ## 2. Replace the downstream job
 
-- [ ] 2.1 After 1.1 and 1.2, replace `jobs.dispatch-forgejo-plugins` with `jobs.plugins` in `.github/workflows/docker-publish-latest.yaml`. Implement the steps and `with` values in “External job contract,” retaining the root core checkout and using `${{ runner.temp }}` for the external checkout and export. Run the local check below. It verifies the job graph, validates both accepted and rejected digest cases, checks the gate order and default failure behavior, and runs export against a temporary Git checkout.
+- [x] 2.1 After 1.1 and 1.2, replace `jobs.dispatch-forgejo-plugins` with `jobs.plugins` in `.github/workflows/docker-publish-latest.yaml`. Implement the steps and `with` values in “External job contract,” retaining the root core checkout and using `${{ runner.temp }}` for the external checkout and export. Run the local check below. It verifies the job graph, validates both accepted and rejected digest cases, checks the gate order and default failure behavior, and runs export against a temporary Git checkout.
 
 ### Local acceptance
 
