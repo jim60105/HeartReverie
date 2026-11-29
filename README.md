@@ -108,5 +108,5 @@ You should have received a copy of the GNU Affero General Public License along w
 [vento]: https://vento.js.org/
 [hono]: https://hono.dev/
 [vue]: https://vuejs.org/
-[heartreverie-plugins]: https://codeberg.org/jim60105/HeartReverie_Plugins
+[heartreverie-plugins]: https://gitgud.io/jim60105/HeartReverie_Plugins
 [license]: /LICENSE

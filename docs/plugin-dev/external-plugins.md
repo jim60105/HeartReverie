@@ -1,11 +1,11 @@
 # 使用外部外掛
 
-本專案將部分選用外掛獨立維護於外部儲存庫 [HeartReverie_Plugins](https://codeberg.org/jim60105/HeartReverie_Plugins.git)，提供更豐富的提示詞片段與功能擴充。以下說明如何啟用這些外掛。
+本專案將部分選用外掛獨立維護於外部儲存庫 [HeartReverie_Plugins](https://gitgud.io/jim60105/HeartReverie_Plugins.git)，提供更豐富的提示詞片段與功能擴充。以下說明如何啟用這些外掛。
 
 ## 取得外部外掛
 
 ```bash
-git clone https://codeberg.org/jim60105/HeartReverie_Plugins.git
+git clone https://gitgud.io/jim60105/HeartReverie_Plugins.git
 ```
 
 ## 設定環境變數

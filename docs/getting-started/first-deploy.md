@@ -79,6 +79,6 @@
 
 [project]: https://github.com/jim60105/HeartReverie
 [openrouter]: https://openrouter.ai/
-[hrp]: https://codeberg.org/jim60105/HeartReverie_Plugins
+[hrp]: https://gitgud.io/jim60105/HeartReverie_Plugins
 [installation]: ../self-host/installation.md
 [plugin-dev-overview]: ../plugin-dev/overview.md

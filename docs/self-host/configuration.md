@@ -45,5 +45,5 @@ podman run -d --name heartreverie \
 
 [project]: https://github.com/jim60105/HeartReverie
 [reference]: ../reference/configuration.md
-[hrp]: https://codeberg.org/jim60105/HeartReverie_Plugins
+[hrp]: https://gitgud.io/jim60105/HeartReverie_Plugins
 [external-plugins]: ../plugin-dev/external-plugins.md
