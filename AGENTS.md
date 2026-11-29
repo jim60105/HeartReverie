@@ -285,11 +285,7 @@ chore: maintenance tasks
 
 Scoped variants are used when appropriate: `feat(plugins):`, `fix(reader):`.
 
-Commit messages are written in English. Always include the trailer:
-
-```
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-```
+Commit messages are written in English. Do **not** add `Co-authored-by` trailers — attribute the work in the message body if it matters.
 
 ### Before finalizing a change
 

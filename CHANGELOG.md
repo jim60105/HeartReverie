@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-29
+
+### Changed
+
+- **New built-in sampling defaults.** Installations that rely on the engine defaults instead of setting their own values will see different prose: temperature is now `0.7`, frequency penalty `0`, presence penalty `1.5`, top-k `20`, top-p `0.8`, repetition penalty `1`, and reasoning effort `medium` (previously `0.1`, `0.13`, `0.52`, `10`, `0`, `1.2`, and `xhigh`). No action is required to keep the new behaviour; to retain the old feel, set the corresponding `LLM_*` environment variables (or per-story `_config.json` overrides) explicitly.
+- **Pre-built external-plugin image now ships with every core release.** `quay.io/<owner>/heartreverie_plugins:latest` is built and published in the same release run as the core `latest` image and is based on that exact core build, so a plugin image always matches the engine it was built against. The previous cross-repository dispatch to the separate plugins project has been retired; nothing needs to change in your deployment unless you consume that image, in which case it now updates together with the core image.
+
+### Fixed
+
+- **A timed-out generation no longer blocks your next request.** When a chat message or plugin run went past the browser's request timeout, the page stopped waiting but the server kept generating the orphaned request, so an immediate retry was rejected with a `409` "concurrent generation" error until the old run finished. A timeout now cancels the server-side generation and waits for the story lock to be released before reporting the failure; a timed-out request is still reported as 請求逾時, never as a user-initiated stop.
+- **Long generations get 15 minutes instead of 5 before timing out.** Long chapter writes and plugin rewrites that previously reached the client timeout mid-stream now run to completion.
+
 ## [0.13.0] - 2026-11-28
 
 ### Added
@@ -343,7 +355,8 @@ Initial public release of **HeartReverie 浮心夜夢** — an AI-driven interac
 
 ---
 
-[Unreleased]: https://github.com/jim60105/HeartReverie/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/jim60105/HeartReverie/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/jim60105/HeartReverie/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/jim60105/HeartReverie/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/jim60105/HeartReverie/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/jim60105/HeartReverie/compare/v0.11.0...v0.12.0
