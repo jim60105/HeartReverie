@@ -1,68 +1,88 @@
-# Capability: ci-latest-publish-webhook-dispatch
+# Latest Publish Plugins Image
 
 ## Purpose
 
-Dispatch a Forgejo workflow webhook after the `docker-publish-latest.yaml` workflow successfully publishes the `latest` Docker image. This ensures downstream Forgejo pipelines are triggered only on confirmed successful publishes, with full traceability metadata.
+Build and publish the plugins image to Quay after core latest publication, using the exact core manifest digest produced by that workflow run.
 
 ## Requirements
 
-### Requirement: Latest publish workflow SHALL dispatch Forgejo only after successful publish completion
+### Requirement: Plugin publishing depends on successful core latest publication
 
-`.github/workflows/docker-publish-latest.yaml` SHALL include a dedicated post-publish dispatch job that depends on the publish completion gate (`merge`) via `needs`.
+The core `latest` workflow SHALL use a `plugins` job with `needs: merge` in place of the Forgejo dispatch job.
 
-#### Scenario: Merge succeeds and dispatch runs
+#### Scenario: Core publish succeeds
 
-- **WHEN** the `merge` job completes successfully
-- **THEN** the post-publish dispatch job runs
-- **AND** it sends a dispatch request to the configured Forgejo workflow endpoint
+- **WHEN** `merge` completes its manifest publication and attestations successfully
+- **THEN** `plugins` is eligible to run after `merge`
 
-#### Scenario: Merge fails and dispatch does not run
+#### Scenario: Core publish does not succeed
 
-- **WHEN** the `merge` job fails or is skipped
-- **THEN** the post-publish dispatch job is skipped
+- **WHEN** `merge` fails or is skipped
+- **THEN** `plugins` is skipped
 
-### Requirement: Dispatch request SHALL include required Forgejo API fields and latest-tag metadata
+#### Scenario: Legacy dispatch is retired
 
-The dispatch request body SHALL include:
+- **WHEN** `.github/workflows/docker-publish-latest.yaml` is parsed
+- **THEN** the dispatch job and references to `FORGEJO_*` secrets and variables are absent
 
-- `ref` (required by Forgejo dispatch API), defaulting to `refs/heads/master` unless explicitly overridden by configuration
-- `inputs.trigger_tag` with value `latest`
-- source metadata indicating the request originated from `docker-publish-latest.yaml`
-- trace metadata containing at least workflow run ID and source commit SHA
+### Requirement: Plugin build pins the base to this run's manifest digest
 
-#### Scenario: Request body uses required Forgejo dispatch contract
+The `merge` job SHALL expose the digest emitted by this run's manifest write as `manifest_digest`. The `plugins` job SHALL use that output as its sole source for `BASE_IMAGE` and reject missing or malformed values before building.
 
-- **WHEN** the dispatch request is emitted
-- **THEN** the JSON body includes a non-empty `ref`
-- **AND** `inputs.trigger_tag` equals `latest`
-- **AND** source/trace metadata fields are present
+#### Scenario: Manifest digest is valid
 
-### Requirement: Dispatch endpoint and authentication SHALL be externally configured
+- **WHEN** `needs.merge.outputs.manifest_digest` supplies a `sha256:` digest with 64 lowercase hexadecimal digits
+- **THEN** the build sets `BASE_IMAGE` to `ghcr.io/jim60105/heartreverie@<digest>` using that value
 
-The workflow SHALL read Forgejo URL/path and authentication token from repository secrets or variables. Sensitive credential values MUST NOT be hardcoded in workflow YAML.
+#### Scenario: Manifest digest is missing or malformed
 
-#### Scenario: Token is provided through secret
+- **WHEN** the output is absent, empty, or fails the digest format check
+- **THEN** the `plugins` job fails before building or publishing
+- **AND** it never resolves or uses a mutable base tag as fallback
 
-- **WHEN** the workflow executes the dispatch step
-- **THEN** authentication uses a secret-backed token
-- **AND** no plaintext token appears in repository-tracked workflow content
+### Requirement: Plugin source is cloned anonymously from GitGud
 
-### Requirement: Downstream Forgejo workflow contract SHALL be verified
+The `plugins` job SHALL clone the public GitGud plugin repository from `master` without credentials and retain the core checkout for the local setup action.
 
-Before rollout is complete, maintainers SHALL verify the target Forgejo workflow is dispatchable (`workflow_dispatch`) and accepts the input keys emitted by this GitHub workflow (`trigger_tag`, source metadata, trace metadata).
+#### Scenario: Plugin source is fetched
 
-#### Scenario: Downstream workflow contract is compatible
+- **WHEN** `plugins` clones the source
+- **THEN** it runs `git clone --branch master --single-branch https://gitgud.io/jim60105/HeartReverie_Plugins.git plugins` outside the core checkout
+- **AND** it uses that checkout for both checking and export without fetching the branch again
 
-- **WHEN** maintainers validate the target Forgejo workflow configuration
-- **THEN** it exposes a dispatchable workflow filename
-- **AND** it accepts `trigger_tag=latest` plus the documented source/trace input keys
+### Requirement: Plugin checks gate the exported build context
 
-### Requirement: Dispatch failures SHALL fail the webhook-dispatch job explicitly
+The `plugins` job SHALL run the ordered Deno gates before publication and build from a clean archive of the checked commit.
 
-If Forgejo returns a non-success response (network error, auth error, 4xx/5xx), the dispatch job SHALL fail with actionable error output.
+#### Scenario: Checks and export succeed
 
-#### Scenario: Forgejo returns non-success status
+- **WHEN** the plugin checkout is ready
+- **THEN** the job uses Deno `2.8.0` and runs `deno task test`, `deno task test:coverage`, `deno task coverage:gate`, `deno fmt --check`, and `deno lint` in `plugins/` in that order
+- **AND** it extracts `git -C plugins archive HEAD` into a clean directory and uses that directory as the context and its `Containerfile` as the build recipe
+- **AND** repository history, generated coverage, and dependencies installed by the gates are excluded from that context
 
-- **WHEN** dispatch receives a non-2xx HTTP status
-- **THEN** the job exits with failure
-- **AND** logs include the HTTP status and endpoint context needed for debugging
+#### Scenario: A plugin check fails
+
+- **WHEN** any Deno gate exits nonzero
+- **THEN** the job fails and no later gate, export, or publish step runs
+
+### Requirement: Plugin publication uses Quay for one AMD64 latest tag
+
+The `plugins` job SHALL publish one Linux AMD64 `latest` tag to Quay with provenance and SBOM, using the core repository's Quay credentials.
+
+#### Scenario: Plugin build and push run
+
+- **WHEN** all gates pass and the export is ready
+- **THEN** the job logs in only to `quay.io` using `QUAY_USERNAME` and `QUAY_TOKEN`
+- **AND** it builds for `linux/amd64` with `VERSION=latest` and `RELEASE=${{ github.run_number }}`
+- **AND** it enables provenance and SBOM and pushes only `quay.io/${{ github.repository_owner }}/heartreverie_plugins:latest`
+
+### Requirement: Plugin failure leaves core publication intact
+
+The `plugins` job SHALL surface its failure without making `merge` depend on its result or altering the core image publication.
+
+#### Scenario: Downstream plugin work fails
+
+- **WHEN** `plugins` fails after `merge` succeeds
+- **THEN** `plugins` reports failure while `merge` stays successful
+- **AND** the workflow neither undoes nor blocks the completed core manifest publication or attestations
