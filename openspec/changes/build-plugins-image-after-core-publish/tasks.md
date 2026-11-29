@@ -4,7 +4,7 @@ Implementation scope is one engineer-day and two files. Use the symbols and valu
 
 ## 1. Prepare the publishing interfaces
 
-- [ ] 1.1 In `.github/workflows/docker-publish-latest.yaml`, add the metadata file option to the `merge` manifest-create step, change `merge.steps.get_digest` to emit the descriptor digest from that file, and expose it as `jobs.merge.outputs.manifest_digest`. Preserve `merge.needs: build`, all publish destinations, and the three existing attestation consumers. The local check verifies the output link, runs `get_digest` against a sample Buildx descriptor, and checks that a missing digest fails.
+- [ ] 1.1 In `.github/workflows/docker-publish-latest.yaml`, add the metadata file option to the `merge` manifest-create step, change `merge.steps.get_digest` to emit the validated descriptor digest from that file, and expose it as `jobs.merge.outputs.manifest_digest`. Preserve `merge.needs: build`, all publish destinations, and the three existing attestation consumers. The local check verifies the output link and runs `get_digest` against valid, missing, and malformed digest metadata.
 - [ ] 1.2 In `.github/workflows/docker-reused-setup-steps/action.yaml`, add the `quay-only` input and gate the three named steps in “Reuse the core setup action with a Quay-only mode.” Leave Buildx, Quay login, and all core call sites in `docker-publish-latest.yaml` and `release.yaml` as described in design. The local check verifies the input default and which steps the mode skips.
 
 ## 2. Replace the downstream job
@@ -103,7 +103,7 @@ assert push['with'] == {
 
 def run_shell(script, cwd, **env):
     return subprocess.run(['bash', '-eo', 'pipefail', '-c', script], cwd=cwd,
-                          env=os.environ | env, capture_output=True, text=True)
+                          env={**os.environ, **env}, capture_output=True, text=True)
 
 
 valid_digest = 'sha256:' + 'a' * 64
@@ -115,8 +115,10 @@ with TemporaryDirectory() as tmp:
     result = run_shell(get_digest, root, RUNNER_TEMP=tmp, GITHUB_OUTPUT=str(output))
     assert result.returncode == 0, result.stderr
     assert output.read_text().splitlines() == ['manifest_digest=' + valid_digest]
-    metadata.write_text('{}')
-    assert run_shell(get_digest, root, RUNNER_TEMP=tmp, GITHUB_OUTPUT=str(output)).returncode != 0
+    for bad_metadata in ({}, {'containerimage.descriptor': {'digest': valid_digest + '\n'}}):
+        metadata.write_text(json.dumps(bad_metadata))
+        assert run_shell(get_digest, root, RUNNER_TEMP=tmp, GITHUB_OUTPUT=str(output)).returncode != 0
+        assert output.read_text().splitlines() == ['manifest_digest=' + valid_digest]
 
     result = run_shell(validate['run'], root, CORE_DIGEST=valid_digest)
     assert result.returncode == 0, result.stderr
@@ -150,6 +152,6 @@ PY
 
 ## Workflow follow-up
 
-- Before landing on `master`, disable and drain or cancel the old Codeberg publisher. The push trigger can start the new GitHub job immediately.
+- Confirm the core Quay account can write to `jim60105/heartreverie_plugins`. Then disable and drain or cancel the old Codeberg publisher before landing on `master`. The push trigger can start the new GitHub job immediately.
 - A maintainer confirms a live core `latest` run with the checklist in `design.md`. This may be a manual `workflow_dispatch` on `master`. Record the result separately and complete the sibling rollout afterward.
 - Have the repository maintainer remove the obsolete Forgejo secret and variables listed in `design.md`. Use the archive-time wording review when this change is archived.

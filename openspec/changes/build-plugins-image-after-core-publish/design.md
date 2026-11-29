@@ -14,7 +14,14 @@ Leave `.github/workflows/release.yaml`, `.github/workflows/ci.yaml`, both projec
 
 ### Take the digest from the manifest write
 
-Add `--metadata-file "$RUNNER_TEMP/core-manifest.json"` to the existing `docker buildx imagetools create` invocation. Keep `get_digest` and replace its tag lookup with `jq -er '."containerimage.descriptor".digest | strings | select(length > 0)' "$RUNNER_TEMP/core-manifest.json"`. Write `manifest_digest=<value>` to `$GITHUB_OUTPUT`, keep all three existing attestation steps consuming that step output, and add `jobs.merge.outputs.manifest_digest: ${{ steps.get_digest.outputs.manifest_digest }}`. The manifest write supplies the descriptor for this run even if another run later updates `latest`. Looking up `latest` after a write cannot distinguish concurrent writes. Keep `merge.needs: build`.
+Add `--metadata-file "$RUNNER_TEMP/core-manifest.json"` to the existing `docker buildx imagetools create` invocation. Keep `get_digest` and replace its tag lookup with the following extraction. It validates the raw JSON value before Bash command substitution can strip trailing newlines.
+
+```bash
+jq -er '."containerimage.descriptor".digest | strings | select(length == 71 and test("^sha256:[0-9a-f]{64}$"))' \
+  "$RUNNER_TEMP/core-manifest.json"
+```
+
+Fail the step if extraction fails. Write `manifest_digest=<value>` to `$GITHUB_OUTPUT`, keep all three existing attestation steps consuming that step output, and add `jobs.merge.outputs.manifest_digest: ${{ steps.get_digest.outputs.manifest_digest }}`. The manifest write supplies the descriptor for this run even if another run later updates `latest`. Looking up `latest` after a write cannot distinguish concurrent writes. Keep `merge.needs: build`.
 
 ### Reuse the core setup action with a Quay-only mode
 
@@ -67,7 +74,7 @@ Only `ci-latest-publish-webhook-dispatch` changes. The baseline contains five Fo
 
 ## Migration Plan
 
-1. Before the first core production push, the maintainer disables the Codeberg publishing triggers, including manual/API dispatch, and drains or cancels queued and running publishers. Landing on `master` can start the first run automatically.
+1. Before disabling Codeberg publishing, the maintainer checks in Quay that the account behind the core `QUAY_USERNAME` and `QUAY_TOKEN` has write access to `jim60105/heartreverie_plugins`. Resolve any access gap before cutover. Then disable Codeberg publishing triggers, including manual/API dispatch, and drain or cancel queued and running publishers. Landing on `master` can start the first run automatically.
 2. Land the core change and verify a core `latest` run before the sibling cutover lands. A maintainer can run `workflow_dispatch` on `master` after disabling the old publisher. Check the completed core manifest and attestations, the `plugins` job's same-run `BASE_IMAGE` digest and ordered gates, and the single Quay tag with AMD64, provenance, and SBOM. This production verification is a manual follow-up, separate from local acceptance.
 3. The maintainer removes the unused GitHub repository secret `FORGEJO_API_TOKEN` and variables `FORGEJO_BASE_URL`, `FORGEJO_PLUGINS_REPO`, `FORGEJO_PLUGINS_WORKFLOW`, and `FORGEJO_PLUGINS_REF`. Do not change repository settings in code. Coordinate the subsequent sibling GitGud cutover and verification with its maintainer.
 
