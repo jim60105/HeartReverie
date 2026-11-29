@@ -8,7 +8,7 @@ Build and publish the plugins image to Quay after core latest publication, using
 
 ### Requirement: Plugin publishing depends on successful core latest publication
 
-The core `latest` workflow SHALL use a `plugins` job with `needs: merge` in place of the Forgejo dispatch job.
+The core `latest` workflow SHALL run a `plugins` job with `needs: merge` after the core manifest publication succeeds.
 
 #### Scenario: Core publish succeeds
 
@@ -19,11 +19,6 @@ The core `latest` workflow SHALL use a `plugins` job with `needs: merge` in plac
 
 - **WHEN** `merge` fails or is skipped
 - **THEN** `plugins` is skipped
-
-#### Scenario: Legacy dispatch is retired
-
-- **WHEN** `.github/workflows/docker-publish-latest.yaml` is parsed
-- **THEN** the dispatch job and references to `FORGEJO_*` secrets and variables are absent
 
 ### Requirement: Plugin build pins the base to this run's manifest digest
 
