@@ -3,6 +3,7 @@ set -euo pipefail
 
 # HeartReverie container build & run script
 # Builds both base and plugins images, then runs the plugins container.
+# Needs podman and bun on a Linux host.
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &> /dev/null && pwd)"
 PROJECT_DIR="$SCRIPT_DIR/.."
@@ -13,12 +14,23 @@ PLUGINS_IMAGE="heartreverie-plugins:latest"
 CONTAINER_NAME="heartreverie"
 PORT="${PORT:-8080}"
 
+if ! command -v bun >/dev/null 2>&1; then
+  echo "❌ bun is required but was not found in PATH" >&2
+  exit 1
+fi
+
 echo "=== Building base image: $BASE_IMAGE ==="
 podman build --jobs 0 -t "$BASE_IMAGE" "$PROJECT_DIR"
 
 echo ""
 echo "=== Building plugins image: $PLUGINS_IMAGE ==="
 podman build --jobs 0 --build-arg BASE_IMAGE="$BASE_IMAGE" -t "$PLUGINS_IMAGE" "$PLUGINS_DIR"
+
+# The plugin checkout is mounted over /app/external-plugins and hides the
+# packages of the plugins image, so the checkout needs its own.
+echo ""
+echo "=== Installing plugin packages: $PLUGINS_DIR ==="
+(cd "$PLUGINS_DIR" && bun install --frozen-lockfile)
 
 echo ""
 echo "=== Stopping existing container ==="

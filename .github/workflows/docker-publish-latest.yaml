@@ -186,6 +186,12 @@ jobs:
         run: |
           git clone --branch master --single-branch https://gitgud.io/jim60105/HeartReverie_Plugins.git plugins
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      # Only for the formatter and the linter, which the package scripts call.
       - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
@@ -196,11 +202,12 @@ jobs:
         working-directory: ${{ runner.temp }}/plugins
         shell: bash
         run: |
-          deno task test
-          deno task test:coverage
-          deno task coverage:gate
-          deno fmt --check
-          deno lint
+          bun install --frozen-lockfile
+          bun run test
+          bun run test:coverage
+          bun run coverage:gate
+          bun run fmt:check
+          bun run lint
 
       - name: Export checked plugins
         id: export_plugins
