@@ -14,8 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
+import { isNotFound } from "../../../writer/lib/errors.ts";
 import {
   appendUsage,
   buildRecord,
@@ -42,40 +44,40 @@ function makeRecord(
   });
 }
 
-Deno.test({
+test({
   name: "usage lib",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
     await t.step("readUsage returns [] when file is absent", async () => {
-      const dir = await Deno.makeTempDir({ prefix: "usage-missing-" });
+      const dir = await makeTempDir({ prefix: "usage-missing-" });
       try {
         assertEquals(await readUsage(dir), []);
       } finally {
-        await Deno.remove(dir, { recursive: true });
+        await fs.rm(dir, { recursive: true });
       }
     });
 
     await t.step("readUsage returns [] on malformed JSON (no backup written)", async () => {
-      const dir = await Deno.makeTempDir({ prefix: "usage-bad-" });
+      const dir = await makeTempDir({ prefix: "usage-bad-" });
       try {
-        await Deno.writeTextFile(join(dir, USAGE_FILENAME), "{not-json");
+        await fs.writeFile(join(dir, USAGE_FILENAME), "{not-json");
         const out = await readUsage(dir);
         assertEquals(out, []);
         // readUsage must not create a backup
         try {
-          await Deno.stat(join(dir, USAGE_BACKUP_FILENAME));
+          await fs.stat(join(dir, USAGE_BACKUP_FILENAME));
           throw new Error("backup should not exist");
         } catch (err) {
-          if (!(err instanceof Deno.errors.NotFound)) throw err;
+          if (!isNotFound(err)) throw err;
         }
       } finally {
-        await Deno.remove(dir, { recursive: true });
+        await fs.rm(dir, { recursive: true });
       }
     });
 
     await t.step("round-trip appendUsage then readUsage", async () => {
-      const dir = await Deno.makeTempDir({ prefix: "usage-rt-" });
+      const dir = await makeTempDir({ prefix: "usage-rt-" });
       try {
         const rec = makeRecord(1, 10, 5);
         await appendUsage(dir, rec);
@@ -87,7 +89,7 @@ Deno.test({
         assertEquals(out[0]!.totalTokens, 15);
         assertEquals(out[0]!.model, "test-model");
       } finally {
-        await Deno.remove(dir, { recursive: true });
+        await fs.rm(dir, { recursive: true });
       }
     });
 
@@ -107,7 +109,7 @@ Deno.test({
     });
 
     await t.step("5 concurrent appendUsage calls serialise without loss", async () => {
-      const dir = await Deno.makeTempDir({ prefix: "usage-concurrent-" });
+      const dir = await makeTempDir({ prefix: "usage-concurrent-" });
       try {
         const tasks = [1, 2, 3, 4, 5].map((n) => appendUsage(dir, makeRecord(n, n * 10, n)));
         await Promise.all(tasks);
@@ -116,22 +118,22 @@ Deno.test({
         const chapters = out.map((r) => r.chapter).sort((a, b) => a - b);
         assertEquals(chapters, [1, 2, 3, 4, 5]);
       } finally {
-        await Deno.remove(dir, { recursive: true });
+        await fs.rm(dir, { recursive: true });
       }
     });
 
     await t.step("malformed file is backed up and reset to one record", async () => {
-      const dir = await Deno.makeTempDir({ prefix: "usage-bak-" });
+      const dir = await makeTempDir({ prefix: "usage-bak-" });
       try {
-        await Deno.writeTextFile(join(dir, USAGE_FILENAME), "not-valid-json");
+        await fs.writeFile(join(dir, USAGE_FILENAME), "not-valid-json");
         await appendUsage(dir, makeRecord(1, 1, 1));
-        const backupExists = await Deno.stat(join(dir, USAGE_BACKUP_FILENAME));
-        assertEquals(backupExists.isFile, true);
+        const backupExists = await fs.stat(join(dir, USAGE_BACKUP_FILENAME));
+        assertEquals(backupExists.isFile(), true);
         const out = await readUsage(dir);
         assertEquals(out.length, 1);
         assertEquals(out[0]!.chapter, 1);
       } finally {
-        await Deno.remove(dir, { recursive: true });
+        await fs.rm(dir, { recursive: true });
       }
     });
 
@@ -141,19 +143,19 @@ Deno.test({
     });
 
     await t.step("readUsage returns [] when _usage.json is not an array", async () => {
-      const dir = await Deno.makeTempDir({ prefix: "usage-nonarray-" });
+      const dir = await makeTempDir({ prefix: "usage-nonarray-" });
       try {
-        await Deno.writeTextFile(join(dir, USAGE_FILENAME), JSON.stringify({ hello: "world" }));
+        await fs.writeFile(join(dir, USAGE_FILENAME), JSON.stringify({ hello: "world" }));
         assertEquals(await readUsage(dir), []);
       } finally {
-        await Deno.remove(dir, { recursive: true });
+        await fs.rm(dir, { recursive: true });
       }
     });
 
     await t.step("readUsage filters malformed records and keeps valid entries", async () => {
-      const dir = await Deno.makeTempDir({ prefix: "usage-filter-" });
+      const dir = await makeTempDir({ prefix: "usage-filter-" });
       try {
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(dir, USAGE_FILENAME),
           JSON.stringify([
             {
@@ -178,12 +180,12 @@ Deno.test({
         assertEquals(records.length, 1);
         assertEquals(records[0]?.chapter, 1);
       } finally {
-        await Deno.remove(dir, { recursive: true });
+        await fs.rm(dir, { recursive: true });
       }
     });
 
     await t.step("pruneUsage removes records above keepThroughChapter", async () => {
-      const dir = await Deno.makeTempDir({ prefix: "usage-prune-" });
+      const dir = await makeTempDir({ prefix: "usage-prune-" });
       try {
         await appendUsage(dir, makeRecord(1, 10, 1));
         await appendUsage(dir, makeRecord(2, 20, 2));
@@ -193,13 +195,13 @@ Deno.test({
         const records = await readUsage(dir);
         assertEquals(records.map((r) => r.chapter), [1, 2]);
       } finally {
-        await Deno.remove(dir, { recursive: true });
+        await fs.rm(dir, { recursive: true });
       }
     });
 
     await t.step("copyUsage copies only records at or below keepThroughChapter", async () => {
-      const src = await Deno.makeTempDir({ prefix: "usage-copy-src-" });
-      const dst = await Deno.makeTempDir({ prefix: "usage-copy-dst-" });
+      const src = await makeTempDir({ prefix: "usage-copy-src-" });
+      const dst = await makeTempDir({ prefix: "usage-copy-dst-" });
       try {
         await appendUsage(src, makeRecord(1, 10, 1));
         await appendUsage(src, makeRecord(2, 20, 2));
@@ -209,14 +211,14 @@ Deno.test({
         const copied = await readUsage(dst);
         assertEquals(copied.map((r) => r.chapter), [1, 2]);
       } finally {
-        await Deno.remove(src, { recursive: true });
-        await Deno.remove(dst, { recursive: true });
+        await fs.rm(src, { recursive: true });
+        await fs.rm(dst, { recursive: true });
       }
     });
 
     await t.step("copyUsage swallows destination write errors", async () => {
-      const src = await Deno.makeTempDir({ prefix: "usage-copy-error-src-" });
-      const dst = await Deno.makeTempDir({ prefix: "usage-copy-error-dst-" });
+      const src = await makeTempDir({ prefix: "usage-copy-error-src-" });
+      const dst = await makeTempDir({ prefix: "usage-copy-error-dst-" });
       const writeStub = stub(fs, "writeFile", () => {
         throw new Error("write denied");
       });
@@ -225,8 +227,8 @@ Deno.test({
         await copyUsage(src, dst, 1);
       } finally {
         writeStub.restore();
-        await Deno.remove(src, { recursive: true });
-        await Deno.remove(dst, { recursive: true });
+        await fs.rm(src, { recursive: true });
+        await fs.rm(dst, { recursive: true });
       }
     });
 
@@ -269,7 +271,7 @@ Deno.test({
     });
 
     await t.step("appendUsage + readUsage roundtrip upstreamCostUsd", async () => {
-      const dir = await Deno.makeTempDir({ prefix: "usage-cost-roundtrip-" });
+      const dir = await makeTempDir({ prefix: "usage-cost-roundtrip-" });
       try {
         const withCost = buildRecord({
           chapter: 1,
@@ -293,7 +295,7 @@ Deno.test({
         assertEquals(records[0]!.upstreamCostUsd, 0.005);
         assertEquals("upstreamCostUsd" in records[1]!, false);
       } finally {
-        await Deno.remove(dir, { recursive: true });
+        await fs.rm(dir, { recursive: true });
       }
     });
   },

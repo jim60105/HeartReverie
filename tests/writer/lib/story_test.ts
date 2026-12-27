@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import {
   ContinuePromptError,
   createStoryEngine,
@@ -24,7 +26,7 @@ import type { ChapterEntry, RenderOptions, RenderResult } from "../../../writer/
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import type { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
-Deno.test("resolveTargetChapterNumber", async (t) => {
+test("resolveTargetChapterNumber", async (t) => {
   await t.step("empty directory returns 1", () => {
     assertEquals(resolveTargetChapterNumber([], []), 1);
   });
@@ -54,13 +56,13 @@ Deno.test("resolveTargetChapterNumber", async (t) => {
   });
 });
 
-Deno.test("buildPromptFromStory: chapterCount reflects true on-disk total even with >200 chapters", async () => {
-  const storyDir = await Deno.makeTempDir({ prefix: "heartreverie-story-test-" });
+test("buildPromptFromStory: chapterCount reflects true on-disk total even with >200 chapters", async () => {
+  const storyDir = await makeTempDir({ prefix: "heartreverie-story-test-" });
   try {
     const TOTAL = 250;
     for (let i = 1; i <= TOTAL; i++) {
       const name = String(i).padStart(3, "0") + ".md";
-      await Deno.writeTextFile(`${storyDir}/${name}`, `chapter ${i} content`);
+      await fs.writeFile(`${storyDir}/${name}`, `chapter ${i} content`);
     }
 
     const pluginManagerStub = {
@@ -104,17 +106,17 @@ Deno.test("buildPromptFromStory: chapterCount reflects true on-disk total even w
     assertEquals(result.chapterFiles[0], "051.md");
     assertEquals(result.chapterFiles[result.chapterFiles.length - 1], "250.md");
   } finally {
-    await Deno.remove(storyDir, { recursive: true });
+    await fs.rm(storyDir, { recursive: true });
   }
 });
 
-Deno.test("buildPromptFromStory: _config.json alongside chapters is ignored in listing", async () => {
-  const storyDir = await Deno.makeTempDir({ prefix: "heartreverie-config-listing-test-" });
+test("buildPromptFromStory: _config.json alongside chapters is ignored in listing", async () => {
+  const storyDir = await makeTempDir({ prefix: "heartreverie-config-listing-test-" });
   try {
-    await Deno.writeTextFile(`${storyDir}/001.md`, "chapter 1");
-    await Deno.writeTextFile(`${storyDir}/002.md`, "chapter 2");
-    await Deno.writeTextFile(`${storyDir}/_config.json`, '{"temperature":0.9}');
-    await Deno.writeTextFile(`${storyDir}/README.md`, "not a chapter");
+    await fs.writeFile(`${storyDir}/001.md`, "chapter 1");
+    await fs.writeFile(`${storyDir}/002.md`, "chapter 2");
+    await fs.writeFile(`${storyDir}/_config.json`, '{"temperature":0.9}');
+    await fs.writeFile(`${storyDir}/README.md`, "not a chapter");
 
     const pluginManagerStub = {
       getStripTagPatterns: () => null,
@@ -138,7 +140,7 @@ Deno.test("buildPromptFromStory: _config.json alongside chapters is ignored in l
 
     assertEquals(result.chapterFiles, ["001.md", "002.md"]);
   } finally {
-    await Deno.remove(storyDir, { recursive: true });
+    await fs.rm(storyDir, { recursive: true });
   }
 });
 
@@ -146,7 +148,7 @@ Deno.test("buildPromptFromStory: _config.json alongside chapters is ignored in l
 // parseChapterForContinue
 // ───────────────────────────────────────────────────────────────────
 
-Deno.test("parseChapterForContinue", async (t) => {
+test("parseChapterForContinue", async (t) => {
   // Identity stripPromptTags — no plugin patterns here, so the helper just
   // trims like `createStoryEngine.stripPromptTags()` does when there are no
   // strip patterns.
@@ -254,8 +256,8 @@ function makeContinueDeps() {
   };
 }
 
-Deno.test("buildContinuePromptFromStory: throws no-chapter when story directory has no chapters", async () => {
-  const storyDir = await Deno.makeTempDir({ prefix: "hr_test_continue_no_chap_" });
+test("buildContinuePromptFromStory: throws no-chapter when story directory has no chapters", async () => {
+  const storyDir = await makeTempDir({ prefix: "hr_test_continue_no_chap_" });
   try {
     const { pluginManagerStub, hookDispatcherStub, renderSystemPrompt } = makeContinueDeps();
     const engine = createStoryEngine(
@@ -271,14 +273,14 @@ Deno.test("buildContinuePromptFromStory: throws no-chapter when story directory 
     assertEquals(err.code, "no-chapter");
     assertEquals(err.httpStatus, 400);
   } finally {
-    await Deno.remove(storyDir, { recursive: true });
+    await fs.rm(storyDir, { recursive: true });
   }
 });
 
-Deno.test("buildContinuePromptFromStory: throws no-content when latest chapter is empty and prefill empty", async () => {
-  const storyDir = await Deno.makeTempDir({ prefix: "hr_test_continue_empty_" });
+test("buildContinuePromptFromStory: throws no-content when latest chapter is empty and prefill empty", async () => {
+  const storyDir = await makeTempDir({ prefix: "hr_test_continue_empty_" });
   try {
-    await Deno.writeTextFile(`${storyDir}/001.md`, "");
+    await fs.writeFile(`${storyDir}/001.md`, "");
     const { pluginManagerStub, hookDispatcherStub, renderSystemPrompt } = makeContinueDeps();
     const engine = createStoryEngine(
       pluginManagerStub,
@@ -293,15 +295,15 @@ Deno.test("buildContinuePromptFromStory: throws no-content when latest chapter i
     assertEquals(err.code, "no-content");
     assertEquals(err.httpStatus, 400);
   } finally {
-    await Deno.remove(storyDir, { recursive: true });
+    await fs.rm(storyDir, { recursive: true });
   }
 });
 
-Deno.test("buildContinuePromptFromStory: appends trailing assistant prefill and uses latest chapter number (NOT +1)", async () => {
-  const storyDir = await Deno.makeTempDir({ prefix: "hr_test_continue_ok_" });
+test("buildContinuePromptFromStory: appends trailing assistant prefill and uses latest chapter number (NOT +1)", async () => {
+  const storyDir = await makeTempDir({ prefix: "hr_test_continue_ok_" });
   try {
     const ch1 = "<user_message>hello</user_message>\n\nbody so far";
-    await Deno.writeTextFile(`${storyDir}/001.md`, ch1);
+    await fs.writeFile(`${storyDir}/001.md`, ch1);
     const { pluginManagerStub, hookDispatcherStub, renderSystemPrompt, getCaptured } =
       makeContinueDeps();
     const engine = createStoryEngine(
@@ -331,14 +333,14 @@ Deno.test("buildContinuePromptFromStory: appends trailing assistant prefill and 
     assertEquals(cap.isFirstRound, true);
     assertEquals(cap.chapterNumber, 1);
   } finally {
-    await Deno.remove(storyDir, { recursive: true });
+    await fs.rm(storyDir, { recursive: true });
   }
 });
 
-Deno.test("buildContinuePromptFromStory: omits trailing assistant message when prefill empty", async () => {
-  const storyDir = await Deno.makeTempDir({ prefix: "hr_test_continue_no_prefill_" });
+test("buildContinuePromptFromStory: omits trailing assistant message when prefill empty", async () => {
+  const storyDir = await makeTempDir({ prefix: "hr_test_continue_no_prefill_" });
   try {
-    await Deno.writeTextFile(`${storyDir}/001.md`, "<user_message>only msg</user_message>");
+    await fs.writeFile(`${storyDir}/001.md`, "<user_message>only msg</user_message>");
     const { pluginManagerStub, hookDispatcherStub, renderSystemPrompt } = makeContinueDeps();
     const engine = createStoryEngine(
       pluginManagerStub,
@@ -358,16 +360,16 @@ Deno.test("buildContinuePromptFromStory: omits trailing assistant message when p
       }
     }
   } finally {
-    await Deno.remove(storyDir, { recursive: true });
+    await fs.rm(storyDir, { recursive: true });
   }
 });
 
-Deno.test("buildContinuePromptFromStory: previousContext built from chapters 1..n-1 (excludes target)", async () => {
-  const storyDir = await Deno.makeTempDir({ prefix: "hr_test_continue_prev_" });
+test("buildContinuePromptFromStory: previousContext built from chapters 1..n-1 (excludes target)", async () => {
+  const storyDir = await makeTempDir({ prefix: "hr_test_continue_prev_" });
   try {
-    await Deno.writeTextFile(`${storyDir}/001.md`, "first chapter prose");
-    await Deno.writeTextFile(`${storyDir}/002.md`, "second chapter prose");
-    await Deno.writeTextFile(
+    await fs.writeFile(`${storyDir}/001.md`, "first chapter prose");
+    await fs.writeFile(`${storyDir}/002.md`, "second chapter prose");
+    await fs.writeFile(
       `${storyDir}/003.md`,
       "<user_message>q3</user_message>\n\npartial three",
     );
@@ -391,18 +393,18 @@ Deno.test("buildContinuePromptFromStory: previousContext built from chapters 1..
     // previous-context assistant block).
     assertEquals(cap.isFirstRound, false);
   } finally {
-    await Deno.remove(storyDir, { recursive: true });
+    await fs.rm(storyDir, { recursive: true });
   }
 });
 
-Deno.test("buildContinuePromptFromStory: isFirstRound=true when no priors exist (regression: avoids multi-message:empty-message)", async () => {
-  const storyDir = await Deno.makeTempDir({ prefix: "hr_test_continue_first_round_" });
+test("buildContinuePromptFromStory: isFirstRound=true when no priors exist (regression: avoids multi-message:empty-message)", async () => {
+  const storyDir = await makeTempDir({ prefix: "hr_test_continue_first_round_" });
   try {
     // Single chapter case: continuing chapter 1 has no prior chapters at all,
     // so previousContext is []. Without isFirstRound=true a custom system.md
     // gated on !isFirstRound would emit an empty assistant message and
     // assertNoEmptyMessages would throw `multi-message:empty-message`.
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${storyDir}/001.md`,
       "<user_message>continue please</user_message>\n\nstart of one",
     );
@@ -421,6 +423,6 @@ Deno.test("buildContinuePromptFromStory: isFirstRound=true when no priors exist 
     assertEquals(cap.previousContext, []);
     assertEquals(cap.isFirstRound, true);
   } finally {
-    await Deno.remove(storyDir, { recursive: true });
+    await fs.rm(storyDir, { recursive: true });
   }
 });

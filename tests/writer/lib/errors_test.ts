@@ -15,6 +15,7 @@
 
 import fs from "node:fs/promises";
 import { assertEquals } from "@std/assert";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import {
   buildVentoError,
   errorCode,
@@ -33,14 +34,14 @@ async function rejection(op: Promise<unknown>): Promise<unknown> {
   throw new Error("expected a rejection");
 }
 
-Deno.test("filesystem error classification", async (t) => {
+test("filesystem error classification", async (t) => {
   await t.step("a missing file is not-found only", async () => {
     const err = await rejection(fs.readFile("/nonexistent/file.txt", "utf8"));
     assertEquals([errorCode(err), isNotFound(err), isAlreadyExists(err)], ["ENOENT", true, false]);
   });
 
   await t.step("an existing directory is already-exists only", async () => {
-    const dir = await Deno.makeTempDir();
+    const dir = await makeTempDir();
     try {
       const err = await rejection(fs.mkdir(dir));
       assertEquals([errorCode(err), isNotFound(err), isAlreadyExists(err)], [
@@ -49,13 +50,16 @@ Deno.test("filesystem error classification", async (t) => {
         true,
       ]);
     } finally {
-      await Deno.remove(dir);
+      await fs.rmdir(dir);
     }
   });
 
-  await t.step("errors thrown by Deno calls are classified too", () => {
-    assertEquals(isNotFound(new Deno.errors.NotFound("gone")), true);
-    assertEquals(isAlreadyExists(new Deno.errors.AlreadyExists("there")), true);
+  await t.step("errors named like the Deno error classes are classified too", () => {
+    assertEquals(isNotFound(Object.assign(new Error("gone"), { name: "NotFound" })), true);
+    assertEquals(
+      isAlreadyExists(Object.assign(new Error("there"), { name: "AlreadyExists" })),
+      true,
+    );
   });
 
   await t.step("anything else is neither", () => {
@@ -67,7 +71,7 @@ Deno.test("filesystem error classification", async (t) => {
   });
 });
 
-Deno.test("problemJson", async (t) => {
+test("problemJson", async (t) => {
   await t.step("generates correct RFC 9457 structure", () => {
     const result = problemJson("Not Found", 404, "Resource not found");
     assertEquals(result, {
@@ -95,7 +99,7 @@ Deno.test("problemJson", async (t) => {
   });
 });
 
-Deno.test("buildVentoError", async (t) => {
+test("buildVentoError", async (t) => {
   await t.step("extracts line number from error message", () => {
     const err = new Error("Something failed at line 42");
     const result = buildVentoError(err, "/path/to/template.md", {

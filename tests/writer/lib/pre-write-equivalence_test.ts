@@ -15,6 +15,7 @@
 
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
+import { test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
 /**
@@ -40,7 +41,7 @@ async function withSilencedConsole<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-Deno.test("6.5 Pre-write equivalence integration fixture", async (t) => {
+test("6.5 Pre-write equivalence integration fixture", async (t) => {
   await t.step("serial-mutator-fixture writes context.preContent on pre-write", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();

@@ -6,9 +6,11 @@
 // buildVariableCatalog branches (lore / plugin-fragment / dynamic),
 // position/error helpers, and unknown-variable scanner edges.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
 import vento from "ventojs";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import {
   buildVariableCatalog,
   checkUnknownVariables,
@@ -52,8 +54,8 @@ function fakePM(overrides: Partial<any> = {}): any {
   };
 }
 
-Deno.test("buildVariableCatalog: lore kind returns lore snapshot vars + helpers, no plugin-dynamic", async () => {
-  const tmp = await Deno.makeTempDir({ prefix: "tl-lore-" });
+test("buildVariableCatalog: lore kind returns lore snapshot vars + helpers, no plugin-dynamic", async () => {
+  const tmp = await makeTempDir({ prefix: "tl-lore-" });
   try {
     const pm = fakePM();
     const res = await buildVariableCatalog({
@@ -68,12 +70,12 @@ Deno.test("buildVariableCatalog: lore kind returns lore snapshot vars + helpers,
     assert(names.includes("lore_tags"));
     assert(names.includes("series_name"));
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("buildVariableCatalog: plugin-fragment scopes fragment vars to the owning plugin", async () => {
-  const tmp = await Deno.makeTempDir({ prefix: "tl-pf-" });
+test("buildVariableCatalog: plugin-fragment scopes fragment vars to the owning plugin", async () => {
+  const tmp = await makeTempDir({ prefix: "tl-pf-" });
   try {
     const pm = fakePM();
     const res = await buildVariableCatalog({
@@ -86,12 +88,12 @@ Deno.test("buildVariableCatalog: plugin-fragment scopes fragment vars to the own
     assert(names.includes("frag_a"));
     assert(!names.includes("frag_b"), "other plugin frag should be filtered out");
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("buildVariableCatalog: system kind with series+story adds plugin-dynamic vars + warnings", async () => {
-  const tmp = await Deno.makeTempDir({ prefix: "tl-sys-" });
+test("buildVariableCatalog: system kind with series+story adds plugin-dynamic vars + warnings", async () => {
+  const tmp = await makeTempDir({ prefix: "tl-sys-" });
   try {
     const pm = fakePM();
     const res = await buildVariableCatalog({
@@ -107,12 +109,12 @@ Deno.test("buildVariableCatalog: system kind with series+story adds plugin-dynam
     assert(names.includes("frag_a"));
     assert(res.warnings.some((w) => w.includes("p1")));
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("buildVariableCatalog: getPromptVariables throw recorded as warning", async () => {
-  const tmp = await Deno.makeTempDir({ prefix: "tl-pv-err-" });
+test("buildVariableCatalog: getPromptVariables throw recorded as warning", async () => {
+  const tmp = await makeTempDir({ prefix: "tl-pv-err-" });
   try {
     const pm = fakePM({
       getPromptVariables: async () => {
@@ -127,12 +129,12 @@ Deno.test("buildVariableCatalog: getPromptVariables throw recorded as warning", 
     });
     assert(res.warnings.some((w) => w.includes("frag-vars-down")));
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("buildVariableCatalog: getDynamicVariablesWithWarnings throws → warning", async () => {
-  const tmp = await Deno.makeTempDir({ prefix: "tl-dyn-err-" });
+test("buildVariableCatalog: getDynamicVariablesWithWarnings throws → warning", async () => {
+  const tmp = await makeTempDir({ prefix: "tl-dyn-err-" });
   try {
     const pm = fakePM({
       getDynamicVariablesWithWarnings: async () => {
@@ -149,11 +151,11 @@ Deno.test("buildVariableCatalog: getDynamicVariablesWithWarnings throws → warn
     });
     assert(res.warnings.some((w) => w.includes("dyn-down")));
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("buildVariableCatalog: resolveLoreVariables failure recorded as warning (real path, missing dir)", async () => {
+test("buildVariableCatalog: resolveLoreVariables failure recorded as warning (real path, missing dir)", async () => {
   // Non-existent playgroundDir to make resolveLoreVariables throw.
   const pm = fakePM();
   const res = await buildVariableCatalog({
@@ -168,18 +170,18 @@ Deno.test("buildVariableCatalog: resolveLoreVariables failure recorded as warnin
   assert(names.includes("series_name"));
 });
 
-Deno.test("positionFromError: template offset wins over an engine source location", () => {
+test("positionFromError: template offset wins over an engine source location", () => {
   const source = "a line of 20 chars..\n{{ message }}";
   const err = Object.assign(new Error("nested"), { line: 116, column: 17, position: 21 });
   assertEquals(positionFromError(err, source), { line: 2, column: 1 });
 });
 
-Deno.test("positionFromError: engine source location alone is ignored", () => {
+test("positionFromError: engine source location alone is ignored", () => {
   const err = Object.assign(new Error("nested"), { line: 116, column: 17 });
   assertEquals(positionFromError(err, "abc"), { line: 1, column: 1 });
 });
 
-Deno.test("positionFromError: offset fallback", () => {
+test("positionFromError: offset fallback", () => {
   const src = "a\nbc\ndef";
   const pos = positionFromError({ position: 5 }, src);
   // 0='a',1='\n',2='b',3='c',4='\n',5='d' → line 3 col 1
@@ -187,16 +189,16 @@ Deno.test("positionFromError: offset fallback", () => {
   assertEquals(pos.column, 1);
 });
 
-Deno.test("positionFromError: returns 1,1 when no info", () => {
+test("positionFromError: returns 1,1 when no info", () => {
   const pos = positionFromError(null, "abc");
   assertEquals(pos, { line: 1, column: 1 });
 });
 
-Deno.test("positionFromOffset: negative offset returns 1,1", () => {
+test("positionFromOffset: negative offset returns 1,1", () => {
   assertEquals(positionFromOffset("abc", -1), { line: 1, column: 1 });
 });
 
-Deno.test("multiMessageRuleId: maps each tag", () => {
+test("multiMessageRuleId: maps each tag", () => {
   assertEquals(multiMessageRuleId("error multi-message:nested foo"), "vento.message-nested");
   assertEquals(
     multiMessageRuleId("error multi-message:invalid-role 'x'"),
@@ -205,7 +207,7 @@ Deno.test("multiMessageRuleId: maps each tag", () => {
   assertEquals(multiMessageRuleId("plain"), null);
 });
 
-Deno.test("checkUnknownVariables: for-of binder counted as known, helpers ignored, strings stripped", () => {
+test("checkUnknownVariables: for-of binder counted as known, helpers ignored, strings stripped", () => {
   const catalog: VariableRef[] = [
     { name: "series_name", source: "core" },
   ];
@@ -222,17 +224,17 @@ Deno.test("checkUnknownVariables: for-of binder counted as known, helpers ignore
   assert(!names.some((m) => m.includes("item")));
 });
 
-Deno.test("checkUnknownVariables: __-prefixed identifiers and Vento keywords skipped", () => {
+test("checkUnknownVariables: __-prefixed identifiers and Vento keywords skipped", () => {
   const src = `{{ if true }}{{ __messageState }}{{ /if }}`;
   // deno-lint-ignore no-explicit-any
   const diags = checkUnknownVariables(null as any, src, []);
   assertEquals(diags.length, 0);
 });
 
-Deno.test("lintTemplate: 500KB+ template returns long-template diagnostic only", async () => {
+test("lintTemplate: 500KB+ template returns long-template diagnostic only", async () => {
   const huge = "x".repeat(600_000);
   const pm = fakePM();
-  const tmp = await Deno.makeTempDir();
+  const tmp = await makeTempDir();
   try {
     const diags = await lintTemplate({
       source: huge,
@@ -246,17 +248,17 @@ Deno.test("lintTemplate: 500KB+ template returns long-template diagnostic only",
     assertEquals(diags.length, 1);
     assertEquals(diags[0]?.ruleId, "vento.long-template");
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("lintTemplate: catalog build failure is swallowed with warn log", async () => {
+test("lintTemplate: catalog build failure is swallowed with warn log", async () => {
   const pm = fakePM({
     getParameters: () => {
       throw new Error("params-down");
     },
   });
-  const tmp = await Deno.makeTempDir();
+  const tmp = await makeTempDir();
   try {
     const diags = await lintTemplate({
       source: "Hello {{ user_input }}",
@@ -271,7 +273,7 @@ Deno.test("lintTemplate: catalog build failure is swallowed with warn log", asyn
     const errors = diags.filter((d) => d.severity === "error");
     assertEquals(errors.length, 0);
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 

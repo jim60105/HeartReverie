@@ -13,11 +13,12 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { resolve } from "node:path";
 import { assertEquals } from "@std/assert";
-import { resolve } from "@std/path";
+import { test } from "../../_support/harness.ts";
 import { createSafePath, isValidParam } from "../../../writer/lib/middleware.ts";
 
-Deno.test("isValidParam", async (t) => {
+test("isValidParam", async (t) => {
   await t.step("accepts simple valid strings", () => {
     assertEquals(isValidParam("hello"), true);
     assertEquals(isValidParam("my-story"), true);
@@ -47,7 +48,7 @@ Deno.test("isValidParam", async (t) => {
   });
 });
 
-Deno.test("safePath (via createSafePath)", async (t) => {
+test("safePath (via createSafePath)", async (t) => {
   const playgroundDir = "/fake/playground";
   const safePath = createSafePath(playgroundDir);
 

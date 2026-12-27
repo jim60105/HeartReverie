@@ -14,9 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert as assertTrue, assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { findClosestMatch, levenshtein } from "../../../writer/lib/errors.ts";
 
-Deno.test("levenshtein", async (t) => {
+test("levenshtein", async (t) => {
   await t.step("returns 0 for identical strings", () => {
     assertEquals(levenshtein("hello", "hello"), 0);
   });
@@ -42,7 +43,7 @@ Deno.test("levenshtein", async (t) => {
   });
 });
 
-Deno.test("findClosestMatch", async (t) => {
+test("findClosestMatch", async (t) => {
   await t.step("returns exact match", () => {
     assertEquals(findClosestMatch("hello", ["hello", "world"]), "hello");
   });

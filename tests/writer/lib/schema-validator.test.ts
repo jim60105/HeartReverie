@@ -13,8 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { validate } from "../../../writer/lib/schema-validator.ts";
 
 function findErr(
@@ -25,7 +27,7 @@ function findErr(
   return errs.some((e) => e.path === path && e.keyword === keyword);
 }
 
-Deno.test("schema-validator: type — happy + failing", async () => {
+test("schema-validator: type — happy + failing", async () => {
   const schema = { type: "object", properties: { n: { type: "integer" } } };
   const ok = await validate(schema as Record<string, unknown>, { n: 5 });
   assertEquals(ok.errors, []);
@@ -36,7 +38,7 @@ Deno.test("schema-validator: type — happy + failing", async () => {
   assert(findErr(bad.errors, "n", "type"));
 });
 
-Deno.test("schema-validator: required — happy + failing", async () => {
+test("schema-validator: required — happy + failing", async () => {
   const schema = {
     type: "object",
     properties: { a: { type: "string" } },
@@ -48,7 +50,7 @@ Deno.test("schema-validator: required — happy + failing", async () => {
   assert(findErr(bad.errors, "a", "required"));
 });
 
-Deno.test("schema-validator: enum — happy + failing", async () => {
+test("schema-validator: enum — happy + failing", async () => {
   const schema = {
     type: "object",
     properties: { c: { type: "string", enum: ["x", "y"] } },
@@ -61,7 +63,7 @@ Deno.test("schema-validator: enum — happy + failing", async () => {
   assert(findErr(bad.errors, "c", "enum"));
 });
 
-Deno.test("schema-validator: const — happy + failing", async () => {
+test("schema-validator: const — happy + failing", async () => {
   const schema = { type: "object", properties: { c: { const: 42 } } };
   assertEquals(
     (await validate(schema as Record<string, unknown>, { c: 42 })).errors,
@@ -71,7 +73,7 @@ Deno.test("schema-validator: const — happy + failing", async () => {
   assert(findErr(bad.errors, "c", "const"));
 });
 
-Deno.test("schema-validator: pattern — happy + failing", async () => {
+test("schema-validator: pattern — happy + failing", async () => {
   const schema = {
     type: "object",
     properties: { id: { type: "string", pattern: "^[a-z]+$" } },
@@ -84,7 +86,7 @@ Deno.test("schema-validator: pattern — happy + failing", async () => {
   assert(findErr(bad.errors, "id", "pattern"));
 });
 
-Deno.test("schema-validator: minLength/maxLength — happy + failing", async () => {
+test("schema-validator: minLength/maxLength — happy + failing", async () => {
   const schema = {
     type: "object",
     properties: {
@@ -104,7 +106,7 @@ Deno.test("schema-validator: minLength/maxLength — happy + failing", async () 
   assert(findErr(tooLong.errors, "s", "maxLength"));
 });
 
-Deno.test("schema-validator: minimum/maximum — happy + failing", async () => {
+test("schema-validator: minimum/maximum — happy + failing", async () => {
   const schema = {
     type: "object",
     properties: { n: { type: "integer", minimum: 1, maximum: 10 } },
@@ -119,7 +121,7 @@ Deno.test("schema-validator: minimum/maximum — happy + failing", async () => {
   assert(findErr(hi.errors, "n", "maximum"));
 });
 
-Deno.test("schema-validator: exclusiveMinimum/exclusiveMaximum — happy + failing", async () => {
+test("schema-validator: exclusiveMinimum/exclusiveMaximum — happy + failing", async () => {
   const schema = {
     type: "object",
     properties: {
@@ -136,7 +138,7 @@ Deno.test("schema-validator: exclusiveMinimum/exclusiveMaximum — happy + faili
   assert(findErr(hi.errors, "n", "exclusiveMaximum"));
 });
 
-Deno.test("schema-validator: multipleOf — happy + failing", async () => {
+test("schema-validator: multipleOf — happy + failing", async () => {
   const schema = {
     type: "object",
     properties: { n: { type: "integer", multipleOf: 3 } },
@@ -149,7 +151,7 @@ Deno.test("schema-validator: multipleOf — happy + failing", async () => {
   assert(findErr(bad.errors, "n", "multipleOf"));
 });
 
-Deno.test("schema-validator: minItems/maxItems/uniqueItems — happy + failing", async () => {
+test("schema-validator: minItems/maxItems/uniqueItems — happy + failing", async () => {
   const schema = {
     type: "object",
     properties: {
@@ -192,7 +194,7 @@ Deno.test("schema-validator: minItems/maxItems/uniqueItems — happy + failing",
   );
 });
 
-Deno.test("schema-validator: items recursion + items.enum", async () => {
+test("schema-validator: items recursion + items.enum", async () => {
   const schema = {
     type: "object",
     properties: {
@@ -213,7 +215,7 @@ Deno.test("schema-validator: items recursion + items.enum", async () => {
   assert(findErr(bad.errors, "a[0]", "enum"));
 });
 
-Deno.test("schema-validator: nested object properties recursion", async () => {
+test("schema-validator: nested object properties recursion", async () => {
   const schema = {
     type: "object",
     properties: {
@@ -232,7 +234,7 @@ Deno.test("schema-validator: nested object properties recursion", async () => {
   assert(findErr(bad.errors, "outer.inner", "minLength"));
 });
 
-Deno.test("schema-validator: additionalProperties false — happy + failing", async () => {
+test("schema-validator: additionalProperties false — happy + failing", async () => {
   const schema = {
     type: "object",
     properties: { a: { type: "string" } },
@@ -249,7 +251,7 @@ Deno.test("schema-validator: additionalProperties false — happy + failing", as
   assert(findErr(bad.errors, "b", "additionalProperties"));
 });
 
-Deno.test("schema-validator: format whitelist — color/url/email/uuid happy+fail", async () => {
+test("schema-validator: format whitelist — color/url/email/uuid happy+fail", async () => {
   const schema = {
     type: "object",
     properties: {
@@ -279,7 +281,7 @@ Deno.test("schema-validator: format whitelist — color/url/email/uuid happy+fai
   }
 });
 
-Deno.test("schema-validator: unknown format is silently accepted", async () => {
+test("schema-validator: unknown format is silently accepted", async () => {
   const schema = {
     type: "object",
     properties: { ip: { type: "string", format: "ipv4" } },
@@ -291,10 +293,10 @@ Deno.test("schema-validator: unknown format is silently accepted", async () => {
   assertEquals(ok.errors, []);
 });
 
-Deno.test("schema-validator: format path — accepts inside root, rejects outside", async () => {
-  const tmp = await Deno.makeTempDir({ prefix: "sv-path-" });
-  await Deno.mkdir(join(tmp, "playground", "lore"), { recursive: true });
-  await Deno.writeTextFile(
+test("schema-validator: format path — accepts inside root, rejects outside", async () => {
+  const tmp = await makeTempDir({ prefix: "sv-path-" });
+  await fs.mkdir(join(tmp, "playground", "lore"), { recursive: true });
+  await fs.writeFile(
     join(tmp, "playground", "lore", "intro.md"),
     "x",
   );
@@ -340,7 +342,7 @@ Deno.test("schema-validator: format path — accepts inside root, rejects outsid
   assert(findErr(traversal.errors, "p", "format"));
 });
 
-Deno.test("schema-validator: x-* and UI-only keywords are ignored", async () => {
+test("schema-validator: x-* and UI-only keywords are ignored", async () => {
   const schema = {
     type: "object",
     properties: {
@@ -359,7 +361,7 @@ Deno.test("schema-validator: x-* and UI-only keywords are ignored", async () => 
   assertEquals(ok.errors, []);
 });
 
-Deno.test("schema-validator: JSON-Pointer-ish path for nested items", async () => {
+test("schema-validator: JSON-Pointer-ish path for nested items", async () => {
   const schema = {
     type: "object",
     properties: {

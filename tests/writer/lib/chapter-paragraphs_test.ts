@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import {
   buildMaskedView,
   renderNumberedParagraphs,
@@ -26,7 +27,7 @@ function stripFor(...tags: string[]): RegExp {
   return new RegExp(src, "gi");
 }
 
-Deno.test("splitChapterParagraphs", async (t) => {
+test("splitChapterParagraphs", async (t) => {
   await t.step("blank-line-delimited paragraphs are numbered 1..N", () => {
     const raw = "段落一。\n\n段落二。\n\n段落三。";
     const paras = splitChapterParagraphs(raw, null);
@@ -142,7 +143,7 @@ Deno.test("splitChapterParagraphs", async (t) => {
   });
 });
 
-Deno.test("renderNumberedParagraphs", async (t) => {
+test("renderNumberedParagraphs", async (t) => {
   await t.step("formats sequence numbers and text, blank-line separated", () => {
     const raw = "甲。\n\n乙。";
     const paras = splitChapterParagraphs(raw, null);

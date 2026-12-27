@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { assert, assertEquals } from "@std/assert";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { createTemplateEngine } from "../../../writer/lib/template.ts";
@@ -16,10 +17,10 @@ import {
 async function mkEngine() {
   const hd = new HookDispatcher();
   const pm = new PluginManager(
-    await Deno.makeTempDir(),
+    await makeTempDir(),
     undefined,
     hd,
-    await Deno.makeTempDir(),
+    await makeTempDir(),
   );
   await pm.init();
   return createTemplateEngine(pm).ventoEnv;
@@ -27,20 +28,20 @@ async function mkEngine() {
 
 const ROOT_DIR = new URL("../../../", import.meta.url).pathname;
 
-Deno.test("fixtureToContext: injects missing defaults", () => {
+test("fixtureToContext: injects missing defaults", () => {
   const { context, injected } = fixtureToContext({});
   assert(injected.includes("series_name"));
   assert(injected.includes("user_input"));
   assertEquals(context.previous_context, []);
 });
 
-Deno.test("loadDefaultFixture: loads bundled JSON", async () => {
+test("loadDefaultFixture: loads bundled JSON", async () => {
   _resetDefaultFixtureCache();
   const fixture = await loadDefaultFixture(ROOT_DIR);
   assert("series_name" in fixture);
 });
 
-Deno.test("renderSystemPromptForPreview: default mode renders messages without IO", async () => {
+test("renderSystemPromptForPreview: default mode renders messages without IO", async () => {
   const env = await mkEngine();
   const result = await renderSystemPromptForPreview({
     mode: "default",
@@ -55,7 +56,7 @@ Deno.test("renderSystemPromptForPreview: default mode renders messages without I
   }
 });
 
-Deno.test("renderSystemPromptForPreview: inline override controls fixture", async () => {
+test("renderSystemPromptForPreview: inline override controls fixture", async () => {
   const env = await mkEngine();
   const result = await renderSystemPromptForPreview({
     mode: "inline",
@@ -74,7 +75,7 @@ Deno.test("renderSystemPromptForPreview: inline override controls fixture", asyn
   }
 });
 
-Deno.test("renderSystemPromptForPreview: plugin-fragment kind returns markdown", async () => {
+test("renderSystemPromptForPreview: plugin-fragment kind returns markdown", async () => {
   const env = await mkEngine();
   const result = await renderSystemPromptForPreview({
     mode: "default",
@@ -89,7 +90,7 @@ Deno.test("renderSystemPromptForPreview: plugin-fragment kind returns markdown",
   }
 });
 
-Deno.test("renderSystemPromptForPreview: SSTI rejection short-circuits with error", async () => {
+test("renderSystemPromptForPreview: SSTI rejection short-circuits with error", async () => {
   const env = await mkEngine();
   const result = await renderSystemPromptForPreview({
     mode: "default",

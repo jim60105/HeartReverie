@@ -14,13 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import {
   clearGenerationActive,
   isGenerationActive,
   markGenerationActive,
 } from "../../../writer/lib/generation-registry.ts";
 
-Deno.test("generation-registry: single mark/clear toggles active state", () => {
+test("generation-registry: single mark/clear toggles active state", () => {
   assertEquals(isGenerationActive("s", "n"), false);
   markGenerationActive("s", "n");
   assertEquals(isGenerationActive("s", "n"), true);
@@ -28,7 +29,7 @@ Deno.test("generation-registry: single mark/clear toggles active state", () => {
   assertEquals(isGenerationActive("s", "n"), false);
 });
 
-Deno.test("generation-registry: refcount tracks overlapping generations", () => {
+test("generation-registry: refcount tracks overlapping generations", () => {
   markGenerationActive("s", "overlap");
   markGenerationActive("s", "overlap");
   assertEquals(isGenerationActive("s", "overlap"), true);
@@ -41,12 +42,12 @@ Deno.test("generation-registry: refcount tracks overlapping generations", () => 
   assertEquals(isGenerationActive("s", "overlap"), false);
 });
 
-Deno.test("generation-registry: clear on absent key is a no-op", () => {
+test("generation-registry: clear on absent key is a no-op", () => {
   clearGenerationActive("s", "absent");
   assertEquals(isGenerationActive("s", "absent"), false);
 });
 
-Deno.test("generation-registry: keys are scoped by series and name", () => {
+test("generation-registry: keys are scoped by series and name", () => {
   markGenerationActive("series-a", "story");
   assertEquals(isGenerationActive("series-a", "story"), true);
   assertEquals(isGenerationActive("series-b", "story"), false);
@@ -55,14 +56,14 @@ Deno.test("generation-registry: keys are scoped by series and name", () => {
 
 import { tryMarkGenerationActive } from "../../../writer/lib/generation-registry.ts";
 
-Deno.test("generation-registry: tryMarkGenerationActive acquires when free", () => {
+test("generation-registry: tryMarkGenerationActive acquires when free", () => {
   assertEquals(isGenerationActive("s", "try1"), false);
   assertEquals(tryMarkGenerationActive("s", "try1"), true);
   assertEquals(isGenerationActive("s", "try1"), true);
   clearGenerationActive("s", "try1");
 });
 
-Deno.test("generation-registry: tryMarkGenerationActive returns false when already active", () => {
+test("generation-registry: tryMarkGenerationActive returns false when already active", () => {
   markGenerationActive("s", "try2");
   assertEquals(tryMarkGenerationActive("s", "try2"), false);
   // Refcount should NOT have been incremented by the failed try.
@@ -70,7 +71,7 @@ Deno.test("generation-registry: tryMarkGenerationActive returns false when alrea
   assertEquals(isGenerationActive("s", "try2"), false);
 });
 
-Deno.test("generation-registry: tryMarkGenerationActive race — only first wins", () => {
+test("generation-registry: tryMarkGenerationActive race — only first wins", () => {
   // Synchronous "race": two simultaneous callers — JS is single-threaded so
   // the outcomes are deterministic but the helper MUST behave that way.
   assertEquals(tryMarkGenerationActive("s", "race"), true);

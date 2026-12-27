@@ -45,36 +45,26 @@ function createParallelDispatcher(count: number, delayMs: number): HookDispatche
   return hd;
 }
 
-// Suppress console output during benchmarks
-const noop = () => {};
-const origLog = console.log;
-const origWarn = console.warn;
-const origError = console.error;
+const RUNS = 10;
 
-Deno.bench("dispatch — 20 serial handlers @ 50ms", { group: "serial-vs-parallel" }, async () => {
-  console.log = noop;
-  console.warn = noop;
-  console.error = noop;
+/** Mean duration of `RUNS` calls in milliseconds, with the dispatcher's logging muted. */
+async function meanMs(run: () => Promise<unknown>): Promise<number> {
+  const { log, warn, error } = console;
+  console.log = console.warn = console.error = () => {};
   try {
-    const hd = createSerialDispatcher(20, 50);
-    await hd.dispatch("prompt-assembly", {});
+    const start = performance.now();
+    for (let i = 0; i < RUNS; i++) await run();
+    return (performance.now() - start) / RUNS;
   } finally {
-    console.log = origLog;
-    console.warn = origWarn;
-    console.error = origError;
+    Object.assign(console, { log, warn, error });
   }
-});
+}
 
-Deno.bench("dispatch — 20 parallel handlers @ 50ms", { group: "serial-vs-parallel" }, async () => {
-  console.log = noop;
-  console.warn = noop;
-  console.error = noop;
-  try {
-    const hd = createParallelDispatcher(20, 50);
-    await hd.dispatch("post-response", {});
-  } finally {
-    console.log = origLog;
-    console.warn = origWarn;
-    console.error = origError;
-  }
-});
+if (import.meta.main) {
+  const serial = await meanMs(() => createSerialDispatcher(20, 50).dispatch("prompt-assembly", {}));
+  console.log(`dispatch — 20 serial handlers @ 50ms: ${serial.toFixed(1)} ms`);
+  const parallel = await meanMs(() =>
+    createParallelDispatcher(20, 50).dispatch("post-response", {})
+  );
+  console.log(`dispatch — 20 parallel handlers @ 50ms: ${parallel.toFixed(1)} ms`);
+}
