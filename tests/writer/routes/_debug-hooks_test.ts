@@ -13,8 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
+import { test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -23,7 +25,7 @@ import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 
 /** Build a minimal app with debug-hooks routes available via the passphrase middleware. */
 function createTestApp(hookDispatcher: HookDispatcher) {
-  Deno.env.set("PASSPHRASE", "test-pass");
+  process.env.PASSPHRASE = "test-pass";
   return createApp({
     config: {
       READER_DIR: "/nonexistent-reader",
@@ -85,7 +87,7 @@ async function withSilencedConsole<T>(
   }
 }
 
-Deno.test({
+test({
   name: "debug-hooks routes",
   sanitizeOps: false,
   sanitizeResources: false,

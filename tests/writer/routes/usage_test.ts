@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -75,16 +78,16 @@ function createTestApp(tmpDir: string): Hono {
   } as AppDeps);
 }
 
-Deno.test({
+test({
   name: "usage routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "usage-routes-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "usage-routes-" });
+    process.env.PASSPHRASE = "test-pass";
 
     const storyDir = join(tmpDir, "series1", "story1");
-    await Deno.mkdir(storyDir, { recursive: true });
+    await fs.mkdir(storyDir, { recursive: true });
 
     const app = createTestApp(tmpDir);
 
@@ -144,8 +147,8 @@ Deno.test({
         });
       });
     } finally {
-      Deno.env.delete("PASSPHRASE");
-      await Deno.remove(tmpDir, { recursive: true });
+      delete process.env.PASSPHRASE;
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

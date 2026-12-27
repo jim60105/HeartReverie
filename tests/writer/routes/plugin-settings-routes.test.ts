@@ -13,10 +13,13 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
 import { Hono } from "@hono/hono";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { registerPluginSettingsRoutes } from "../../../writer/routes/plugin-settings.ts";
@@ -32,12 +35,12 @@ async function setupApp(
   pluginsDir: string;
   playgroundDir: string;
 }> {
-  const root = await Deno.makeTempDir({ prefix: `ps-routes-${name}-` });
+  const root = await makeTempDir({ prefix: `ps-routes-${name}-` });
   const pluginsDir = join(root, "plugins");
   const playgroundDir = join(root, "playground");
-  await Deno.mkdir(join(pluginsDir, name), { recursive: true });
-  await Deno.mkdir(playgroundDir, { recursive: true });
-  await Deno.writeTextFile(
+  await fs.mkdir(join(pluginsDir, name), { recursive: true });
+  await fs.mkdir(playgroundDir, { recursive: true });
+  await fs.writeFile(
     join(pluginsDir, name, "plugin.json"),
     JSON.stringify({
       name,
@@ -47,10 +50,10 @@ async function setupApp(
     }),
   );
   const configDir = join(playgroundDir, "_plugins", name);
-  await Deno.mkdir(configDir, { recursive: true });
+  await fs.mkdir(configDir, { recursive: true });
   const configPath = join(configDir, "config.json");
   if (initialConfig) {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       configPath,
       JSON.stringify(initialConfig, null, 2) + "\n",
     );
@@ -67,7 +70,7 @@ async function setupApp(
   return { app, pm, configPath, pluginsDir, playgroundDir };
 }
 
-Deno.test("plugin-settings routes integration", async (t) => {
+test("plugin-settings routes integration", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -79,7 +82,7 @@ Deno.test("plugin-settings routes integration", async (t) => {
         { type: "object", properties: { a: { type: "string" } } },
         { a: "before" },
       );
-      const initial = await Deno.readTextFile(configPath);
+      const initial = await fs.readFile(configPath, "utf8");
       for (let i = 0; i < 2; i++) {
         const res = await app.fetch(
           new Request("http://localhost/api/plugins/no-write/settings/validate", {
@@ -93,7 +96,7 @@ Deno.test("plugin-settings routes integration", async (t) => {
         assertEquals(body.errors, []);
         assert(Array.isArray(body.warnings));
       }
-      const after = await Deno.readTextFile(configPath);
+      const after = await fs.readFile(configPath, "utf8");
       assertEquals(after, initial);
     });
 
@@ -162,7 +165,7 @@ Deno.test("plugin-settings routes integration", async (t) => {
       const body = await res.json();
       assertEquals(body.errors, []);
       assert(body.warnings.some((w: { path: string }) => w.path === "a"));
-      const onDisk = JSON.parse(await Deno.readTextFile(configPath));
+      const onDisk = JSON.parse(await fs.readFile(configPath, "utf8"));
       assertEquals(onDisk.b, "y");
     });
 
@@ -197,8 +200,8 @@ Deno.test("plugin-settings routes integration", async (t) => {
     });
 
     await t.step("5.3 reader-only mode blocks all 4 routes (404)", async () => {
-      const prev = Deno.env.get("HEARTREVERIE_READER_ONLY");
-      Deno.env.set("HEARTREVERIE_READER_ONLY", "1");
+      const prev = process.env.HEARTREVERIE_READER_ONLY;
+      process.env.HEARTREVERIE_READER_ONLY = "1";
       try {
         const { app } = await setupApp(
           "ro",
@@ -223,14 +226,14 @@ Deno.test("plugin-settings routes integration", async (t) => {
           assertEquals(res.status, 404, `${m} ${p} should 404 in reader-only`);
         }
       } finally {
-        if (prev === undefined) Deno.env.delete("HEARTREVERIE_READER_ONLY");
-        else Deno.env.set("HEARTREVERIE_READER_ONLY", prev);
+        if (prev === undefined) delete process.env.HEARTREVERIE_READER_ONLY;
+        else process.env.HEARTREVERIE_READER_ONLY = prev;
       }
     });
 
     await t.step("5.3 writer mode (env unset): all 4 routes serve", async () => {
-      const prev = Deno.env.get("HEARTREVERIE_READER_ONLY");
-      Deno.env.delete("HEARTREVERIE_READER_ONLY");
+      const prev = process.env.HEARTREVERIE_READER_ONLY;
+      delete process.env.HEARTREVERIE_READER_ONLY;
       try {
         const { app } = await setupApp(
           "wr",
@@ -245,7 +248,7 @@ Deno.test("plugin-settings routes integration", async (t) => {
         );
         assertEquals(r2.status, 200);
       } finally {
-        if (prev !== undefined) Deno.env.set("HEARTREVERIE_READER_ONLY", prev);
+        if (prev !== undefined) process.env.HEARTREVERIE_READER_ONLY = prev;
       }
     });
   } finally {

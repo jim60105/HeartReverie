@@ -16,6 +16,7 @@
 import net from "node:net";
 import { assert, assertEquals } from "@std/assert";
 import { Hono } from "@hono/hono";
+import { test } from "../../_support/harness.ts";
 import { rateLimiter } from "../../../writer/app.ts";
 import { serveHttp } from "../../../writer/runtime/http.ts";
 
@@ -31,7 +32,7 @@ function tryConnect(port: number): Promise<string> {
   });
 }
 
-Deno.test({
+test({
   name: "HTTP runtime adapter",
   // rateLimiter keeps a cleanup interval for the lifetime of the process.
   sanitizeOps: false,

@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -51,18 +54,18 @@ async function setupApp(
   storyContents: Record<string, string>,
   combinedStripRegex: RegExp | null = null,
 ): Promise<{ app: Hono; tmpDir: string }> {
-  const tmpDir = await Deno.makeTempDir({ prefix: "export-test-" });
-  Deno.env.set("PASSPHRASE", "test-pass");
+  const tmpDir = await makeTempDir({ prefix: "export-test-" });
+  process.env.PASSPHRASE = "test-pass";
 
   // Create story with chapters
   const storyDir = join(tmpDir, "SeriesA", "StoryA");
-  await Deno.mkdir(storyDir, { recursive: true });
+  await fs.mkdir(storyDir, { recursive: true });
   for (const [filename, content] of Object.entries(storyContents)) {
-    await Deno.writeTextFile(join(storyDir, filename), content);
+    await fs.writeFile(join(storyDir, filename), content);
   }
   // Add a system-reserved _lore/ dir to confirm it is ignored.
-  await Deno.mkdir(join(storyDir, "_lore"), { recursive: true });
-  await Deno.writeTextFile(join(storyDir, "_lore", "001.md"), "LORE DO NOT EXPORT");
+  await fs.mkdir(join(storyDir, "_lore"), { recursive: true });
+  await fs.writeFile(join(storyDir, "_lore", "001.md"), "LORE DO NOT EXPORT");
 
   const safePath = createSafePath(tmpDir);
   const app = createApp({
@@ -98,7 +101,7 @@ async function setupApp(
   return { app, tmpDir };
 }
 
-Deno.test({
+test({
   name: "export routes",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -260,11 +263,11 @@ Deno.test({
     });
 
     await t.step("Content-Disposition encodes non-ASCII names with RFC 5987", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "export-i18n-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
+      const tmpDir = await makeTempDir({ prefix: "export-i18n-" });
+      process.env.PASSPHRASE = "test-pass";
       const storyDir = join(tmpDir, "系列", "故事");
-      await Deno.mkdir(storyDir, { recursive: true });
-      await Deno.writeTextFile(join(storyDir, "001.md"), "內容");
+      await fs.mkdir(storyDir, { recursive: true });
+      await fs.writeFile(join(storyDir, "001.md"), "內容");
       const safePath = createSafePath(tmpDir);
       const app = createApp({
         config: {

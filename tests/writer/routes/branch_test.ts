@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -78,34 +81,34 @@ function buildApp(tmpDir: string): Hono {
   } as AppDeps);
 }
 
-Deno.test({
+test({
   name: "branch routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "branch-test-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "branch-test-" });
+    process.env.PASSPHRASE = "test-pass";
 
     const srcDir = join(tmpDir, "series1", "story1");
-    await Deno.mkdir(srcDir, { recursive: true });
-    await Deno.writeTextFile(join(srcDir, "001.md"), "chapter one");
-    await Deno.writeTextFile(join(srcDir, "002.md"), "chapter two");
-    await Deno.writeTextFile(join(srcDir, "003.md"), "chapter three");
-    await Deno.writeTextFile(join(srcDir, "001-state.yaml"), "state: one");
-    await Deno.writeTextFile(join(srcDir, "001-state-diff.yaml"), "diff: one");
-    await Deno.writeTextFile(join(srcDir, "002-state.yaml"), "state: two");
-    await Deno.writeTextFile(join(srcDir, "003-state.yaml"), "state: three");
-    await Deno.writeTextFile(join(srcDir, "current-status.yaml"), "current: source");
+    await fs.mkdir(srcDir, { recursive: true });
+    await fs.writeFile(join(srcDir, "001.md"), "chapter one");
+    await fs.writeFile(join(srcDir, "002.md"), "chapter two");
+    await fs.writeFile(join(srcDir, "003.md"), "chapter three");
+    await fs.writeFile(join(srcDir, "001-state.yaml"), "state: one");
+    await fs.writeFile(join(srcDir, "001-state-diff.yaml"), "diff: one");
+    await fs.writeFile(join(srcDir, "002-state.yaml"), "state: two");
+    await fs.writeFile(join(srcDir, "003-state.yaml"), "state: three");
+    await fs.writeFile(join(srcDir, "current-status.yaml"), "current: source");
 
     // Story-scoped lore
     const loreDir = join(srcDir, "_lore");
-    await Deno.mkdir(loreDir);
-    await Deno.writeTextFile(join(loreDir, "passage.md"), "---\ntags: []\n---\nbody");
+    await fs.mkdir(loreDir);
+    await fs.writeFile(join(loreDir, "passage.md"), "---\ntags: []\n---\nbody");
 
     // Series-scoped lore (must NOT be touched)
     const seriesLore = join(tmpDir, "series1", "_lore");
-    await Deno.mkdir(seriesLore);
-    await Deno.writeTextFile(join(seriesLore, "series-note.md"), "series-level");
+    await fs.mkdir(seriesLore);
+    await fs.writeFile(join(seriesLore, "series-note.md"), "series-level");
 
     const app = buildApp(tmpDir);
 
@@ -123,25 +126,25 @@ Deno.test({
         assertEquals(res.body.copiedChapters, [1, 2]);
 
         const destDir = join(tmpDir, "series1", "fork-a");
-        assertEquals(await Deno.readTextFile(join(destDir, "001.md")), "chapter one");
-        assertEquals(await Deno.readTextFile(join(destDir, "002.md")), "chapter two");
+        assertEquals(await fs.readFile(join(destDir, "001.md"), "utf8"), "chapter one");
+        assertEquals(await fs.readFile(join(destDir, "002.md"), "utf8"), "chapter two");
         // 003 must not be copied
         let found003 = false;
         try {
-          await Deno.stat(join(destDir, "003.md"));
+          await fs.stat(join(destDir, "003.md"));
           found003 = true;
         } catch {
           // expected
         }
         assertEquals(found003, false);
 
-        assertEquals(await Deno.readTextFile(join(destDir, "001-state.yaml")), "state: one");
-        assertEquals(await Deno.readTextFile(join(destDir, "001-state-diff.yaml")), "diff: one");
-        assertEquals(await Deno.readTextFile(join(destDir, "002-state.yaml")), "state: two");
+        assertEquals(await fs.readFile(join(destDir, "001-state.yaml"), "utf8"), "state: one");
+        assertEquals(await fs.readFile(join(destDir, "001-state-diff.yaml"), "utf8"), "diff: one");
+        assertEquals(await fs.readFile(join(destDir, "002-state.yaml"), "utf8"), "state: two");
 
         let found003State = false;
         try {
-          await Deno.stat(join(destDir, "003-state.yaml"));
+          await fs.stat(join(destDir, "003-state.yaml"));
           found003State = true;
         } catch {
           // expected
@@ -150,7 +153,7 @@ Deno.test({
 
         let foundCurrentStatus = false;
         try {
-          await Deno.stat(join(destDir, "current-status.yaml"));
+          await fs.stat(join(destDir, "current-status.yaml"));
           foundCurrentStatus = true;
         } catch {
           // expected
@@ -158,12 +161,13 @@ Deno.test({
         assertEquals(foundCurrentStatus, false);
 
         // Story-scoped lore copied
-        const loreCopy = await Deno.readTextFile(join(destDir, "_lore", "passage.md"));
+        const loreCopy = await fs.readFile(join(destDir, "_lore", "passage.md"), "utf8");
         assertEquals(loreCopy, "---\ntags: []\n---\nbody");
 
         // Series-scoped lore untouched (same file still exists only where it was)
-        const seriesLoreCopy = await Deno.readTextFile(
+        const seriesLoreCopy = await fs.readFile(
           join(tmpDir, "series1", "_lore", "series-note.md"),
+          "utf8",
         );
         assertEquals(seriesLoreCopy, "series-level");
       });
@@ -281,7 +285,7 @@ Deno.test({
       });
 
       await t.step("source path that is not a directory returns 404", async () => {
-        await Deno.writeTextFile(join(tmpDir, "series1", "file-story"), "not a directory");
+        await fs.writeFile(join(tmpDir, "series1", "file-story"), "not a directory");
         const res = await makeRequest(
           app,
           "POST",
@@ -294,8 +298,8 @@ Deno.test({
 
       await t.step("branch succeeds when source has no story-scoped lore", async () => {
         const srcNoLore = join(tmpDir, "series1", "story-no-lore");
-        await Deno.mkdir(srcNoLore, { recursive: true });
-        await Deno.writeTextFile(join(srcNoLore, "001.md"), "chapter one");
+        await fs.mkdir(srcNoLore, { recursive: true });
+        await fs.writeFile(join(srcNoLore, "001.md"), "chapter one");
         const res = await makeRequest(
           app,
           "POST",
@@ -306,7 +310,7 @@ Deno.test({
         assertEquals(res.body.copiedChapters, [1]);
       });
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

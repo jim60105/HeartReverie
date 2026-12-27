@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -78,14 +81,14 @@ function buildApp(playgroundDir: string): Hono {
   } as AppDeps);
 }
 
-Deno.test({
+test({
   name: "branch routes — additional coverage",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "branch-cov-" });
-    const previousPassphrase = Deno.env.get("PASSPHRASE");
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "branch-cov-" });
+    const previousPassphrase = process.env.PASSPHRASE;
+    process.env.PASSPHRASE = "test-pass";
     const app = buildApp(tmpDir);
 
     try {
@@ -95,16 +98,16 @@ Deno.test({
         "branch copies nested _lore subdirectory entries",
         async () => {
           const src = join(tmpDir, "rec", "src");
-          await Deno.mkdir(src, { recursive: true });
-          await Deno.writeTextFile(join(src, "001.md"), "ch1");
-          await Deno.mkdir(join(src, "_lore", "characters"), {
+          await fs.mkdir(src, { recursive: true });
+          await fs.writeFile(join(src, "001.md"), "ch1");
+          await fs.mkdir(join(src, "_lore", "characters"), {
             recursive: true,
           });
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(src, "_lore", "top.md"),
             "---\ntags: []\n---\ntop",
           );
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(src, "_lore", "characters", "hero.md"),
             "---\ntags: [hero]\n---\nbrave",
           );
@@ -118,10 +121,11 @@ Deno.test({
           assertEquals(res.status, 201);
 
           const dst = join(tmpDir, "rec", "rec-fork");
-          const top = await Deno.readTextFile(join(dst, "_lore", "top.md"));
+          const top = await fs.readFile(join(dst, "_lore", "top.md"), "utf8");
           assertEquals(top.includes("top"), true);
-          const hero = await Deno.readTextFile(
+          const hero = await fs.readFile(
             join(dst, "_lore", "characters", "hero.md"),
+            "utf8",
           );
           assertEquals(hero.includes("brave"), true);
         },
@@ -129,11 +133,11 @@ Deno.test({
 
       await t.step("branched lore is group-writable whatever the umask", async () => {
         const src = join(tmpDir, "mode", "src");
-        await Deno.mkdir(join(src, "_lore"), { recursive: true });
-        await Deno.writeTextFile(join(src, "001.md"), "ch1");
-        await Deno.writeTextFile(join(src, "_lore", "note.md"), "body");
-        await Deno.chmod(join(src, "_lore", "note.md"), 0o600);
-        const previous = Deno.umask(0o022);
+        await fs.mkdir(join(src, "_lore"), { recursive: true });
+        await fs.writeFile(join(src, "001.md"), "ch1");
+        await fs.writeFile(join(src, "_lore", "note.md"), "body");
+        await fs.chmod(join(src, "_lore", "note.md"), 0o600);
+        const previous = process.umask(0o022);
         try {
           const res = await makeRequest(
             app,
@@ -142,10 +146,10 @@ Deno.test({
             { fromChapter: 1, newName: "mode-fork" },
           );
           assertEquals(res.status, 201);
-          const copy = await Deno.stat(join(tmpDir, "mode", "mode-fork", "_lore", "note.md"));
-          assertEquals(copy.mode! & 0o777, 0o664);
+          const copy = await fs.stat(join(tmpDir, "mode", "mode-fork", "_lore", "note.md"));
+          assertEquals(copy.mode & 0o777, 0o664);
         } finally {
-          Deno.umask(previous);
+          process.umask(previous);
         }
       });
 
@@ -153,17 +157,17 @@ Deno.test({
 
       await t.step("branch skips symlink entries in _lore", async () => {
         const src = join(tmpDir, "sym", "src");
-        await Deno.mkdir(join(src, "_lore"), { recursive: true });
-        await Deno.writeTextFile(join(src, "001.md"), "ch1");
-        await Deno.writeTextFile(
+        await fs.mkdir(join(src, "_lore"), { recursive: true });
+        await fs.writeFile(join(src, "001.md"), "ch1");
+        await fs.writeFile(
           join(src, "_lore", "real.md"),
           "---\ntags: []\n---\nreal",
         );
         // Create an external file then symlink to it from inside _lore
         const externalFile = join(tmpDir, "external-target.md");
-        await Deno.writeTextFile(externalFile, "EXTERNAL");
+        await fs.writeFile(externalFile, "EXTERNAL");
         try {
-          await Deno.symlink(externalFile, join(src, "_lore", "link.md"));
+          await fs.symlink(externalFile, join(src, "_lore", "link.md"));
         } catch {
           // Some filesystems may reject; treat as skip
           return;
@@ -178,12 +182,12 @@ Deno.test({
         assertEquals(res.status, 201);
 
         const dst = join(tmpDir, "sym", "sym-fork");
-        const real = await Deno.readTextFile(join(dst, "_lore", "real.md"));
+        const real = await fs.readFile(join(dst, "_lore", "real.md"), "utf8");
         assertEquals(real.includes("real"), true);
         // Symlink must NOT have been copied
         let foundLink = true;
         try {
-          await Deno.lstat(join(dst, "_lore", "link.md"));
+          await fs.lstat(join(dst, "_lore", "link.md"));
         } catch {
           foundLink = false;
         }
@@ -196,10 +200,10 @@ Deno.test({
         "branch with chapter gap copies only existing chapters in 1..fromChapter",
         async () => {
           const src = join(tmpDir, "gap", "src");
-          await Deno.mkdir(src, { recursive: true });
+          await fs.mkdir(src, { recursive: true });
           // Create only chapter 1 and 3 — gap at 2
-          await Deno.writeTextFile(join(src, "001.md"), "one");
-          await Deno.writeTextFile(join(src, "003.md"), "three");
+          await fs.writeFile(join(src, "001.md"), "one");
+          await fs.writeFile(join(src, "003.md"), "three");
 
           const res = await makeRequest(
             app,
@@ -211,11 +215,11 @@ Deno.test({
           assertEquals(res.body.copiedChapters, [1, 3]);
 
           const dst = join(tmpDir, "gap", "gap-fork");
-          assertEquals(await Deno.readTextFile(join(dst, "001.md")), "one");
-          assertEquals(await Deno.readTextFile(join(dst, "003.md")), "three");
+          assertEquals(await fs.readFile(join(dst, "001.md"), "utf8"), "one");
+          assertEquals(await fs.readFile(join(dst, "003.md"), "utf8"), "three");
           let has2 = true;
           try {
-            await Deno.stat(join(dst, "002.md"));
+            await fs.stat(join(dst, "002.md"));
           } catch {
             has2 = false;
           }
@@ -240,8 +244,8 @@ Deno.test({
 
       await t.step("fromChapter must be a number → 400", async () => {
         const src = join(tmpDir, "type", "src");
-        await Deno.mkdir(src, { recursive: true });
-        await Deno.writeTextFile(join(src, "001.md"), "x");
+        await fs.mkdir(src, { recursive: true });
+        await fs.writeFile(join(src, "001.md"), "x");
         const res = await makeRequest(
           app,
           "POST",
@@ -255,8 +259,8 @@ Deno.test({
 
       await t.step("fromChapter must be integer → 400", async () => {
         const src = join(tmpDir, "frac", "src");
-        await Deno.mkdir(src, { recursive: true });
-        await Deno.writeTextFile(join(src, "001.md"), "x");
+        await fs.mkdir(src, { recursive: true });
+        await fs.writeFile(join(src, "001.md"), "x");
         const res = await makeRequest(
           app,
           "POST",
@@ -274,7 +278,7 @@ Deno.test({
         "branch on story dir with zero chapter files → 400 'exceeds highest existing'",
         async () => {
           const src = join(tmpDir, "empty", "src");
-          await Deno.mkdir(src, { recursive: true });
+          await fs.mkdir(src, { recursive: true });
           const res = await makeRequest(
             app,
             "POST",
@@ -296,8 +300,8 @@ Deno.test({
         async () => {
           const series = "branch-long-name";
           const src = join(tmpDir, series, "src");
-          await Deno.mkdir(src, { recursive: true });
-          await Deno.writeTextFile(join(src, "001.md"), "x");
+          await fs.mkdir(src, { recursive: true });
+          await fs.writeFile(join(src, "001.md"), "x");
           const res = await makeRequest(
             app,
             "POST",
@@ -314,9 +318,9 @@ Deno.test({
         async () => {
           const series = "branch-copy-fail";
           const src = join(tmpDir, series, "src");
-          await Deno.mkdir(src, { recursive: true });
-          await Deno.mkdir(join(src, "001.md"));
-          await Deno.writeTextFile(join(src, "001.md", "child"), "not a file");
+          await fs.mkdir(src, { recursive: true });
+          await fs.mkdir(join(src, "001.md"));
+          await fs.writeFile(join(src, "001.md", "child"), "not a file");
           const res = await makeRequest(
             app,
             "POST",
@@ -326,7 +330,7 @@ Deno.test({
           assertEquals(res.status, 500);
           assertEquals(res.body.detail, "Failed to branch story");
           // Best-effort cleanup deleted destDir.
-          const destStat = await Deno.stat(join(tmpDir, series, "dest"))
+          const destStat = await fs.stat(join(tmpDir, series, "dest"))
             .then(() => true)
             .catch(() => false);
           assertEquals(destStat, false);
@@ -334,21 +338,21 @@ Deno.test({
       );
     } finally {
       if (previousPassphrase === undefined) {
-        Deno.env.delete("PASSPHRASE");
+        delete process.env.PASSPHRASE;
       } else {
-        Deno.env.set("PASSPHRASE", previousPassphrase);
+        process.env.PASSPHRASE = previousPassphrase;
       }
       // Best-effort: restore perms before recursive removal
       const fixPerms = async (p: string): Promise<void> => {
         try {
-          await Deno.chmod(p, 0o755);
-          for await (const e of Deno.readDir(p)) {
+          await fs.chmod(p, 0o755);
+          for (const e of await fs.readdir(p, { withFileTypes: true })) {
             await fixPerms(join(p, e.name));
           }
         } catch { /* not a dir or already removed */ }
       };
       await fixPerms(tmpDir);
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

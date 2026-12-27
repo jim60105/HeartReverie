@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -88,18 +91,18 @@ function passageBody(
   return { frontmatter: { tags, priority, enabled }, content };
 }
 
-Deno.test({
+test({
   name: "lore routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "lore-test-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "lore-test-" });
+    process.env.PASSPHRASE = "test-pass";
 
     const app = createTestApp(tmpDir);
 
     // Create lore directory structure
-    await Deno.mkdir(join(tmpDir, "_lore"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "_lore"), { recursive: true });
 
     try {
       // ── CRUD Operations (global scope) ──────────────────────────────────
@@ -117,19 +120,19 @@ Deno.test({
 
       await t.step("PUT leaves the passage group-writable whatever the umask", async () => {
         const file = join(tmpDir, "_lore", "mode.md");
-        const mode = async () => (await Deno.stat(file)).mode! & 0o777;
-        const previous = Deno.umask(0o022);
+        const mode = async () => (await fs.stat(file)).mode & 0o777;
+        const previous = process.umask(0o022);
         try {
           const save = () =>
             makeRequest(app, "PUT", "/api/lore/global/mode.md", passageBody(["x"], "body"));
           assertEquals((await save()).status, 201);
           assertEquals(await mode(), 0o664, "new file");
-          await Deno.chmod(file, 0o600);
+          await fs.chmod(file, 0o600);
           assertEquals((await save()).status, 200);
           assertEquals(await mode(), 0o664, "existing file");
         } finally {
-          Deno.umask(previous);
-          await Deno.remove(file).catch(() => {});
+          process.umask(previous);
+          await fs.rm(file).catch(() => {});
         }
       });
 
@@ -335,61 +338,61 @@ Deno.test({
         async () => {
           const reservedPassage =
             "---\ntags: [forbidden]\npriority: 0\nenabled: true\n---\n\nreserved";
-          await Deno.mkdir(join(tmpDir, "lost+found", "_lore"), { recursive: true });
-          await Deno.writeTextFile(join(tmpDir, "lost+found", "_lore", "x.md"), reservedPassage);
-          await Deno.mkdir(join(tmpDir, "$RECYCLE.BIN", "_lore"), { recursive: true });
-          await Deno.writeTextFile(join(tmpDir, "$RECYCLE.BIN", "_lore", "x.md"), reservedPassage);
-          await Deno.mkdir(join(tmpDir, "System Volume Information", "_lore"), { recursive: true });
-          await Deno.writeTextFile(
+          await fs.mkdir(join(tmpDir, "lost+found", "_lore"), { recursive: true });
+          await fs.writeFile(join(tmpDir, "lost+found", "_lore", "x.md"), reservedPassage);
+          await fs.mkdir(join(tmpDir, "$RECYCLE.BIN", "_lore"), { recursive: true });
+          await fs.writeFile(join(tmpDir, "$RECYCLE.BIN", "_lore", "x.md"), reservedPassage);
+          await fs.mkdir(join(tmpDir, "System Volume Information", "_lore"), { recursive: true });
+          await fs.writeFile(
             join(tmpDir, "System Volume Information", "_lore", "x.md"),
             reservedPassage,
           );
-          await Deno.mkdir(join(tmpDir, ".Spotlight-V100", "_lore"), { recursive: true });
-          await Deno.writeTextFile(
+          await fs.mkdir(join(tmpDir, ".Spotlight-V100", "_lore"), { recursive: true });
+          await fs.writeFile(
             join(tmpDir, ".Spotlight-V100", "_lore", "x.md"),
             reservedPassage,
           );
-          await Deno.mkdir(join(tmpDir, ".Trashes", "_lore"), { recursive: true });
-          await Deno.writeTextFile(join(tmpDir, ".Trashes", "_lore", "x.md"), reservedPassage);
-          await Deno.mkdir(join(tmpDir, ".fseventsd", "_lore"), { recursive: true });
-          await Deno.writeTextFile(join(tmpDir, ".fseventsd", "_lore", "x.md"), reservedPassage);
-          await Deno.mkdir(join(tmpDir, "normalSeries", "lost+found", "_lore"), {
+          await fs.mkdir(join(tmpDir, ".Trashes", "_lore"), { recursive: true });
+          await fs.writeFile(join(tmpDir, ".Trashes", "_lore", "x.md"), reservedPassage);
+          await fs.mkdir(join(tmpDir, ".fseventsd", "_lore"), { recursive: true });
+          await fs.writeFile(join(tmpDir, ".fseventsd", "_lore", "x.md"), reservedPassage);
+          await fs.mkdir(join(tmpDir, "normalSeries", "lost+found", "_lore"), {
             recursive: true,
           });
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(tmpDir, "normalSeries", "lost+found", "_lore", "x.md"),
             reservedPassage,
           );
-          await Deno.mkdir(join(tmpDir, "normalSeries", "$RECYCLE.BIN", "_lore"), {
+          await fs.mkdir(join(tmpDir, "normalSeries", "$RECYCLE.BIN", "_lore"), {
             recursive: true,
           });
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(tmpDir, "normalSeries", "$RECYCLE.BIN", "_lore", "x.md"),
             reservedPassage,
           );
-          await Deno.mkdir(join(tmpDir, "normalSeries", "System Volume Information", "_lore"), {
+          await fs.mkdir(join(tmpDir, "normalSeries", "System Volume Information", "_lore"), {
             recursive: true,
           });
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(tmpDir, "normalSeries", "System Volume Information", "_lore", "x.md"),
             reservedPassage,
           );
-          await Deno.mkdir(join(tmpDir, "normalSeries", ".Spotlight-V100", "_lore"), {
+          await fs.mkdir(join(tmpDir, "normalSeries", ".Spotlight-V100", "_lore"), {
             recursive: true,
           });
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(tmpDir, "normalSeries", ".Spotlight-V100", "_lore", "x.md"),
             reservedPassage,
           );
-          await Deno.mkdir(join(tmpDir, "normalSeries", ".Trashes", "_lore"), { recursive: true });
-          await Deno.writeTextFile(
+          await fs.mkdir(join(tmpDir, "normalSeries", ".Trashes", "_lore"), { recursive: true });
+          await fs.writeFile(
             join(tmpDir, "normalSeries", ".Trashes", "_lore", "x.md"),
             reservedPassage,
           );
-          await Deno.mkdir(join(tmpDir, "normalSeries", ".fseventsd", "_lore"), {
+          await fs.mkdir(join(tmpDir, "normalSeries", ".fseventsd", "_lore"), {
             recursive: true,
           });
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(tmpDir, "normalSeries", ".fseventsd", "_lore", "x.md"),
             reservedPassage,
           );
@@ -497,7 +500,7 @@ Deno.test({
           // Passage MUST NOT have been written to disk
           let exists = true;
           try {
-            await Deno.stat(join(tmpDir, "_lore", "pwn.md"));
+            await fs.stat(join(tmpDir, "_lore", "pwn.md"));
           } catch {
             exists = false;
           }
@@ -657,7 +660,7 @@ Deno.test({
       // ── Empty scope listing ──────────────────────────────────────────────
 
       await t.step("GET list on empty scope returns empty array", async () => {
-        await Deno.mkdir(join(tmpDir, "emptySeries", "_lore"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "emptySeries", "_lore"), { recursive: true });
         const res = await makeRequest(app, "GET", "/api/lore/series/emptySeries");
         assertEquals(res.status, 200);
         assertEquals(res.body, []);
@@ -665,15 +668,15 @@ Deno.test({
 
       await t.step("GET /api/lore/tags on empty lore returns empty array", async () => {
         // Ensure all lore is cleaned up first — create fresh temp for isolation
-        const emptyTmp = await Deno.makeTempDir({ prefix: "lore-empty-" });
-        await Deno.mkdir(join(emptyTmp, "_lore"), { recursive: true });
+        const emptyTmp = await makeTempDir({ prefix: "lore-empty-" });
+        await fs.mkdir(join(emptyTmp, "_lore"), { recursive: true });
 
         const emptyApp = createTestApp(emptyTmp);
         const res = await makeRequest(emptyApp, "GET", "/api/lore/tags");
         assertEquals(res.status, 200);
         assertEquals(res.body, []);
 
-        await Deno.remove(emptyTmp, { recursive: true });
+        await fs.rm(emptyTmp, { recursive: true });
       });
 
       // ── PUT with enabled=false, then verify list metadata ────────────────
@@ -700,7 +703,7 @@ Deno.test({
         await makeRequest(app, "DELETE", "/api/lore/global/disabled.md");
       });
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

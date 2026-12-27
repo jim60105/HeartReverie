@@ -7,8 +7,11 @@
 // lore enumeration, lint source-form edge cases, preview fixture modes,
 // PUT validation branches, and error handling paths.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertExists } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -53,20 +56,20 @@ async function makeRequest(
 
 /** Build a fully-wired Hono app with temp playground + optional plugin. */
 async function buildApp(opts?: { withPlugin?: boolean }) {
-  const tmpDir = await Deno.makeTempDir({ prefix: "tpl-cov-" });
-  const pluginsDir = await Deno.makeTempDir({ prefix: "tpl-cov-plug-" });
-  Deno.env.set("PASSPHRASE", "test-pass");
+  const tmpDir = await makeTempDir({ prefix: "tpl-cov-" });
+  const pluginsDir = await makeTempDir({ prefix: "tpl-cov-plug-" });
+  process.env.PASSPHRASE = "test-pass";
 
   const safePath = createSafePath(tmpDir);
   const promptFile = join(tmpDir, "_prompts", "system.md");
-  await Deno.mkdir(join(tmpDir, "_prompts"), { recursive: true });
-  await Deno.writeTextFile(promptFile, "You are a writer.");
+  await fs.mkdir(join(tmpDir, "_prompts"), { recursive: true });
+  await fs.writeFile(promptFile, "You are a writer.");
 
   // Optionally create a minimal plugin with a promptFragment
   if (opts?.withPlugin) {
     const plugDir = join(pluginsDir, "test-plugin");
-    await Deno.mkdir(plugDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(plugDir, { recursive: true });
+    await fs.writeFile(
       join(plugDir, "plugin.json"),
       JSON.stringify({
         name: "test-plugin",
@@ -75,11 +78,11 @@ async function buildApp(opts?: { withPlugin?: boolean }) {
         promptFragments: [{ file: "frag.md", variable: "test_var" }],
       }),
     );
-    await Deno.writeTextFile(join(plugDir, "frag.md"), "Plugin fragment content.");
+    await fs.writeFile(join(plugDir, "frag.md"), "Plugin fragment content.");
   }
 
   const hd = new HookDispatcher();
-  const pm = new PluginManager(pluginsDir, undefined, hd, await Deno.makeTempDir());
+  const pm = new PluginManager(pluginsDir, undefined, hd, await makeTempDir());
   await pm.init();
   const templateEngine = createTemplateEngine(pm);
 
@@ -122,14 +125,14 @@ async function buildApp(opts?: { withPlugin?: boolean }) {
 async function cleanup(...dirs: string[]) {
   for (const d of dirs) {
     try {
-      await Deno.remove(d, { recursive: true });
+      await fs.rm(d, { recursive: true });
     } catch { /* already gone */ }
   }
 }
 
 // ── Tests ──────────────────────────────────────────────────────────
 
-Deno.test({
+test({
   name: "templates coverage — lore enumeration",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -140,15 +143,15 @@ Deno.test({
       const globalLore = join(tmpDir, "_lore");
       const seriesLore = join(tmpDir, "MySeries", "_lore");
       const storyLore = join(tmpDir, "MySeries", "MyStory", "_lore");
-      await Deno.mkdir(globalLore, { recursive: true });
-      await Deno.mkdir(seriesLore, { recursive: true });
-      await Deno.mkdir(storyLore, { recursive: true });
-      await Deno.writeTextFile(join(globalLore, "world.md"), "Global lore.");
-      await Deno.writeTextFile(join(seriesLore, "char.md"), "Series lore.");
-      await Deno.writeTextFile(join(storyLore, "note.md"), "Story lore.");
+      await fs.mkdir(globalLore, { recursive: true });
+      await fs.mkdir(seriesLore, { recursive: true });
+      await fs.mkdir(storyLore, { recursive: true });
+      await fs.writeFile(join(globalLore, "world.md"), "Global lore.");
+      await fs.writeFile(join(seriesLore, "char.md"), "Series lore.");
+      await fs.writeFile(join(storyLore, "note.md"), "Story lore.");
       // Also a nested directory under global lore
-      await Deno.mkdir(join(globalLore, "sub"), { recursive: true });
-      await Deno.writeTextFile(join(globalLore, "sub", "nested.md"), "Nested.");
+      await fs.mkdir(join(globalLore, "sub"), { recursive: true });
+      await fs.writeFile(join(globalLore, "sub", "nested.md"), "Nested.");
 
       await t.step("GET /api/templates lists lore from all scopes", async () => {
         const res = await makeRequest(app, "GET", "/api/templates");
@@ -188,8 +191,8 @@ Deno.test({
         async () => {
           // Create a file named _lore (not a dir) in a series dir — should not crash
           const weirdSeries = join(tmpDir, "WeirdSeries");
-          await Deno.mkdir(weirdSeries, { recursive: true });
-          await Deno.writeTextFile(join(weirdSeries, "_lore"), "I am a file, not a dir");
+          await fs.mkdir(weirdSeries, { recursive: true });
+          await fs.writeFile(join(weirdSeries, "_lore"), "I am a file, not a dir");
           const res = await makeRequest(app, "GET", "/api/templates");
           assertEquals(res.status, 200);
         },
@@ -198,9 +201,9 @@ Deno.test({
       await t.step("GET /api/templates — _-prefix and lost+found dirs are skipped", async () => {
         // Directories whose name starts with _ or is lost+found should be skipped
         // as series candidates (isValidSegment rejects them).
-        await Deno.mkdir(join(tmpDir, "_hidden", "_lore"), { recursive: true });
-        await Deno.writeTextFile(join(tmpDir, "_hidden", "_lore", "hide.md"), "hidden");
-        await Deno.mkdir(join(tmpDir, "lost+found"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "_hidden", "_lore"), { recursive: true });
+        await fs.writeFile(join(tmpDir, "_hidden", "_lore", "hide.md"), "hidden");
+        await fs.mkdir(join(tmpDir, "lost+found"), { recursive: true });
         const res = await makeRequest(app, "GET", "/api/templates");
         assertEquals(res.status, 200);
         const entries = res.body.entries as Array<Record<string, unknown>>;
@@ -215,7 +218,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "templates coverage — plugin fragment listing + source",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -357,7 +360,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "templates coverage — parseTemplatePath edge cases via routes",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -473,23 +476,23 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "templates coverage — GET /api/templates/source system.md fallback",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
     // Build app where PROMPT_FILE does not exist but ROOT_DIR/system.md does
-    const tmpDir = await Deno.makeTempDir({ prefix: "tpl-cov-fallback-" });
-    const pluginsDir = await Deno.makeTempDir({ prefix: "tpl-cov-plug-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "tpl-cov-fallback-" });
+    const pluginsDir = await makeTempDir({ prefix: "tpl-cov-plug-" });
+    process.env.PASSPHRASE = "test-pass";
     const safePath = createSafePath(tmpDir);
     // PROMPT_FILE points to a path that does not exist
     const promptFile = join(tmpDir, "_prompts", "system.md");
     // But ROOT_DIR/system.md exists (engine default)
-    await Deno.writeTextFile(join(tmpDir, "system.md"), "Fallback system prompt.");
+    await fs.writeFile(join(tmpDir, "system.md"), "Fallback system prompt.");
 
     const hd = new HookDispatcher();
-    const pm = new PluginManager(pluginsDir, undefined, hd, await Deno.makeTempDir());
+    const pm = new PluginManager(pluginsDir, undefined, hd, await makeTempDir());
     await pm.init();
     const templateEngine = createTemplateEngine(pm);
 
@@ -547,7 +550,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "templates coverage — POST /api/templates/lint edge cases",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -740,7 +743,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "templates coverage — POST /api/templates/preview edge cases",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -845,8 +848,8 @@ Deno.test({
       await t.step("preview — fixture='current' exercises current-story path", async () => {
         // Seed a minimal story so the route hits the 'current' branch
         const storyDir = join(tmpDir, "TestSeries", "TestStory");
-        await Deno.mkdir(storyDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(storyDir, { recursive: true });
+        await fs.writeFile(
           join(storyDir, "story.json"),
           JSON.stringify({
             name: "TestStory",
@@ -886,7 +889,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "templates coverage — PUT /api/templates edge cases",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -949,7 +952,7 @@ Deno.test({
         assertEquals(res.status, 200);
         assertEquals(res.body.ok, true);
         // Verify file was written
-        const content = await Deno.readTextFile(join(tmpDir, "_lore", "new-lore.md"));
+        const content = await fs.readFile(join(tmpDir, "_lore", "new-lore.md"), "utf8");
         assertEquals(content, "Fresh global lore");
       });
 
@@ -992,7 +995,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "templates coverage — GET /api/templates/variables edge cases",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -1040,22 +1043,22 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "templates coverage — templateEngine unavailable",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
     // Build an app with templateEngine=null to cover the "unavailable" branches
-    const tmpDir = await Deno.makeTempDir({ prefix: "tpl-cov-noeng-" });
-    const pluginsDir = await Deno.makeTempDir({ prefix: "tpl-cov-plug-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "tpl-cov-noeng-" });
+    const pluginsDir = await makeTempDir({ prefix: "tpl-cov-plug-" });
+    process.env.PASSPHRASE = "test-pass";
     const safePath = createSafePath(tmpDir);
     const promptFile = join(tmpDir, "_prompts", "system.md");
-    await Deno.mkdir(join(tmpDir, "_prompts"), { recursive: true });
-    await Deno.writeTextFile(promptFile, "You are a writer.");
+    await fs.mkdir(join(tmpDir, "_prompts"), { recursive: true });
+    await fs.writeFile(promptFile, "You are a writer.");
 
     const hd = new HookDispatcher();
-    const pm = new PluginManager(pluginsDir, undefined, hd, await Deno.makeTempDir());
+    const pm = new PluginManager(pluginsDir, undefined, hd, await makeTempDir());
     await pm.init();
 
     const config = {
@@ -1115,22 +1118,22 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "templates coverage — GET /api/templates system.md with neither file",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
     // Neither PROMPT_FILE nor ROOT_DIR/system.md exists → systemSize = 0
-    const tmpDir = await Deno.makeTempDir({ prefix: "tpl-cov-nofile-" });
-    const pluginsDir = await Deno.makeTempDir({ prefix: "tpl-cov-plug-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "tpl-cov-nofile-" });
+    const pluginsDir = await makeTempDir({ prefix: "tpl-cov-plug-" });
+    process.env.PASSPHRASE = "test-pass";
     const safePath = createSafePath(tmpDir);
     // point to non-existent file
     const promptFile = join(tmpDir, "nonexistent", "system.md");
     // Also remove ROOT_DIR/system.md (doesn't exist in tmpDir)
 
     const hd = new HookDispatcher();
-    const pm = new PluginManager(pluginsDir, undefined, hd, await Deno.makeTempDir());
+    const pm = new PluginManager(pluginsDir, undefined, hd, await makeTempDir());
     await pm.init();
     const templateEngine = createTemplateEngine(pm);
 

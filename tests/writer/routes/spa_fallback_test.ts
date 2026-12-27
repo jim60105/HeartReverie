@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp, registerSpaFallback } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -36,26 +39,26 @@ async function makeRequest(
   return { status: res.status, headers: Object.fromEntries(res.headers), res };
 }
 
-Deno.test({
+test({
   name: "SPA fallback",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "spa-test-" });
+    const tmpDir = await makeTempDir({ prefix: "spa-test-" });
     const readerDir = join(tmpDir, "reader");
     const playgroundDir = join(tmpDir, "playground");
 
-    Deno.env.set("PASSPHRASE", "test-pass");
+    process.env.PASSPHRASE = "test-pass";
 
-    await Deno.mkdir(readerDir, { recursive: true });
-    await Deno.mkdir(playgroundDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(readerDir, { recursive: true });
+    await fs.mkdir(playgroundDir, { recursive: true });
+    await fs.writeFile(
       join(readerDir, "index.html"),
       "<!doctype html><html><body>SPA</body></html>",
     );
 
-    await Deno.mkdir(join(tmpDir, "assets"));
-    await Deno.writeTextFile(join(tmpDir, "assets", "note.txt"), "asset");
+    await fs.mkdir(join(tmpDir, "assets"));
+    await fs.writeFile(join(tmpDir, "assets", "note.txt"), "asset");
 
     const safePath = createSafePath(playgroundDir);
     const app = createApp({
@@ -116,12 +119,12 @@ Deno.test({
       });
 
       await t.step("GET /unknown/path returns 404 when index.html is missing", async () => {
-        await Deno.remove(join(readerDir, "index.html"));
+        await fs.rm(join(readerDir, "index.html"));
         const { status } = await makeRequest(app, "GET", "/my-series/my-story");
         assertEquals(status, 404);
       });
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

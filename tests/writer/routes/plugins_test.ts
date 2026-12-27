@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -51,12 +54,12 @@ async function makeRequest(
   };
 }
 
-Deno.test({
+test({
   name: "plugin routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("PASSPHRASE", "test-pass");
+    process.env.PASSPHRASE = "test-pass";
 
     const testPlugins = [
       {
@@ -183,17 +186,17 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "plugin frontend module routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("PASSPHRASE", "test-pass");
+    process.env.PASSPHRASE = "test-pass";
 
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     const pluginDir = join(tmpDir, "my-plugin");
-    await Deno.mkdir(pluginDir, { recursive: true });
-    await Deno.writeTextFile(join(pluginDir, "ui.js"), "console.log('hello');");
+    await fs.mkdir(pluginDir, { recursive: true });
+    await fs.writeFile(join(pluginDir, "ui.js"), "console.log('hello');");
 
     await t.step(
       "hasFrontendModule is true when frontendModule is set",
@@ -306,7 +309,7 @@ Deno.test({
       "GET /plugins/:name/:path returns 404 when file missing",
       async () => {
         const missingDir = join(tmpDir, "missing-plugin");
-        await Deno.mkdir(missingDir, { recursive: true });
+        await fs.mkdir(missingDir, { recursive: true });
 
         const app = createApp({
           config: {
@@ -370,18 +373,18 @@ Deno.test({
         // the defense-in-depth gate against an attacker landing arbitrary
         // bytes inside a plugin dir and them being served as executable JS.
         const siblingDir = join(tmpDir, "sibling-plugin");
-        await Deno.mkdir(siblingDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(siblingDir, { recursive: true });
+        await fs.writeFile(
           join(siblingDir, "frontend.js"),
           "export {};",
         );
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(siblingDir, "frontend-lightbox.js"),
           "export const createLightbox = () => ({});",
         );
         // An *undeclared* sibling file on disk — exists but must NOT be
         // served because it is not in manifest.frontendImports.
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(siblingDir, "undeclared.js"),
           "/* must not be served */",
         );
@@ -477,7 +480,7 @@ Deno.test({
         assertEquals(res3.status, 404);
 
         // Dotfile segment → rejected.
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(siblingDir, ".hidden.js"),
           "export {};",
         );
@@ -492,7 +495,7 @@ Deno.test({
 
     await t.step("frontendModule path escape is skipped", async () => {
       const escapedDir = join(tmpDir, "escape-plugin");
-      await Deno.mkdir(escapedDir, { recursive: true });
+      await fs.mkdir(escapedDir, { recursive: true });
 
       const app = createApp({
         config: {
@@ -545,25 +548,25 @@ Deno.test({
     });
 
     // Cleanup
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   },
 });
 
-Deno.test({
+test({
   name: "shared plugin utils routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("PASSPHRASE", "test-pass");
+    process.env.PASSPHRASE = "test-pass";
 
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     const sharedDir = join(tmpDir, "_shared");
-    await Deno.mkdir(sharedDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(sharedDir, { recursive: true });
+    await fs.writeFile(
       join(sharedDir, "utils.js"),
       "export function escapeHtml(s) { return s; }",
     );
-    await Deno.writeTextFile(join(sharedDir, "secret.env"), "SECRET=bad");
+    await fs.writeFile(join(sharedDir, "secret.env"), "SECRET=bad");
 
     function makeApp() {
       return createApp({
@@ -648,7 +651,7 @@ Deno.test({
     await t.step(
       "GET /plugins/_shared/.secret.js returns 404 (dotfile rejected)",
       async () => {
-        await Deno.writeTextFile(join(sharedDir, ".secret.js"), "// hidden");
+        await fs.writeFile(join(sharedDir, ".secret.js"), "// hidden");
         const app = makeApp();
         const res = await makeRequest(
           app,
@@ -656,26 +659,26 @@ Deno.test({
           "/plugins/_shared/.secret.js",
         );
         assertEquals(res.status, 404);
-        await Deno.remove(join(sharedDir, ".secret.js"));
+        await fs.rm(join(sharedDir, ".secret.js"));
       },
     );
 
     // Cleanup
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   },
 });
 
-Deno.test({
+test({
   name: "parameters endpoint with lore discovery",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("PASSPHRASE", "test-pass");
+    process.env.PASSPHRASE = "test-pass";
 
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     const loreDir = join(tmpDir, "_lore");
-    await Deno.mkdir(loreDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(loreDir, { recursive: true });
+    await fs.writeFile(
       join(loreDir, "setting.md"),
       "---\ntags: [setting]\npriority: 10\nenabled: true\n---\nWorld setting content",
     );
@@ -771,25 +774,25 @@ Deno.test({
     );
 
     // Cleanup
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   },
 });
 
-Deno.test({
+test({
   name: "plugin frontendStyles routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("PASSPHRASE", "test-pass");
+    process.env.PASSPHRASE = "test-pass";
 
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     const pluginDir = join(tmpDir, "styled-plugin");
-    await Deno.mkdir(pluginDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(pluginDir, { recursive: true });
+    await fs.writeFile(
       join(pluginDir, "style.css"),
       ".foo { color: red; }",
     );
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(pluginDir, "secret.css"),
       ".secret { color: black; }",
     );
@@ -908,18 +911,18 @@ Deno.test({
     );
 
     // Cleanup
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   },
 });
 
-Deno.test({
+test({
   name: "plugin asset routes follow symlinks only inside their directory",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("PASSPHRASE", "test-pass");
+    process.env.PASSPHRASE = "test-pass";
 
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     const pluginDir = join(tmpDir, "linked");
     const assets = [
       { dir: join(tmpDir, "_shared"), url: "/plugins/_shared", ext: "js" },
@@ -927,11 +930,11 @@ Deno.test({
       { dir: pluginDir, url: "/plugins/linked", ext: "css" },
     ];
     for (const { dir, ext } of assets) {
-      await Deno.mkdir(dir, { recursive: true });
-      await Deno.writeTextFile(join(tmpDir, `outside.${ext}`), "outside");
-      await Deno.writeTextFile(join(dir, `target.${ext}`), "inside");
-      await Deno.symlink(join(dir, `target.${ext}`), join(dir, `inner.${ext}`));
-      await Deno.symlink(join(tmpDir, `outside.${ext}`), join(dir, `escape.${ext}`));
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(join(tmpDir, `outside.${ext}`), "outside");
+      await fs.writeFile(join(dir, `target.${ext}`), "inside");
+      await fs.symlink(join(dir, `target.${ext}`), join(dir, `inner.${ext}`));
+      await fs.symlink(join(tmpDir, `outside.${ext}`), join(dir, `escape.${ext}`));
     }
 
     const app = createApp({
@@ -971,7 +974,7 @@ Deno.test({
         });
       }
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

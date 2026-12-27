@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert as assertTrue, assertEquals, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, makeTempDirSync, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -46,21 +49,21 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
   storyDir: string;
   cleanup: () => Promise<void>;
 }> {
-  const tmpDir = await Deno.makeTempDir({ prefix: "plugin-replace-test-" });
+  const tmpDir = await makeTempDir({ prefix: "plugin-replace-test-" });
   const pluginsRoot = join(tmpDir, "plugins");
   const playgroundDir = join(tmpDir, "play");
-  await Deno.mkdir(pluginsRoot, { recursive: true });
-  await Deno.mkdir(playgroundDir, { recursive: true });
+  await fs.mkdir(pluginsRoot, { recursive: true });
+  await fs.mkdir(playgroundDir, { recursive: true });
 
   const storyDir = join(playgroundDir, "s1", "n1");
-  await Deno.mkdir(storyDir, { recursive: true });
+  await fs.mkdir(storyDir, { recursive: true });
 
   if (opts.multipleChapters) {
     for (const [name, content] of Object.entries(opts.multipleChapters)) {
-      await Deno.writeTextFile(join(storyDir, name), content);
+      await fs.writeFile(join(storyDir, name), content);
     }
   } else if (opts.chapterContent !== null) {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(storyDir, "001.md"),
       opts.chapterContent ?? "Original chapter content.\n",
     );
@@ -68,29 +71,29 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 
   const pluginName = opts.pluginName ?? "tester";
   const pluginDir = join(pluginsRoot, pluginName);
-  await Deno.mkdir(join(pluginDir, "prompts"), { recursive: true });
+  await fs.mkdir(join(pluginDir, "prompts"), { recursive: true });
   const manifest: Record<string, unknown> = {
     name: pluginName,
     displayName: pluginName,
     version: "1.0.0",
   };
   if (opts.stripTags) manifest.promptStripTags = [...opts.stripTags];
-  await Deno.writeTextFile(
+  await fs.writeFile(
     join(pluginDir, "plugin.json"),
     JSON.stringify(manifest),
   );
-  await Deno.writeTextFile(
+  await fs.writeFile(
     join(pluginDir, "prompts", "polish.md"),
     opts.promptContent ??
       '{{ message "user" }}\nPolish: {{ draft }}\n{{ /message }}',
   );
 
   const previousEnv: Record<string, string | undefined> = {
-    PASSPHRASE: Deno.env.get("PASSPHRASE"),
-    LLM_API_KEY: Deno.env.get("LLM_API_KEY"),
+    PASSPHRASE: process.env.PASSPHRASE,
+    LLM_API_KEY: process.env.LLM_API_KEY,
   };
-  Deno.env.set("PASSPHRASE", "test-pass");
-  Deno.env.set("LLM_API_KEY", "test-key");
+  process.env.PASSPHRASE = "test-pass";
+  process.env.LLM_API_KEY = "test-key";
 
   const safePath = createSafePath(playgroundDir);
   const config: AppConfig = {
@@ -117,7 +120,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
     },
   } as unknown as AppConfig;
 
-  await Deno.writeTextFile(
+  await fs.writeFile(
     join(tmpDir, "system.md"),
     '{{ message "user" }}\nSystem.\n{{ /message }}',
   );
@@ -127,7 +130,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
     pluginsRoot,
     undefined,
     hookDispatcher,
-    Deno.makeTempDirSync(),
+    makeTempDirSync(),
   );
   await pluginManager.init();
 
@@ -160,11 +163,11 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 
   const cleanup = async () => {
     try {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     } catch { /* best-effort */ }
     for (const [k, v] of Object.entries(previousEnv)) {
-      if (v === undefined) Deno.env.delete(k);
-      else Deno.env.set(k, v);
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
     }
   };
 
@@ -263,7 +266,7 @@ async function callRoute(
 // Test suite: replace-last-chapter feature
 // ===========================================================================
 
-Deno.test({
+test({
   name: "plugin-action replace-last-chapter",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -340,7 +343,7 @@ Deno.test({
           assertEquals(body.chapterReplaced, true);
           assertEquals(body.chapterUpdated, false);
           // Chapter file should be overwritten (atomicWriteChapter appends \n)
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertEquals(chapter.trim(), "Polished content.");
         } finally {
           globalThis.fetch = originalFetch;
@@ -397,7 +400,7 @@ Deno.test({
           assertEquals(body.chapterReplaced, false);
           assertEquals(body.content, "DISCARDED");
           // Original chapter untouched
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertEquals(chapter, "ORIGINAL\n");
         } finally {
           globalThis.fetch = originalFetch;
@@ -458,12 +461,12 @@ Deno.test({
           });
           assertEquals(res.status, 200);
           // The third chapter should be replaced (atomicWriteChapter appends \n)
-          const ch3 = await Deno.readTextFile(join(storyDir, "003.md"));
+          const ch3 = await fs.readFile(join(storyDir, "003.md"), "utf8");
           assertEquals(ch3.trim(), "Polished third.");
           // Earlier chapters untouched
-          const ch1 = await Deno.readTextFile(join(storyDir, "001.md"));
+          const ch1 = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertEquals(ch1, "First chapter.\n");
-          const ch2 = await Deno.readTextFile(join(storyDir, "002.md"));
+          const ch2 = await fs.readFile(join(storyDir, "002.md"), "utf8");
           assertEquals(ch2, "Second chapter.\n");
         } finally {
           globalThis.fetch = originalFetch;
@@ -603,7 +606,7 @@ Deno.test({
             replace: true,
           });
           assertEquals(res.status, 200);
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertEquals(chapter, prefix + "潤飾後的散文。" + "\n");
         } finally {
           globalThis.fetch = originalFetch;
@@ -662,7 +665,7 @@ Deno.test({
             replace: true,
           });
           assertEquals(res.status, 200);
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertEquals(chapter, "潤飾結果。" + "\n");
         } finally {
           globalThis.fetch = originalFetch;
@@ -690,7 +693,7 @@ Deno.test({
             replace: true,
           });
           assertEquals(res.status, 200);
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           // No preserved prefix → exactly the trimmed LLM output.
           assertEquals(chapter, "潤飾結果。" + "\n");
           assertEquals(chapter.includes("<user_message>"), false);
@@ -751,7 +754,7 @@ Deno.test({
             replace: true,
           });
           assertEquals(res.status, 200);
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertEquals(chapter, prefix + "改寫後。" + "\n");
         } finally {
           globalThis.fetch = originalFetch;
@@ -780,7 +783,7 @@ Deno.test({
             replace: true,
           });
           assertEquals(res.status, 200);
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           // <user_message> is not at byte 0 → not preserved.
           assertEquals(chapter, "潤飾結果。" + "\n");
           assertEquals(chapter.includes("<user_message>"), false);
@@ -810,7 +813,7 @@ Deno.test({
             replace: true,
           });
           assertEquals(res.status, 200);
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertEquals(chapter, prefix + "\n");
         } finally {
           globalThis.fetch = originalFetch;
@@ -838,7 +841,7 @@ Deno.test({
             replace: true,
           });
           assertEquals(res.status, 200);
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertTrue(
             chapter.startsWith(prefix),
             "Chapter should begin with the preserved <user_message> block",
@@ -872,7 +875,7 @@ Deno.test({
             replace: true,
           });
           assertEquals(res.status, 200);
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           // Exactly one leading block (the preserved original), model's dropped.
           assertEquals(chapter, prefix + "潤飾後。" + "\n");
           assertEquals((chapter.match(/<user_message>/g) ?? []).length, 1);
@@ -915,7 +918,7 @@ Deno.test({
             replace: true,
           });
           assertTrue(res.status >= 400, "Expected an error status");
-          const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertEquals(chapter, original);
         } finally {
           globalThis.fetch = originalFetch;
@@ -930,7 +933,7 @@ Deno.test({
 // Error helper shape tests (pure functions — no I/O needed)
 // ===========================================================================
 
-Deno.test("pluginActionProblems.invalidReplaceCombo returns correct RFC 9457 shape", () => {
+test("pluginActionProblems.invalidReplaceCombo returns correct RFC 9457 shape", () => {
   const problem = pluginActionProblems.invalidReplaceCombo();
   assertEquals(problem.type, "plugin-action:invalid-replace-combo");
   assertEquals(problem.title, "Bad Request");
@@ -939,13 +942,13 @@ Deno.test("pluginActionProblems.invalidReplaceCombo returns correct RFC 9457 sha
   assertTrue(problem.detail.length > 0);
 });
 
-Deno.test("pluginActionProblems.invalidReplaceCombo accepts custom detail", () => {
+test("pluginActionProblems.invalidReplaceCombo accepts custom detail", () => {
   const problem = pluginActionProblems.invalidReplaceCombo("custom detail message");
   assertEquals(problem.type, "plugin-action:invalid-replace-combo");
   assertEquals(problem.detail, "custom detail message");
 });
 
-Deno.test("pluginActionProblems.noChapter returns correct RFC 9457 shape", () => {
+test("pluginActionProblems.noChapter returns correct RFC 9457 shape", () => {
   const problem = pluginActionProblems.noChapter();
   assertEquals(problem.type, "plugin-action:no-chapter");
   assertEquals(problem.title, "Bad Request");
@@ -954,13 +957,13 @@ Deno.test("pluginActionProblems.noChapter returns correct RFC 9457 shape", () =>
   assertTrue(problem.detail.length > 0);
 });
 
-Deno.test("pluginActionProblems.noChapter accepts custom detail", () => {
+test("pluginActionProblems.noChapter accepts custom detail", () => {
   const problem = pluginActionProblems.noChapter("No chapters found in story");
   assertEquals(problem.type, "plugin-action:no-chapter");
   assertEquals(problem.detail, "No chapters found in story");
 });
 
-Deno.test("pluginActionProblems.extraVariablesCollision returns correct RFC 9457 shape", () => {
+test("pluginActionProblems.extraVariablesCollision returns correct RFC 9457 shape", () => {
   const problem = pluginActionProblems.extraVariablesCollision();
   assertEquals(problem.type, "plugin-action:extra-variables-collision");
   assertEquals(problem.title, "Bad Request");
@@ -972,9 +975,10 @@ Deno.test("pluginActionProblems.extraVariablesCollision returns correct RFC 9457
 // Polish plugin manifest and instruction validation
 // ===========================================================================
 
-Deno.test("polish plugin.json is valid and has correct structure", async () => {
-  const content = await Deno.readTextFile(
-    join(Deno.cwd(), "plugins", "polish", "plugin.json"),
+test("polish plugin.json is valid and has correct structure", async () => {
+  const content = await fs.readFile(
+    join(process.cwd(), "plugins", "polish", "plugin.json"),
+    "utf8",
   );
   const manifest = JSON.parse(content);
 
@@ -991,9 +995,10 @@ Deno.test("polish plugin.json is valid and has correct structure", async () => {
   assertEquals(polishButton.visibleWhen, "last-chapter-backend");
 });
 
-Deno.test("polish-instruction.md does not contain SFW-violating content", async () => {
-  const content = await Deno.readTextFile(
-    join(Deno.cwd(), "plugins", "polish", "polish-instruction.md"),
+test("polish-instruction.md does not contain SFW-violating content", async () => {
+  const content = await fs.readFile(
+    join(process.cwd(), "plugins", "polish", "polish-instruction.md"),
+    "utf8",
   );
   const lower = content.toLowerCase();
 

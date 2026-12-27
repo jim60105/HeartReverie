@@ -6,8 +6,11 @@
 // preview, PUT save). Covers auth, listing shape, lint rules, preview
 // modes, PUT 403/422/400 paths, .bak rotation, and symlink rejection.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -49,16 +52,16 @@ async function makeRequest(
 }
 
 async function buildApp() {
-  const tmpDir = await Deno.makeTempDir({ prefix: "tpl-route-test-" });
-  const pluginsDir = await Deno.makeTempDir();
-  Deno.env.set("PASSPHRASE", "test-pass");
+  const tmpDir = await makeTempDir({ prefix: "tpl-route-test-" });
+  const pluginsDir = await makeTempDir();
+  process.env.PASSPHRASE = "test-pass";
   const safePath = createSafePath(tmpDir);
   const promptFile = join(tmpDir, "_prompts", "system.md");
-  await Deno.mkdir(join(tmpDir, "_prompts"), { recursive: true });
-  await Deno.writeTextFile(promptFile, "You are a writer.");
+  await fs.mkdir(join(tmpDir, "_prompts"), { recursive: true });
+  await fs.writeFile(promptFile, "You are a writer.");
 
   const hd = new HookDispatcher();
-  const pm = new PluginManager(pluginsDir, undefined, hd, await Deno.makeTempDir());
+  const pm = new PluginManager(pluginsDir, undefined, hd, await makeTempDir());
   await pm.init();
   const templateEngine = createTemplateEngine(pm);
 
@@ -97,7 +100,7 @@ async function buildApp() {
   return { app, tmpDir, pluginsDir, promptFile };
 }
 
-Deno.test({
+test({
   name: "templates routes",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -207,17 +210,17 @@ Deno.test({
           source: "Revision A",
         });
         assertEquals(res.status, 200);
-        assertEquals(await Deno.readTextFile(promptFile), "Revision A");
-        assertEquals(await Deno.readTextFile(promptFile + ".bak"), "You are a writer.");
+        assertEquals(await fs.readFile(promptFile, "utf8"), "Revision A");
+        assertEquals(await fs.readFile(promptFile + ".bak", "utf8"), "You are a writer.");
 
         const res2 = await makeRequest(app, "PUT", "/api/templates", {
           templatePath: "system.md",
           source: "Revision B",
         });
         assertEquals(res2.status, 200);
-        assertEquals(await Deno.readTextFile(promptFile), "Revision B");
+        assertEquals(await fs.readFile(promptFile, "utf8"), "Revision B");
         // .bak should now hold Revision A, with a timestamped older backup beside it
-        assertEquals(await Deno.readTextFile(promptFile + ".bak"), "Revision A");
+        assertEquals(await fs.readFile(promptFile + ".bak", "utf8"), "Revision A");
       });
 
       await t.step("PUT lore with .. → 400", async () => {
@@ -239,21 +242,21 @@ Deno.test({
       await t.step("PUT symlink target → 400", async () => {
         const realFile = join(tmpDir, "_prompts", "real.md");
         const link = join(tmpDir, "_prompts", "link.md");
-        await Deno.writeTextFile(realFile, "original");
+        await fs.writeFile(realFile, "original");
         try {
-          await Deno.remove(link);
+          await fs.rm(link);
         } catch { /* noop */ }
-        await Deno.symlink(realFile, link);
+        await fs.symlink(realFile, link);
         // The system.md path is fixed by config; instead, try to write a lore entry that we'll symlink.
         const loreDir = join(tmpDir, "_lore");
-        await Deno.mkdir(loreDir, { recursive: true });
+        await fs.mkdir(loreDir, { recursive: true });
         const realLore = join(loreDir, "real.md");
         const linkLore = join(loreDir, "link.md");
-        await Deno.writeTextFile(realLore, "orig");
+        await fs.writeFile(realLore, "orig");
         try {
-          await Deno.remove(linkLore);
+          await fs.rm(linkLore);
         } catch { /* noop */ }
-        await Deno.symlink(realLore, linkLore);
+        await fs.symlink(realLore, linkLore);
 
         const res = await makeRequest(app, "PUT", "/api/templates", {
           templatePath: "lore:global:link.md",
@@ -322,7 +325,7 @@ Deno.test({
         assert(diags.some((d) => d.ruleId === "vento.unknown-variable"));
       });
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert as assertTrue, assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, makeTempDirSync, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -41,43 +44,43 @@ interface Scenario {
 }
 
 async function makeScenario(opts: ScenarioOpts = {}): Promise<Scenario> {
-  const tmpDir = await Deno.makeTempDir({ prefix: "plugin-action-cov-" });
+  const tmpDir = await makeTempDir({ prefix: "plugin-action-cov-" });
   const pluginsRoot = join(tmpDir, "plugins");
   const playgroundDir = join(tmpDir, "play");
-  await Deno.mkdir(pluginsRoot, { recursive: true });
-  await Deno.mkdir(playgroundDir, { recursive: true });
+  await fs.mkdir(pluginsRoot, { recursive: true });
+  await fs.mkdir(playgroundDir, { recursive: true });
 
   const storyDir = join(playgroundDir, "s1", "n1");
-  await Deno.mkdir(storyDir, { recursive: true });
+  await fs.mkdir(storyDir, { recursive: true });
   if (opts.chapterContent !== null) {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(storyDir, "001.md"),
       opts.chapterContent ?? "Existing chapter content.\n",
     );
   }
   if (opts.storyConfig !== undefined) {
-    await Deno.writeTextFile(join(storyDir, "_config.json"), opts.storyConfig);
+    await fs.writeFile(join(storyDir, "_config.json"), opts.storyConfig);
   }
 
   const pluginDir = join(pluginsRoot, "tester");
-  await Deno.mkdir(join(pluginDir, "prompts"), { recursive: true });
-  await Deno.writeTextFile(
+  await fs.mkdir(join(pluginDir, "prompts"), { recursive: true });
+  await fs.writeFile(
     join(pluginDir, "plugin.json"),
     JSON.stringify({ name: "tester", displayName: "tester", version: "1.0.0" }),
   );
-  await Deno.writeTextFile(
+  await fs.writeFile(
     join(pluginDir, "prompts", "summary.md"),
     opts.promptContent ?? '{{ message "user" }}\nSummarise.\n{{ /message }}',
   );
 
-  // Capture original env values so cleanup() restores them — no Deno.env.set
+  // Capture original env values so cleanup() restores them — no process.env change
   // may leak past a thrown assertion.
   const previousEnv: Record<string, string | undefined> = {
-    PASSPHRASE: Deno.env.get("PASSPHRASE"),
-    LLM_API_KEY: Deno.env.get("LLM_API_KEY"),
+    PASSPHRASE: process.env.PASSPHRASE,
+    LLM_API_KEY: process.env.LLM_API_KEY,
   };
-  Deno.env.set("PASSPHRASE", "test-pass");
-  Deno.env.set("LLM_API_KEY", "test-key");
+  process.env.PASSPHRASE = "test-pass";
+  process.env.LLM_API_KEY = "test-key";
 
   const safePath = createSafePath(playgroundDir);
   const config: AppConfig = {
@@ -104,7 +107,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<Scenario> {
     },
   } as unknown as AppConfig;
 
-  await Deno.writeTextFile(
+  await fs.writeFile(
     join(tmpDir, "system.md"),
     '{{ message "user" }}\nSystem.\n{{ /message }}',
   );
@@ -114,7 +117,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<Scenario> {
     pluginsRoot,
     undefined,
     hookDispatcher,
-    Deno.makeTempDirSync(),
+    makeTempDirSync(),
   );
   await pluginManager.init();
 
@@ -147,13 +150,13 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<Scenario> {
 
   const cleanup = async () => {
     try {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     } catch {
       // best-effort
     }
     for (const [k, v] of Object.entries(previousEnv)) {
-      if (v === undefined) Deno.env.delete(k);
-      else Deno.env.set(k, v);
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
     }
   };
 
@@ -240,7 +243,7 @@ async function callRoute(
   return { status: res.status, body: parsed };
 }
 
-Deno.test({
+test({
   name: "plugin-action route — extra coverage",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -328,13 +331,13 @@ Deno.test({
       async () => {
         const { app, pluginDir, cleanup } = await makeScenario();
         try {
-          await Deno.mkdir(join(pluginDir, "prompts", "subdir"), {
+          await fs.mkdir(join(pluginDir, "prompts", "subdir"), {
             recursive: true,
           });
           // Subdir exists, ends with .md so passes the extension check, then
           // resolvePromptPath stat detects it's not a regular file.
           const dirAsMd = join(pluginDir, "prompts", "actually-a-dir.md");
-          await Deno.mkdir(dirAsMd, { recursive: true });
+          await fs.mkdir(dirAsMd, { recursive: true });
           const res = await callRoute(app, "tester", {
             series: "s1",
             name: "n1",
@@ -379,7 +382,7 @@ Deno.test({
       async () => {
         const { app, pluginDir, cleanup } = await makeScenario();
         try {
-          await Deno.remove(pluginDir, { recursive: true });
+          await fs.rm(pluginDir, { recursive: true });
           const res = await callRoute(app, "tester", {
             series: "s1",
             name: "n1",
@@ -478,7 +481,7 @@ Deno.test({
       // upstream request carries no Authorization header.
       {
         const { app, cleanup } = await makeScenario();
-        const previous = Deno.env.get("LLM_API_KEY");
+        const previous = process.env.LLM_API_KEY;
         const origFetch = globalThis.fetch;
         let authSeen = false;
         let sawFetch = false;
@@ -507,7 +510,7 @@ Deno.test({
           return origFetch(url, opts);
         };
         try {
-          Deno.env.delete("LLM_API_KEY");
+          delete process.env.LLM_API_KEY;
           const res = await callRoute(app, "tester", {
             series: "s1",
             name: "n1",
@@ -519,7 +522,7 @@ Deno.test({
           assertTrue(!authSeen, "Authorization header must be omitted when LLM_API_KEY is unset");
         } finally {
           globalThis.fetch = origFetch;
-          if (previous !== undefined) Deno.env.set("LLM_API_KEY", previous);
+          if (previous !== undefined) process.env.LLM_API_KEY = previous;
           await cleanup();
         }
       }
@@ -552,7 +555,7 @@ Deno.test({
           }
           return origFetch(url, opts);
         };
-        Deno.env.set("LLM_API_KEY", "");
+        process.env.LLM_API_KEY = "";
         try {
           const res = await callRoute(app, "tester", {
             series: "s1",
@@ -564,7 +567,7 @@ Deno.test({
           assertTrue(!authSeen, "Authorization header must be omitted when LLM_API_KEY is empty");
         } finally {
           globalThis.fetch = origFetch;
-          Deno.env.set("LLM_API_KEY", "test-key");
+          process.env.LLM_API_KEY = "test-key";
           await cleanup();
         }
       }
@@ -840,9 +843,9 @@ Deno.test({
       async () => {
         const { app, cleanup, tmpDir } = await makeScenario();
         try {
-          // Replace the dir at play/s1/n2 with a plain file so stat.isDirectory
+          // Replace the dir at play/s1/n2 with a plain file so stat.isDirectory()
           // is false for that path.
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(tmpDir, "play", "s1", "n2"),
             "not a dir",
           );
@@ -938,12 +941,12 @@ Deno.test({
       async () => {
         const { deps, cleanup, tmpDir } = await makeScenario();
         try {
-          // Replace _config.json with a directory so Deno.readTextFile throws
+          // Replace _config.json with a directory so fs.readFile throws
           // an IsADirectory error — neither NotFound (treated as missing) nor
           // StoryConfigValidationError (which would map to 422). The route's
           // generic catch must surface this as 500.
           const cfgPath = join(tmpDir, "play", "s1", "n1", "_config.json");
-          await Deno.mkdir(cfgPath, { recursive: true });
+          await fs.mkdir(cfgPath, { recursive: true });
           const outcome = await runPluginActionWithDeps(
             {
               pluginName: "tester",

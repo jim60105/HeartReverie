@@ -14,9 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -49,31 +51,31 @@ async function makeRequest(
   return { status: res.status, body: parsed, headers: Object.fromEntries(res.headers) };
 }
 
-Deno.test({
+test({
   name: "stories routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "stories-test-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "stories-test-" });
+    process.env.PASSPHRASE = "test-pass";
 
     // Create test directory structure
-    await Deno.mkdir(join(tmpDir, "fantasy"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "scifi", "story1"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "scifi", "_lore"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, ".hidden"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "_lore"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "_prompts"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "lost+found"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "$RECYCLE.BIN"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "System Volume Information"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, ".Spotlight-V100"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, ".Trashes"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, ".fseventsd"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "scifi", "lost+found"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "scifi", "$RECYCLE.BIN"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "scifi", "System Volume Information"), { recursive: true });
-    await Deno.mkdir(join(tmpDir, "scifi", ".Trashes"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "fantasy"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "scifi", "story1"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "scifi", "_lore"), { recursive: true });
+    await fs.mkdir(join(tmpDir, ".hidden"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "_lore"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "_prompts"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "lost+found"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "$RECYCLE.BIN"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "System Volume Information"), { recursive: true });
+    await fs.mkdir(join(tmpDir, ".Spotlight-V100"), { recursive: true });
+    await fs.mkdir(join(tmpDir, ".Trashes"), { recursive: true });
+    await fs.mkdir(join(tmpDir, ".fseventsd"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "scifi", "lost+found"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "scifi", "$RECYCLE.BIN"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "scifi", "System Volume Information"), { recursive: true });
+    await fs.mkdir(join(tmpDir, "scifi", ".Trashes"), { recursive: true });
 
     const safePath = createSafePath(tmpDir);
     const app = createApp({
@@ -181,7 +183,7 @@ Deno.test({
         },
       );
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

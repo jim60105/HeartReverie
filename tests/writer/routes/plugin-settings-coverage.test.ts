@@ -13,10 +13,13 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
 import { Hono } from "@hono/hono";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { registerPluginSettingsRoutes } from "../../../writer/routes/plugin-settings.ts";
@@ -32,12 +35,12 @@ async function setupApp(
   pluginsDir: string;
   playgroundDir: string;
 }> {
-  const root = await Deno.makeTempDir({ prefix: `ps-cov-${name}-` });
+  const root = await makeTempDir({ prefix: `ps-cov-${name}-` });
   const pluginsDir = join(root, "plugins");
   const playgroundDir = join(root, "playground");
-  await Deno.mkdir(join(pluginsDir, name), { recursive: true });
-  await Deno.mkdir(playgroundDir, { recursive: true });
-  await Deno.writeTextFile(
+  await fs.mkdir(join(pluginsDir, name), { recursive: true });
+  await fs.mkdir(playgroundDir, { recursive: true });
+  await fs.writeFile(
     join(pluginsDir, name, "plugin.json"),
     JSON.stringify({
       name,
@@ -47,10 +50,10 @@ async function setupApp(
     }),
   );
   const configDir = join(playgroundDir, "_plugins", name);
-  await Deno.mkdir(configDir, { recursive: true });
+  await fs.mkdir(configDir, { recursive: true });
   const configPath = join(configDir, "config.json");
   if (initialConfig) {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       configPath,
       JSON.stringify(initialConfig, null, 2) + "\n",
     );
@@ -69,11 +72,11 @@ async function setupApp(
 
 /** Setup an app with NO plugin registered (for unknown-plugin tests). */
 async function setupEmptyApp(): Promise<Hono> {
-  const root = await Deno.makeTempDir({ prefix: "ps-cov-empty-" });
+  const root = await makeTempDir({ prefix: "ps-cov-empty-" });
   const pluginsDir = join(root, "plugins");
   const playgroundDir = join(root, "playground");
-  await Deno.mkdir(pluginsDir, { recursive: true });
-  await Deno.mkdir(playgroundDir, { recursive: true });
+  await fs.mkdir(pluginsDir, { recursive: true });
+  await fs.mkdir(playgroundDir, { recursive: true });
   const pm = new PluginManager(
     pluginsDir,
     undefined,
@@ -86,7 +89,7 @@ async function setupEmptyApp(): Promise<Hono> {
   return app;
 }
 
-Deno.test("plugin-settings coverage – unknown plugin 404s", async (t) => {
+test("plugin-settings coverage – unknown plugin 404s", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -155,7 +158,7 @@ Deno.test("plugin-settings coverage – unknown plugin 404s", async (t) => {
   }
 });
 
-Deno.test("plugin-settings coverage – malformed JSON body → 400", async (t) => {
+test("plugin-settings coverage – malformed JSON body → 400", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -266,7 +269,7 @@ Deno.test("plugin-settings coverage – malformed JSON body → 400", async (t) 
   }
 });
 
-Deno.test("plugin-settings coverage – GET /settings-schema happy path", async (t) => {
+test("plugin-settings coverage – GET /settings-schema happy path", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -299,7 +302,7 @@ Deno.test("plugin-settings coverage – GET /settings-schema happy path", async 
   }
 });
 
-Deno.test("plugin-settings coverage – GET /settings with legacy warnings", async (t) => {
+test("plugin-settings coverage – GET /settings with legacy warnings", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -356,7 +359,7 @@ Deno.test("plugin-settings coverage – GET /settings with legacy warnings", asy
   }
 });
 
-Deno.test("plugin-settings coverage – PUT /settings success writes to disk", async (t) => {
+test("plugin-settings coverage – PUT /settings success writes to disk", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -386,7 +389,7 @@ Deno.test("plugin-settings coverage – PUT /settings success writes to disk", a
       assertEquals(body.errors, []);
       assert(Array.isArray(body.warnings));
 
-      const onDisk = JSON.parse(await Deno.readTextFile(configPath));
+      const onDisk = JSON.parse(await fs.readFile(configPath, "utf8"));
       assertEquals(onDisk.name, "new");
       assertEquals(onDisk.count, 42);
     });
@@ -397,7 +400,7 @@ Deno.test("plugin-settings coverage – PUT /settings success writes to disk", a
   }
 });
 
-Deno.test("plugin-settings coverage – POST /validate returns 200 for valid + invalid", async (t) => {
+test("plugin-settings coverage – POST /validate returns 200 for valid + invalid", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -446,15 +449,15 @@ Deno.test("plugin-settings coverage – POST /validate returns 200 for valid + i
   }
 });
 
-Deno.test("plugin-settings coverage – reader-only guard on settings-schema", async (t) => {
+test("plugin-settings coverage – reader-only guard on settings-schema", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
 
   try {
     await t.step("GET /settings-schema returns 404 in reader-only mode", async () => {
-      const prev = Deno.env.get("HEARTREVERIE_READER_ONLY");
-      Deno.env.set("HEARTREVERIE_READER_ONLY", "1");
+      const prev = process.env.HEARTREVERIE_READER_ONLY;
+      process.env.HEARTREVERIE_READER_ONLY = "1";
       try {
         const { app } = await setupApp(
           "ro-schema",
@@ -467,14 +470,14 @@ Deno.test("plugin-settings coverage – reader-only guard on settings-schema", a
         const body = await res.json();
         assert(body.detail.includes("reader mode"));
       } finally {
-        if (prev === undefined) Deno.env.delete("HEARTREVERIE_READER_ONLY");
-        else Deno.env.set("HEARTREVERIE_READER_ONLY", prev);
+        if (prev === undefined) delete process.env.HEARTREVERIE_READER_ONLY;
+        else process.env.HEARTREVERIE_READER_ONLY = prev;
       }
     });
 
     await t.step("GET /settings-schema accessible in writer mode", async () => {
-      const prev = Deno.env.get("HEARTREVERIE_READER_ONLY");
-      Deno.env.delete("HEARTREVERIE_READER_ONLY");
+      const prev = process.env.HEARTREVERIE_READER_ONLY;
+      delete process.env.HEARTREVERIE_READER_ONLY;
       try {
         const { app } = await setupApp(
           "wr-schema",
@@ -485,7 +488,7 @@ Deno.test("plugin-settings coverage – reader-only guard on settings-schema", a
         );
         assertEquals(res.status, 200);
       } finally {
-        if (prev !== undefined) Deno.env.set("HEARTREVERIE_READER_ONLY", prev);
+        if (prev !== undefined) process.env.HEARTREVERIE_READER_ONLY = prev;
       }
     });
   } finally {
@@ -495,7 +498,7 @@ Deno.test("plugin-settings coverage – reader-only guard on settings-schema", a
   }
 });
 
-Deno.test("plugin-settings coverage – schema-meta version mismatch returns null", async (t) => {
+test("plugin-settings coverage – schema-meta version mismatch returns null", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -527,7 +530,7 @@ Deno.test("plugin-settings coverage – schema-meta version mismatch returns nul
   }
 });
 
-Deno.test("plugin-settings coverage – PUT with empty body (no Content-Type)", async (t) => {
+test("plugin-settings coverage – PUT with empty body (no Content-Type)", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});

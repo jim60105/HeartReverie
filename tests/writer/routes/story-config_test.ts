@@ -14,9 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -81,16 +83,16 @@ function createTestApp(tmpDir: string): Hono {
   } as AppDeps);
 }
 
-Deno.test({
+test({
   name: "story-config routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "story-config-routes-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "story-config-routes-" });
+    process.env.PASSPHRASE = "test-pass";
 
     const storyDir = join(tmpDir, "series1", "story1");
-    await Deno.mkdir(storyDir, { recursive: true });
+    await fs.mkdir(storyDir, { recursive: true });
 
     const app = createTestApp(tmpDir);
 
@@ -161,7 +163,7 @@ Deno.test({
         "WHEN story path exists as file THEN GET returns 404 story not found",
         async () => {
           const filePath = join(tmpDir, "series1", "not-a-dir");
-          await Deno.writeTextFile(filePath, "x");
+          await fs.writeFile(filePath, "x");
           const res = await makeRequest(app, "GET", "/api/series1/not-a-dir/config");
           assertEquals(res.status, 404);
         },
@@ -216,13 +218,13 @@ Deno.test({
       await t.step(
         "WHEN _config.json contains malformed JSON THEN GET returns 422 validation error",
         async () => {
-          await Deno.writeTextFile(join(storyDir, "_config.json"), "{ not-valid-json");
+          await fs.writeFile(join(storyDir, "_config.json"), "{ not-valid-json");
           try {
             const res = await makeRequest(app, "GET", "/api/series1/story1/config");
             assertEquals(res.status, 422);
             assertEquals(res.body?.title, "Unprocessable Entity");
           } finally {
-            await Deno.remove(join(storyDir, "_config.json"));
+            await fs.rm(join(storyDir, "_config.json"));
           }
         },
       );
@@ -286,7 +288,7 @@ Deno.test({
       await t.step(
         "WHEN readStoryLlmConfig throws generic error THEN GET returns 500 internal error",
         async () => {
-          await Deno.writeTextFile(join(storyDir, "_config.json"), "{}");
+          await fs.writeFile(join(storyDir, "_config.json"), "{}");
           const readStub = stub(fs, "readFile", () => {
             throw new Error("read failed");
           });
@@ -296,7 +298,7 @@ Deno.test({
             assertEquals(res.body?.detail, "Failed to read story config");
           } finally {
             readStub.restore();
-            await Deno.remove(join(storyDir, "_config.json")).catch(() => {});
+            await fs.rm(join(storyDir, "_config.json")).catch(() => {});
           }
         },
       );
@@ -351,8 +353,8 @@ Deno.test({
         assertEquals(res.body, {});
       });
     } finally {
-      Deno.env.delete("PASSPHRASE");
-      await Deno.remove(tmpDir, { recursive: true });
+      delete process.env.PASSPHRASE;
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });
