@@ -5,14 +5,16 @@
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, makeTempDirSync, test } from "../../_support/harness.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
-Deno.test("PluginManager.getStripTagDeclarations", async (t) => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "pm-strip-decl-" });
+test("PluginManager.getStripTagDeclarations", async (t) => {
+  const tmpDir = await makeTempDir({ prefix: "pm-strip-decl-" });
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -21,8 +23,8 @@ Deno.test("PluginManager.getStripTagDeclarations", async (t) => {
     await t.step("reports plugin → tags mapping with prompt+display scope", async () => {
       const pluginDir = join(tmpDir, "both");
       const pDir = join(pluginDir, "both-plugin");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
         join(pDir, "plugin.json"),
         JSON.stringify({
           name: "both-plugin",
@@ -33,7 +35,7 @@ Deno.test("PluginManager.getStripTagDeclarations", async (t) => {
         }),
       );
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+      const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
       await pm.init();
       const decls = pm.getStripTagDeclarations();
       const entry = decls.find((d) => d.plugin === "both-plugin");
@@ -44,8 +46,8 @@ Deno.test("PluginManager.getStripTagDeclarations", async (t) => {
     await t.step("reports prompt-only scope correctly", async () => {
       const pluginDir = join(tmpDir, "prompt-only");
       const pDir = join(pluginDir, "p-plugin");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
         join(pDir, "plugin.json"),
         JSON.stringify({
           name: "p-plugin",
@@ -55,7 +57,7 @@ Deno.test("PluginManager.getStripTagDeclarations", async (t) => {
         }),
       );
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+      const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
       await pm.init();
       const entry = pm.getStripTagDeclarations().find((d) => d.plugin === "p-plugin");
       assertEquals(entry?.scope, "prompt");
@@ -65,13 +67,13 @@ Deno.test("PluginManager.getStripTagDeclarations", async (t) => {
     await t.step("omits plugins with no strip tags", async () => {
       const pluginDir = join(tmpDir, "none");
       const pDir = join(pluginDir, "n-plugin");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
         join(pDir, "plugin.json"),
         JSON.stringify({ name: "n-plugin", displayName: "n-plugin", version: "1.0.0" }),
       );
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+      const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
       await pm.init();
       assertEquals(pm.getStripTagDeclarations().length, 0);
     });
@@ -79,6 +81,6 @@ Deno.test("PluginManager.getStripTagDeclarations", async (t) => {
     logStub.restore();
     warnStub.restore();
     errorStub.restore();
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });

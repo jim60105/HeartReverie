@@ -26,8 +26,11 @@
  *    tagless append and the tagged append still carries the tag string.
  */
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { streamLlmAndPersist } from "../../../writer/lib/chat-shared.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import type { AppConfig, LlmConfig, PostResponsePayload } from "../../../writer/types.ts";
@@ -119,24 +122,24 @@ function captureNextPostResponse(hd: HookDispatcher): { current: PostResponsePay
   return captured;
 }
 
-Deno.test({
+test({
   name: "tagless plugin-action append — finalisation",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const previousKey = Deno.env.get("LLM_API_KEY");
-    Deno.env.set("LLM_API_KEY", "k");
+    const previousKey = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "k";
     try {
       // ───────────────────────────────────────────────────────────
       await t.step(
         "4.1 tagless append writes exactly \\n{trimmed}\\n with no wrapper; appendedTag=null",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "tagless-append-" });
+          const tmpDir = await makeTempDir({ prefix: "tagless-append-" });
           try {
             const dir = join(tmpDir, "s1", "n1");
-            await Deno.mkdir(dir, { recursive: true });
+            await fs.mkdir(dir, { recursive: true });
             const existing = "existing chapter body\n";
-            await Deno.writeTextFile(join(dir, "001.md"), existing);
+            await fs.writeFile(join(dir, "001.md"), existing);
 
             // Model output: two <image> blocks interleaved with prose, with
             // leading/trailing whitespace that trim() must remove.
@@ -170,7 +173,7 @@ Deno.test({
 
             // Exact appended delta: one leading newline, trimmed body verbatim,
             // one trailing newline. NO wrapper element added.
-            const after = await Deno.readTextFile(join(dir, "001.md"));
+            const after = await fs.readFile(join(dir, "001.md"), "utf8");
             const expectedDelta = `\n${aiBody.trim()}\n`;
             assertEquals(after, existing + expectedDelta);
             // No synthetic wrapper element was introduced around the payload.
@@ -191,7 +194,7 @@ Deno.test({
             assertStrictEquals(p!.appendedTag, null);
             assertEquals(p!.content, after);
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
@@ -200,12 +203,12 @@ Deno.test({
       await t.step(
         "4.2 tagless append does NOT strip a single leading/trailing <image> block",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "tagless-noStrip-" });
+          const tmpDir = await makeTempDir({ prefix: "tagless-noStrip-" });
           try {
             const dir = join(tmpDir, "s1", "n1");
-            await Deno.mkdir(dir, { recursive: true });
+            await fs.mkdir(dir, { recursive: true });
             const existing = "seed\n";
-            await Deno.writeTextFile(join(dir, "001.md"), existing);
+            await fs.writeFile(join(dir, "001.md"), existing);
 
             // A single well-formed <image> block: the tagged path would strip
             // an outer wrapper, but the tagless path must NOT.
@@ -236,12 +239,12 @@ Deno.test({
               restore();
             }
 
-            const after = await Deno.readTextFile(join(dir, "001.md"));
+            const after = await fs.readFile(join(dir, "001.md"), "utf8");
             // The <image> tags are NOT stripped — block preserved verbatim.
             assertEquals(after, existing + `\n${aiBody}\n`);
             assert(after.includes("<image>solo block</image>"));
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
@@ -250,12 +253,12 @@ Deno.test({
       await t.step(
         'tagless append with empty model output appends "\\n\\n" and still reports appendedTag:null + chapterUpdated',
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "tagless-empty-" });
+          const tmpDir = await makeTempDir({ prefix: "tagless-empty-" });
           try {
             const dir = join(tmpDir, "s1", "n1");
-            await Deno.mkdir(dir, { recursive: true });
+            await fs.mkdir(dir, { recursive: true });
             const existing = "seed\n";
-            await Deno.writeTextFile(join(dir, "001.md"), existing);
+            await fs.writeFile(join(dir, "001.md"), existing);
 
             // Whitespace-only model output → trim() yields "".
             const hd = new HookDispatcher();
@@ -283,7 +286,7 @@ Deno.test({
               restore();
             }
 
-            const after = await Deno.readTextFile(join(dir, "001.md"));
+            const after = await fs.readFile(join(dir, "001.md"), "utf8");
             // Matches the tagged-append empty-output behavior: the wrapper
             // template collapses to "\n\n" around an empty body. No <null>.
             assertEquals(after, existing + "\n\n");
@@ -291,7 +294,7 @@ Deno.test({
             assert(p);
             assertStrictEquals(p!.appendedTag, null);
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
@@ -300,11 +303,11 @@ Deno.test({
       await t.step(
         "4.6 tagged append still reports the tag string (widened type carries both)",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "tagged-append-" });
+          const tmpDir = await makeTempDir({ prefix: "tagged-append-" });
           try {
             const dir = join(tmpDir, "s1", "n1");
-            await Deno.mkdir(dir, { recursive: true });
-            await Deno.writeTextFile(join(dir, "001.md"), "existing\n");
+            await fs.mkdir(dir, { recursive: true });
+            await fs.writeFile(join(dir, "001.md"), "existing\n");
 
             const hd = new HookDispatcher();
             const cap = captureNextPostResponse(hd);
@@ -331,20 +334,20 @@ Deno.test({
               restore();
             }
 
-            const after = await Deno.readTextFile(join(dir, "001.md"));
+            const after = await fs.readFile(join(dir, "001.md"), "utf8");
             assert(after.includes("<UpdateVariable>"));
             assert(after.includes("</UpdateVariable>"));
             const p = cap.current;
             assert(p);
             assertEquals(p!.appendedTag, "UpdateVariable");
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
     } finally {
-      if (previousKey !== undefined) Deno.env.set("LLM_API_KEY", previousKey);
-      else Deno.env.delete("LLM_API_KEY");
+      if (previousKey !== undefined) process.env.LLM_API_KEY = previousKey;
+      else delete process.env.LLM_API_KEY;
     }
   },
 });

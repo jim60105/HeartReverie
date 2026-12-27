@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import {
   applyInsertions,
   parseInsertEnvelope,
@@ -22,7 +23,7 @@ import {
 import { splitChapterParagraphs } from "../../../writer/lib/chapter-paragraphs.ts";
 import { ChatError } from "../../../writer/lib/chat-types.ts";
 
-Deno.test("parseInsertEnvelope", async (t) => {
+test("parseInsertEnvelope", async (t) => {
   await t.step("parses a well-formed envelope", () => {
     const entries = parseInsertEnvelope(
       '{"insertions":[{"insertAfterParagraph":2,"text":"<image>x</image>"}]}',
@@ -99,7 +100,7 @@ Deno.test("parseInsertEnvelope", async (t) => {
   });
 });
 
-Deno.test("resolveInsertions + applyInsertions", async (t) => {
+test("resolveInsertions + applyInsertions", async (t) => {
   const raw = "甲。\n\n乙。\n\n丙。\n\n丁。";
   const paras = splitChapterParagraphs(raw, null);
 

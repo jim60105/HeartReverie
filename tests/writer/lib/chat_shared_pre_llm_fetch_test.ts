@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { executeChat } from "../../../writer/lib/chat-shared.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
@@ -109,7 +112,7 @@ interface RunOptions {
 async function runChat(tmpDir: string, opts: RunOptions) {
   const series = opts.series ?? "s1";
   const name = opts.name ?? "n1";
-  await Deno.mkdir(join(tmpDir, series, name), { recursive: true });
+  await fs.mkdir(join(tmpDir, series, name), { recursive: true });
   const restore = mockFetchCapture(opts.captured);
   try {
     return await executeChat({
@@ -139,15 +142,15 @@ async function runChat(tmpDir: string, opts: RunOptions) {
   }
 }
 
-Deno.test({
+test({
   name: "pre-llm-fetch hook — chat-shared",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("LLM_API_KEY", "test-key");
+    process.env.LLM_API_KEY = "test-key";
 
     await t.step("6.1 dispatch fires exactly once before fetch with expected payload", async () => {
-      const tmp = await Deno.makeTempDir({ prefix: "pre-llm-1-" });
+      const tmp = await makeTempDir({ prefix: "pre-llm-1-" });
       try {
         let calls = 0;
         let payload: Record<string, unknown> | undefined;
@@ -174,12 +177,12 @@ Deno.test({
         assertEquals(typeof payload!.requestMetadata, "object");
         assert((payload!.requestMetadata as Record<string, unknown>).stream === true);
       } finally {
-        await Deno.remove(tmp, { recursive: true });
+        await fs.rm(tmp, { recursive: true });
       }
     });
 
     await t.step("6.2 mutating payload.messages does NOT affect bytes posted", async () => {
-      const tmp = await Deno.makeTempDir({ prefix: "pre-llm-2-" });
+      const tmp = await makeTempDir({ prefix: "pre-llm-2-" });
       try {
         const hd = new HookDispatcher();
         hd.register("pre-llm-fetch", (ctx) => {
@@ -198,12 +201,12 @@ Deno.test({
         assertEquals(sent.length, 1);
         assertEquals(sent[0]!.content, "untouched");
       } finally {
-        await Deno.remove(tmp, { recursive: true });
+        await fs.rm(tmp, { recursive: true });
       }
     });
 
     await t.step("6.3 requestMetadata is frozen", async () => {
-      const tmp = await Deno.makeTempDir({ prefix: "pre-llm-3-" });
+      const tmp = await makeTempDir({ prefix: "pre-llm-3-" });
       try {
         let threw = false;
         const hd = new HookDispatcher();
@@ -223,14 +226,14 @@ Deno.test({
         // Smoke check that freeze was applied (whether throw observed or not).
         assert(threw || captured[0]!.body.model === "test-model");
       } finally {
-        await Deno.remove(tmp, { recursive: true });
+        await fs.rm(tmp, { recursive: true });
       }
     });
 
     await t.step(
       "6.4 correlationId matches between prompt-assembly and pre-llm-fetch",
       async () => {
-        const tmp = await Deno.makeTempDir({ prefix: "pre-llm-4-" });
+        const tmp = await makeTempDir({ prefix: "pre-llm-4-" });
         try {
           const hd = new HookDispatcher();
           let preLlmCid: string | undefined;
@@ -249,13 +252,13 @@ Deno.test({
           assert(preLlmCid, "pre-llm-fetch should observe correlationId");
           assertStrictEquals(preLlmCid, promptCidCap.value);
         } finally {
-          await Deno.remove(tmp, { recursive: true });
+          await fs.rm(tmp, { recursive: true });
         }
       },
     );
 
     await t.step("6.5 handler error does NOT block fetch (errors absorbed)", async () => {
-      const tmp = await Deno.makeTempDir({ prefix: "pre-llm-5-" });
+      const tmp = await makeTempDir({ prefix: "pre-llm-5-" });
       try {
         const hd = new HookDispatcher();
         hd.register("pre-llm-fetch", () => {
@@ -267,12 +270,12 @@ Deno.test({
         assertEquals(captured.length, 1);
         assertEquals(result.content, "hi");
       } finally {
-        await Deno.remove(tmp, { recursive: true });
+        await fs.rm(tmp, { recursive: true });
       }
     });
 
     await t.step("6.6 no handler registered = zero observable dispatch overhead", async () => {
-      const tmp = await Deno.makeTempDir({ prefix: "pre-llm-6-" });
+      const tmp = await makeTempDir({ prefix: "pre-llm-6-" });
       try {
         const hd = new HookDispatcher();
         const captured: CapturedFetch[] = [];
@@ -280,14 +283,14 @@ Deno.test({
         assertEquals(captured.length, 1);
         assertEquals(result.content, "hi");
       } finally {
-        await Deno.remove(tmp, { recursive: true });
+        await fs.rm(tmp, { recursive: true });
       }
     });
 
     await t.step(
       "BLOCKING-1: payload is deep-frozen — nested mutation throws (strict)",
       async () => {
-        const tmp = await Deno.makeTempDir({ prefix: "pre-llm-blocking1-" });
+        const tmp = await makeTempDir({ prefix: "pre-llm-blocking1-" });
         try {
           const hd = new HookDispatcher();
           let nestedMessageThrow = false;
@@ -298,7 +301,7 @@ Deno.test({
           hd.register("pre-llm-fetch", (ctx) => {
             observedMessages = ctx.messages as Array<{ role: string; content: string }>;
             observedMetadata = ctx.requestMetadata as Record<string, unknown>;
-            // Strict-mode handler module (Deno test files are strict ESM by
+            // Strict-mode handler module (test files are strict ESM by
             // default) — assigning to a frozen nested property throws.
             try {
               (ctx.messages as Array<{ content: string }>)[0]!.content = "TAMPERED";
@@ -329,7 +332,7 @@ Deno.test({
           assertEquals(sent[0]!.content, "original-content");
           assertEquals(captured[0]!.body.model, "test-model");
         } finally {
-          await Deno.remove(tmp, { recursive: true });
+          await fs.rm(tmp, { recursive: true });
         }
       },
     );
@@ -337,7 +340,7 @@ Deno.test({
     await t.step(
       "BLOCKING-2: outer ctx fields (model, writeMode) are NOT frozen — reassignment does not throw",
       async () => {
-        const tmp = await Deno.makeTempDir({ prefix: "pre-llm-blocking2-" });
+        const tmp = await makeTempDir({ prefix: "pre-llm-blocking2-" });
         try {
           const hd = new HookDispatcher();
           let outerReassignThrew = false;
@@ -360,7 +363,7 @@ Deno.test({
           // And the upstream fetch must remain unchanged (engine uses requestBody).
           assertEquals(captured[0]!.body.model, "test-model");
         } finally {
-          await Deno.remove(tmp, { recursive: true });
+          await fs.rm(tmp, { recursive: true });
         }
       },
     );
@@ -368,7 +371,7 @@ Deno.test({
     await t.step(
       "BLOCKING-3: top-level reassignment of ctx.messages / ctx.requestMetadata must throw (non-writable)",
       async () => {
-        const tmp = await Deno.makeTempDir({ prefix: "pre-llm-blocking3-" });
+        const tmp = await makeTempDir({ prefix: "pre-llm-blocking3-" });
         try {
           const hd = new HookDispatcher();
           let messagesReplaceThrew = false;
@@ -410,13 +413,13 @@ Deno.test({
           assertEquals(obsMessages[0]!.content, "original-content");
           assertEquals((observedMetadata as { model: string }).model, "test-model");
         } finally {
-          await Deno.remove(tmp, { recursive: true });
+          await fs.rm(tmp, { recursive: true });
         }
       },
     );
 
     await t.step("QUALITY-6: dispatcher-level rejection does NOT block fetch", async () => {
-      const tmp = await Deno.makeTempDir({ prefix: "pre-llm-q6-" });
+      const tmp = await makeTempDir({ prefix: "pre-llm-q6-" });
       try {
         const hd = new HookDispatcher();
         // Force the dispatcher itself to reject (not a handler error — the
@@ -437,7 +440,7 @@ Deno.test({
         assertEquals(captured.length, 1);
         assertEquals(result.content, "hi");
       } finally {
-        await Deno.remove(tmp, { recursive: true });
+        await fs.rm(tmp, { recursive: true });
       }
     });
   },

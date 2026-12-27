@@ -5,9 +5,11 @@
 // that omits `displayName`, supplies a non-string value, or supplies a
 // value whose trim is empty.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert as assertTrue, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
@@ -38,8 +40,8 @@ async function writeManifest(
   manifest: unknown,
 ): Promise<string> {
   const pDir = join(parent, dirName);
-  await Deno.mkdir(pDir, { recursive: true });
-  await Deno.writeTextFile(
+  await fs.mkdir(pDir, { recursive: true });
+  await fs.writeFile(
     join(pDir, "plugin.json"),
     JSON.stringify(manifest),
   );
@@ -50,8 +52,8 @@ function warnIncludes(calls: WarnCall[], needle: string): boolean {
   return calls.some((c) => c.args.some((a) => typeof a === "string" && a.includes(needle)));
 }
 
-Deno.test("PluginManager: displayName manifest validation", async (t) => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "pm-display-" });
+test("PluginManager: displayName manifest validation", async (t) => {
+  const tmpDir = await makeTempDir({ prefix: "pm-display-" });
 
   await t.step("loads plugin when displayName is non-empty string", async () => {
     const w = captureWarn();
@@ -66,7 +68,7 @@ Deno.test("PluginManager: displayName manifest validation", async (t) => {
         pluginsDir,
         undefined,
         new HookDispatcher(),
-        await Deno.makeTempDir(),
+        await makeTempDir(),
       );
       await pm.init();
       const list = pm.getPlugins();
@@ -89,7 +91,7 @@ Deno.test("PluginManager: displayName manifest validation", async (t) => {
         pluginsDir,
         undefined,
         new HookDispatcher(),
-        await Deno.makeTempDir(),
+        await makeTempDir(),
       );
       await pm.init();
       assertEquals(pm.getPlugins().length, 0);
@@ -115,7 +117,7 @@ Deno.test("PluginManager: displayName manifest validation", async (t) => {
           pluginsDir,
           undefined,
           new HookDispatcher(),
-          await Deno.makeTempDir(),
+          await makeTempDir(),
         );
         await pm.init();
         assertEquals(pm.getPlugins().length, 0);
@@ -141,7 +143,7 @@ Deno.test("PluginManager: displayName manifest validation", async (t) => {
           pluginsDir,
           undefined,
           new HookDispatcher(),
-          await Deno.makeTempDir(),
+          await makeTempDir(),
         );
         await pm.init();
         assertEquals(pm.getPlugins().length, 0);

@@ -7,9 +7,11 @@
 // {{ include }}, {{ import }}) is removed entirely at PluginManager.init()
 // — no hooks, no settings, no parameters, no listing.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
 import { stub } from "@std/testing/mock";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 
@@ -19,8 +21,8 @@ async function writePlugin(
   fragmentSource: string,
 ) {
   const pDir = join(dir, name);
-  await Deno.mkdir(pDir, { recursive: true });
-  await Deno.writeTextFile(
+  await fs.mkdir(pDir, { recursive: true });
+  await fs.writeFile(
     join(pDir, "plugin.json"),
     JSON.stringify({
       name,
@@ -29,14 +31,14 @@ async function writePlugin(
       promptFragments: [{ file: "frag.md", variable: `${name}_frag` }],
     }),
   );
-  await Deno.writeTextFile(join(pDir, "frag.md"), fragmentSource);
+  await fs.writeFile(join(pDir, "frag.md"), fragmentSource);
 }
 
-Deno.test("plugin with {{> expr }} fragment is rejected and absent from manager", async () => {
+test("plugin with {{> expr }} fragment is rejected and absent from manager", async () => {
   const errorStub = stub(console, "error", () => {});
   const warnStub = stub(console, "warn", () => {});
   const infoStub = stub(console, "info", () => {});
-  const tmpDir = await Deno.makeTempDir();
+  const tmpDir = await makeTempDir();
   try {
     // Bad plugin: fragment with arbitrary-expression include syntax.
     await writePlugin(tmpDir, "evil-plugin", "{{> 1 + 1 }}");
@@ -44,7 +46,7 @@ Deno.test("plugin with {{> expr }} fragment is rejected and absent from manager"
     await writePlugin(tmpDir, "good-plugin", "Hello {{ user_input }}");
 
     const hd = new HookDispatcher();
-    const pm = new PluginManager(tmpDir, undefined, hd, await Deno.makeTempDir());
+    const pm = new PluginManager(tmpDir, undefined, hd, await makeTempDir());
     await pm.init();
 
     assertEquals(pm.hasPlugin("evil-plugin"), false);
@@ -70,62 +72,62 @@ Deno.test("plugin with {{> expr }} fragment is rejected and absent from manager"
     errorStub.restore();
     warnStub.restore();
     infoStub.restore();
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("plugin with {{ set }} fragment is rejected", async () => {
+test("plugin with {{ set }} fragment is rejected", async () => {
   const errorStub = stub(console, "error", () => {});
   const warnStub = stub(console, "warn", () => {});
   const infoStub = stub(console, "info", () => {});
-  const tmpDir = await Deno.makeTempDir();
+  const tmpDir = await makeTempDir();
   try {
     await writePlugin(tmpDir, "set-plugin", "{{ set foo = 'bar' }}{{ foo }}");
     const hd = new HookDispatcher();
-    const pm = new PluginManager(tmpDir, undefined, hd, await Deno.makeTempDir());
+    const pm = new PluginManager(tmpDir, undefined, hd, await makeTempDir());
     await pm.init();
     assertEquals(pm.hasPlugin("set-plugin"), false);
   } finally {
     errorStub.restore();
     warnStub.restore();
     infoStub.restore();
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("plugin with {{ include }} fragment is rejected", async () => {
+test("plugin with {{ include }} fragment is rejected", async () => {
   const errorStub = stub(console, "error", () => {});
   const warnStub = stub(console, "warn", () => {});
   const infoStub = stub(console, "info", () => {});
-  const tmpDir = await Deno.makeTempDir();
+  const tmpDir = await makeTempDir();
   try {
     await writePlugin(tmpDir, "incl-plugin", "{{ include 'other.md' }}");
     const hd = new HookDispatcher();
-    const pm = new PluginManager(tmpDir, undefined, hd, await Deno.makeTempDir());
+    const pm = new PluginManager(tmpDir, undefined, hd, await makeTempDir());
     await pm.init();
     assertEquals(pm.hasPlugin("incl-plugin"), false);
   } finally {
     errorStub.restore();
     warnStub.restore();
     infoStub.restore();
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("render-time on-disk edit with SSTI is skipped, plugin retained", async () => {
+test("render-time on-disk edit with SSTI is skipped, plugin retained", async () => {
   const errorStub = stub(console, "error", () => {});
   const warnStub = stub(console, "warn", () => {});
   const infoStub = stub(console, "info", () => {});
-  const tmpDir = await Deno.makeTempDir();
+  const tmpDir = await makeTempDir();
   try {
     await writePlugin(tmpDir, "edit-plugin", "Hello {{ user_input }}");
     const hd = new HookDispatcher();
-    const pm = new PluginManager(tmpDir, undefined, hd, await Deno.makeTempDir());
+    const pm = new PluginManager(tmpDir, undefined, hd, await makeTempDir());
     await pm.init();
     assertEquals(pm.hasPlugin("edit-plugin"), true);
 
     // Now corrupt the on-disk file with an SSTI payload.
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(tmpDir, "edit-plugin", "frag.md"),
       "{{> 1 + 1 }}",
     );
@@ -142,6 +144,6 @@ Deno.test("render-time on-disk edit with SSTI is skipped, plugin retained", asyn
     errorStub.restore();
     warnStub.restore();
     infoStub.restore();
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });

@@ -13,9 +13,12 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
+import { isNotFound } from "../../../writer/lib/errors.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
@@ -24,17 +27,11 @@ async function makePluginDirs(
   name: string,
   manifest: Record<string, unknown>,
 ): Promise<{ pluginsDir: string; playgroundDir: string }> {
-  const pluginsDir = await Deno.makeTempDir({
-    prefix: `pm-load-${name}-plugins-`,
-    dir: rootBase,
-  });
-  const playgroundDir = await Deno.makeTempDir({
-    prefix: `pm-load-${name}-pg-`,
-    dir: rootBase,
-  });
+  const pluginsDir = await fs.mkdtemp(join(rootBase, `pm-load-${name}-plugins-`));
+  const playgroundDir = await fs.mkdtemp(join(rootBase, `pm-load-${name}-pg-`));
   const pDir = join(pluginsDir, name);
-  await Deno.mkdir(pDir, { recursive: true });
-  await Deno.writeTextFile(
+  await fs.mkdir(pDir, { recursive: true });
+  await fs.writeFile(
     join(pDir, "plugin.json"),
     JSON.stringify({
       name,
@@ -46,8 +43,8 @@ async function makePluginDirs(
   return { pluginsDir, playgroundDir };
 }
 
-Deno.test("plugin-manager schema-load audit", async (t) => {
-  const tmpRoot = await Deno.makeTempDir({ prefix: "pm-schema-load-" });
+test("plugin-manager schema-load audit", async (t) => {
+  const tmpRoot = await makeTempDir({ prefix: "pm-schema-load-" });
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -331,24 +328,24 @@ Deno.test("plugin-manager schema-load audit", async (t) => {
     logStub.restore();
     warnStub.restore();
     errorStub.restore();
-    await Deno.remove(tmpRoot, { recursive: true }).catch(() => {});
+    await fs.rm(tmpRoot, { recursive: true }).catch(() => {});
   }
 });
 
-Deno.test("real HeartReverie_Plugins manifests load cleanly (task 12.2)", async () => {
+test("real HeartReverie_Plugins manifests load cleanly (task 12.2)", async () => {
   const pluginsDir = new URL("../../../../HeartReverie_Plugins", import.meta.url)
     .pathname;
 
   // Skip when sibling plugin repo is not present (e.g., standalone CI checkout).
   try {
-    const stat = await Deno.stat(pluginsDir);
-    assert(stat.isDirectory, `${pluginsDir} should be a directory`);
+    const stat = await fs.stat(pluginsDir);
+    assert(stat.isDirectory(), `${pluginsDir} should be a directory`);
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) return;
+    if (isNotFound(err)) return;
     throw err;
   }
 
-  const playgroundDir = await Deno.makeTempDir({ prefix: "pm-real-plugins-pg-" });
+  const playgroundDir = await makeTempDir({ prefix: "pm-real-plugins-pg-" });
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -363,11 +360,12 @@ Deno.test("real HeartReverie_Plugins manifests load cleanly (task 12.2)", async 
     await pm.init();
     // Enumerate every directory that ships a plugin.json with settingsSchema.
     const schemaBearing: string[] = [];
-    for await (const entry of Deno.readDir(pluginsDir)) {
-      if (!entry.isDirectory) continue;
+    for (const entry of await fs.readdir(pluginsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
       try {
-        const txt = await Deno.readTextFile(
+        const txt = await fs.readFile(
           join(pluginsDir, entry.name, "plugin.json"),
+          "utf8",
         );
         const m = JSON.parse(txt);
         if (m && m.settingsSchema) schemaBearing.push(m.name ?? entry.name);
@@ -386,6 +384,6 @@ Deno.test("real HeartReverie_Plugins manifests load cleanly (task 12.2)", async 
     logStub.restore();
     warnStub.restore();
     errorStub.restore();
-    await Deno.remove(playgroundDir, { recursive: true }).catch(() => {});
+    await fs.rm(playgroundDir, { recursive: true }).catch(() => {});
   }
 });

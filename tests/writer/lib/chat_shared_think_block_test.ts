@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals, assertRejects } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { ChatAbortError, ChatError, executeChat } from "../../../writer/lib/chat-shared.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
@@ -94,7 +97,7 @@ interface RunOpts {
 }
 
 async function runChat(tmpDir: string, opts: RunOpts) {
-  await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+  await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
   const restore = mockFetchFromChunks(opts.chunks);
   try {
     return await executeChat({
@@ -121,15 +124,15 @@ async function runChat(tmpDir: string, opts: RunOpts) {
   }
 }
 
-Deno.test({
+test({
   name: "reasoning think-block – chat-shared streaming",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("LLM_API_KEY", "test-key");
+    process.env.LLM_API_KEY = "test-key";
 
     await t.step("6.1.2 content-only stream is byte-identical to baseline", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "tb-content-only-" });
+      const tmpDir = await makeTempDir({ prefix: "tb-content-only-" });
       try {
         const result = await runChat(tmpDir, {
           chunks: [
@@ -139,17 +142,17 @@ Deno.test({
           ],
         });
         assertEquals(result.content, "Hello world");
-        const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(onDisk, "Hello world");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "6.1.3 reasoning then content: canonical byte order, content excludes <think>",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "tb-reason-then-content-" });
+        const tmpDir = await makeTempDir({ prefix: "tb-reason-then-content-" });
         try {
           const deltas: string[] = [];
           const result = await runChat(tmpDir, {
@@ -162,7 +165,7 @@ Deno.test({
               "data: [DONE]\n\n",
             ],
           });
-          const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+          const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
           assertEquals(onDisk, "<think>\nLet me think. Three rs.\n</think>\n\nThere are three rs.");
           // ChatResult.content excludes the <think> block (no preContent here since
           // user-message plugin is not registered in this test).
@@ -175,7 +178,7 @@ Deno.test({
           assertEquals(deltas[4], "There are ");
           assertEquals(deltas[5], "three rs.");
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
@@ -183,7 +186,7 @@ Deno.test({
     await t.step(
       "6.1.4 interleaved reasoning ↔ content emits multiple <think> blocks",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "tb-interleaved-" });
+        const tmpDir = await makeTempDir({ prefix: "tb-interleaved-" });
         try {
           await runChat(tmpDir, {
             chunks: [
@@ -194,16 +197,16 @@ Deno.test({
               "data: [DONE]\n\n",
             ],
           });
-          const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+          const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
           assertEquals(onDisk, "<think>\nA\n</think>\n\nX<think>\nB\n</think>\n\nY");
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
     await t.step("6.1.3b reasoning_content becomes a single reasoning block", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "tb-reasoning-content-" });
+      const tmpDir = await makeTempDir({ prefix: "tb-reasoning-content-" });
       try {
         const result = await runChat(tmpDir, {
           chunks: [
@@ -213,7 +216,7 @@ Deno.test({
             "data: [DONE]\n\n",
           ],
         });
-        const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(
           onDisk.split("Field-based").length - 1,
           1,
@@ -223,14 +226,14 @@ Deno.test({
         assertEquals(onDisk.endsWith("Answer"), true);
         assertEquals(result.content, "Answer");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "6.1.5 single SSE chunk with both reasoning and content: reasoning → close → content",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "tb-single-chunk-" });
+        const tmpDir = await makeTempDir({ prefix: "tb-single-chunk-" });
         try {
           const deltas: string[] = [];
           await runChat(tmpDir, {
@@ -240,17 +243,17 @@ Deno.test({
               "data: [DONE]\n\n",
             ],
           });
-          const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+          const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
           assertEquals(onDisk, "<think>\nA\n</think>\n\nX");
           assertEquals(deltas, ["<think>\n", "A", "\n</think>\n\n", "X"]);
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
     await t.step("6.1.1 reasoning-only stream throws no-content but closes <think>", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "tb-reason-only-" });
+      const tmpDir = await makeTempDir({ prefix: "tb-reason-only-" });
       try {
         const err = await assertRejects(
           () =>
@@ -263,15 +266,15 @@ Deno.test({
           ChatError,
         );
         assertEquals(err.code, "no-content");
-        const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(onDisk, "<think>\nonly-thinking\n</think>\n");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("6.1.6 abort during reasoning closes the <think> block", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "tb-abort-reasoning-" });
+      const tmpDir = await makeTempDir({ prefix: "tb-abort-reasoning-" });
       try {
         // Controllable fetch stub that wires the AbortSignal to the underlying
         // ReadableStream so reader.read() rejects when the client aborts.
@@ -317,7 +320,7 @@ Deno.test({
             }
           };
 
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const promise = executeChat({
             series: "s1",
             name: "n1",
@@ -347,18 +350,18 @@ Deno.test({
           globalThis.fetch = original;
         }
 
-        const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         // Streaming finally must have closed the <think> block before file.close().
         assertEquals(onDisk, "<think>\npartial-reasoning\n</think>\n");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "6.1.7 mid-stream error during reasoning closes <think> and throws ChatError",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "tb-stream-err-reasoning-" });
+        const tmpDir = await makeTempDir({ prefix: "tb-stream-err-reasoning-" });
         try {
           const err = await assertRejects(
             () =>
@@ -372,10 +375,10 @@ Deno.test({
           );
           assertEquals(err.code, "llm-stream");
           assertEquals(err.httpStatus, 502);
-          const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+          const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
           assertEquals(onDisk, "<think>\nthinking\n</think>\n");
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
@@ -383,7 +386,7 @@ Deno.test({
     await t.step(
       "6.1.9 malformed reasoning_details: no <think> emitted, content streams normally",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "tb-malformed-details-" });
+        const tmpDir = await makeTempDir({ prefix: "tb-malformed-details-" });
         try {
           await runChat(tmpDir, {
             chunks: [
@@ -393,16 +396,16 @@ Deno.test({
               "data: [DONE]\n\n",
             ],
           });
-          const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+          const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
           assertEquals(onDisk, "answer");
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
     await t.step("6.2 response-stream hook is NOT dispatched for reasoning deltas", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "tb-hook-bypass-" });
+      const tmpDir = await makeTempDir({ prefix: "tb-hook-bypass-" });
       try {
         const seen: string[] = [];
         const hd = new HookDispatcher();
@@ -423,17 +426,17 @@ Deno.test({
         assertEquals(seen, ["answer"]);
         // Reasoning text is preserved lowercase on disk (hook didn't run on it);
         // content is uppercased by the hook.
-        const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(onDisk, "<think>\nthinking\n</think>\n\nANSWER");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "6.1.8 reasoning_details fallback: text fields concatenated, signature ignored",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "tb-details-fallback-" });
+        const tmpDir = await makeTempDir({ prefix: "tb-details-fallback-" });
         try {
           await runChat(tmpDir, {
             chunks: [
@@ -442,16 +445,16 @@ Deno.test({
               "data: [DONE]\n\n",
             ],
           });
-          const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+          const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
           assertEquals(onDisk, "<think>\nstep-1 step-2\n</think>\n\ndone");
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
     await t.step("6.1.10 priority: delta.reasoning wins over reasoning_details", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "tb-priority-" });
+      const tmpDir = await makeTempDir({ prefix: "tb-priority-" });
       try {
         await runChat(tmpDir, {
           chunks: [
@@ -460,18 +463,18 @@ Deno.test({
             "data: [DONE]\n\n",
           ],
         });
-        const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         // Only the direct text appears in <think>, the fallback is suppressed.
         assertEquals(onDisk, "<think>\ndirect\n</think>\n\nanswer");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "6.1.11 reasoningLength is recorded in success and no-content log entries",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "tb-log-reasoning-len-" });
+        const tmpDir = await makeTempDir({ prefix: "tb-log-reasoning-len-" });
         const llmLogPath = join(tmpDir, "llm.jsonl");
         try {
           _resetLogger();
@@ -487,7 +490,7 @@ Deno.test({
             });
             // Yield microtasks so logger flush completes.
             for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5));
-            const text1 = await Deno.readTextFile(llmLogPath);
+            const text1 = await fs.readFile(llmLogPath, "utf8");
             const lines1 = text1.split("\n").filter((l) => l.length > 0).map((l) =>
               JSON.parse(l) as Record<string, unknown>
             );
@@ -511,7 +514,7 @@ Deno.test({
               ChatError,
             );
             for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5));
-            const text2 = await Deno.readTextFile(llmLogPath);
+            const text2 = await fs.readFile(llmLogPath, "utf8");
             const lines2 = text2.split("\n").filter((l) => l.length > 0).map((l) =>
               JSON.parse(l) as Record<string, unknown>
             );
@@ -525,11 +528,11 @@ Deno.test({
             _resetLogger();
           }
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
-    Deno.env.delete("LLM_API_KEY");
+    delete process.env.LLM_API_KEY;
   },
 });

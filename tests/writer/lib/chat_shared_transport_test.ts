@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { executeChat, executeContinue } from "../../../writer/lib/chat-shared.ts";
 import { ChatError } from "../../../writer/lib/chat-types.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -148,17 +151,17 @@ function buildPromptStub() {
 }
 
 async function makeStoryDir(prefix: string): Promise<string> {
-  const tmpDir = await Deno.makeTempDir({ prefix });
-  await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+  const tmpDir = await makeTempDir({ prefix });
+  await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
   return tmpDir;
 }
 
-Deno.test({
+test({
   name: "llm-transport – chat-shared integration",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("LLM_API_KEY", "test-key");
+    process.env.LLM_API_KEY = "test-key";
 
     await t.step(
       "auto: Responses 404/405/501 falls back to Chat Completions for the same generation",
@@ -230,14 +233,14 @@ Deno.test({
             assertEquals(stub.requests[0]!.body.store, false);
 
             assertEquals(result.content, "hello");
-            const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+            const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
             assertEquals(onDisk, "hello");
             assertEquals(result.usage?.totalTokens, 120);
             assertEquals(postEndpoints, [CHAT_URL]);
           } finally {
             stub.restore();
             resetLlmTransportCache();
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         }
       },
@@ -271,7 +274,7 @@ Deno.test({
         } finally {
           stub.restore();
           resetLlmTransportCache();
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       }
     });
@@ -304,7 +307,7 @@ Deno.test({
       } finally {
         globalThis.fetch = original;
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
@@ -334,7 +337,7 @@ Deno.test({
       } finally {
         stub.restore();
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
@@ -369,7 +372,7 @@ Deno.test({
       } finally {
         stub.restore();
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
@@ -423,7 +426,7 @@ Deno.test({
       } finally {
         stub.restore();
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
@@ -470,12 +473,12 @@ Deno.test({
         assertEquals(result.usage?.completionTokens, 5);
         assertEquals(result.usage?.totalTokens, 15);
         assertEquals(postEndpoints, [RESPONSES_URL]);
-        const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(onDisk, "Hello world");
       } finally {
         stub.restore();
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
@@ -503,14 +506,14 @@ Deno.test({
           buildPromptFromStory: buildPromptStub(),
         });
         assertEquals(result.content, "answer");
-        const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(onDisk.split("Think").length - 1, 1, `reasoning must appear once: ${onDisk}`);
         assert(onDisk.includes("Think\n\nDeep"), `expected a summary part separator: ${onDisk}`);
         assert(onDisk.endsWith("answer"), `content must follow the think block: ${onDisk}`);
       } finally {
         stub.restore();
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
@@ -540,7 +543,7 @@ Deno.test({
             buildPromptFromStory: buildPromptStub(),
           });
           assertEquals(result.content, "answer");
-          const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+          const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
           assert(
             !onDisk.includes("raw-reasoning"),
             `text reasoning must be skipped once the summary channel is locked: ${onDisk}`,
@@ -549,7 +552,7 @@ Deno.test({
         } finally {
           stub.restore();
           resetLlmTransportCache();
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
@@ -577,7 +580,7 @@ Deno.test({
       } finally {
         stub.restore();
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
@@ -607,7 +610,7 @@ Deno.test({
       } finally {
         stub.restore();
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
@@ -616,7 +619,7 @@ Deno.test({
       const tmpDir = await makeStoryDir("transport-continue-");
       const dir = join(tmpDir, "s1", "n1");
       const existingContent = "<user_message>q</user_message>\n\nseed";
-      await Deno.writeTextFile(join(dir, "001.md"), existingContent);
+      await fs.writeFile(join(dir, "001.md"), existingContent);
       const stub = stubUrlMap({
         [RESPONSES_URL]: () => new Response("must not be called", { status: 200 }),
         [CHAT_URL]: () => sseResponse(chatChunks(" extra")),
@@ -646,7 +649,7 @@ Deno.test({
       } finally {
         stub.restore();
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
@@ -678,12 +681,12 @@ Deno.test({
         assertEquals(error.code, "llm-stream");
         assertEquals(error.httpStatus, 502);
         assertEquals(stub.requests.length, 1);
-        const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assert(onDisk.endsWith("partial"), `expected preserved partial bytes: ${onDisk}`);
       } finally {
         stub.restore();
         resetLlmTransportCache();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
   },

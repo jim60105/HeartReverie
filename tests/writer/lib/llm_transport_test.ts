@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import {
   buildLlmEndpoints,
   planLlmTransports,
@@ -25,14 +26,14 @@ import {
 
 const DEFAULT_ENDPOINTS = buildLlmEndpoints("https://openrouter.ai/api/v1");
 
-Deno.test("llm-transport – buildLlmEndpoints appends the transport paths", () => {
+test("llm-transport – buildLlmEndpoints appends the transport paths", () => {
   assertEquals(DEFAULT_ENDPOINTS, {
     chatCompletionsUrl: "https://openrouter.ai/api/v1/chat/completions",
     responsesUrl: "https://openrouter.ai/api/v1/responses",
   });
 });
 
-Deno.test("llm-transport – buildLlmEndpoints strips every trailing slash", () => {
+test("llm-transport – buildLlmEndpoints strips every trailing slash", () => {
   for (const base of ["http://127.0.0.1:11434/v1/", "http://127.0.0.1:11434/v1//"]) {
     assertEquals(buildLlmEndpoints(base), {
       chatCompletionsUrl: "http://127.0.0.1:11434/v1/chat/completions",
@@ -41,7 +42,7 @@ Deno.test("llm-transport – buildLlmEndpoints strips every trailing slash", () 
   }
 });
 
-Deno.test("llm-transport – transportUrl resolves each concrete transport", () => {
+test("llm-transport – transportUrl resolves each concrete transport", () => {
   assertEquals(transportUrl("responses", DEFAULT_ENDPOINTS), DEFAULT_ENDPOINTS.responsesUrl);
   assertEquals(
     transportUrl("chat-completions", DEFAULT_ENDPOINTS),
@@ -49,11 +50,11 @@ Deno.test("llm-transport – transportUrl resolves each concrete transport", () 
   );
 });
 
-Deno.test("llm-transport – RESPONSES_UNSUPPORTED_STATUSES is exactly 404/405/501", () => {
+test("llm-transport – RESPONSES_UNSUPPORTED_STATUSES is exactly 404/405/501", () => {
   assertEquals([...RESPONSES_UNSUPPORTED_STATUSES].sort(), [404, 405, 501]);
 });
 
-Deno.test("llm-transport – forced modes never mix transports", () => {
+test("llm-transport – forced modes never mix transports", () => {
   resetLlmTransportCache();
   for (const kind of ["write-new-chapter", "continue-last-chapter"] as const) {
     assertEquals(planLlmTransports("chat-completions", DEFAULT_ENDPOINTS, "m", kind), [
@@ -63,7 +64,7 @@ Deno.test("llm-transport – forced modes never mix transports", () => {
   }
 });
 
-Deno.test("llm-transport – auto tries Responses then Chat Completions", () => {
+test("llm-transport – auto tries Responses then Chat Completions", () => {
   resetLlmTransportCache();
   assertEquals(planLlmTransports("auto", DEFAULT_ENDPOINTS, "m", "write-new-chapter"), [
     "responses",
@@ -71,14 +72,14 @@ Deno.test("llm-transport – auto tries Responses then Chat Completions", () => 
   ]);
 });
 
-Deno.test("llm-transport – auto pins continue-last-chapter to Chat Completions", () => {
+test("llm-transport – auto pins continue-last-chapter to Chat Completions", () => {
   resetLlmTransportCache();
   assertEquals(planLlmTransports("auto", DEFAULT_ENDPOINTS, "m", "continue-last-chapter"), [
     "chat-completions",
   ]);
 });
 
-Deno.test("llm-transport – cached fallback is keyed per model", () => {
+test("llm-transport – cached fallback is keyed per model", () => {
   resetLlmTransportCache();
   recordChatCompletionsFallback(DEFAULT_ENDPOINTS, "m");
   assertEquals(planLlmTransports("auto", DEFAULT_ENDPOINTS, "m", "write-new-chapter"), [
@@ -91,7 +92,7 @@ Deno.test("llm-transport – cached fallback is keyed per model", () => {
   resetLlmTransportCache();
 });
 
-Deno.test("llm-transport – cached fallback is keyed per Responses URL", () => {
+test("llm-transport – cached fallback is keyed per Responses URL", () => {
   resetLlmTransportCache();
   recordChatCompletionsFallback(DEFAULT_ENDPOINTS, "m");
   const otherEndpoints = buildLlmEndpoints("https://self-hosted.example/v1");
@@ -102,7 +103,7 @@ Deno.test("llm-transport – cached fallback is keyed per Responses URL", () => 
   resetLlmTransportCache();
 });
 
-Deno.test("llm-transport – resetLlmTransportCache clears every entry", () => {
+test("llm-transport – resetLlmTransportCache clears every entry", () => {
   resetLlmTransportCache();
   recordChatCompletionsFallback(DEFAULT_ENDPOINTS, "m");
   assert(planLlmTransports("auto", DEFAULT_ENDPOINTS, "m", "write-new-chapter").length === 1);

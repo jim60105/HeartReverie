@@ -13,9 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
@@ -31,12 +33,12 @@ async function setupPlugin(
   schema: Record<string, unknown>,
   initialConfig?: Record<string, unknown>,
 ): Promise<Fixture> {
-  const root = await Deno.makeTempDir({ prefix: `pm-io-${name}-` });
+  const root = await makeTempDir({ prefix: `pm-io-${name}-` });
   const pluginsDir = join(root, "plugins");
   const playgroundDir = join(root, "playground");
-  await Deno.mkdir(join(pluginsDir, name), { recursive: true });
-  await Deno.mkdir(playgroundDir, { recursive: true });
-  await Deno.writeTextFile(
+  await fs.mkdir(join(pluginsDir, name), { recursive: true });
+  await fs.mkdir(playgroundDir, { recursive: true });
+  await fs.writeFile(
     join(pluginsDir, name, "plugin.json"),
     JSON.stringify({
       name,
@@ -46,10 +48,10 @@ async function setupPlugin(
     }),
   );
   const configDir = join(playgroundDir, "_plugins", name);
-  await Deno.mkdir(configDir, { recursive: true });
+  await fs.mkdir(configDir, { recursive: true });
   const configPath = join(configDir, "config.json");
   if (initialConfig) {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       configPath,
       JSON.stringify(initialConfig, null, 2) + "\n",
     );
@@ -64,7 +66,7 @@ async function setupPlugin(
   return { pm, pluginName: name, playgroundDir, configPath };
 }
 
-Deno.test("settings IO", async (t) => {
+test("settings IO", async (t) => {
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -85,7 +87,7 @@ Deno.test("settings IO", async (t) => {
       assertEquals(settings.newName, "value");
       assert(!("oldName" in settings));
       // Disk unchanged
-      const onDisk = JSON.parse(await Deno.readTextFile(configPath));
+      const onDisk = JSON.parse(await fs.readFile(configPath, "utf8"));
       assertEquals(onDisk, { oldName: "value" });
     });
 
@@ -102,7 +104,7 @@ Deno.test("settings IO", async (t) => {
       const r = await pm.validateAndPreparePluginSettings(pluginName, { a: "y" });
       assertEquals(r.errors.length, 0);
       await pm.commitPluginSettings(pluginName, r.finalSettings);
-      const onDisk = JSON.parse(await Deno.readTextFile(configPath));
+      const onDisk = JSON.parse(await fs.readFile(configPath, "utf8"));
       assertEquals(onDisk["x-legacy"], { deprecatedAux: "v" });
       assertEquals(onDisk.a, "y");
       assert(!("deprecatedAux" in onDisk));
@@ -153,7 +155,7 @@ Deno.test("settings IO", async (t) => {
       });
       assertEquals(r.errors.length, 0);
       await pm.commitPluginSettings(pluginName, r.finalSettings);
-      const onDisk = JSON.parse(await Deno.readTextFile(configPath));
+      const onDisk = JSON.parse(await fs.readFile(configPath, "utf8"));
       assertEquals(onDisk.newApiKey, "sk-secret");
       assert(!("oldApiKey" in onDisk));
     });
@@ -175,7 +177,7 @@ Deno.test("settings IO", async (t) => {
       });
       assertEquals(r.errors.length, 0);
       await pm.commitPluginSettings(pluginName, r.finalSettings);
-      let onDisk = JSON.parse(await Deno.readTextFile(configPath));
+      let onDisk = JSON.parse(await fs.readFile(configPath, "utf8"));
       assert(!("apiKey" in onDisk));
 
       // Set + validate fails on minLength.
@@ -191,7 +193,7 @@ Deno.test("settings IO", async (t) => {
       });
       assertEquals(r.errors.length, 0);
       await pm.commitPluginSettings(pluginName, r.finalSettings);
-      onDisk = JSON.parse(await Deno.readTextFile(configPath));
+      onDisk = JSON.parse(await fs.readFile(configPath, "utf8"));
       assertEquals(onDisk.apiKey, "abcd");
     });
 
@@ -253,7 +255,7 @@ Deno.test("settings IO", async (t) => {
       assert(r.warnings.some((w) => w.path === "items[3].name"));
       assert(r.warnings.some((w) => w.path === "items[2].name"));
       await pm.commitPluginSettings(pluginName, r.finalSettings);
-      const onDisk = JSON.parse(await Deno.readTextFile(configPath));
+      const onDisk = JSON.parse(await fs.readFile(configPath, "utf8"));
       assert(!("_changedPaths" in onDisk));
     });
 

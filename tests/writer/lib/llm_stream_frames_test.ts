@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import {
   parseChatCompletionsFrame,
   parseResponsesFrame,
@@ -21,7 +22,7 @@ import {
 
 const EMPTY = { content: "", reasoning: "", reasoningKind: null, usage: null, error: null };
 
-Deno.test("frames/chat – content and thought-free deltas", () => {
+test("frames/chat – content and thought-free deltas", () => {
   assertEquals(parseChatCompletionsFrame({ choices: [{ delta: { content: "Hi" } }] }), {
     ...EMPTY,
     content: "Hi",
@@ -32,7 +33,7 @@ Deno.test("frames/chat – content and thought-free deltas", () => {
   assertEquals(parseChatCompletionsFrame("nope"), EMPTY);
 });
 
-Deno.test("frames/chat – reasoning priority reasoning > reasoning_content > reasoning_details", () => {
+test("frames/chat – reasoning priority reasoning > reasoning_content > reasoning_details", () => {
   assertEquals(
     parseChatCompletionsFrame({
       choices: [{
@@ -84,7 +85,7 @@ Deno.test("frames/chat – reasoning priority reasoning > reasoning_content > re
   );
 });
 
-Deno.test("frames/chat – error detection and message rules", () => {
+test("frames/chat – error detection and message rules", () => {
   assertEquals(
     parseChatCompletionsFrame({ error: { message: "boom", code: 502 } }),
     { ...EMPTY, error: "boom" },
@@ -110,7 +111,7 @@ Deno.test("frames/chat – error detection and message rules", () => {
   );
 });
 
-Deno.test("frames/chat – usage mapping with the cost guard", () => {
+test("frames/chat – usage mapping with the cost guard", () => {
   assertEquals(
     parseChatCompletionsFrame({
       choices: [],
@@ -133,7 +134,7 @@ Deno.test("frames/chat – usage mapping with the cost guard", () => {
   });
 });
 
-Deno.test("frames/responses – output text deltas", () => {
+test("frames/responses – output text deltas", () => {
   assertEquals(
     parseResponsesFrame({ type: "response.output_text.delta", delta: "Hel" }),
     { ...EMPTY, content: "Hel" },
@@ -142,7 +143,7 @@ Deno.test("frames/responses – output text deltas", () => {
   assertEquals(parseResponsesFrame({ type: "response.output_text.delta", delta: 5 }), EMPTY);
 });
 
-Deno.test("frames/responses – reasoning channels and summary separators", () => {
+test("frames/responses – reasoning channels and summary separators", () => {
   assertEquals(
     parseResponsesFrame({ type: "response.reasoning_text.delta", delta: "raw" }),
     { ...EMPTY, reasoning: "raw", reasoningKind: "text" },
@@ -161,7 +162,7 @@ Deno.test("frames/responses – reasoning channels and summary separators", () =
   );
 });
 
-Deno.test("frames/responses – usage from completed and incomplete events", () => {
+test("frames/responses – usage from completed and incomplete events", () => {
   const usage = { input_tokens: 10, output_tokens: 5, total_tokens: 15, cost: 0.002 };
   for (const type of ["response.completed", "response.incomplete"]) {
     assertEquals(parseResponsesFrame({ type, response: { usage } }), {
@@ -181,7 +182,7 @@ Deno.test("frames/responses – usage from completed and incomplete events", () 
   assertEquals(parseResponsesFrame({ type: "response.completed" }), EMPTY);
 });
 
-Deno.test("frames/responses – error events", () => {
+test("frames/responses – error events", () => {
   assertEquals(
     parseResponsesFrame({
       type: "response.failed",
@@ -216,7 +217,7 @@ Deno.test("frames/responses – error events", () => {
   );
 });
 
-Deno.test("frames/responses – unknown events are ignored", () => {
+test("frames/responses – unknown events are ignored", () => {
   for (
     const event of [
       { type: "response.created", response: {} },

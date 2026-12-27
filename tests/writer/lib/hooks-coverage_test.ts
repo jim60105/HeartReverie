@@ -15,6 +15,7 @@
 
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
+import { test } from "../../_support/harness.ts";
 import {
   _resetThrottleWarnDedupForTesting,
   HookDispatcher,
@@ -65,7 +66,7 @@ function countCallsContaining(calls: unknown[][], substr: string): number {
 // Concurrency validation edge cases
 // =============================================================================
 
-Deno.test("Concurrency validation", async (t) => {
+test("Concurrency validation", async (t) => {
   await t.step("NaN coerced to unbounded + warn", async () => {
     await withSilencedConsole(async ({ warnCalls }) => {
       const hd = new HookDispatcher();
@@ -159,7 +160,7 @@ Deno.test("Concurrency validation", async (t) => {
 // Heterogeneous concurrency warnings
 // =============================================================================
 
-Deno.test("Heterogeneous concurrency warnings", async (t) => {
+test("Heterogeneous concurrency warnings", async (t) => {
   await t.step("two parallel handlers with different concurrency → warning logged", async () => {
     await withSilencedConsole(async ({ warnCalls }) => {
       _resetThrottleWarnDedupForTesting();
@@ -240,7 +241,7 @@ Deno.test("Heterogeneous concurrency warnings", async (t) => {
 // Subscriber error handling & auto-unsubscribe
 // =============================================================================
 
-Deno.test("Subscriber error handling", async (t) => {
+test("Subscriber error handling", async (t) => {
   await t.step("throwing subscriber does not break dispatch; handler still runs", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
@@ -322,7 +323,7 @@ Deno.test("Subscriber error handling", async (t) => {
 // Handler error handling during dispatch
 // =============================================================================
 
-Deno.test("Handler error handling during dispatch", async (t) => {
+test("Handler error handling during dispatch", async (t) => {
   await t.step("serial handler throws → error logged, other handlers still run", async () => {
     await withSilencedConsole(async ({ errorCalls }) => {
       const hd = new HookDispatcher();
@@ -389,7 +390,7 @@ Deno.test("Handler error handling during dispatch", async (t) => {
 // Duplicate handler registration
 // =============================================================================
 
-Deno.test("Duplicate handler registration", async (t) => {
+test("Duplicate handler registration", async (t) => {
   await t.step("same handler function registered twice → runs twice", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
@@ -430,7 +431,7 @@ Deno.test("Duplicate handler registration", async (t) => {
 // Metrics buffer and SSE
 // =============================================================================
 
-Deno.test("Metrics buffer and SSE", async (t) => {
+test("Metrics buffer and SSE", async (t) => {
   await t.step("getMetricsBuffer returns dispatch metrics", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
@@ -570,7 +571,7 @@ Deno.test("Metrics buffer and SSE", async (t) => {
 // Introspect
 // =============================================================================
 
-Deno.test("Introspect", async (t) => {
+test("Introspect", async (t) => {
   await t.step("returns empty for unregistered stages", () => {
     const hd = new HookDispatcher();
     const intro = hd.introspect();
@@ -630,7 +631,7 @@ Deno.test("Introspect", async (t) => {
 // Handler event observability edge cases
 // =============================================================================
 
-Deno.test("Handler event observability edge cases", async (t) => {
+test("Handler event observability edge cases", async (t) => {
   await t.step("parallel handler emits handler-start and handler-end events", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
@@ -750,7 +751,7 @@ Deno.test("Handler event observability edge cases", async (t) => {
 // getHandlerEventSubscribers edge cases
 // =============================================================================
 
-Deno.test("getHandlerEventSubscribers edge cases", async (t) => {
+test("getHandlerEventSubscribers edge cases", async (t) => {
   await t.step("empty when no subscribers", () => {
     const hd = new HookDispatcher();
     const subs = hd.getHandlerEventSubscribers();
@@ -792,7 +793,7 @@ Deno.test("getHandlerEventSubscribers edge cases", async (t) => {
 // Dispatch with no handlers / empty context
 // =============================================================================
 
-Deno.test("Dispatch edge cases", async (t) => {
+test("Dispatch edge cases", async (t) => {
   await t.step("dispatch with no handlers returns context unchanged", async () => {
     const hd = new HookDispatcher();
     const ctx = { foo: "bar" };
@@ -818,7 +819,7 @@ Deno.test("Dispatch edge cases", async (t) => {
 // Logger injection edge cases
 // =============================================================================
 
-Deno.test("Logger injection", async (t) => {
+test("Logger injection", async (t) => {
   await t.step("serial handler cannot overwrite logger via ctx.logger=", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
@@ -860,7 +861,7 @@ Deno.test("Logger injection", async (t) => {
 // Exported constants
 // =============================================================================
 
-Deno.test("Exported constants", async (t) => {
+test("Exported constants", async (t) => {
   await t.step("PARALLEL_ALLOWED contains expected stages", () => {
     assertEquals(PARALLEL_ALLOWED.has("prompt-assembly"), true);
     assertEquals(PARALLEL_ALLOWED.has("post-response"), true);
@@ -891,7 +892,7 @@ Deno.test("Exported constants", async (t) => {
 // Parallel concurrency execution limit
 // =============================================================================
 
-Deno.test("Parallel concurrency execution limit", async (t) => {
+test("Parallel concurrency execution limit", async (t) => {
   await t.step("concurrency:1 serializes parallel handlers (max-in-flight = 1)", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
@@ -947,7 +948,7 @@ Deno.test("Parallel concurrency execution limit", async (t) => {
 // Track B auto-promotion edge cases
 // =============================================================================
 
-Deno.test("Track B auto-promotion", async (t) => {
+test("Track B auto-promotion", async (t) => {
   await t.step("readOnly:true on non-PARALLEL_ALLOWED stage stays serial", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
@@ -975,7 +976,7 @@ Deno.test("Track B auto-promotion", async (t) => {
 // response-stream fire-and-forget behavior
 // =============================================================================
 
-Deno.test("response-stream fire-and-forget", async (t) => {
+test("response-stream fire-and-forget", async (t) => {
   await t.step("dispatch resolves before slow parallel handler completes", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
@@ -1010,7 +1011,7 @@ Deno.test("response-stream fire-and-forget", async (t) => {
 // dependsOn topo layers
 // =============================================================================
 
-Deno.test("dependsOn multi-layer topology", async (t) => {
+test("dependsOn multi-layer topology", async (t) => {
   await t.step("three layers: c depends on b, b depends on a", async () => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();

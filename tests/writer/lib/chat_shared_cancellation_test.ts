@@ -13,8 +13,12 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
+import { isNotFound } from "../../../writer/lib/errors.ts";
 import { ChatAbortError, ChatError, executeChat } from "../../../writer/lib/chat-shared.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
@@ -133,7 +137,7 @@ async function readLlmLog(path: string): Promise<Array<Record<string, unknown>>>
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5));
   let text = "";
   try {
-    text = await Deno.readTextFile(path);
+    text = await fs.readFile(path, "utf8");
   } catch {
     return [];
   }
@@ -154,20 +158,20 @@ async function withInitLogger(llmLogPath: string, fn: () => Promise<void>): Prom
 
 // ── Tests ───────────────────────────────────────────────────────
 
-Deno.test({
+test({
   name: "chat-shared: streaming cancellation correctness",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const previousKey = Deno.env.get("LLM_API_KEY");
-    Deno.env.set("LLM_API_KEY", "k");
+    const previousKey = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "k";
     try {
       await t.step(
         "abort while initial fetch is pending throws ChatAbortError and creates no chapter file",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "chat-cancel-1-" });
+          const tmpDir = await makeTempDir({ prefix: "chat-cancel-1-" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             const original = globalThis.fetch;
             // Fetch resolves only when the signal aborts (rejects with the reason).
             globalThis.fetch = ((_url: string | URL | Request, init?: RequestInit) =>
@@ -207,22 +211,22 @@ Deno.test({
             // No chapter file should exist.
             let exists = true;
             try {
-              await Deno.stat(join(tmpDir, "s1", "n1", "001.md"));
+              await fs.stat(join(tmpDir, "s1", "n1", "001.md"));
             } catch (err) {
-              if (err instanceof Deno.errors.NotFound) exists = false;
+              if (isNotFound(err)) exists = false;
               else throw err;
             }
             assertEquals(exists, false, "no chapter file should be created on initial-fetch abort");
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
 
       await t.step("pre-aborted controller throws ChatAbortError", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-cancel-2-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-cancel-2-" });
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const ctrl = new AbortController();
           ctrl.abort();
           // fetch should not even be invoked by the runtime due to pre-aborted signal,
@@ -254,17 +258,17 @@ Deno.test({
             globalThis.fetch = original;
           }
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
       await t.step(
         "abort during streaming preserves partial chapter and logs aborted=true",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "chat-cancel-3-" });
+          const tmpDir = await makeTempDir({ prefix: "chat-cancel-3-" });
           const llmLogPath = join(tmpDir, "llm.jsonl");
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             await withInitLogger(llmLogPath, async () => {
               const stub = controllableFetchStub();
               const ctrl = new AbortController();
@@ -296,7 +300,7 @@ Deno.test({
                 stub.restore();
               }
 
-              const fileContent = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+              const fileContent = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
               assertStringIncludes(fileContent, "hello ");
               assertEquals(
                 fileContent.includes("world"),
@@ -315,15 +319,15 @@ Deno.test({
               );
             });
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
 
       await t.step("abort with custom Error reason still produces ChatAbortError", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-cancel-4-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-cancel-4-" });
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const stub = controllableFetchStub();
           const ctrl = new AbortController();
           let firstSeen = false;
@@ -354,15 +358,15 @@ Deno.test({
             stub.restore();
           }
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
       await t.step("mid-stream error chunk surfaces as ChatError(llm-stream)", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-cancel-5-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-cancel-5-" });
         const llmLogPath = join(tmpDir, "llm.jsonl");
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           await withInitLogger(llmLogPath, async () => {
             const stub = controllableFetchStub();
             try {
@@ -391,7 +395,7 @@ Deno.test({
               stub.restore();
             }
 
-            const fileContent = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+            const fileContent = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
             assertStringIncludes(fileContent, "partial ");
 
             const logEntries = await readLlmLog(llmLogPath);
@@ -415,16 +419,16 @@ Deno.test({
             );
           });
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
       await t.step(
         "mid-stream error without explicit message falls back to a non-empty string",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "chat-cancel-6-" });
+          const tmpDir = await makeTempDir({ prefix: "chat-cancel-6-" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             const stub = controllableFetchStub();
             try {
               const promise = executeChat({
@@ -450,15 +454,15 @@ Deno.test({
               stub.restore();
             }
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
 
       await t.step("mid-stream error indicated only by finish_reason", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-cancel-7-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-cancel-7-" });
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const stub = controllableFetchStub();
           try {
             const promise = executeChat({
@@ -481,16 +485,16 @@ Deno.test({
             stub.restore();
           }
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
       await t.step(
         "downstream error during streaming (non-abort) is NOT misclassified as abort",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "chat-cancel-8-" });
+          const tmpDir = await makeTempDir({ prefix: "chat-cancel-8-" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             const stub = controllableFetchStub();
             // onDelta is called inside persistChunk (outside the narrow abort
             // try around reader.read()); throwing from it must propagate as
@@ -529,7 +533,7 @@ Deno.test({
               stub.restore();
             }
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
@@ -541,9 +545,9 @@ Deno.test({
           // downstream operation (onDelta / hook / file write) throws AT THE
           // SAME TIME as the client abort, the original error MUST propagate
           // — it must NOT be silently swallowed as a ChatAbortError.
-          const tmpDir = await Deno.makeTempDir({ prefix: "chat-cancel-9-" });
+          const tmpDir = await makeTempDir({ prefix: "chat-cancel-9-" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             const stub = controllableFetchStub();
             const ctrl = new AbortController();
             const concurrentOnDelta = (_s: string): void => {
@@ -577,15 +581,15 @@ Deno.test({
               stub.restore();
             }
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
     } finally {
       if (previousKey === undefined) {
-        Deno.env.delete("LLM_API_KEY");
+        delete process.env.LLM_API_KEY;
       } else {
-        Deno.env.set("LLM_API_KEY", previousKey);
+        process.env.LLM_API_KEY = previousKey;
       }
     }
   },

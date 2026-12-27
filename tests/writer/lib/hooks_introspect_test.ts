@@ -14,9 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert as assertTrue, assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
-Deno.test("HookDispatcher.introspect", async (t) => {
+test("HookDispatcher.introspect", async (t) => {
   await t.step("returns empty record when nothing registered", () => {
     const hd = new HookDispatcher();
     assertEquals(Object.keys(hd.introspect()).length, 0);
@@ -48,7 +49,7 @@ Deno.test("HookDispatcher.introspect", async (t) => {
   });
 });
 
-Deno.test("HookDispatcher — errorCount increments on caught handler error", async () => {
+test("HookDispatcher — errorCount increments on caught handler error", async () => {
   const hd = new HookDispatcher();
   hd.register(
     "prompt-assembly",
@@ -65,7 +66,7 @@ Deno.test("HookDispatcher — errorCount increments on caught handler error", as
   assertEquals(entry.errorCount, 2);
 });
 
-Deno.test("HookDispatcher — successful handler keeps errorCount at 0", async () => {
+test("HookDispatcher — successful handler keeps errorCount at 0", async () => {
   const hd = new HookDispatcher();
   hd.register("prompt-assembly", async () => {}, 100, "plugin-a");
   await hd.dispatch("prompt-assembly", {});

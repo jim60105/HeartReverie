@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals, assertInstanceOf, assertRejects } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { buildResponsesRequestBody, performLlmFetch } from "../../../writer/lib/chat-llm-fetch.ts";
 import {
   ChatAbortError,
@@ -88,7 +89,7 @@ const FETCH_ARGS = {
   model: "test/model",
 };
 
-Deno.test("responses body – sampler subset, token cap and stream flags", () => {
+test("responses body – sampler subset, token cap and stream flags", () => {
   const body = buildResponsesRequestBody(
     { ...BASE_CONFIG, temperature: 0.7, maxCompletionTokens: 4096 },
     MESSAGES,
@@ -106,7 +107,7 @@ Deno.test("responses body – sampler subset, token cap and stream flags", () =>
   assertEquals(body.presence_penalty, BASE_CONFIG.presencePenalty);
 });
 
-Deno.test("responses body – null token cap omits max_output_tokens", () => {
+test("responses body – null token cap omits max_output_tokens", () => {
   const body = buildResponsesRequestBody(
     { ...BASE_CONFIG, maxCompletionTokens: null },
     MESSAGES,
@@ -115,7 +116,7 @@ Deno.test("responses body – null token cap omits max_output_tokens", () => {
   assert(!("max_output_tokens" in body));
 });
 
-Deno.test("responses body – Chat-Completions-only keys are absent", () => {
+test("responses body – Chat-Completions-only keys are absent", () => {
   const body = buildResponsesRequestBody(BASE_CONFIG, MESSAGES, false);
   for (
     const key of [
@@ -132,7 +133,7 @@ Deno.test("responses body – Chat-Completions-only keys are absent", () => {
   }
 });
 
-Deno.test("responses body – reasoning parameter shapes", () => {
+test("responses body – reasoning parameter shapes", () => {
   assertEquals(
     buildResponsesRequestBody(
       { ...BASE_CONFIG, reasoningEnabled: true, reasoningEffort: "high" },
@@ -150,7 +151,7 @@ Deno.test("responses body – reasoning parameter shapes", () => {
   assert(!("reasoning" in omitted));
 });
 
-Deno.test("performLlmFetch – unsupported status with a fallback set rejects with the transport error", async () => {
+test("performLlmFetch – unsupported status with a fallback set rejects with the transport error", async () => {
   let cancelled = false;
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -186,7 +187,7 @@ Deno.test("performLlmFetch – unsupported status with a fallback set rejects wi
   }
 });
 
-Deno.test("performLlmFetch – 500 with a fallback set stays a terminal ChatError", async () => {
+test("performLlmFetch – 500 with a fallback set stays a terminal ChatError", async () => {
   const stub = stubFetch(() => new Response("boom", { status: 500 }));
   const req = recordingLogger();
   const llm = recordingLogger();
@@ -210,7 +211,7 @@ Deno.test("performLlmFetch – 500 with a fallback set stays a terminal ChatErro
   }
 });
 
-Deno.test("performLlmFetch – 404 without a fallback set stays a terminal ChatError", async () => {
+test("performLlmFetch – 404 without a fallback set stays a terminal ChatError", async () => {
   const stub = stubFetch(() => new Response("missing", { status: 404 }));
   try {
     const error = await assertRejects(
@@ -230,7 +231,7 @@ Deno.test("performLlmFetch – 404 without a fallback set stays a terminal ChatE
   }
 });
 
-Deno.test("performLlmFetch – an already-aborted signal wins over the fallback", async () => {
+test("performLlmFetch – an already-aborted signal wins over the fallback", async () => {
   const stub = stubFetch(() => new Response("missing", { status: 404 }));
   const controller = new AbortController();
   controller.abort();
@@ -256,7 +257,7 @@ Deno.test("performLlmFetch – an already-aborted signal wins over the fallback"
   }
 });
 
-Deno.test("performLlmFetch – a 2xx with a body is returned untouched", async () => {
+test("performLlmFetch – a 2xx with a body is returned untouched", async () => {
   const stub = stubFetch(() =>
     new Response(
       new ReadableStream({

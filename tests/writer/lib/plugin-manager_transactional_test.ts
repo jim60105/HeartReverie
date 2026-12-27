@@ -13,14 +13,16 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert as assertTrue, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, makeTempDirSync, test } from "../../_support/harness.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
-Deno.test("PluginManager — transactional registration", async (t) => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "pm-tx-test-" });
+test("PluginManager — transactional registration", async (t) => {
+  const tmpDir = await makeTempDir({ prefix: "pm-tx-test-" });
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -29,14 +31,14 @@ Deno.test("PluginManager — transactional registration", async (t) => {
     await t.step("manifest hooks matches registrations — plugin loads", async () => {
       const pluginDir = join(tmpDir, "match");
       const pDir = join(pluginDir, "ok-plugin");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
         join(pDir, "backend.js"),
         `export function register({ hooks }) {
            hooks.register("post-response", async (ctx) => { ctx.x = 1; });
          }`,
       );
-      await Deno.writeTextFile(
+      await fs.writeFile(
         join(pDir, "plugin.json"),
         JSON.stringify({
           name: "ok-plugin",
@@ -48,7 +50,7 @@ Deno.test("PluginManager — transactional registration", async (t) => {
       );
 
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+      const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
       await pm.init();
       assertEquals(pm.getPlugins().length, 1);
       const decls = pm.getPluginHookDeclarations();
@@ -61,14 +63,14 @@ Deno.test("PluginManager — transactional registration", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "declared-only");
         const pDir = join(pluginDir, "decl-plugin");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
           join(pDir, "backend.js"),
           `export function register({ hooks }) {
            // declares post-response in manifest but never registers it
          }`,
         );
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "decl-plugin",
@@ -80,7 +82,7 @@ Deno.test("PluginManager — transactional registration", async (t) => {
         );
 
         const hd = new HookDispatcher();
-        const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+        const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
         await pm.init();
         assertEquals(pm.getPlugins().length, 0);
         // dispatcher must have no handlers for the stage
@@ -98,15 +100,15 @@ Deno.test("PluginManager — transactional registration", async (t) => {
     await t.step("registeredOnly mismatch — plugin is rejected and rolled back", async () => {
       const pluginDir = join(tmpDir, "reg-only");
       const pDir = join(pluginDir, "reg-plugin");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
         join(pDir, "backend.js"),
         `export function register({ hooks }) {
            hooks.register("post-response", async () => {});
            hooks.register("prompt-assembly", async () => {});
          }`,
       );
-      await Deno.writeTextFile(
+      await fs.writeFile(
         join(pDir, "plugin.json"),
         JSON.stringify({
           name: "reg-plugin",
@@ -118,7 +120,7 @@ Deno.test("PluginManager — transactional registration", async (t) => {
       );
 
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+      const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
       await pm.init();
       assertEquals(pm.getPlugins().length, 0);
       // Rollback: neither stage has handlers
@@ -130,8 +132,8 @@ Deno.test("PluginManager — transactional registration", async (t) => {
     await t.step("manifest declares strip-tags — rejected with redirect hint", async () => {
       const pluginDir = join(tmpDir, "strip");
       const pDir = join(pluginDir, "strip-plugin");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
         join(pDir, "plugin.json"),
         JSON.stringify({
           name: "strip-plugin",
@@ -142,7 +144,7 @@ Deno.test("PluginManager — transactional registration", async (t) => {
       );
 
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+      const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
       await pm.init();
       assertEquals(pm.getPlugins().length, 0);
       assertTrue(
@@ -157,8 +159,8 @@ Deno.test("PluginManager — transactional registration", async (t) => {
     await t.step("manifest hooks duplicate stage — plugin rejected", async () => {
       const pluginDir = join(tmpDir, "dup");
       const pDir = join(pluginDir, "dup-plugin");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
         join(pDir, "plugin.json"),
         JSON.stringify({
           name: "dup-plugin",
@@ -172,7 +174,7 @@ Deno.test("PluginManager — transactional registration", async (t) => {
       );
 
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+      const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
       await pm.init();
       assertEquals(pm.getPlugins().length, 0);
     });
@@ -180,14 +182,14 @@ Deno.test("PluginManager — transactional registration", async (t) => {
     await t.step("absent hooks field — legacy mode, no strict check", async () => {
       const pluginDir = join(tmpDir, "legacy");
       const pDir = join(pluginDir, "legacy-plugin");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
         join(pDir, "backend.js"),
         `export function register({ hooks }) {
            hooks.register("post-response", async () => {});
          }`,
       );
-      await Deno.writeTextFile(
+      await fs.writeFile(
         join(pDir, "plugin.json"),
         JSON.stringify({
           name: "legacy-plugin",
@@ -198,16 +200,16 @@ Deno.test("PluginManager — transactional registration", async (t) => {
       );
 
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+      const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
       await pm.init();
       assertEquals(pm.getPlugins().length, 1);
     });
 
     await t.step("getPluginHookDeclarations omits plugins that failed to load", async () => {
       const pluginDir = join(tmpDir, "unknown");
-      await Deno.mkdir(pluginDir, { recursive: true });
+      await fs.mkdir(pluginDir, { recursive: true });
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, Deno.makeTempDirSync());
+      const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
       await pm.init();
       assertEquals(pm.getPluginHookDeclarations().length, 0);
     });
@@ -215,6 +217,6 @@ Deno.test("PluginManager — transactional registration", async (t) => {
     logStub.restore();
     warnStub.restore();
     errorStub.restore();
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });

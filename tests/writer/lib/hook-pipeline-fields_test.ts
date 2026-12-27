@@ -14,16 +14,17 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert as assertTrue, assertEquals, assertThrows } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { PIPELINE_FIELDS } from "../../../writer/lib/hook-pipeline-fields.ts";
 
-Deno.test("PIPELINE_FIELDS — required entries are present", () => {
+test("PIPELINE_FIELDS — required entries are present", () => {
   const keys = new Set(PIPELINE_FIELDS.map((p) => `${p.stage}::${p.field}`));
   assertTrue(keys.has("response-stream::chunk"));
   assertTrue(keys.has("chat:send:before::message"));
   assertTrue(keys.has("prompt-assembly::previousContext"));
 });
 
-Deno.test("PIPELINE_FIELDS — frozen at array and entry level", () => {
+test("PIPELINE_FIELDS — frozen at array and entry level", () => {
   assertTrue(Object.isFrozen(PIPELINE_FIELDS));
   for (const entry of PIPELINE_FIELDS) {
     assertTrue(Object.isFrozen(entry));
@@ -34,7 +35,7 @@ Deno.test("PIPELINE_FIELDS — frozen at array and entry level", () => {
   });
 });
 
-Deno.test("PIPELINE_FIELDS — no duplicate (stage,field) pairs", () => {
+test("PIPELINE_FIELDS — no duplicate (stage,field) pairs", () => {
   const pairs = PIPELINE_FIELDS.map((p) => `${p.stage}::${p.field}`);
   assertEquals(pairs.length, new Set(pairs).size);
 });
