@@ -6,8 +6,10 @@
 
 ## What Changes
 
-- Convert 42 existing test files under `tests/writer/routes/`, `tests/plugins/`, `tests/themes/` and `scripts/__tests__/`, plus the two files `isolate-http-runtime-adapter` adds under `tests/writer/runtime/`, to `tests/_support/harness.ts` and `node:` modules.
-- No assertion, production file or specification changes.
+- Convert the 45 remaining test files under `tests/writer/routes/`, `tests/writer/runtime/`, `tests/plugins/`, `tests/themes/` and `scripts/__tests__/` to `tests/_support/harness.ts` and `node:` modules.
+- Let `runScript` pass script arguments and Deno permission flags.
+- Fix a race in the WebSocket tests that lost messages and made `ws_test.ts` fail at random.
+- No assertion is removed or weakened, and no production file or specification changes.
 
 ## Capabilities
 
