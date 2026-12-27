@@ -8,7 +8,7 @@ Provides a persistent WebSocket connection between the frontend and backend for 
 
 ### Requirement: WebSocket upgrade endpoint
 
-The backend SHALL expose a WebSocket upgrade endpoint at `GET /api/ws` using Hono's `upgradeWebSocket()` helper from `hono/deno`. The endpoint SHALL upgrade the HTTP connection to a WebSocket connection. The endpoint SHALL NOT require authentication headers on the upgrade request itself — authentication is handled via the first WebSocket message.
+The backend SHALL expose a WebSocket upgrade endpoint at `GET /api/ws` using Hono's `upgradeWebSocket()` helper. The endpoint SHALL upgrade the HTTP connection to a WebSocket connection. The endpoint SHALL NOT require authentication headers on the upgrade request itself — authentication is handled via the first WebSocket message.
 
 #### Scenario: Successful WebSocket upgrade
 - **WHEN** a client sends a GET request to `/api/ws` with appropriate WebSocket upgrade headers
@@ -20,7 +20,7 @@ The backend SHALL expose a WebSocket upgrade endpoint at `GET /api/ws` using Hon
 
 ### Requirement: First-message authentication
 
-The first message on a new connection MUST be `{ type: "auth", passphrase: string }`; any other type is a protocol violation: the server SHALL respond `{ type: "error", detail: "Not authenticated" }` and close the connection with code 4001. Passphrases SHALL be compared in constant time (`@std/crypto/timing-safe-equal`): success replies `{ type: "auth:ok" }` and marks the connection authenticated; failure replies `{ type: "auth:error", detail: string }` and closes with code 4001.
+The first message on a new connection MUST be `{ type: "auth", passphrase: string }`; any other type is a protocol violation: the server SHALL respond `{ type: "error", detail: "Not authenticated" }` and close the connection with code 4001. Passphrases SHALL be compared in constant time (`timingSafeEqual`): success replies `{ type: "auth:ok" }` and marks the connection authenticated; failure replies `{ type: "auth:error", detail: string }` and closes with code 4001.
 
 #### Scenario: Valid passphrase authenticates connection
 - **WHEN** the client sends `{ type: "auth", passphrase: "correct-passphrase" }` as its first message

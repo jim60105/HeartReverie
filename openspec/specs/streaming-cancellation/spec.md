@@ -14,7 +14,7 @@ Defines the end-to-end contract for cancelling in-flight LLM chat generations (H
 
 - **WHEN** `executeChat()` is invoked with an `AbortSignal` that is later aborted
 - **THEN** every upstream transport attempt's `fetch()` SHALL receive the same signal in its `init` parameter, causing the connection to abort when the signal fires
-- **AND** the HTTP route signal SHALL be the request signal supplied by `Hono/Deno`, and the upstream `fetch()` target `URL` SHALL be the configured LLM API endpoint
+- **AND** the HTTP route signal SHALL be the request signal supplied by Hono, and the upstream `fetch()` target `URL` SHALL be the configured LLM API endpoint
 
 #### Scenario: HTTP client disconnect aborts upstream
 
