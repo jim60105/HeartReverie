@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { WSContext } from "@hono/hono/ws";
-import { errorMessage } from "../lib/errors.ts";
+import { errorMessage, isNotFound } from "../lib/errors.ts";
 import { isValidParam } from "../lib/middleware.ts";
 import { createLogger } from "../lib/logger.ts";
 import { executeChat, executeContinue } from "../lib/chat-shared.ts";
@@ -237,7 +237,7 @@ export async function handleChatResend(
       chapter: result.deleted,
     });
   } catch (err: unknown) {
-    if (err instanceof Deno.errors.NotFound) {
+    if (isNotFound(err)) {
       conn.wsSend(ws, { type: "chat:error", id, detail: "Story not found" });
       return;
     }

@@ -23,7 +23,7 @@
  *
  * Logging behavior matches the original inline implementation precisely:
  *
- * - Missing `plugin.json` (any `Deno.readTextFile` failure) → silent skip,
+ * - Missing `plugin.json` (any read failure) → silent skip,
  *   no warn log. This is the common case for directories that are not
  *   plugins.
  * - All other rejections (invalid JSON, non-object payload, missing/invalid
@@ -31,6 +31,7 @@
  *   log identical to the one previously inlined in `scanDir`.
  */
 
+import fs from "node:fs/promises";
 import { errorMessage } from "./errors.ts";
 import type { Logger } from "./logger.ts";
 import type { PluginManifest } from "../types.ts";
@@ -49,7 +50,7 @@ export async function parseManifestFile(
 ): Promise<PluginManifest | null> {
   let raw: string;
   try {
-    raw = await Deno.readTextFile(manifestPath);
+    raw = await fs.readFile(manifestPath, "utf8");
   } catch {
     // No plugin.json — skip silently (common for non-plugin subdirectories).
     return null;

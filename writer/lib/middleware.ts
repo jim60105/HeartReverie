@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { resolve, SEPARATOR } from "@std/path";
-import { timingSafeEqual } from "@std/crypto/timing-safe-equal";
+import process from "node:process";
+import { resolve, sep } from "node:path";
+import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "@hono/hono";
 import type { SafePathFn } from "../types.ts";
 import { problemJson } from "./errors.ts";
@@ -44,7 +45,7 @@ export function createSafePath(playgroundDir: string): SafePathFn {
   return function safePath(...segments: string[]): string | null {
     const base = resolve(playgroundDir);
     const resolved = resolve(base, ...segments);
-    if (resolved !== base && !resolved.startsWith(base + SEPARATOR)) {
+    if (resolved !== base && !resolved.startsWith(base + sep)) {
       return null;
     }
     return resolved;
@@ -62,7 +63,7 @@ export async function validateParams(c: Context, next: Next): Promise<Response |
 }
 
 export async function verifyPassphrase(c: Context, next: Next): Promise<Response | void> {
-  const expected = Deno.env.get("PASSPHRASE");
+  const expected = process.env.PASSPHRASE;
   if (!expected) {
     return c.json(problemJson("Service Unavailable", 503, "Authentication not configured"), 503);
   }

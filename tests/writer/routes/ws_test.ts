@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals, assertExists } from "@std/assert";
+import { stub } from "@std/testing/mock";
 import { join } from "@std/path";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
@@ -439,6 +441,34 @@ Deno.test({
         assertEquals(msg.type, "chat:error");
         assertEquals(msg.id, "req-4");
         assertEquals(msg.detail, "No chapters to delete");
+        ws.close();
+        await waitForClose(ws);
+      });
+
+      await t.step("chat:resend: chapter vanishing before removal is story-not-found", async () => {
+        const ws = await openWs(addr);
+        await authenticate(ws);
+        const dir = join(tmpDir, "resend-s", "vanish");
+        await Deno.mkdir(dir, { recursive: true });
+        await Deno.writeTextFile(join(dir, "001.md"), "short-lived");
+        const realRm = fs.rm;
+        const rmStub = stub(fs, "rm", async (path, options) => {
+          if (String(path).endsWith("001.md")) await Deno.remove(String(path));
+          return await realRm(path, options);
+        });
+        try {
+          ws.send(JSON.stringify({
+            type: "chat:resend",
+            id: "req-vanish",
+            series: "resend-s",
+            story: "vanish",
+            message: "hello",
+          }));
+          const msg = await readMessage(ws, 3000);
+          assertEquals([msg.type, msg.detail], ["chat:error", "Story not found"]);
+        } finally {
+          rmStub.restore();
+        }
         ws.close();
         await waitForClose(ws);
       });

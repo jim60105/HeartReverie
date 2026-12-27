@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { errorMessage } from "./errors.ts";
-import { join } from "@std/path";
+import { join } from "node:path";
 import type { Environment as VentoEnvironment } from "ventojs/core/environment";
 import { validateTemplate } from "./template.ts";
 import { createLogger } from "./logger.ts";
@@ -353,13 +354,13 @@ export async function loadDefaultFixture(rootDir?: string): Promise<FixtureBag> 
   // If caller supplied a rootDir AND the source-relative path doesn't exist
   // (e.g. when bundled), fall back to the rootDir-relative location.
   try {
-    const raw = await Deno.readTextFile(path);
+    const raw = await fs.readFile(path, "utf8");
     cachedDefaultFixture = JSON.parse(raw) as FixtureBag;
     return cachedDefaultFixture;
   } catch {
     if (!rootDir) throw new Error(`default fixture not found at ${path}`);
     path = join(rootDir, "writer", "fixtures", "template-preview.json");
-    const raw = await Deno.readTextFile(path);
+    const raw = await fs.readFile(path, "utf8");
     cachedDefaultFixture = JSON.parse(raw) as FixtureBag;
     return cachedDefaultFixture;
   }

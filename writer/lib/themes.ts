@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { errorMessage } from "./errors.ts";
+import fs from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { errorMessage, isNotFound } from "./errors.ts";
 import { parse as parseToml } from "@std/toml";
 import { createLogger } from "./logger.ts";
 
@@ -101,14 +103,14 @@ export async function loadThemes(dir: string): Promise<ThemeIndex> {
   let loaded = 0;
   let skipped = 0;
 
-  let entries: Deno.DirEntry[];
+  let entries: Dirent[];
   try {
     entries = [];
-    for await (const entry of Deno.readDir(dir)) {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
       entries.push(entry);
     }
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) {
+    if (isNotFound(err)) {
       log.warn("Theme directory not found; starting with empty index", { dir });
       index = newIndex;
       return { themes: newIndex, loaded: 0, skipped: 0 };
@@ -117,10 +119,10 @@ export async function loadThemes(dir: string): Promise<ThemeIndex> {
   }
 
   for (const entry of entries) {
-    if (!entry.isFile || !entry.name.endsWith(".toml")) continue;
+    if (!entry.isFile() || !entry.name.endsWith(".toml")) continue;
     const filepath = `${dir}/${entry.name}`;
     try {
-      const content = await Deno.readTextFile(filepath);
+      const content = await fs.readFile(filepath, "utf8");
       const theme = parseThemeFile(entry.name, content);
       newIndex.set(theme.id, theme);
       loaded++;

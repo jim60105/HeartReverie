@@ -13,31 +13,32 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { errorMessage } from "./errors.ts";
-import { basename, dirname, join, SEPARATOR } from "@std/path";
+import fs from "node:fs/promises";
+import { errorMessage, isNotFound } from "./errors.ts";
+import { basename, dirname, join, sep } from "node:path";
 
 /**
  * Lexical containment check: returns `true` when `resolved` is `base` or a
  * descendant of `base`. Both paths SHOULD be absolute and already normalised
- * (e.g. via `resolve()` or `Deno.realPath()`); this helper does NOT itself
+ * (e.g. via `resolve()` or `fs.realpath()`); this helper does NOT itself
  * normalise or hit the filesystem. Callers MUST realpath both ends if they
  * need symlink-safe containment.
  */
 export function isPathContained(base: string, resolved: string): boolean {
-  return resolved === base || resolved.startsWith(base + SEPARATOR);
+  return resolved === base || resolved.startsWith(base + sep);
 }
 
 /**
  * Atomic write with `.bak` rotation and symlink rejection.
  *
  * Steps:
- *   1. `base = await Deno.realPath(allowedBase)` (must exist).
- *   2. `parent = await Deno.realPath(dirname(target))` — assert containment.
+ *   1. `base = await fs.realpath(allowedBase)` (must exist).
+ *   2. `parent = await fs.realpath(dirname(target))` — assert containment.
  *   3. If `target` exists, `lstat()` and refuse symlinks.
  *   4. Copy existing target to `<target>.bak`, rotating to
  *      `<target>.bak.<timestamp>` when `.bak` already exists.
  *   5. Write to `<parent>/.<basename>.tmp.<uuid>`.
- *   6. `Deno.rename` to the realpath-resolved final location.
+ *   6. `fs.rename` to the realpath-resolved final location.
  *
  * Concurrent writes against the same `target` SHOULD be serialised by callers
  * (e.g. via an in-process `Map<string, Promise<void>>` mutex keyed on the
@@ -74,7 +75,7 @@ export async function atomicWriteWithBackup(
 ): Promise<AtomicWriteResult> {
   let base: string;
   try {
-    base = await Deno.realPath(allowedBase);
+    base = await fs.realpath(allowedBase);
   } catch (err: unknown) {
     throw new PathSafetyError(
       "parent-missing",
@@ -85,7 +86,7 @@ export async function atomicWriteWithBackup(
   const parentDir = dirname(target);
   let parent: string;
   try {
-    parent = await Deno.realPath(parentDir);
+    parent = await fs.realpath(parentDir);
   } catch (err: unknown) {
     throw new PathSafetyError(
       "parent-missing",
@@ -104,15 +105,15 @@ export async function atomicWriteWithBackup(
 
   // Reject symlinks at the target itself (do not follow)
   try {
-    const targetStat = await Deno.lstat(finalPath);
-    if (targetStat.isSymlink) {
+    const targetStat = await fs.lstat(finalPath);
+    if (targetStat.isSymbolicLink()) {
       throw new PathSafetyError(
         "symlink-rejected",
         `refusing to write through symlink: ${finalPath}`,
       );
     }
   } catch (err: unknown) {
-    if (!(err instanceof Deno.errors.NotFound)) {
+    if (!isNotFound(err)) {
       if (err instanceof PathSafetyError) throw err;
       throw err;
     }
@@ -124,19 +125,19 @@ export async function atomicWriteWithBackup(
   // `.bak.<timestamp>` first, then copy the current `finalPath` to `.bak`.
   let backupPath: string | null = null;
   try {
-    await Deno.lstat(finalPath); // throws NotFound for brand-new file
+    await fs.lstat(finalPath); // throws NotFound for brand-new file
     const primaryBak = `${finalPath}.bak`;
     try {
-      await Deno.lstat(primaryBak);
+      await fs.lstat(primaryBak);
       // Already exists — rotate old `.bak` to timestamped name.
-      await Deno.rename(primaryBak, `${finalPath}.bak.${Date.now()}`);
+      await fs.rename(primaryBak, `${finalPath}.bak.${Date.now()}`);
     } catch (err: unknown) {
-      if (!(err instanceof Deno.errors.NotFound)) throw err;
+      if (!isNotFound(err)) throw err;
     }
-    await Deno.copyFile(finalPath, primaryBak);
+    await fs.copyFile(finalPath, primaryBak);
     backupPath = primaryBak;
   } catch (err: unknown) {
-    if (!(err instanceof Deno.errors.NotFound)) {
+    if (!isNotFound(err)) {
       // Genuine failure during backup — surface it.
       throw err;
     }
@@ -147,13 +148,14 @@ export async function atomicWriteWithBackup(
   const tmpPath = join(parent, tmpName);
   let renamed = false;
   try {
-    await Deno.writeTextFile(tmpPath, content, { mode: 0o664 });
-    await Deno.rename(tmpPath, finalPath);
+    await fs.writeFile(tmpPath, content, { mode: 0o664 });
+    await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+    await fs.rename(tmpPath, finalPath);
     renamed = true;
   } finally {
     if (!renamed) {
       try {
-        await Deno.remove(tmpPath);
+        await fs.rm(tmpPath);
       } catch {
         // temp may not exist — best-effort cleanup, ignore.
       }

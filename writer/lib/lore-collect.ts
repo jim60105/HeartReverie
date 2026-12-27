@@ -26,8 +26,10 @@
  * treated as "scope absent" (empty result), not an error.
  */
 
-import { errorMessage } from "./errors.ts";
-import { join, relative } from "@std/path";
+import fs from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { errorMessage, isNotFound } from "./errors.ts";
+import { join, relative } from "node:path";
 import { createLogger } from "./logger.ts";
 import { parseFrontmatter } from "./lore-frontmatter.ts";
 import { computeEffectiveTags, resolveDirectoryTag, resolveFilenameTag } from "./lore-tags.ts";
@@ -47,14 +49,14 @@ export async function collectPassagesFromScope(
   const passages: LorePassage[] = [];
 
   try {
-    const entries: Deno.DirEntry[] = [];
-    for await (const entry of Deno.readDir(scopeDir)) {
+    const entries: Dirent[] = [];
+    for (const entry of await fs.readdir(scopeDir, { withFileTypes: true })) {
       entries.push(entry);
     }
 
     // Process .md files at scope root
     for (const entry of entries) {
-      if (entry.isFile && entry.name.endsWith(".md")) {
+      if (entry.isFile() && entry.name.endsWith(".md")) {
         const filepath = join(scopeDir, entry.name);
         const passage = await readPassage(filepath, scopeDir, scope);
         if (passage) passages.push(passage);
@@ -63,24 +65,24 @@ export async function collectPassagesFromScope(
 
     // Process immediate subdirectories (tag directories)
     for (const entry of entries) {
-      if (entry.isDirectory && !entry.name.startsWith(".")) {
+      if (entry.isDirectory() && !entry.name.startsWith(".")) {
         const subDir = join(scopeDir, entry.name);
         try {
-          for await (const subEntry of Deno.readDir(subDir)) {
-            if (subEntry.isFile && subEntry.name.endsWith(".md")) {
+          for (const subEntry of await fs.readdir(subDir, { withFileTypes: true })) {
+            if (subEntry.isFile() && subEntry.name.endsWith(".md")) {
               const filepath = join(subDir, subEntry.name);
               const passage = await readPassage(filepath, scopeDir, scope);
               if (passage) passages.push(passage);
             }
           }
         } catch (err: unknown) {
-          if (err instanceof Deno.errors.NotFound) continue;
+          if (isNotFound(err)) continue;
           throw err;
         }
       }
     }
   } catch (err: unknown) {
-    if (err instanceof Deno.errors.NotFound) return [];
+    if (isNotFound(err)) return [];
     throw err;
   }
 
@@ -94,7 +96,7 @@ async function readPassage(
   scope: LoreScope,
 ): Promise<LorePassage | null> {
   try {
-    const raw = await Deno.readTextFile(filepath);
+    const raw = await fs.readFile(filepath, "utf8");
     const { frontmatter, content } = parseFrontmatter(raw);
     // Scope-relative path (relative to _lore/ directory): e.g. "characters/hero.md" or "rules.md"
     const scopeRelPath = relative(scopeDir, filepath);
@@ -116,7 +118,7 @@ async function readPassage(
       content,
     };
   } catch (err: unknown) {
-    if (!(err instanceof Deno.errors.NotFound)) {
+    if (!isNotFound(err)) {
       log.warn(`[lore:readPassage] Failed to read ${filepath}: ${errorMessage(err)}`);
     }
     return null;

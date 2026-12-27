@@ -33,8 +33,9 @@
  * itself — it only consumes already-discovered entries.
  */
 
-import { dirname, join } from "@std/path";
-import { errorMessage } from "./errors.ts";
+import fs from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { errorMessage, isNotFound } from "./errors.ts";
 import { getHardcodedPathRoots, resolveDisplayRoots } from "./path-allowlist.ts";
 import type { ValidationError } from "./schema-validator.ts";
 import { createLogger } from "./logger.ts";
@@ -249,9 +250,9 @@ export class PluginSettingsService {
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
 
     const configDir = join(this.#playgroundDir, "_plugins", name);
-    await Deno.mkdir(configDir, { recursive: true });
+    await fs.mkdir(configDir, { recursive: true });
     const configPath = join(configDir, "config.json");
-    await Deno.writeTextFile(
+    await fs.writeFile(
       configPath,
       JSON.stringify(finalSettings, null, 2) + "\n",
     );
@@ -310,7 +311,7 @@ export class PluginSettingsService {
       "config.json",
     );
     try {
-      const raw = await Deno.readTextFile(configPath);
+      const raw = await fs.readFile(configPath, "utf8");
       const parsed: unknown = JSON.parse(raw);
       if (
         typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
@@ -318,7 +319,7 @@ export class PluginSettingsService {
         return parsed as Record<string, unknown>;
       }
     } catch (err: unknown) {
-      if (!(err instanceof Deno.errors.NotFound)) {
+      if (!isNotFound(err)) {
         log.warn("Failed to read plugin config", {
           plugin: name,
           error: errorMessage(err),

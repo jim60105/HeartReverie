@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { atomicWriteChapter } from "../../../writer/lib/story-chapter-io.ts";
+import { appendUsage, buildRecord, copyUsage, pruneUsage } from "../../../writer/lib/usage.ts";
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
 import {
@@ -36,6 +38,36 @@ Deno.test("atomicWriteWithBackup: writes new file with no backup", async () => {
     assertEquals(r.backupPath, null);
     assertEquals(await Deno.readTextFile(target), "hello world");
   } finally {
+    await Deno.remove(tmp, { recursive: true });
+  }
+});
+
+Deno.test("atomic writes stay group-writable under a restrictive umask", async () => {
+  const tmp = await Deno.makeTempDir();
+  const previous = Deno.umask(0o022);
+  try {
+    const mode = async (name: string) => (await Deno.stat(join(tmp, name))).mode! & 0o777;
+
+    await atomicWriteWithBackup(join(tmp, "system.md"), "text", tmp);
+    assertEquals(await mode("system.md"), 0o664);
+
+    await atomicWriteChapter(tmp, "001.md", "first");
+    await atomicWriteChapter(tmp, "001.md", "edited");
+    assertEquals(await mode("001.md"), 0o664);
+
+    const usage = (chapter: number) =>
+      buildRecord({ chapter, promptTokens: 1, completionTokens: 1, totalTokens: 2, model: "m" });
+    await appendUsage(tmp, usage(1));
+    assertEquals(await mode("_usage.json"), 0o664);
+    await appendUsage(tmp, usage(2));
+    await pruneUsage(tmp, 1);
+    assertEquals(await mode("_usage.json"), 0o664);
+    const copy = join(tmp, "copy");
+    await Deno.mkdir(copy);
+    await copyUsage(tmp, copy, 1);
+    assertEquals(await mode("copy/_usage.json"), 0o664);
+  } finally {
+    Deno.umask(previous);
     await Deno.remove(tmp, { recursive: true });
   }
 });

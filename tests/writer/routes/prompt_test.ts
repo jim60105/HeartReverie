@@ -358,6 +358,19 @@ Deno.test({
         }
       });
 
+      await t.step("POST preview-prompt renders when no template file exists", async () => {
+        await Deno.remove(promptFile).catch(() => {});
+        await Deno.rename(join(tmpDir, "system.md"), join(tmpDir, "system.md.away"));
+        try {
+          const res = await makeRequest(app, "POST", "/api/stories/s1/n1/preview-prompt", {
+            message: "Hello world",
+          });
+          assertEquals(res.status, 200);
+        } finally {
+          await Deno.rename(join(tmpDir, "system.md.away"), join(tmpDir, "system.md"));
+        }
+      });
+
       await t.step("POST preview-prompt returns rendered prompt", async () => {
         await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(

@@ -21,7 +21,8 @@
  * may be served as executable code.
  */
 
-import { isAbsolute, resolve, SEPARATOR } from "@std/path";
+import fs from "node:fs/promises";
+import { isAbsolute, resolve, sep } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { isPathContained } from "./path-safety.ts";
 import { createLogger } from "./logger.ts";
@@ -73,18 +74,18 @@ async function verifyImportFileOnDisk(
   entry: string,
 ): Promise<boolean> {
   try {
-    const stat = await Deno.stat(resolvedPath);
-    if (!stat.isFile) {
+    const stat = await fs.stat(resolvedPath);
+    if (!stat.isFile()) {
       log.warn("Plugin frontendImports entry is not a file — skipping", {
         plugin: manifestName,
         entry,
       });
       return false;
     }
-    const realFile = await Deno.realPath(resolvedPath);
-    const realPluginDir = await Deno.realPath(pluginDir);
+    const realFile = await fs.realpath(resolvedPath);
+    const realPluginDir = await fs.realpath(pluginDir);
     if (
-      !realFile.startsWith(realPluginDir + SEPARATOR) &&
+      !realFile.startsWith(realPluginDir + sep) &&
       realFile !== realPluginDir
     ) {
       log.warn(

@@ -28,7 +28,8 @@
  * conflicts) live in one focused place.
  */
 
-import { resolve } from "@std/path";
+import fs from "node:fs/promises";
+import { resolve } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { isPathContained } from "./path-safety.ts";
 import { validateTemplate } from "./template.ts";
@@ -108,7 +109,7 @@ export async function validatePluginFragments(
 
       let source: string;
       try {
-        source = await Deno.readTextFile(filePath);
+        source = await fs.readFile(filePath, "utf8");
       } catch (err: unknown) {
         log.error(
           "Plugin fragment file unreadable during SSTI validation — removing plugin",
@@ -170,7 +171,7 @@ export async function getPromptVariables(
 
       let content: string;
       try {
-        content = await Deno.readTextFile(filePath);
+        content = await fs.readFile(filePath, "utf8");
       } catch (err: unknown) {
         log.warn("Failed to read prompt fragment", {
           plugin: manifest.name,
