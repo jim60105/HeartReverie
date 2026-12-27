@@ -1,0 +1,7 @@
+[install]
+# Never download a missing package while running code.
+auto = "disable"
+
+[test]
+coverageSkipTestFiles = true
+coveragePathIgnorePatterns = ["tests/**", "../**", "**/node_modules/**"]
