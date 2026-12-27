@@ -54,6 +54,9 @@ Deno.test({
       "<!doctype html><html><body>SPA</body></html>",
     );
 
+    await Deno.mkdir(join(tmpDir, "assets"));
+    await Deno.writeTextFile(join(tmpDir, "assets", "note.txt"), "asset");
+
     const safePath = createSafePath(playgroundDir);
     const app = createApp({
       config: {
@@ -104,6 +107,18 @@ Deno.test({
         assertEquals(status, 200);
         const text = await res.text();
         assert(text.includes("SPA"));
+      });
+
+      await t.step("GET /assets/* serves files from the project assets directory", async () => {
+        const { status, res } = await makeRequest(app, "GET", "/assets/note.txt");
+        assertEquals(status, 200);
+        assertEquals(await res.text(), "asset");
+      });
+
+      await t.step("GET /unknown/path returns 404 when index.html is missing", async () => {
+        await Deno.remove(join(readerDir, "index.html"));
+        const { status } = await makeRequest(app, "GET", "/my-series/my-story");
+        assertEquals(status, 404);
       });
     } finally {
       await Deno.remove(tmpDir, { recursive: true });

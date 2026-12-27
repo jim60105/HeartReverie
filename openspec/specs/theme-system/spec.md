@@ -3,10 +3,12 @@
 ## Purpose
 
 Provides a TOML-driven theming capability that lets operators ship multiple visual themes (palette + background image + color-scheme hint) and lets readers pick one through a settings page. The selection is persisted client-side and applied to `document.documentElement` as CSS custom properties, with a small static boot script preventing flash-of-unstyled-content on reload.
+
 ## Requirements
+
 ### Requirement: Theme directory configuration
 
-The server SHALL read a `THEME_DIR` environment variable. If unset, the value SHALL default to `./themes/`. Relative paths SHALL be resolved against `Deno.cwd()`. The server SHALL discover theme files by scanning this directory non-recursively for files with the `.toml` extension at startup.
+The server SHALL read a `THEME_DIR` environment variable. If unset, the value SHALL default to `./themes/`. Relative paths SHALL be resolved against the process working directory. The server SHALL discover theme files by scanning this directory non-recursively for files with the `.toml` extension at startup.
 
 #### Scenario: Default theme directory when env var is unset
 - **WHEN** the server starts without `THEME_DIR` set
@@ -461,4 +463,3 @@ Every CSS rule in the reader tree (excluding plugin-injected `reader-src/src/sty
 - **THEN** the audit SHALL produce a complete enumeration table (one row per `var(--…)` reference) with each row classified as either "declared host palette" or "VIOLATION"
 - **AND** the audit SHALL produce zero VIOLATION rows before the change can be marked complete
 - **AND** future changes that introduce component-local CSS variables SHALL update this scenario to enumerate them as a third permitted category
-
