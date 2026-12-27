@@ -176,17 +176,18 @@ test("runScript returns the exit code and the captured output", async () => {
     await fs.writeFile(
       file,
       `import process from "node:process";
-console.log(process.env.HARNESS_TEST_VALUE, process.cwd());
+console.log(process.env.HARNESS_TEST_VALUE, process.cwd(), ...process.argv.slice(2));
 console.error("to stderr");
 process.exit(3);
 `,
     );
     const result = await runScript(file, {
+      args: ["--first", "second arg"],
       cwd: dir,
       env: { HARNESS_TEST_VALUE: "passed on", ...ownCoverage(dir) },
     });
     assert.equal(result.code, 3);
-    assert.equal(result.stdout.trim(), `passed on ${await fs.realpath(dir)}`);
+    assert.equal(result.stdout.trim(), `passed on ${await fs.realpath(dir)} --first second arg`);
     assert.match(result.stderr, /to stderr/);
   });
 });
