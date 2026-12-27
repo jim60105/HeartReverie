@@ -69,14 +69,16 @@ In `app.ts`, take `join` and `relative` from `node:path`, and use `fs.readFile(i
 
 `writer/runtime/load-env.ts` runs on import. It reads `.env` in `process.cwd()` with `readFileSync`, parses it with `parseEnv` from `node:util` (present in Deno 2.9 and Bun 1.4.4), and assigns only keys not already in `process.env`. A missing file is ignored; any other read error is rethrown. It stays the first import in `server.ts` and `scripts/introspect-hooks.ts`, because `writer/lib/config.ts` reads the environment while it loads.
 
-The two parsers were compared on Deno 2.9, Bun 1.4.4 and Node 26. They agree on comments, `export`, quotes, `\n` in double quotes, `#` in unquoted values, CRLF, multi-line values, empty values and malformed lines. They differ as follows:
+`parseEnv` was compared with the locked `@std/dotenv` 0.225.6 on Deno 2.9. They agree on comments, `export`, quotes, `\n` in double quotes, `#` in unquoted values, CRLF between lines, empty values and malformed lines. They differ as follows:
 
 - `@std/dotenv` expands `$VAR` and `${VAR}` in unquoted values; `parseEnv` keeps them literally. `.env.example` uses none.
-- `@std/dotenv` unescapes `\t`, `\r` and `\"` in double quotes; `parseEnv` keeps the backslash.
+- `@std/dotenv` turns `\t` and `\r` in double quotes into control characters; `parseEnv` keeps them as written (on Bun it still converts `\r`).
+- `@std/dotenv` cuts a double-quoted value at `\"`; `parseEnv` keeps the whole value including the backslash.
+- `@std/dotenv` drops one line break directly after the opening and before the closing quote; `parseEnv` keeps both, and turns CRLF inside quotes into LF.
 - `parseEnv` strips backticks around a value and accepts names that `@std/dotenv` rejected with a warning (`a-b`, `a.b`, `1a`).
 - On Deno and Node, `parseEnv` keeps a leading byte-order mark as part of the first name. `load-env.ts` removes it, so that the first variable of such a file still loads.
 
-Record the first three under Unreleased in `CHANGELOG.md` as a behaviour change.
+Record these under Unreleased in `CHANGELOG.md` as a behaviour change, except the rejected names and the byte-order mark.
 
 ### Dependencies
 
