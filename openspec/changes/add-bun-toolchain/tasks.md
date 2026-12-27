@@ -1,6 +1,6 @@
 # Tasks
 
-Follow `design.md`. Run commands from the core repository root with Bun 1.4.4 and Deno 2.9 installed.
+Follow `design.md`. Run commands from the core repository root with Bun 1.4.4 and Deno 2.9 installed, and with `bun install --frozen-lockfile` done in `../HeartReverie_Plugins`.
 
 ## 1. Manifest and type checking
 
@@ -15,6 +15,6 @@ Follow `design.md`. Run commands from the core repository root with Bun 1.4.4 an
 ## 3. Integration
 
 - [ ] 3.1 Add the CI job. Verify by running its four `bun` commands locally in order.
-- [ ] 3.2 Start the server on Bun against the sibling plugins, with a temporary playground: `PLAYGROUND_DIR="$(mktemp -d)" PASSPHRASE=test PORT=18080 PLUGIN_DIR=../HeartReverie_Plugins bun run start`. The log lists the same plugin count as the Deno server with the same variables, and no error. In a checkout where the plugin repository has no `node_modules`, `sd-webui-image-gen` and `cost-tracker` may report a missing package; record it, since `add-bun-toolchain-to-plugins` installs them.
+- [ ] 3.2 Start the server on Bun against the sibling plugins, with a temporary playground: `PLAYGROUND_DIR="$(mktemp -d)" PASSPHRASE=test PORT=18080 PLUGIN_DIR=../HeartReverie_Plugins bun run start`. The log lists the same plugin count as the Deno server with the same variables, and no error. Run `bun install --frozen-lockfile` in the plugin repository first.
 - [ ] 3.3 Run `rm -rf node_modules && deno install`, commit the updated `deno.lock`, then run `deno task fmt:check && deno task lint && deno task test:coverage`. All pass.
 - [ ] 3.4 Run the workspace's mandatory container check: `scripts/podman-build-run.sh`, then `podman logs heartreverie 2>&1 | grep -iE "error|warn"` prints nothing new compared with the same command on the base commit. The registries used by the Containerfile must be reachable and trusted from the host; if a pull fails on TLS trust, stop and report it, do not disable verification. The image still runs Deno and must build from the refreshed `deno.lock`.

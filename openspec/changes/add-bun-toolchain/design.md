@@ -28,7 +28,7 @@ Trial results with Bun 1.4.4 on a scratch clone: the server started with all 24 
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "scripts": {
-    "start": "bun --no-env-file writer/server.ts",
+    "start": "bun --no-install --no-env-file writer/server.ts",
     "typecheck": "tsc -p tsconfig.json",
     "dev:reader": "cd reader-src && bun --bun x vite",
     "build:reader": "cd reader-src && bun x vue-tsc --noEmit && bun --bun x vite build --outDir ../reader-dist",
@@ -137,32 +137,33 @@ Tests were not part of that trial. Fix what `tsc` reports there under the same r
 
 ### Bun HTTP adapter
 
-`writer/runtime/http-bun.ts` implements the contract in `writer/runtime/types.ts`:
+Add `readonly server?: unknown` to `HttpEnv`; Hono's Bun helper finds the server in `c.env.server`. `writer/runtime/http-bun.ts`, checked together with `http-deno.ts` in the trial app:
 
 ```ts
-const server = Bun.serve({
-  port: options.port,
-  hostname: options.hostname,
-  idleTimeout: 0,
-  development: false,
-  websocket,
-  fetch: (req, srv) =>
-    handler(req, {
-      server: srv,
-      remoteAddr: { hostname: srv.requestIP(req)?.address ?? "unknown" },
-    }),
-});
+import { serveStatic, upgradeWebSocket, websocket } from "@hono/hono/bun";
+import type { HttpHandler, HttpRuntime, HttpServerHandle, HttpServerOptions } from "./types.ts";
+interface BunServer { readonly port?: number; requestIP(req: Request): { address: string } | null; stop(closeActive?: boolean): Promise<void> }
+declare const Bun: { serve(options: { port: number; hostname?: string; idleTimeout: number; development: boolean; websocket: unknown; fetch: (req: Request, server: BunServer) => Response | Promise<Response> }): BunServer };
+function serveHttp(handler: HttpHandler, options: HttpServerOptions): HttpServerHandle {
+  const server = Bun.serve({
+    port: options.port, ...(options.hostname === undefined ? {} : { hostname: options.hostname }), idleTimeout: 0, development: false, websocket,
+    fetch: (req, srv) => handler(req, { server: srv, remoteAddr: { hostname: srv.requestIP(req)?.address ?? "unknown" } }),
+  });
+  const port = server.port ?? options.port;
+  options.onListen?.({ port });
+  return { port, shutdown: () => server.stop(true) };
+}
+export const runtime: HttpRuntime = { serveHttp, serveStatic, upgradeWebSocket };
 ```
 
-`websocket`, `upgradeWebSocket` and `serveStatic` come from `@hono/hono/bun`; that `upgradeWebSocket` finds the server in `c.env.server`. Extend `HttpEnv` with `readonly server?: unknown`. `development: false` keeps stack traces out of error responses. The WebSocket idle timeout keeps Bun's default, which pings live peers. `shutdown()` calls `server.stop(true)`.
+`development: false` keeps stack traces out of error responses. The WebSocket idle timeout keeps Bun's default, which pings live peers. The module-scoped `declare const Bun` is required because `deno test` type-checks literal dynamic imports; without it Deno reports `Cannot find name 'Bun'`. `legacy-specifiers.ts` declares the members it uses in the same way.
 
 `http.ts` becomes:
 
 ```ts
-const impl = "Bun" in globalThis
-  ? await import("./http-bun.ts")
-  : await import("./http-deno.ts");
-export const { serveHttp, serveStatic, upgradeWebSocket } = impl;
+import type { HttpRuntime } from "./types.ts";
+const runtime: HttpRuntime = "Bun" in globalThis ? (await import("./http-bun.ts")).runtime : (await import("./http-deno.ts")).runtime;
+export const { serveHttp, serveStatic, upgradeWebSocket } = runtime;
 ```
 
 ### Legacy plugin specifiers
@@ -170,6 +171,12 @@ export const { serveHttp, serveStatic, upgradeWebSocket } = impl;
 `writer/runtime/legacy-specifiers.ts` exports `installLegacySpecifiers(coreRoot: string): void`. `server.ts` and `scripts/introspect-hooks.ts` call it before `pluginManager.init()`; it returns immediately when `Bun` is not defined. It registers a `Bun.plugin` with `onResolve({ filter: /.*/, namespace })` for the namespaces `jsr` and `npm`. A filter of `/^jsr:/` in the default namespace does not match; this was tested.
 
 Resolution strips the version (`@std/path@^1.1.4` becomes `@std/path`, `sharp@0.34` becomes `sharp`) and keeps any subpath. It then calls `Bun.resolveSync` from the importing file's directory, and from `coreRoot` if that fails. If both fail, the thrown message names the specifier and says to run `bun install` in the plugin directory. Nothing is downloaded at run time, unlike Deno. `installLegacySpecifiers` is safe to call twice.
+
+Bun installs missing packages by itself when no `node_modules` directory exists above the importing file. The `start` script therefore passes `--no-install`, which turned such an import into an error in a trial.
+
+### Core test that loads the sibling plugins
+
+`tests/writer/lib/plugin-manager-schema-load.test.ts:338` loads every plugin of `../HeartReverie_Plugins` and expects each one with a settings schema to be registered. The loader drops a plugin whose backend import fails. Call `installLegacySpecifiers` with the core root before `pm.init()`. The test keeps its skip for a missing sibling directory. When the directory exists without installed packages it fails, and the message must say to run `bun install` there.
 
 ### CI
 

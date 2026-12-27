@@ -32,5 +32,6 @@ New root configuration files, two runtime modules, `.github/workflows/ci.yaml`, 
 ## Batch:
 
 - depends-on: port-route-and-plugin-tests
+- depends-on: add-bun-toolchain-to-plugins (repository `HeartReverie_Plugins`; one core test loads the sibling plugin checkout, which needs its installed packages under Bun)
 
 `switch-core-runtime-to-bun` depends on this change.
