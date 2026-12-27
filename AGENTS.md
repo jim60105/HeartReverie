@@ -2,24 +2,25 @@
 
 ## Overview
 
-**HeartReverie 浮心夜夢** — An AI-driven interactive fiction engine built around [SillyTavern](https://github.com/SillyTavern/SillyTavern). The system consists of a web reader/writer frontend, a Hono backend running on Deno that drives LLM chat via any OpenAI-compatible API, and a plugin system for extensible prompt assembly and tag processing. Licensed under AGPL-3.0-or-later.
+**HeartReverie 浮心夜夢** — An AI-driven interactive fiction engine built around [SillyTavern](https://github.com/SillyTavern/SillyTavern). The system consists of a web reader/writer frontend, a Hono backend running on Bun that drives LLM chat via any OpenAI-compatible API, and a plugin system for extensible prompt assembly and tag processing. Licensed under AGPL-3.0-or-later.
 
 ## Project Structure
 
 ```
 system.md                 # Main Vento prompt template (entry point for LLM system prompt)
 scripts/
-  serve.sh                # Dev startup script (sets umask 0002, execs deno run)
+  serve.sh                # Dev startup script (sets umask 0002, execs bun; expects the checkout in ~/repos/HeartReverie)
   podman-build-run.sh     # Mandatory container-verification helper (build + run + tail logs)
-  coverage.ts             # LCOV merge / summary / gate CLI used by deno task coverage:*
+  coverage.ts             # LCOV merge / summary / gate CLI used by `bun run coverage:*`
+  vue-tsc.ts              # Runs vue-tsc on Bun; executed directly by Bun, vue-tsc checks no .vue file and reports success
   introspect-hooks.ts     # Offline plugin-introspection dump
   check-vento-helpers.ts  # Vento helper consistency check
   __tests__/              # Tests for the scripts directory
-writer/                   # Backend server (Hono, TypeScript ESM, Deno)
+writer/                   # Backend server (Hono, TypeScript ESM, Bun)
   app.ts                  # Hono app setup: middleware, route registration, static serving
   server.ts               # Server entry: plain HTTP listener startup
   types.ts                # Shared TypeScript interfaces and types
-  runtime/                # The only modules that depend on the runtime: HTTP adapters for Deno and Bun, .env loading, jsr:/npm: plugin imports on Bun
+  runtime/                # The only modules that use Bun's own API: HTTP adapter, jsr:/npm: plugin imports; also .env loading
   lib/                    # Backend libraries — many focused modules (see below)
     config.ts             # Environment variable loading and validation
     errors.ts             # RFC 9457 Problem Details helpers
@@ -63,10 +64,9 @@ writer/                   # Backend server (Hono, TypeScript ESM, Deno)
     branch.ts             # POST /api/stories/:series/:name/branch — fork a story at a chapter
     chapters.ts           # GET/PUT/DELETE chapters — read, edit, rewind chapter content
     chat.ts               # POST chat — LLM streaming proxy (HTTP fallback)
-    config.ts             # GET /api/config — public configuration (background image, theme list)
     _debug-hooks.ts       # Dev-only hook-inspector dump (gated by HEARTREVERIE_DEV)
     export.ts             # GET /api/stories/:series/:name/export — bundled story download (md/json/txt)
-    images.ts             # POST /api/images — backend image upload (Sharp-based decode + sanitization, requires --allow-ffi)
+    images.ts             # GET /api/stories/:series/:story/images/:filename — serves story images
     llm-defaults.ts       # GET /api/llm-defaults — resolved server-side LLM defaults
     lore.ts               # Lore codex API routes (CRUD for passages)
     plugins.ts            # GET plugins — frontend module discovery
@@ -86,7 +86,7 @@ writer/                   # Backend server (Hono, TypeScript ESM, Deno)
 reader-src/               # Frontend SPA source (Vue 3, TypeScript, Vite)
   vite.config.ts          # Vite build configuration
   tsconfig.json           # TypeScript configuration
-  tailwind.config.ts      # Tailwind CSS configuration
+  postcss.config.ts       # PostCSS configuration (Tailwind CSS)
   src/
     main.ts               # Vue app entry point
     App.vue               # Root component
@@ -132,7 +132,7 @@ reader-src/               # Frontend SPA source (Vue 3, TypeScript, Vite)
       character-card.ts / hook-inspector.ts / index.ts
     styles/
       base.css / theme.css
-reader-dist/              # Built frontend output (gitignored, run `deno task build:reader`)
+reader-dist/              # Built frontend output (gitignored, run `bun run build:reader`)
 plugins/                  # Built-in plugins (manifest-driven) + shared utils
   _shared/
     utils.js              # Shared utilities (escapeHtml) used by frontend modules
@@ -144,7 +144,8 @@ plugins/                  # Built-in plugins (manifest-driven) + shared utils
   start-hints/            # First-round chapter opening guidance
   thinking/               # Fold <thinking>/<think> tags into collapsible details
   user-message/           # User message lifecycle: wrap, strip from context/display
-tests/                    # Backend tests (run on Deno and Bun)
+tests/                    # Backend tests (run by `bun test`)
+  _support/               # harness.ts (test registration with steps, temporary directories, child scripts) and ws-client.ts
   fixtures/               # Shared test fixtures (plugins, stories, themes)
   writer/
     lib/                  # Backend library tests (*_test.ts)
@@ -154,21 +155,27 @@ tests/                    # Backend tests (run on Deno and Bun)
 playground/               # Story data directory (series/stories/chapters)
                           # Underscore-prefixed dirs (_lore/, _logs/, _prompts/, _config.json, _usage.json) are system-reserved
 openspec/                 # Spec-driven workflow: specs, changes, archives
-docs/                     # Documentation (Traditional Chinese): plugin-system, prompt-template, lore-codex, helm-deployment, ci-cross-repo-trigger, migration-hook-inspector
+docs/                     # Documentation site (Traditional Chinese, docsify): getting-started, self-host, author, plugin-dev, reference, contributing
 helm/                     # Helm chart for Kubernetes deployment
 themes/                   # Built-in theme TOMLs (default, light, dark) + user-provided themes
 .agents/                  # Copilot agent skills (e.g., heartreverie-create-plugin)
 .github/
   skills/                 # OpenSpec workflow skills (apply / propose / archive / verify / sync / explore / …)
-  workflows/              # ci.yaml (fmt-lint, test, bun, coverage), release.yaml, docker-publish-latest.yaml, copilot-setup-steps.yaml
+  workflows/              # ci.yaml (fmt-lint, test, coverage), release.yaml, docker-publish-latest.yaml, copilot-setup-steps.yaml
 assets/                   # Static assets (images)
 ```
 
 ## Running the Server
 
 ```bash
-./scripts/serve.sh        # Dev: starts plain-HTTP server at http://localhost:8080
+bun install               # Once, and after every change of bun.lock
+bun run build:reader      # Builds the frontend into reader-dist/
+bun run start             # Starts the plain-HTTP server at http://localhost:8080
 ```
+
+The runtime is [Bun](https://bun.sh/) 1.4.4 or later. Deno is needed only for `bun run fmt`, `bun run fmt:check` and `bun run lint`, which call Deno's formatter and linter.
+
+`./scripts/serve.sh [port]` starts the same server with `umask 0002`, but it always uses the checkouts `~/repos/HeartReverie` and `~/repos/HeartReverie_Plugins` and overrides `PLUGIN_DIR`, `PLAYGROUND_DIR` and `READER_DIR`.
 
 HeartReverie speaks plain HTTP only. For production, terminate TLS at an upstream reverse proxy or Kubernetes Ingress controller.
 
@@ -213,7 +220,7 @@ Themes are TOML files in `THEME_DIR` (default `./themes/`). Each file declares a
 
 ## Container Deployment
 
-The project uses a single `Containerfile` — a Deno-only image that copies all application files.
+The project uses a single `Containerfile` — a multi-stage build on `docker.io/oven/bun:1.4.4-debian`. It installs the packages from `bun.lock`, type-checks and builds the frontend, and copies the application files with the production packages into the final image. The server runs as a non-root user (UID 1000, GID 0). Bun has no permission flags, so the container and that user are the security boundary.
 
 ### Build and run the application container
 
@@ -240,6 +247,9 @@ podman run -d --name heartreverie \
 - `async/await` for all asynchronous operations
 - Private class fields with `#` prefix
 - Strict compiler config: `strict`, `noImplicitAny`, `strictNullChecks`, `noUncheckedIndexedAccess`, `noUnusedLocals`, `noUnusedParameters`
+- Import Node.js built-ins with the `node:` prefix (`node:fs/promises`, `node:path`, `node:process`). Never use the `Deno` global; it does not exist
+- Use Bun's own API (`Bun.*`, `bun:*`) only in `writer/runtime/` and `tests/_support/`; everything else uses `node:` modules and web standards
+- Set `timeout: false` on a `fetch` that may wait longer than six minutes for data, and pass an abort signal. Bun ends such a request by default
 - Shared types in `writer/types.ts`; use `unknown` with type narrowing instead of `any`
 - JSDoc comments on functions
 - Error responses follow RFC 9457 Problem Details format (`type`, `title`, `status`, `detail`)
@@ -255,8 +265,8 @@ podman run -d --name heartreverie \
 - Silent error handling — graceful degradation, no `console.error`
 - Styles in component `<style scoped>` blocks and shared CSS files (`styles/base.css`, `styles/theme.css`)
 - UI text in Traditional Chinese (zh-TW); comments and code in English
-- Build with Vite: `deno task build:reader`
-- Test with Vitest: `deno task test:frontend`
+- Type-check and build with Vite: `bun run build:reader`
+- Test with Vitest: `bun run test:frontend`
 
 ### Frontend Technology Stack
 
@@ -291,27 +301,38 @@ Commit messages are written in English. Do **not** add `Co-authored-by` trailers
 Both human and AI contributors MUST run the following two commands before declaring an implementation complete:
 
 ```
-deno task fmt
-deno task lint
+bun run fmt
+bun run lint
 ```
 
-CI runs both via `deno fmt --check` and `deno lint` in the `fmt-lint` job (`.github/workflows/ci.yaml`) on every push to `master`, every pull request targeting `master`, and `workflow_dispatch`; either command exiting non-zero marks the build red on the PR's checks list.
+Both scripts call Deno, so they need Deno 2.x in `PATH`. CI runs `deno task fmt:check` and `deno task lint` in the `fmt-lint` job (`.github/workflows/ci.yaml`) on every push to `master`, every pull request targeting `master`, and `workflow_dispatch`; either command exiting non-zero marks the build red on the PR's checks list.
 
 > **Note.** Branch-protection rulesets that would actually *block* merge on a red `fmt-lint` build are **recommended** but are **not** enabled on this repository today, and enabling them requires repo-admin action. They are deliberately out of scope for this change — the `fmt-lint` job ensures failures are *visible*, not that they are *unmergeable*.
 
-The backend also has to run on Bun 1.4.4, although the container still runs Deno. The `bun` job in CI runs `bun install --frozen-lockfile`, `bun run typecheck`, `bun run build:reader` and `bun run test:coverage`; run them locally as well. Dependency versions live in `package.json` (Bun, exact) and in the import map of `deno.json` (Deno): change both, then refresh both lockfiles with `bun install` and `deno install`. The two runtimes write different `node_modules/` layouts, so delete that directory when you switch between them.
+The `test` and `coverage` jobs in CI run on Bun 1.4.4. Run the same commands locally:
+
+```
+bun install --frozen-lockfile
+bun run typecheck
+bun run check:vento-helpers
+bun run build:reader
+bun run test
+bun run test:coverage
+```
+
+Dependency versions live in `package.json` with exact numbers. After changing one, run `bun install` and commit the updated `bun.lock`. Packages that the server needs at run time belong in `dependencies`; the container image installs only those.
 
 **Suppression hygiene.** Any **newly added** `// deno-lint-ignore <rule>` directive introduced by a change MUST carry a trailing `-- <reason>` comment explaining why the rule is being suppressed at that site (for example, `// deno-lint-ignore no-control-regex -- deliberate control-character sanitization`). This rule applies only to new suppressions added going forward; pre-existing untouched suppressions elsewhere in the tree are not retroactively in scope and need not be cleaned up as part of unrelated work.
 
 **Scope.** The configured set covers source files only: `**/*.{ts,tsx,js,jsx,json,jsonc,yaml,yml,css}` for `deno fmt`, and `**/*.{ts,tsx,js,jsx}` for `deno lint`. A comprehensive `exclude` list in `deno.json` keeps Markdown, user story data in `playground/`, prompt content under `themes/`, generated output (`reader-dist/`, `coverage/`), vendored code (`**/vendor/`), `**/node_modules/`, Helm chart templates (`helm/heart-reverie/templates/`, which contain Go template syntax that is not parseable as YAML), and archived OpenSpec changes (`openspec/changes/archive/`) out of the formatter and linter. **Markdown is intentionally never reformatted** — prose discipline is the author's responsibility.
 
-**Vue gap.** Deno's stable formatter does not format `.vue` Single-File Components, and Deno's linter does not lint them. Style inside `<script setup>` blocks relies on review. `.vue` type/behaviour coverage is provided by `vue-tsc --noEmit` (run via `deno task build:reader`) and Vitest (`deno task test:frontend`).
+**Vue gap.** Deno's stable formatter does not format `.vue` Single-File Components, and Deno's linter does not lint them. Style inside `<script setup>` blocks relies on review. `.vue` type/behaviour coverage is provided by `vue-tsc` (run through `scripts/vue-tsc.ts` by `bun run build:reader`) and Vitest (`bun run test:frontend`). Do not run `vue-tsc` directly with Bun: it checks no `.vue` file and reports success.
 
 ## Architecture
 
 ### Plugin System
 
-The plugin system uses manifest-driven discovery. Each plugin has a `plugin.json` declaring its capabilities. There are 8 built-in plugins (`context-compaction`, `dialogue-colorize`, `polish`, `reading-progress`, `response-notify`, `start-hints`, `thinking`, `user-message`) plus a `_shared/utils.js` module providing common frontend utilities (e.g., `escapeHtml`). See `docs/plugin-system/` for additional documentation (note: those files may lag behind recent refactors).
+The plugin system uses manifest-driven discovery. Each plugin has a `plugin.json` declaring its capabilities. There are 8 built-in plugins (`context-compaction`, `dialogue-colorize`, `polish`, `reading-progress`, `response-notify`, `start-hints`, `thinking`, `user-message`) plus a `_shared/utils.js` module providing common frontend utilities (e.g., `escapeHtml`). See `docs/plugin-dev/` for additional documentation (note: those files may lag behind recent refactors).
 
 Key classes:
 - `PluginManager` (`writer/lib/plugin-manager.ts`) — scans `plugins/` and optional `PLUGIN_DIR`, validates manifests, loads modules
@@ -330,13 +351,13 @@ Plugin interaction layers:
    - `chapter:dom:ready` — DOM-commit hook: fired by `ChapterContent.vue` via a `flush: "post"` watcher after Vue applies v-html to the live DOM; context carries `{ container, tokens, rawMarkdown, chapterIndex }`. Used by plugins (e.g. `dialogue-colorize`) that need to operate on the rendered DOM (text nodes, ranges) rather than the token array. Skipped while the chapter editor textarea is shown.
    - `action-button:click` — async dispatch hook fired when the user clicks a plugin-contributed button in `PluginActionBar`. Context exposes `{ buttonId, pluginName, series, name, storyDir, lastChapterIndex }` plus curried helpers `runPluginPrompt(promptFile, opts?)`, `notify(input)`, and `reload()`. The dispatcher only runs handlers whose owning plugin matches `context.pluginName` (origin-filtered) and awaits each handler's promise in priority order; unhandled rejections surface a default error toast.
    - `story:switch` / `chapter:change` — informational hooks fired on real navigation state changes (no veto). Contexts carry `previousSeries`/`previousStory` and `previousIndex` respectively.
-7. **Action buttons** — `actionButtons` manifest field declares `ActionButtonDescriptor` entries (`id`, `label`, `icon?`, `tooltip?`, `priority?`, `visibleWhen?` with two-value enum `"last-chapter-backend" | "backend-only"`). Descriptors render in `PluginActionBar` (mounted between `UsagePanel` and `ChatInput`) and dispatch the `action-button:click` frontend hook. Click handlers typically call the curried `runPluginPrompt(promptFile, opts?)` helper, which drives `POST /api/plugins/:pluginName/run-prompt` (path-traversal-safe via `Deno.realPath`, `.md`-only, route-rate-limited to 30/min). When called with `{ append: true, appendTag }`, the backend strips at most one outer `<{appendTag}>` wrapper from the response, atomically appends `\n<{appendTag}>\n…\n</{appendTag}>\n` to the highest-numbered chapter file, re-reads the chapter, and dispatches `post-response` with `source: "plugin-action"`, `appendedTag` set to the tag, and `content` set to the full chapter contents after the append. `appendTag` is OPTIONAL: calling with `{ append: true }` and **omitting** `appendTag` selects a tagless append — the backend `trim()`s the response and appends `\n{trimmed}\n` **verbatim with no wrapper element** (no wrapper-stripping pass), so any tags the model emitted (e.g. multiple `<image>` blocks) survive exactly, and `post-response.appendedTag` is `null` for that run (a string for tagged append, `null` for tagless append, omitted for chat/replace/discard). An explicit `appendTag: null`, an empty string, or a malformed tag is still rejected with HTTP 400 `plugin-action:invalid-append-tag`. The dispatcher filters `action-button:click` handlers by `originPluginName` so plugins only see clicks on their own buttons.
+7. **Action buttons** — `actionButtons` manifest field declares `ActionButtonDescriptor` entries (`id`, `label`, `icon?`, `tooltip?`, `priority?`, `visibleWhen?` with two-value enum `"last-chapter-backend" | "backend-only"`). Descriptors render in `PluginActionBar` (mounted between `UsagePanel` and `ChatInput`) and dispatch the `action-button:click` frontend hook. Click handlers typically call the curried `runPluginPrompt(promptFile, opts?)` helper, which drives `POST /api/plugins/:pluginName/run-prompt` (path-traversal-safe via `fs.realpath`, `.md`-only, route-rate-limited to 30/min). When called with `{ append: true, appendTag }`, the backend strips at most one outer `<{appendTag}>` wrapper from the response, atomically appends `\n<{appendTag}>\n…\n</{appendTag}>\n` to the highest-numbered chapter file, re-reads the chapter, and dispatches `post-response` with `source: "plugin-action"`, `appendedTag` set to the tag, and `content` set to the full chapter contents after the append. `appendTag` is OPTIONAL: calling with `{ append: true }` and **omitting** `appendTag` selects a tagless append — the backend `trim()`s the response and appends `\n{trimmed}\n` **verbatim with no wrapper element** (no wrapper-stripping pass), so any tags the model emitted (e.g. multiple `<image>` blocks) survive exactly, and `post-response.appendedTag` is `null` for that run (a string for tagged append, `null` for tagless append, omitted for chat/replace/discard). An explicit `appendTag: null`, an empty string, or a malformed tag is still rejected with HTTP 400 `plugin-action:invalid-append-tag`. The dispatcher filters `action-button:click` handlers by `originPluginName` so plugins only see clicks on their own buttons.
 8. **Plugin logger** — each plugin receives a scoped logger via `PluginRegisterContext`; `HookDispatcher` injects `context.logger` during dispatch
 9. **Parallel dispatch** — 並行分派受 `PARALLEL_ALLOWED` allowlist（`prompt-assembly`/`post-response`/`response-stream`）+ `readOnly:true` 契約限制；`response-stream` 須伴 `readOnly` 否則 reject；未宣告 `hooks[]` 完全不受影響。
 
 ### Lore Codex
 
-File-based world-building knowledge system with scoped passages (典籍). Replaces the old `scenario.md` approach. See `docs/lore-codex/` for full user-facing documentation.
+File-based world-building knowledge system with scoped passages (典籍). Replaces the old `scenario.md` approach. See `docs/author/lore-codex.md` for full user-facing documentation.
 
 - **Three scopes**: global (`_lore/`), series (`<series>/_lore/`), story (`<series>/<story>/_lore/`) — co-located with story data
 - **Passage format**: `.md` files with YAML frontmatter (`tags`, `priority`, `enabled`)
@@ -386,7 +407,7 @@ The values live in a single frozen module-level constant `LLM_APP_ATTRIBUTION_HE
 
 Error tags surfaced through `buildVentoError()` for the message-tag pipeline (grep for these to find handling sites): `multi-message:invalid-role`, `multi-message:nested`, `multi-message:no-user-message`, `multi-message:assembly-corrupt`.
 
-See `docs/prompt-template/` for the `{{ message }}` tag syntax, role validation, ordering / coalescing semantics, worked multi-turn examples, and the Prompt Editor cards-mode UI (per-message cards, raw-text fallback toggle, lossy-strip warning, pre-save validity guard).
+See `docs/author/prompt-template.md` for the `{{ message }}` tag syntax, role validation, ordering / coalescing semantics, worked multi-turn examples, and the Prompt Editor cards-mode UI (per-message cards, raw-text fallback toggle, lossy-strip warning, pre-save validity guard).
 
 ### Frontend Rendering Pipeline
 
@@ -437,8 +458,8 @@ The project uses a spec-driven development workflow managed by OpenSpec skills i
 
 - Do **NOT** read or modify files under `playground/` — they contain user story data
 - Do **NOT** commit `.env` or `.certs/` — they are gitignored
-- Run tests: `deno task test` (backend + frontend), `deno task test:backend`, `deno task test:frontend`; plugin tests separately: `deno test --allow-read --allow-write --allow-env --allow-net tests/plugins/`
-- The frontend **has a build step**: `deno task build:reader` — edit sources in `reader-src/`, built output goes to `reader-dist/`
+- Run tests: `bun run test` (backend + frontend), `bun run test:backend`, `bun run test:frontend`; plugin tests separately: `bun test --no-env-file --isolate ./tests/plugins`
+- The frontend **has a build step**: `bun run build:reader` — edit sources in `reader-src/`, built output goes to `reader-dist/`
 - `system.md` is a Vento template — treat it as code, not documentation
 - `system.md` uses `{{ lore_scenario }}` (from lore codex) instead of the old `{{ scenario }}` core variable
 - Plugin `name` in `plugin.json` must match its directory name exactly

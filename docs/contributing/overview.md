@@ -4,19 +4,27 @@
 
 ## 取得程式碼與本機跑起來
 
+開發需要以下工具：
+
+- [Bun](https://bun.sh/) 1.4.4 以上版本，用於後端執行、測試與前端建置。
+- [Deno](https://deno.com/) 2.x，目前只有格式化與 lint 指令需要。
+- Linux 主機與 Podman，用於容器驗證。
+
 ```bash
 git clone https://github.com/jim60105/HeartReverie.git
+git clone https://gitgud.io/jim60105/HeartReverie_Plugins.git   # 容器驗證腳本需要，必須與主專案放在同一層
 cd HeartReverie
+bun install
 cp .env.example .env   # 設定 PASSPHRASE 等變數
 ```
 
-建議的本機開發方式是直接走容器，避免 host 與容器 Deno 權限旗標的落差：
+建議的本機開發方式是在容器中執行，讓執行環境與正式部署一致：
 
 ```bash
 scripts/podman-build-run.sh
 ```
 
-腳本會重建映像、以正確的 `--allow-net --allow-read --allow-write --allow-env --allow-run --allow-ffi` 旗標啟動 `heartreverie` 容器，並掛載 `playground/`。預設服務於 `http://localhost:8080/`，以 `.env` 內的 `PASSPHRASE` 登入。
+腳本會重建核心映像與外掛映像、在外掛目錄安裝套件，再移除既有的 `heartreverie` 容器並以新映像啟動，同時掛載 `playground/`、`plugins/` 與外掛目錄。預設服務於 `http://localhost:8080/`，以 `.env` 內的 `PASSPHRASE` 登入。
 
 文件站的本機預覽：
 
@@ -34,11 +42,22 @@ scripts/serve-docs.sh   # http://localhost:3001
 2. 檢查 `podman logs heartreverie` 啟動 log 無 `error` 或 `warn`。
 3. 以 `curl -H "X-Passphrase: $PASSPHRASE" http://localhost:8080/...` 觸發新行為，比對預期輸出或落盤檔案。
 
+提交前也請在本機執行與 CI 相同的檢查：
+
+```bash
+bun run typecheck
+bun run check:vento-helpers
+bun run build:reader
+bun run test
+bun run fmt:check   # 需要 Deno
+bun run lint        # 需要 Deno
+```
+
 只改文件、註解、純測試的 PR 可豁免容器驗證，但仍須通過 lint。詳細的容器整合驗收規範收錄於儲存庫根的 AI 代理指引（給以 AI 輔助工具撰寫程式碼的貢獻者參考；不是新人入門讀物）。
 
 ## 程式碼風格速覽
 
-- 後端為 Deno + TypeScript，遵守 `deno.json` 內的 fmt 與 lint 設定，`deno task lint && deno task fmt --check` 應通過。
+- 後端為 Bun + TypeScript，檔案、路徑與行程操作使用 `node:` 模組。格式化與 lint 規則定義於 `deno.json`，由 Deno 執行，`bun run lint && bun run fmt:check` 應通過。
 - 前端為 Vue 3 + Vite，元件以 `<script setup lang="ts">` 撰寫；型別與樣式遵守 `HeartReverie/AGENTS.md`。
 - 文件以正體中文（zh-TW）撰寫，採 docsify 渲染；連結優先使用 reference-style，集中於檔案尾端。
 - 永遠不要吞掉錯誤：所有 `catch` 區塊必須記錄訊息或回報診斷資訊，初始化函式回 `{ ok, error? }` 而非 bare boolean。
