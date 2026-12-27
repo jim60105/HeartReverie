@@ -4,10 +4,9 @@ tmp/
 .env
 **/current-status.yaml
 
-# Deno
+# Bun
 .coverage/
 node_modules/
-writer/node_modules/
 
 # Vue frontend build
 reader-dist/
