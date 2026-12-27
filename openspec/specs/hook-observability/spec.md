@@ -76,7 +76,7 @@ Handlers for `pre-llm-fetch` MAY read any field for observation, but SHALL NOT i
 
 #### Scenario: Nested mutation throws under strict mode
 - **WHEN** a `pre-llm-fetch` handler executes `context.messages[0].content = "tampered"` or `context.requestMetadata.temperature = 9.9` (nested-property reassignment of a deeply-frozen object)
-- **THEN** the assignment SHALL throw a `TypeError` (Deno ESM strict mode) and the bytes posted upstream SHALL remain byte-for-byte identical to the no-handler case. The thrown error SHALL be absorbed by the existing per-handler `try/catch` and SHALL NOT prevent the fetch.
+- **THEN** the assignment SHALL throw a `TypeError` (ES module strict mode) and the bytes posted upstream SHALL remain byte-for-byte identical to the no-handler case. The thrown error SHALL be absorbed by the existing per-handler `try/catch` and SHALL NOT prevent the fetch.
 
 #### Scenario: Non-frozen fields are observational only
 - **WHEN** a handler reassigns `context.model`, `context.writeMode`, `context.correlationId`, `context.storyDir`, `context.series`, or `context.name`, or the outer context object itself, on its local view

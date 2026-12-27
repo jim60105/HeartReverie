@@ -6,23 +6,6 @@ Test coverage for the reader frontend's Vue components, composables, pure parser
 
 ## Requirements
 
-### Requirement: Test framework and runner
-
-The frontend test suite SHALL use Vitest as the test runner and `@vue/test-utils` for Vue component testing, replacing the previous `Deno.test` + `@std/assert` framework. Tests SHALL be invoked via `deno task test:frontend`, which runs `vitest run`, and SHALL assert through Vitest's `expect()` API rather than `@std/assert`. Test files SHALL use the `.test.ts` extension and reside in colocated `__tests__/` directories within `reader-src/src/`.
-
-#### Scenario: Tests run via deno task
-- **WHEN** a developer runs `deno task test:frontend`
-- **THEN** Vitest SHALL execute all frontend test files and report pass/fail results
-
-#### Scenario: Vitest assertion patterns
-- **WHEN** a test asserts equality of two values
-- **THEN** it SHALL use `expect(actual).toBe(expected)` or `expect(actual).toEqual(expected)` instead of `assertEquals(actual, expected)`
-- **AND** concrete equality assertions SHALL read `expect(result).toBe(expected)` and `expect(result).toEqual(expected)`
-
-#### Scenario: Test file extension
-- **WHEN** frontend test files are inspected
-- **THEN** they SHALL use `.test.ts` extension and contain TypeScript with type annotations
-
 ### Requirement: Pure function tests for parsers
 
 Unit tests SHALL cover all pure parser/renderer functions from the original frontend: `escapeHtml()`, `extractStatusBlocks()`, `parseStatus()`, `renderStatusPanel()`, `extractOptionsBlocks()`, `parseOptions()`, `extractVariableBlocks()`, `renderVariableBlock()`, `renderVentoError()`. All existing 113 test cases across 7 files SHALL be preserved and ported to the Vitest + `expect()` assertion style. Test files SHALL reside in colocated `__tests__/` directories within `reader-src/src/`.
@@ -96,3 +79,20 @@ New frontend test cases SHALL be designed from OpenSpec scenario expectations fo
 #### Scenario: Frontend test traces to OpenSpec scenario
 - **WHEN** a frontend test is added for coverage improvement
 - **THEN** its setup and assertions SHALL correspond to a relevant OpenSpec `WHEN/THEN` scenario
+
+### Requirement: Vitest is the frontend test runner
+
+The frontend test suite SHALL use Vitest as the test runner and `@vue/test-utils` for Vue component testing, replacing the previous `Deno.test` + `@std/assert` framework. Tests SHALL be invoked via `bun run test:frontend`, which runs `vitest run`, and SHALL assert through Vitest's `expect()` API rather than `@std/assert`. Test files SHALL use the `.test.ts` extension and reside in colocated `__tests__/` directories within `reader-src/src/`.
+
+#### Scenario: Tests run via package script
+- **WHEN** a developer runs `bun run test:frontend`
+- **THEN** Vitest SHALL execute all frontend test files and report pass/fail results
+
+#### Scenario: Vitest assertion patterns
+- **WHEN** a test asserts equality of two values
+- **THEN** it SHALL use `expect(actual).toBe(expected)` or `expect(actual).toEqual(expected)` instead of `assertEquals(actual, expected)`
+- **AND** concrete equality assertions SHALL read `expect(result).toBe(expected)` and `expect(result).toEqual(expected)`
+
+#### Scenario: Test file extension
+- **WHEN** frontend test files are inspected
+- **THEN** they SHALL use `.test.ts` extension and contain TypeScript with type annotations

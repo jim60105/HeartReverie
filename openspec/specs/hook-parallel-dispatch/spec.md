@@ -8,7 +8,6 @@ Opt-in parallel dispatch of hook handlers within a single stage, gated by per-ha
 
 ### Requirement: Two-bucket serial-first dispatch algorithm
 
-
 `HookDispatcher.dispatch(stage, context)` SHALL split a stage's handlers by effective `parallel` flag, run the serial bucket first in priority-ascending order awaiting each handler, then run the parallel bucket via `Promise.allSettled` under the concurrency cap and `dependsOn` order, returning the same `context` reference. `response-stream` SHALL launch its parallel bucket without awaiting it; other stages await it. An empty parallel bucket SHALL behave exactly like the legacy sequential loop.
 
 #### Scenario: Serial bucket runs to completion before parallel bucket starts
@@ -67,7 +66,6 @@ Opt-in parallel dispatch of hook handlers within a single stage, gated by per-ha
 
 ### Requirement: Parallel context view via Proxy with per-handler logger
 
-
 For every parallel handler, `HookDispatcher` SHALL pass a `Proxy(context)` view: `logger` resolves to a per-handler logger derived from the entry's `baseLogger` and the dispatch `correlationId` and is immutable, while every other key falls through to `Reflect`. Serial handlers SHALL receive the shared base context with `logger` mutated in place. Under `HOOK_DEBUG=1`, a parallel write SHALL additionally emit `log.warn` with `{ plugin, stage, mutatedKey, dispatchPhase: "parallel" }`.
 
 #### Scenario: Parallel handlers each receive their own logger via Proxy
@@ -110,7 +108,6 @@ For every parallel handler, `HookDispatcher` SHALL pass a `Proxy(context)` view:
 - **AND** no `Proxy` or derived object SHALL have intercepted them
 
 ### Requirement: Stage allowlist enforcement (PARALLEL_ALLOWED)
-
 
 The dispatcher SHALL hard-code `PARALLEL_ALLOWED = {"prompt-assembly", "post-response", "response-stream", "pre-llm-fetch"}`. A manifest entry declaring `parallel: true` for any other stage SHALL be coerced to `parallel: false` at load time with a `log.warn` naming the plugin, stage, and allowlist, and the dispatcher SHALL never start a parallel pass for a non-allowed stage. `pre-write` and `strip-tags` SHALL never be parallel-eligible.
 
@@ -168,7 +165,6 @@ The dispatcher SHALL hard-code `PARALLEL_ALLOWED = {"prompt-assembly", "post-res
 
 ### Requirement: `readOnly:true` contract for parallel entries
 
-
 A manifest `hooks[]` entry MAY declare `parallel: true` ONLY together with `readOnly: true`. For `prompt-assembly` and `post-response`, a missing or false `readOnly` SHALL coerce `parallel` to `false` with `log.warn` `parallel:true requires readOnly:true`; for `response-stream` it SHALL be rejected. Parallel handlers SHALL NOT write any top-level `context` field, including in-place mutation; enforcement is best-effort, with the manifest declaration as primary guarantee.
 
 #### Scenario: parallel:true without readOnly:true on post-response is coerced
@@ -184,7 +180,6 @@ A manifest `hooks[]` entry MAY declare `parallel: true` ONLY together with `read
 - **AND** the resulting handler entry SHALL be placed in the parallel bucket at dispatch time
 
 ### Requirement: Response-stream allow_with_readOnly gate
-
 
 `response-stream` MAY accept `parallel: true` only with `readOnly: true`; otherwise the validator SHALL reject it with `log.error` `response-stream + parallel:true requires readOnly:true` and register the handler as `parallel: false` so the plugin still loads. Accepted entries SHALL fan out per chunk without blocking the next chunk or the forward pipeline. The dispatcher SHALL track a sliding 50-chunk average and warn once per crossing above 5 ms.
 
@@ -211,7 +206,6 @@ A manifest `hooks[]` entry MAY declare `parallel: true` ONLY together with `read
 - **AND** subsequent dispatches SHALL continue normally (the warn is advisory, not blocking)
 
 ### Requirement: Parallel error isolation via Promise.allSettled
-
 
 The dispatcher SHALL collect parallel results with `Promise.allSettled`; for each rejection it SHALL emit `log.error` with `{ stage, plugin, dispatchPhase: "parallel", error: { message, stack } }`, increment the handler's `errorCount`, and SHALL NOT rethrow. One failure SHALL NOT stop other handlers or later dispatches. Serial handlers SHALL keep the existing per-handler try/catch, with `log.error` extended by `dispatchPhase: "serial"`.
 
@@ -243,7 +237,6 @@ The dispatcher SHALL collect parallel results with `Promise.allSettled`; for eac
 - **AND** it SHALL increment the matching `HandlerEntry.errorCount`
 
 ### Requirement: Parallel opt-in and Track B default-on
-
 
 The dispatcher SHALL derive each entry's effective `parallel` flag: explicit `true` stays parallel after the allowlist and readOnly gates; explicit `false` stays serial; `undefined` with `readOnly: true` defaults to parallel (Track B) with a `log.debug`; `undefined` without `readOnly: true`, or no `hooks[]`, is serial. Per-handler `register()` options SHALL apply the same rules with manifest entries as defaults.
 
@@ -282,7 +275,6 @@ The dispatcher SHALL derive each entry's effective `parallel` flag: explicit `tr
 - **AND** per-handler `register(stage, handler, options)` overrides from `plugin-core` SHALL follow the same rules with manifest entry defaults
 
 ### Requirement: Concurrency cap for parallel bucket
-
 
 A manifest entry MAY declare `concurrency: integer (>= 1)`; non-integer or `< 1` values SHALL be coerced to `undefined` with `log.warn`. Effective concurrency SHALL be unbounded when no parallel entry declares it, otherwise `Math.min(...)` over declared values only. A finite cap SHALL chunk each topological layer into sequential `Promise.allSettled` chunks of size N, and every chunk of a layer SHALL settle before the next layer starts.
 
@@ -323,7 +315,6 @@ A manifest entry MAY declare `concurrency: integer (>= 1)`; non-integer or `< 1`
 - **AND** a non-integer or non-positive declaration such as `0` or `<1` SHALL be coerced to `undefined` with a `log.warn`
 
 ### Requirement: Registration-time throttle warning for concurrency
-
 
 At `register()` time the dispatcher SHALL emit one advisory `log.warn` via the registering plugin's `baseLogger` (or the module logger) when a new parallel registration introduces a finite-vs-unbounded or lower-finite concurrency mismatch on its stage, naming the throttling plugin, its value, and the slowed peers. It SHALL be informational only, O(handlers per stage) with no I/O, and deduped per process.
 
@@ -388,7 +379,6 @@ At `register()` time the dispatcher SHALL emit one advisory `log.warn` via the r
 
 ### Requirement: DependsOn DAG ordering
 
-
 A manifest entry MAY declare `dependsOn: string[]` naming plugins (cross-plugin references are permitted within a stage). After plugins load, the manager SHALL build a per-stage `(stage, plugin)` graph; on a cycle or a name that registered no handler for that stage it SHALL `log.error` and the dispatcher SHALL ignore ALL `dependsOn` declarations on that stage, using priority-ascending only. Acyclic graphs SHALL dispatch in topological layers, priority second and edges as hard barriers.
 
 #### Scenario: A depends on B — B runs first
@@ -416,7 +406,6 @@ A manifest entry MAY declare `dependsOn: string[]` naming plugins (cross-plugin 
 - **AND** all affected entries SHALL retain their `parallel` / `readOnly` flags
 
 ### Requirement: Debug endpoints `/api/_debug/hooks` and `/api/_debug/hooks/stream`
-
 
 The server SHALL expose `GET /api/_debug/hooks`, a JSON aggregate over the most recent N=200 dispatches from an in-memory ring buffer (`perStage`, `perPlugin`, `windowSize`), and `GET /api/_debug/hooks/stream`, an SSE endpoint emitting one event per `dispatch()` completion. Both SHALL use the existing `X-Passphrase` middleware, and their payload keys SHALL be the canonical upstream for the A8 prompt-debugger, changed only additively.
 
@@ -446,7 +435,6 @@ The server SHALL expose `GET /api/_debug/hooks`, a JSON aggregate over the most 
 
 ### Requirement: Debug SSE lifecycle and no-replay contract
 
-
 The server SHALL track every `/api/_debug/hooks/stream` subscriber, detect client disconnects within at most one 30-second heartbeat interval, and release its emitter subscription and buffers. A heartbeat comment SHALL be written at least every 30 seconds.
 
 SSE SHALL be replay-free: a reconnecting client receives only events emitted after connect, the `Last-Event-ID` header SHALL be ignored, no `id:` lines are emitted, and no server-side history exists beyond the ring buffer.
@@ -461,7 +449,7 @@ SSE SHALL be replay-free: a reconnecting client receives only events emitted aft
 
 - **GIVEN** an authenticated SSE subscriber connected to `/api/_debug/hooks/stream`
 - **WHEN** the client closes the connection (TCP FIN, browser tab close, or network drop)
-- **THEN** the server SHALL detect the disconnect within at most one heartbeat interval (≤ 30 seconds), including via `req.signal.aborted` or the equivalent Hono / Deno close signal
+- **THEN** the server SHALL detect the disconnect within at most one heartbeat interval (≤ 30 seconds), including via `req.signal.aborted` or the equivalent close signal
 - **AND** the server SHALL unsubscribe the connection from the dispatcher's event emitter, release any per-connection buffers, and SHALL NOT continue to append events for that subscriber
 - **AND** a subsequent `dispatch()` SHALL NOT cause writes to the closed connection (no leaked file descriptor or memory)
 
@@ -475,7 +463,6 @@ SSE SHALL be replay-free: a reconnecting client receives only events emitted aft
 - **AND** the server SHALL NOT emit `id:` lines in the SSE payload (the protocol intentionally provides no replay mechanism; clients needing recent history SHALL query the aggregate endpoint instead)
 
 ### Requirement: Parallel hook dispatch (opt-in + readOnly default-on, backend-only)
-
 
 The backend `HookDispatcher` SHALL support selective parallel dispatch within a stage, gated by per-handler declarations on `HandlerEntry` sourced from the manifest `hooks[]` field or `register()` options. Serial handlers SHALL run first in priority order; parallel handlers SHALL run afterwards regardless of priority, ordered by `dependsOn` then priority and chunked by effective concurrency. Priority SHALL be a sort key only within a bucket.
 
@@ -635,7 +622,6 @@ The backend `HookDispatcher` SHALL support selective parallel dispatch within a 
 
 ### Requirement: Priority warning and frontend scope for parallel hook dispatch
 
-
 The manifest validator SHALL emit `log.warn` identifying the plugin and stage when an entry declares `parallel: true` with `priority < 100`, stating that parallel handlers run after all serial handlers regardless of priority.
 
 v1 SHALL govern the backend dispatcher only: `FrontendHookDispatcher` (`reader-src/src/lib/plugin-hooks.ts`) and every frontend hook stage SHALL be unchanged, and frontend `hooks[]` entries SHALL be accepted for introspection annotations only.
@@ -654,4 +640,3 @@ v1 SHALL govern the backend dispatcher only: `FrontendHookDispatcher` (`reader-s
 - **THEN** the validator SHALL emit `log.warn` identifying the plugin and stage
 - **AND** the warning text SHALL state that parallel handlers run after all serial handlers regardless of priority
 - **AND** the entry SHALL still register with `parallel: true`
-

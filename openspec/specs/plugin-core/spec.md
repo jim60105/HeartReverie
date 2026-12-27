@@ -538,7 +538,7 @@ The system SHALL support both plain tag names and regex pattern strings in the `
 
 ### Requirement: Plugin frontend.js path compatibility
 
-Plugin `frontend.js` modules SHALL be served at `/plugins/{name}/frontend.js` in both dev and production modes, and the Vite dev server proxy SHALL forward `/plugins/*` requests to the Deno backend. After the Vite migration, built-in plugin modules SHALL drop their `/js/*` imports and obtain utilities such as `escapeHtml` by other means, which is a **BREAKING** change for third-party plugins importing from `/js/*` paths.
+Plugin `frontend.js` modules SHALL be served at `/plugins/{name}/frontend.js` in both dev and production modes, and the Vite dev server proxy SHALL forward `/plugins/*` requests to the backend. After the Vite migration, built-in plugin modules SHALL drop their `/js/*` imports and obtain utilities such as `escapeHtml` by other means, which is a **BREAKING** change for third-party plugins importing from `/js/*` paths.
 
 #### Scenario: Vite migration retires /js/* paths
 

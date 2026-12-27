@@ -343,7 +343,6 @@ The engine SHALL ship a `writer/fixtures/template-preview.json` fixture inside t
 - **WHEN** the engine container is built and started
 - **THEN** the path `writer/fixtures/template-preview.json` exists inside the container
 - **AND** the file is valid JSON parseable by `JSON.parse`
-- **AND** loading it does not require additional permissions beyond `--allow-read`
 
 ### Requirement: Vento helper drift CI check
 
@@ -352,7 +351,7 @@ The repository SHALL ship `scripts/check-vento-helpers.ts` which compares the `V
 #### Scenario: Matching sets pass
 
 - **GIVEN** `VENTO_HELPERS` lists exactly the filters registered on `ventoEnv`
-- **WHEN** CI runs `deno task check:vento-helpers`
+- **WHEN** CI runs `bun run check:vento-helpers`
 - **THEN** the script exits with status `0`
 
 #### Scenario: Missing helper fails CI

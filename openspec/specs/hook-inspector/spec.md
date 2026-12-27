@@ -8,7 +8,6 @@ Provides developer-tools visibility into the backend and frontend hook dispatche
 
 ### Requirement: Hook introspection HTTP route
 
-
 The engine SHALL expose `GET /api/plugin-introspection/hooks` behind the standard passphrase middleware (HTTP 401 when `X-Passphrase` is missing or invalid), returning backend hook subscriptions, all manifest-declared hook entries, strip-tag declarations, the engine-owned pipeline-field allowlist, and a `generatedAt` ISO-8601 timestamp. The route SHALL mount under the dedicated `/api/plugin-introspection/*` namespace, distinct from `/api/plugins/*`.
 
 #### Scenario: Authenticated request returns hook graph
@@ -55,18 +54,17 @@ The engine SHALL provide a dedicated module `writer/lib/hook-pipeline-fields.ts`
 
 ### Requirement: Hook introspection CLI
 
-The engine SHALL provide a Deno task `deno task introspect:hooks` (backed by `scripts/introspect-hooks.ts`) that loads the `PluginManager`, queries `HookDispatcher.introspect()`, gathers strip-tag declarations and `PIPELINE_FIELDS`, and writes a JSON document to stdout with the SAME shape as the HTTP route response. The CLI SHALL exit `0` on success and SHALL NOT write secrets, environment variables, or passphrases to either stdout or stderr.
+The engine SHALL provide a package script `bun run introspect:hooks` (backed by `scripts/introspect-hooks.ts`) that loads the `PluginManager`, queries `HookDispatcher.introspect()`, gathers strip-tag declarations and `PIPELINE_FIELDS`, and writes a JSON document to stdout with the SAME shape as the HTTP route response. The CLI SHALL exit `0` on success and SHALL NOT write secrets, environment variables, or passphrases to either stdout or stderr.
 
 #### Scenario: CLI dump shape matches HTTP route
-- **WHEN** `deno task introspect:hooks` is invoked after the engine has loaded the same plugin set served by the HTTP route
+- **WHEN** `bun run introspect:hooks` is invoked after the engine has loaded the same plugin set served by the HTTP route
 - **THEN** the JSON written to stdout SHALL contain the same top-level keys (`backend`, `manifestDeclarations`, `stripTags`, `pipelineFields`, `generatedAt`) and the `backend`, `manifestDeclarations`, `stripTags`, and `pipelineFields` values SHALL deep-equal those returned by the HTTP route for the same plugin set
 
 #### Scenario: CLI does not leak secrets
-- **WHEN** `deno task introspect:hooks` runs in an environment where `PASSPHRASE` is set
+- **WHEN** `bun run introspect:hooks` runs in an environment where `PASSPHRASE` is set
 - **THEN** the stdout and stderr output SHALL NOT contain the passphrase value
 
 ### Requirement: Hook conflict detection heuristics
-
 
 The frontend SHALL provide a pure, deterministic function `detectConflicts(serverIntrospect, frontendIntrospect): ConflictReport[]` in `reader-src/src/lib/hook-inspector.ts` implementing four rules: multi-write (C1, `warn`), stale-read (C2, `error`), same-priority (C3, `warn`), and runtime-error (C4, `error`). It SHALL have no side effects beyond its return value and SHALL skip handlers whose `reads` or `writes` are `null` instead of raising.
 
@@ -111,7 +109,6 @@ The frontend SHALL provide a pure, deterministic function `detectConflicts(serve
 
 ### Requirement: Hook inspector settings page
 
-
 The writer settings area SHALL render `HookInspectorPage.vue` at `/settings/hook-inspector`. The page SHALL fetch `/api/plugin-introspection/hooks` with `useAuth().getAuthHeaders()`, call `frontendHooks.introspect()`, merge manifest declarations onto client entries by `(plugin, stage)`, run `detectConflicts`, and render one collapsible section per hook stage with priority-sorted handlers and severity-coloured conflict reports. A manual refresh SHALL re-run the whole pass.
 
 #### Scenario: Page is accessible only with valid passphrase
@@ -135,7 +132,6 @@ The writer settings area SHALL render `HookInspectorPage.vue` at `/settings/hook
 
 ### Requirement: Typed hook-inspector report event
 
-
 The frontend SHALL register `hook-inspector:report` as a fan-out frontend hook stage in `FrontendHookDispatcher`. After each successful conflict-detection pass the page SHALL dispatch it with a payload matching the `HookInspectorReport` interface `{ generatedAt, backend, frontend, conflicts }` exported from `reader-src/src/types/hook-inspector.ts` and re-exported from the `@/types` barrel.
 
 #### Scenario: Event emitted after refresh
@@ -151,4 +147,3 @@ The frontend SHALL register `hook-inspector:report` as a fan-out frontend hook s
 - **WHEN** the inspector emits a report
 - **THEN** the payload SHALL match `{ generatedAt: string, backend: ..., frontend: ..., conflicts: ConflictReport[] }`
 - **AND** that type SHALL be importable from the `@/types` barrel
-

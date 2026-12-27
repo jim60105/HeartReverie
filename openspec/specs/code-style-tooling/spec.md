@@ -5,6 +5,7 @@
 Codifies the repository's JavaScript/TypeScript formatting and linting conventions in `deno.json`, exposes them as named `deno task` entry points, enforces them in CI, and documents the contributor workflow in `AGENTS.md`.
 
 ## Requirements
+
 ### Requirement: deno.json SHALL declare an explicit fmt configuration that codifies the existing code style
 
 The repository's `deno.json` SHALL contain a top-level `fmt` block that codifies the existing code style and mirrors the sibling `HeartReverie_Plugins` repo's scope. `fmt.include` SHALL be an extension-glob list of TypeScript, JavaScript, JSON, JSONC, YAML, YML, and CSS files; all Markdown files SHALL be excluded, along with generated, vendored, story-data, theme, Helm-template, and archived-change paths.
@@ -64,7 +65,7 @@ The repository's `deno.json` SHALL contain a top-level `lint` block enabled with
 
 #### Scenario: deno lint does NOT cover .vue SFCs
 - **WHEN** `deno lint` is invoked at the repository root
-- **THEN** no `.vue` file SHALL be linted, because Deno's linter does not parse Vue Single-File Components; Vue type/behaviour coverage is delegated to `vue-tsc` (run via `deno task build:reader`) and Vitest
+- **THEN** no `.vue` file SHALL be linted, because Deno's linter does not parse Vue Single-File Components; Vue type/behaviour coverage is delegated to `vue-tsc` (run via `bun run build:reader`) and Vitest
 
 ### Requirement: deno.json SHALL expose fmt and lint as named tasks
 
@@ -97,4 +98,3 @@ The root `AGENTS.md` SHALL contain a `### Before finalizing a change` subsection
 #### Scenario: Contributor reads AGENTS.md before submitting a change
 - **WHEN** a contributor opens `AGENTS.md` at the repository root
 - **THEN** they SHALL find, under the `## Code Style` section, a `### Before finalizing a change` subsection that names both `deno task fmt` and `deno task lint` as required pre-commit steps for human and AI contributors, names the CI commands (`deno fmt --check`, `deno lint`), states that failures mark the build red (without claiming the build is a hard merge block) while branch-protection rulesets are recommended but out of scope, notes that Markdown is excluded from the configured scope, and states the suppression-hygiene rule that newly added `// deno-lint-ignore` directives must carry a `-- <reason>` comment without retroactively requiring pre-existing untouched suppressions to be cleaned up
-
