@@ -25,6 +25,7 @@ import { closeLogger, initLogger } from "../writer/lib/logger.ts";
 import { HookDispatcher } from "../writer/lib/hooks.ts";
 import { PluginManager } from "../writer/lib/plugin-manager.ts";
 import { buildIntrospectionDump } from "../writer/lib/introspection-dump.ts";
+import { installLegacySpecifiers } from "../writer/runtime/legacy-specifiers.ts";
 
 await initLogger({ level: "error" });
 try {
@@ -35,6 +36,7 @@ try {
     hookDispatcher,
     config.PLAYGROUND_DIR,
   );
+  installLegacySpecifiers(config.ROOT_DIR);
   await pluginManager.init();
 
   const dump = buildIntrospectionDump(pluginManager, hookDispatcher);
