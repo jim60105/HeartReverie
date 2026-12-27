@@ -13,12 +13,14 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
 import { stub } from "@std/testing/mock";
+import { test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import type { HookHandler, HookStage } from "../../../writer/types.ts";
 
-Deno.test("HookDispatcher", async (t) => {
+test("HookDispatcher", async (t) => {
   await t.step("registers a handler for a valid stage", () => {
     const hd = new HookDispatcher();
     hd.register("prompt-assembly", async () => {});
@@ -299,7 +301,7 @@ function countCallsContaining(calls: unknown[][], substr: string): number {
   return calls.filter((args) => typeof args[0] === "string" && args[0].includes(substr)).length;
 }
 
-Deno.test("HookDispatcher — Parallel dispatch", async (t) => {
+test("HookDispatcher — Parallel dispatch", async (t) => {
   // 5.1 Mixed bucket ordering
   await t.step(
     "5.1 serial handlers run in priority order, parallel after serial completes",
@@ -666,7 +668,7 @@ Deno.test("HookDispatcher — Parallel dispatch", async (t) => {
 
   // 5.8 HOOK_DEBUG write detector
   await t.step("5.8 HOOK_DEBUG: parallel write triggers log.warn with mutatedKey", async () => {
-    Deno.env.set("HOOK_DEBUG", "1");
+    process.env.HOOK_DEBUG = "1";
     try {
       await withSilencedConsole(async ({ warnCalls }) => {
         const hd = new HookDispatcher();
@@ -691,7 +693,7 @@ Deno.test("HookDispatcher — Parallel dispatch", async (t) => {
         assertEquals(warnStr.includes('"parallel"'), true);
       });
     } finally {
-      Deno.env.delete("HOOK_DEBUG");
+      delete process.env.HOOK_DEBUG;
     }
   });
 
@@ -1204,7 +1206,7 @@ Deno.test("HookDispatcher — Parallel dispatch", async (t) => {
 // Per-handler event subscription surface (add-hook-observability change)
 // ---------------------------------------------------------------------------
 
-Deno.test("HookDispatcher per-handler events", async (t) => {
+test("HookDispatcher per-handler events", async (t) => {
   await t.step("emits handler-start before handler-end (serial)", async () => {
     const hd = new HookDispatcher();
     hd.register("prompt-assembly", async () => {});
@@ -1400,7 +1402,7 @@ Deno.test("HookDispatcher per-handler events", async (t) => {
 // pre-llm-fetch parallel-eligibility (enhance-hook-parallel-controls)
 // =============================================================================
 
-Deno.test("HookDispatcher — pre-llm-fetch parallel eligibility", async (t) => {
+test("HookDispatcher — pre-llm-fetch parallel eligibility", async (t) => {
   const { _resetThrottleWarnDedupForTesting } = await import("../../../writer/lib/hooks.ts");
 
   await t.step(
@@ -1533,7 +1535,7 @@ Deno.test("HookDispatcher — pre-llm-fetch parallel eligibility", async (t) => 
 // Registration-time throttle warning (enhance-hook-parallel-controls)
 // =============================================================================
 
-Deno.test("HookDispatcher — register-time throttle warning", async (t) => {
+test("HookDispatcher — register-time throttle warning", async (t) => {
   const { _resetThrottleWarnDedupForTesting } = await import("../../../writer/lib/hooks.ts");
 
   await t.step("finite-vs-unbounded: exactly one warn emitted on second registration", async () => {

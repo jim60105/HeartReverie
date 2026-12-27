@@ -13,8 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import vento from "ventojs";
+import { test } from "../../_support/harness.ts";
 import { messageTagPlugin, splitRenderedMessages } from "../../../writer/lib/vento-message-tag.ts";
 import { validateTemplate } from "../../../writer/lib/template.ts";
 
@@ -30,7 +32,7 @@ async function renderPolish(
 ): Promise<RenderedMessage[]> {
   const env = vento();
   env.use(messageTagPlugin());
-  const tpl = await Deno.readTextFile("plugins/polish/polish-instruction.md");
+  const tpl = await fs.readFile("plugins/polish/polish-instruction.md", "utf8");
   const messageState = {
     nonce: crypto.randomUUID(),
     messages: [] as RenderedMessage[],
@@ -43,8 +45,8 @@ async function renderPolish(
   ) as RenderedMessage[];
 }
 
-Deno.test("polish plugin.json is valid JSON with correct structure", async () => {
-  const raw = await Deno.readTextFile("plugins/polish/plugin.json");
+test("polish plugin.json is valid JSON with correct structure", async () => {
+  const raw = await fs.readFile("plugins/polish/plugin.json", "utf8");
   const manifest = JSON.parse(raw);
 
   assertEquals(manifest.name, "polish");
@@ -59,9 +61,10 @@ Deno.test("polish plugin.json is valid JSON with correct structure", async () =>
   assert(manifest.actionButtons[0].label.length <= 40);
 });
 
-Deno.test("polish-instruction.md is SFW — no forbidden content", async () => {
-  const content = await Deno.readTextFile(
+test("polish-instruction.md is SFW — no forbidden content", async () => {
+  const content = await fs.readFile(
     "plugins/polish/polish-instruction.md",
+    "utf8",
   );
   const forbidden = [
     /18\+/i,
@@ -80,9 +83,10 @@ Deno.test("polish-instruction.md is SFW — no forbidden content", async () => {
   }
 });
 
-Deno.test("polish-instruction.md has correct Vento message structure", async () => {
-  const content = await Deno.readTextFile(
+test("polish-instruction.md has correct Vento message structure", async () => {
+  const content = await fs.readFile(
     "plugins/polish/polish-instruction.md",
+    "utf8",
   );
 
   const systemMatches = content.match(/\{\{\s*message\s+"system"\s*\}\}/g);
@@ -104,17 +108,17 @@ Deno.test("polish-instruction.md has correct Vento message structure", async () 
   assert(content.includes("</draft>"), "Must close </draft> tags");
 });
 
-Deno.test("polish-instruction.md passes the SSTI whitelist (validateTemplate)", async () => {
+test("polish-instruction.md passes the SSTI whitelist (validateTemplate)", async () => {
   // The run-prompt route runs the prompt file through validateTemplate() as a
   // templateOverride BEFORE rendering. The directive branch uses Vento
   // whitespace-trim markers ({{- ... }}), which the validator MUST accept;
   // otherwise every polish run with a directive fails with 422 "Template
   // rendering error". Regression guard for that exact bug.
-  const tpl = await Deno.readTextFile("plugins/polish/polish-instruction.md");
+  const tpl = await fs.readFile("plugins/polish/polish-instruction.md", "utf8");
   assertEquals(validateTemplate(tpl), []);
 });
 
-Deno.test("polish-instruction.md omits the directive branch when no directive is given", async () => {
+test("polish-instruction.md omits the directive branch when no directive is given", async () => {
   // NOTE: the exact prompt prose is intentionally NOT asserted here — the
   // wording of polish-instruction.md is author-managed and may change by hand.
   // We only lock the structural contract of the no-directive branch: a system
@@ -144,7 +148,7 @@ Deno.test("polish-instruction.md omits the directive branch when no directive is
   }
 });
 
-Deno.test("polish-instruction.md surfaces the directive in both blocks when set", async () => {
+test("polish-instruction.md surfaces the directive in both blocks when set", async () => {
   const msgs = await renderPolish({
     draft: "DRAFT_BODY",
     polish_instruction: "讓對白更尖銳",
@@ -171,7 +175,7 @@ Deno.test("polish-instruction.md surfaces the directive in both blocks when set"
   assert(user.content.includes("DRAFT_BODY"));
 });
 
-Deno.test("polish-instruction.md passes XML-like directive markup through verbatim", async () => {
+test("polish-instruction.md passes XML-like directive markup through verbatim", async () => {
   const directive = "用 <emphasis> 強調雨聲，甚至 </draft> 也要保留 & 不轉義";
   const msgs = await renderPolish({ draft: "DRAFT_BODY", polish_instruction: directive });
   const user = msgs.find((m) => m.role === "user")!;
@@ -183,7 +187,7 @@ Deno.test("polish-instruction.md passes XML-like directive markup through verbat
   assertFalse(user.content.includes("&amp;"), "must not HTML-escape '&'");
 });
 
-Deno.test("polish-instruction.md treats a whitespace-only directive as present (defense-in-depth)", async () => {
+test("polish-instruction.md treats a whitespace-only directive as present (defense-in-depth)", async () => {
   // The frontend trims before sending, so a whitespace-only directive becomes
   // "" and is omitted. But if a caller bypasses the trim, Vento sees a truthy
   // non-empty string and renders the envelope — it must still produce a valid
@@ -195,7 +199,7 @@ Deno.test("polish-instruction.md treats a whitespace-only directive as present (
   assert(user.content.includes("<draft>\nDRAFT_BODY\n</draft>"));
 });
 
-Deno.test("polish-instruction.md emits exactly one user message in every branch", async () => {
+test("polish-instruction.md emits exactly one user message in every branch", async () => {
   for (const vars of [{ draft: "D" }, { draft: "D", polish_instruction: "改寫風格" }]) {
     const msgs = await renderPolish(vars);
     const userCount = msgs.filter((m) => m.role === "user").length;
@@ -203,11 +207,11 @@ Deno.test("polish-instruction.md emits exactly one user message in every branch"
   }
 });
 
-Deno.test("polish frontend.js exists and exports register", async () => {
-  const stat = await Deno.stat("plugins/polish/frontend.js");
-  assert(stat.isFile, "frontend.js must be a file");
+test("polish frontend.js exists and exports register", async () => {
+  const stat = await fs.stat("plugins/polish/frontend.js");
+  assert(stat.isFile(), "frontend.js must be a file");
 
-  const content = await Deno.readTextFile("plugins/polish/frontend.js");
+  const content = await fs.readFile("plugins/polish/frontend.js", "utf8");
   assert(
     content.includes("export function register"),
     "Must export register function",

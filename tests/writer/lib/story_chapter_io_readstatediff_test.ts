@@ -13,8 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { readStateDiff } from "../../../writer/lib/story-chapter-io.ts";
 
 /** Minimal warn-only logger spy. */
@@ -28,11 +30,11 @@ function warnSpy() {
   };
 }
 
-Deno.test("readStateDiff", async (t) => {
+test("readStateDiff", async (t) => {
   await t.step("returns the parsed payload for a valid diff file", async () => {
-    const dir = await Deno.makeTempDir();
+    const dir = await makeTempDir();
     try {
-      await Deno.writeTextFile(
+      await fs.writeFile(
         join(dir, "001-state-diff.yaml"),
         "entries:\n  - path: /hp\n    op: replace\n    value: 10\n",
       );
@@ -42,27 +44,27 @@ Deno.test("readStateDiff", async (t) => {
       assertEquals(result?.entries.length, 1);
       assertEquals(logger.calls.length, 0);
     } finally {
-      await Deno.remove(dir, { recursive: true });
+      await fs.rm(dir, { recursive: true });
     }
   });
 
   await t.step("returns undefined silently when the file is missing", async () => {
-    const dir = await Deno.makeTempDir();
+    const dir = await makeTempDir();
     try {
       const logger = warnSpy();
       const result = await readStateDiff(dir, 1, logger);
       assertEquals(result, undefined);
       assertEquals(logger.calls.length, 0);
     } finally {
-      await Deno.remove(dir, { recursive: true });
+      await fs.rm(dir, { recursive: true });
     }
   });
 
   await t.step("logs once and returns undefined on malformed YAML", async () => {
-    const dir = await Deno.makeTempDir();
+    const dir = await makeTempDir();
     try {
       // Tab indentation produces a YAML parse error.
-      await Deno.writeTextFile(
+      await fs.writeFile(
         join(dir, "002-state-diff.yaml"),
         "entries:\n\t- broken: [unterminated\n",
       );
@@ -73,14 +75,14 @@ Deno.test("readStateDiff", async (t) => {
       assertEquals(logger.calls[0]?.data?.chapter, 2);
       assertEquals(logger.calls[0]?.data?.op, "read-state-diff");
     } finally {
-      await Deno.remove(dir, { recursive: true });
+      await fs.rm(dir, { recursive: true });
     }
   });
 
   await t.step("returns undefined for valid YAML without an entries array", async () => {
-    const dir = await Deno.makeTempDir();
+    const dir = await makeTempDir();
     try {
-      await Deno.writeTextFile(
+      await fs.writeFile(
         join(dir, "003-state-diff.yaml"),
         "summary: nothing here\n",
       );
@@ -89,21 +91,21 @@ Deno.test("readStateDiff", async (t) => {
       assertEquals(result, undefined);
       assertEquals(logger.calls.length, 0);
     } finally {
-      await Deno.remove(dir, { recursive: true });
+      await fs.rm(dir, { recursive: true });
     }
   });
 
   await t.step("works when no logger is provided", async () => {
-    const dir = await Deno.makeTempDir();
+    const dir = await makeTempDir();
     try {
-      await Deno.writeTextFile(
+      await fs.writeFile(
         join(dir, "004-state-diff.yaml"),
         "entries:\n\t- broken: [unterminated\n",
       );
       const result = await readStateDiff(dir, 4);
       assertEquals(result, undefined);
     } finally {
-      await Deno.remove(dir, { recursive: true });
+      await fs.rm(dir, { recursive: true });
     }
   });
 });

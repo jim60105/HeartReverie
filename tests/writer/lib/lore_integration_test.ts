@@ -13,16 +13,18 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { resolveLoreVariables } from "../../../writer/lib/lore.ts";
 
 // ── Helpers ──
 
 /** Write a Markdown file with optional frontmatter into a directory. */
 async function writePassageFile(dir: string, name: string, body: string): Promise<void> {
-  await Deno.mkdir(dir, { recursive: true });
-  await Deno.writeTextFile(join(dir, name), body);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(join(dir, name), body);
 }
 
 /** Build a passage string with frontmatter. */
@@ -42,8 +44,8 @@ const SEP = "\n\n---\n\n";
 
 // ── 8.1: Storage + Retrieval — all three scopes ──
 
-Deno.test("lore integration 8.1: storage + retrieval across all scopes", async (t) => {
-  const tmpDir = await Deno.makeTempDir();
+test("lore integration 8.1: storage + retrieval across all scopes", async (t) => {
+  const tmpDir = await makeTempDir();
   try {
     // Set up three-scope hierarchy with _lore/ co-located dirs
     await writePassageFile(
@@ -104,14 +106,14 @@ Deno.test("lore integration 8.1: storage + retrieval across all scopes", async (
       assertEquals(tags.includes("quest"), true);
     });
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
 // ── 8.2: Tag filtering with normalized names ──
 
-Deno.test("lore integration 8.2: tag normalization in variable names", async (t) => {
-  const tmpDir = await Deno.makeTempDir();
+test("lore integration 8.2: tag normalization in variable names", async (t) => {
+  const tmpDir = await makeTempDir();
   try {
     await writePassageFile(
       join(tmpDir, "_lore"),
@@ -143,14 +145,14 @@ Deno.test("lore integration 8.2: tag normalization in variable names", async (t)
       assertEquals(vars["lore_tag"], "Special tag");
     });
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
 // ── 8.3: Disabled passages excluded ──
 
-Deno.test("lore integration 8.3: disabled passages excluded from output", async (t) => {
-  const tmpDir = await Deno.makeTempDir();
+test("lore integration 8.3: disabled passages excluded from output", async (t) => {
+  const tmpDir = await makeTempDir();
   try {
     await writePassageFile(
       join(tmpDir, "_lore"),
@@ -175,14 +177,14 @@ Deno.test("lore integration 8.3: disabled passages excluded from output", async 
       assertEquals((vars["lore_test"] as string).includes("Hidden"), false);
     });
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
 // ── 8.4: Scope isolation — no cross-scope double-counting ──
 
-Deno.test("lore integration 8.4: scope isolation and combination", async (t) => {
-  const tmpDir = await Deno.makeTempDir();
+test("lore integration 8.4: scope isolation and combination", async (t) => {
+  const tmpDir = await makeTempDir();
   try {
     await writePassageFile(
       join(tmpDir, "_lore"),
@@ -222,39 +224,39 @@ Deno.test("lore integration 8.4: scope isolation and combination", async (t) => 
       assertEquals(vars["lore_lore"], "Global lore");
     });
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
 // ── 8.5: Regression — empty and edge cases ──
 
-Deno.test("lore integration 8.5: empty lore directory and edge cases", async (t) => {
+test("lore integration 8.5: empty lore directory and edge cases", async (t) => {
   await t.step("empty directories with nonexistent series/story do not throw", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
-      await Deno.mkdir(join(tmpDir, "_lore"), { recursive: true });
+      await fs.mkdir(join(tmpDir, "_lore"), { recursive: true });
 
       const { variables: vars } = await resolveLoreVariables(tmpDir, "nonexistent", "nonexistent");
       assertEquals(vars.lore_all, "");
       assertEquals(vars.lore_tags, []);
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("completely missing playground dir does not throw", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       const { variables: vars } = await resolveLoreVariables(join(tmpDir, "no-such-dir"));
       assertEquals(vars.lore_all, "");
       assertEquals(vars.lore_tags, []);
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("passage with no frontmatter uses defaults and still works", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       await writePassageFile(
         join(tmpDir, "_lore"),
@@ -267,7 +269,7 @@ Deno.test("lore integration 8.5: empty lore directory and edge cases", async (t)
       // bare.md has filename tag "bare"
       assertEquals((vars.lore_tags as string[]).includes("bare"), true);
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 });

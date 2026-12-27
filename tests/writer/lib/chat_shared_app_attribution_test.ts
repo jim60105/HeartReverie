@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { executeChat } from "../../../writer/lib/chat-shared.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
@@ -105,18 +108,18 @@ const buildPromptStub = () =>
     chapters: [],
   } as BuildPromptResult);
 
-Deno.test({
+test({
   name: "chat-shared: OpenRouter app-attribution headers attached to upstream fetch",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const previousKey = Deno.env.get("LLM_API_KEY");
-    Deno.env.set("LLM_API_KEY", "k");
+    const previousKey = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "k";
     try {
       await t.step("default chat request carries the three attribution headers", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-attribution-1-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-attribution-1-" });
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const cap = captureUpstreamFetch();
           try {
             await executeChat({
@@ -148,16 +151,16 @@ Deno.test({
           assertEquals(headers.get("Content-Type"), "application/json");
           assertEquals(headers.get("Authorization"), "Bearer k");
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
       await t.step(
         "attribution headers attached even when LLM_API_BASE_URL is non-OpenRouter",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "chat-attribution-2-" });
+          const tmpDir = await makeTempDir({ prefix: "chat-attribution-2-" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             const config = buildConfig(tmpDir);
             // Override to a non-OpenRouter URL while keeping the path component the
             // captureUpstreamFetch matcher recognizes.
@@ -193,15 +196,15 @@ Deno.test({
               "roleplay,creative-writing",
             );
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
     } finally {
       if (previousKey === undefined) {
-        Deno.env.delete("LLM_API_KEY");
+        delete process.env.LLM_API_KEY;
       } else {
-        Deno.env.set("LLM_API_KEY", previousKey);
+        process.env.LLM_API_KEY = previousKey;
       }
     }
   },

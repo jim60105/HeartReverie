@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { ChatError, executeChat } from "../../../writer/lib/chat-shared.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
@@ -146,17 +149,17 @@ async function runOnce(
   });
 }
 
-Deno.test({
+test({
   name: "chat-shared: reasoning block assembly",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("LLM_API_KEY", "k");
+    process.env.LLM_API_KEY = "k";
 
     await t.step("defaults yield reasoning { enabled: true, effort: 'high' }", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-reason-1-" });
+      const tmpDir = await makeTempDir({ prefix: "chat-reason-1-" });
       try {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const cap = captureUpstreamFetch();
         try {
           await runOnce(tmpDir, buildConfig(tmpDir));
@@ -167,14 +170,14 @@ Deno.test({
         // max_completion_tokens always present and reflects llmDefaults
         assertEquals(cap.captured.body!.max_completion_tokens, 4096);
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("max effort forwards reasoning { enabled: true, effort: 'max' }", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-reason-7-" });
+      const tmpDir = await makeTempDir({ prefix: "chat-reason-7-" });
       try {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const cap = captureUpstreamFetch();
         try {
           await runOnce(tmpDir, buildConfig(tmpDir, { reasoningEffort: "max" }));
@@ -183,14 +186,14 @@ Deno.test({
         }
         assertEquals(cap.captured.body!.reasoning, { enabled: true, effort: "max" });
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("env-disabled yields { enabled: false } with no effort", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-reason-2-" });
+      const tmpDir = await makeTempDir({ prefix: "chat-reason-2-" });
       try {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const cap = captureUpstreamFetch();
         try {
           await runOnce(tmpDir, buildConfig(tmpDir, { reasoningEnabled: false }));
@@ -199,16 +202,16 @@ Deno.test({
         }
         assertEquals(cap.captured.body!.reasoning, { enabled: false });
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("per-story-override-effort overrides env default", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-reason-3-" });
+      const tmpDir = await makeTempDir({ prefix: "chat-reason-3-" });
       try {
         const storyDir = join(tmpDir, "s1", "n1");
-        await Deno.mkdir(storyDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(storyDir, { recursive: true });
+        await fs.writeFile(
           join(storyDir, "_config.json"),
           JSON.stringify({ reasoningEffort: "low" }),
         );
@@ -220,14 +223,14 @@ Deno.test({
         }
         assertEquals(cap.captured.body!.reasoning, { enabled: true, effort: "low" });
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("LLM_REASONING_OMIT=true yields no reasoning key", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-reason-4-" });
+      const tmpDir = await makeTempDir({ prefix: "chat-reason-4-" });
       try {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const cap = captureUpstreamFetch();
         try {
           await runOnce(tmpDir, buildConfig(tmpDir, { reasoningOmit: true }));
@@ -239,18 +242,18 @@ Deno.test({
           false,
         );
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "per-story reasoningEnabled:true flips env default of false",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-reason-5-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-reason-5-" });
         try {
           const storyDir = join(tmpDir, "s1", "n1");
-          await Deno.mkdir(storyDir, { recursive: true });
-          await Deno.writeTextFile(
+          await fs.mkdir(storyDir, { recursive: true });
+          await fs.writeFile(
             join(storyDir, "_config.json"),
             JSON.stringify({ reasoningEnabled: true }),
           );
@@ -268,7 +271,7 @@ Deno.test({
             effort: "high",
           });
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
@@ -276,11 +279,11 @@ Deno.test({
     await t.step(
       "per-story reasoningEnabled:false flips env default of true",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-reason-6-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-reason-6-" });
         try {
           const storyDir = join(tmpDir, "s1", "n1");
-          await Deno.mkdir(storyDir, { recursive: true });
-          await Deno.writeTextFile(
+          await fs.mkdir(storyDir, { recursive: true });
+          await fs.writeFile(
             join(storyDir, "_config.json"),
             JSON.stringify({ reasoningEnabled: false }),
           );
@@ -292,24 +295,24 @@ Deno.test({
           }
           assertEquals(cap.captured.body!.reasoning, { enabled: false });
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
-    Deno.env.delete("LLM_API_KEY");
+    delete process.env.LLM_API_KEY;
   },
 });
 
-Deno.test({
+test({
   name: "chat-shared: upstream 400 with body surfaces upstream body in ChatError detail",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    Deno.env.set("LLM_API_KEY", "k");
-    const tmpDir = await Deno.makeTempDir({ prefix: "chat-reason-err-" });
+    process.env.LLM_API_KEY = "k";
+    const tmpDir = await makeTempDir({ prefix: "chat-reason-err-" });
     try {
-      await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+      await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
       const upstreamBody = `{"error":"unknown field: reasoning"}`;
       const cap = captureUpstreamFetch(400, upstreamBody);
       try {
@@ -328,21 +331,21 @@ Deno.test({
         cap.restore();
       }
     } finally {
-      Deno.env.delete("LLM_API_KEY");
-      await Deno.remove(tmpDir, { recursive: true });
+      delete process.env.LLM_API_KEY;
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });
 
-Deno.test({
+test({
   name: "chat-shared: max_completion_tokens omitted when merged value is null",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    Deno.env.set("LLM_API_KEY", "k");
-    const tmpDir = await Deno.makeTempDir({ prefix: "chat-mct-null-" });
+    process.env.LLM_API_KEY = "k";
+    const tmpDir = await makeTempDir({ prefix: "chat-mct-null-" });
     try {
-      await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+      await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
       const cap = captureUpstreamFetch();
       try {
         await runOnce(tmpDir, buildConfig(tmpDir, { maxCompletionTokens: null }));
@@ -359,21 +362,21 @@ Deno.test({
         }`,
       );
     } finally {
-      Deno.env.delete("LLM_API_KEY");
-      await Deno.remove(tmpDir, { recursive: true });
+      delete process.env.LLM_API_KEY;
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });
 
-Deno.test({
+test({
   name: "chat-shared: max_completion_tokens present when merged value is a positive integer",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    Deno.env.set("LLM_API_KEY", "k");
-    const tmpDir = await Deno.makeTempDir({ prefix: "chat-mct-int-" });
+    process.env.LLM_API_KEY = "k";
+    const tmpDir = await makeTempDir({ prefix: "chat-mct-int-" });
     try {
-      await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+      await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
       const cap = captureUpstreamFetch();
       try {
         await runOnce(tmpDir, buildConfig(tmpDir, { maxCompletionTokens: 8192 }));
@@ -382,8 +385,8 @@ Deno.test({
       }
       assertEquals(cap.captured.body!.max_completion_tokens, 8192);
     } finally {
-      Deno.env.delete("LLM_API_KEY");
-      await Deno.remove(tmpDir, { recursive: true });
+      delete process.env.LLM_API_KEY;
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

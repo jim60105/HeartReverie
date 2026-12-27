@@ -6,24 +6,26 @@
 //      so they can be removed from the actualDiff before unioning into the
 //      blocking scope.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { validatePathValue } from "../../../writer/lib/path-allowlist.ts";
 import { computeHiddenPaths, excludeHiddenFromDiff } from "../../../writer/lib/settings-diff.ts";
 
-Deno.test("path-allowlist: symlink to outside the root is rejected", async () => {
-  const tmp = await Deno.makeTempDir({ prefix: "hr-allowlist-" });
+test("path-allowlist: symlink to outside the root is rejected", async () => {
+  const tmp = await makeTempDir({ prefix: "hr-allowlist-" });
   try {
     const lore = join(tmp, "playground", "lore");
-    await Deno.mkdir(lore, { recursive: true });
+    await fs.mkdir(lore, { recursive: true });
 
     // Sibling target outside the lore root.
     const outside = join(tmp, "outside.txt");
-    await Deno.writeTextFile(outside, "leak");
+    await fs.writeFile(outside, "leak");
 
     // Place a symlink inside lore that points outside.
     const link = join(lore, "escape");
-    await Deno.symlink(outside, link);
+    await fs.symlink(outside, link);
 
     const res = await validatePathValue(
       "playground/lore/escape",
@@ -32,16 +34,16 @@ Deno.test("path-allowlist: symlink to outside the root is rejected", async () =>
     );
     assertEquals(res.ok, false, "symlink escape must be rejected");
   } finally {
-    await Deno.remove(tmp, { recursive: true }).catch(() => {});
+    await fs.rm(tmp, { recursive: true }).catch(() => {});
   }
 });
 
-Deno.test("path-allowlist: non-symlink path under the root is accepted", async () => {
-  const tmp = await Deno.makeTempDir({ prefix: "hr-allowlist-" });
+test("path-allowlist: non-symlink path under the root is accepted", async () => {
+  const tmp = await makeTempDir({ prefix: "hr-allowlist-" });
   try {
     const lore = join(tmp, "playground", "lore");
-    await Deno.mkdir(lore, { recursive: true });
-    await Deno.writeTextFile(join(lore, "scene.md"), "x");
+    await fs.mkdir(lore, { recursive: true });
+    await fs.writeFile(join(lore, "scene.md"), "x");
 
     const res = await validatePathValue(
       "playground/lore/scene.md",
@@ -50,11 +52,11 @@ Deno.test("path-allowlist: non-symlink path under the root is accepted", async (
     );
     assertEquals(res.ok, true);
   } finally {
-    await Deno.remove(tmp, { recursive: true }).catch(() => {});
+    await fs.rm(tmp, { recursive: true }).catch(() => {});
   }
 });
 
-Deno.test("computeHiddenPaths: x-show-when false hides the field", () => {
+test("computeHiddenPaths: x-show-when false hides the field", () => {
   const schema = {
     type: "object",
     properties: {
@@ -71,7 +73,7 @@ Deno.test("computeHiddenPaths: x-show-when false hides the field", () => {
   assertEquals(computeHiddenPaths(schema, { mode: "b", detail: "x" }), []);
 });
 
-Deno.test("computeHiddenPaths: notEquals and in operators", () => {
+test("computeHiddenPaths: notEquals and in operators", () => {
   const schema = {
     type: "object",
     properties: {
@@ -90,7 +92,7 @@ Deno.test("computeHiddenPaths: notEquals and in operators", () => {
   assertEquals(computeHiddenPaths(schema, { mode: "y" }), []);
 });
 
-Deno.test("excludeHiddenFromDiff filters at-and-under hidden paths", () => {
+test("excludeHiddenFromDiff filters at-and-under hidden paths", () => {
   const diff = ["detail", "detail.sub", "other", "deep[0]"];
   assertEquals(excludeHiddenFromDiff(diff, ["detail"]), ["other", "deep[0]"]);
   assertEquals(excludeHiddenFromDiff(diff, []), diff);

@@ -2,51 +2,54 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { atomicWriteChapter } from "../../../writer/lib/story-chapter-io.ts";
 import { appendUsage, buildRecord, copyUsage, pruneUsage } from "../../../writer/lib/usage.ts";
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { join } from "@std/path";
 import {
   atomicWriteWithBackup,
   isPathContained,
   PathSafetyError,
 } from "../../../writer/lib/path-safety.ts";
 
-Deno.test("isPathContained: same path", () => {
+test("isPathContained: same path", () => {
   assertEquals(isPathContained("/a/b", "/a/b"), true);
 });
 
-Deno.test("isPathContained: child", () => {
+test("isPathContained: child", () => {
   assertEquals(isPathContained("/a/b", "/a/b/c"), true);
 });
 
-Deno.test("isPathContained: sibling rejected", () => {
+test("isPathContained: sibling rejected", () => {
   assertEquals(isPathContained("/a/b", "/a/bb"), false);
 });
 
-Deno.test("isPathContained: traversal rejected", () => {
+test("isPathContained: traversal rejected", () => {
   // Note: helper is lexical only; callers must resolve first.
   assertEquals(isPathContained("/a/b", "/a/c"), false);
 });
 
-Deno.test("atomicWriteWithBackup: writes new file with no backup", async () => {
-  const tmp = await Deno.makeTempDir();
+test("atomicWriteWithBackup: writes new file with no backup", async () => {
+  const tmp = await makeTempDir();
   try {
     const target = join(tmp, "system.md");
     const r = await atomicWriteWithBackup(target, "hello world", tmp);
     assert(r.ok);
     assertEquals(r.backupPath, null);
-    assertEquals(await Deno.readTextFile(target), "hello world");
+    assertEquals(await fs.readFile(target, "utf8"), "hello world");
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("atomic writes stay group-writable under a restrictive umask", async () => {
-  const tmp = await Deno.makeTempDir();
-  const previous = Deno.umask(0o022);
+test("atomic writes stay group-writable under a restrictive umask", async () => {
+  const tmp = await makeTempDir();
+  const previous = process.umask(0o022);
   try {
-    const mode = async (name: string) => (await Deno.stat(join(tmp, name))).mode! & 0o777;
+    const mode = async (name: string) => (await fs.stat(join(tmp, name))).mode! & 0o777;
 
     await atomicWriteWithBackup(join(tmp, "system.md"), "text", tmp);
     assertEquals(await mode("system.md"), 0o664);
@@ -63,68 +66,68 @@ Deno.test("atomic writes stay group-writable under a restrictive umask", async (
     await pruneUsage(tmp, 1);
     assertEquals(await mode("_usage.json"), 0o664);
     const copy = join(tmp, "copy");
-    await Deno.mkdir(copy);
+    await fs.mkdir(copy);
     await copyUsage(tmp, copy, 1);
     assertEquals(await mode("copy/_usage.json"), 0o664);
   } finally {
-    Deno.umask(previous);
-    await Deno.remove(tmp, { recursive: true });
+    process.umask(previous);
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("atomicWriteWithBackup: rotates .bak on overwrite", async () => {
-  const tmp = await Deno.makeTempDir();
+test("atomicWriteWithBackup: rotates .bak on overwrite", async () => {
+  const tmp = await makeTempDir();
   try {
     const target = join(tmp, "system.md");
-    await Deno.writeTextFile(target, "v1");
+    await fs.writeFile(target, "v1");
     const r1 = await atomicWriteWithBackup(target, "v2", tmp);
     assertEquals(r1.backupPath, target + ".bak");
-    assertEquals(await Deno.readTextFile(target + ".bak"), "v1");
-    assertEquals(await Deno.readTextFile(target), "v2");
+    assertEquals(await fs.readFile(target + ".bak", "utf8"), "v1");
+    assertEquals(await fs.readFile(target, "utf8"), "v2");
 
     const r2 = await atomicWriteWithBackup(target, "v3", tmp);
     // `.bak` always holds the most recent previous content; the older
     // backup is rotated to `.bak.<ts>`.
     assertEquals(r2.backupPath, target + ".bak");
-    assertEquals(await Deno.readTextFile(target + ".bak"), "v2");
+    assertEquals(await fs.readFile(target + ".bak", "utf8"), "v2");
     // The timestamped backup should also exist with the older content.
     let foundOlder = false;
-    for await (const entry of Deno.readDir(tmp)) {
+    for (const entry of await fs.readdir(tmp, { withFileTypes: true })) {
       if (entry.name.startsWith("system.md.bak.")) {
         foundOlder = true;
         assertEquals(
-          await Deno.readTextFile(join(tmp, entry.name)),
+          await fs.readFile(join(tmp, entry.name), "utf8"),
           "v1",
         );
       }
     }
     assert(foundOlder, "expected a .bak.<ts> rotation");
-    assertEquals(await Deno.readTextFile(target), "v3");
+    assertEquals(await fs.readFile(target, "utf8"), "v3");
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("atomicWriteWithBackup: rejects symlink target", async () => {
-  const tmp = await Deno.makeTempDir();
+test("atomicWriteWithBackup: rejects symlink target", async () => {
+  const tmp = await makeTempDir();
   try {
     const realFile = join(tmp, "real.md");
-    await Deno.writeTextFile(realFile, "original");
+    await fs.writeFile(realFile, "original");
     const linkPath = join(tmp, "link.md");
-    await Deno.symlink(realFile, linkPath);
+    await fs.symlink(realFile, linkPath);
 
     await assertRejects(
       () => atomicWriteWithBackup(linkPath, "new", tmp),
       PathSafetyError,
     );
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });
 
-Deno.test("atomicWriteWithBackup: rejects target outside allowedBase", async () => {
-  const tmp = await Deno.makeTempDir();
-  const outside = await Deno.makeTempDir();
+test("atomicWriteWithBackup: rejects target outside allowedBase", async () => {
+  const tmp = await makeTempDir();
+  const outside = await makeTempDir();
   try {
     const target = join(outside, "escaped.md");
     await assertRejects(
@@ -132,7 +135,7 @@ Deno.test("atomicWriteWithBackup: rejects target outside allowedBase", async () 
       PathSafetyError,
     );
   } finally {
-    await Deno.remove(tmp, { recursive: true });
-    await Deno.remove(outside, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
+    await fs.rm(outside, { recursive: true });
   }
 });

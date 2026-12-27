@@ -12,8 +12,10 @@
 // full app — the SUT only touches `safePath`, `config.PLAYGROUND_DIR`,
 // `buildPromptFromStory`, and `pluginManager.getDynamicVariables`.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { createTemplateEngine } from "../../../writer/lib/template.ts";
@@ -29,10 +31,10 @@ const ROOT_DIR = new URL("../../../", import.meta.url).pathname;
 async function mkEngine() {
   const hd = new HookDispatcher();
   const pm = new PluginManager(
-    await Deno.makeTempDir(),
+    await makeTempDir(),
     undefined,
     hd,
-    await Deno.makeTempDir(),
+    await makeTempDir(),
   );
   await pm.init();
   return { hd, pm, ventoEnv: createTemplateEngine(pm).ventoEnv };
@@ -71,7 +73,7 @@ function makeDeps(overrides: Partial<any> = {}): AppDeps {
   } as any;
 }
 
-Deno.test("renderSystemPromptForPreview: messages render throws → ventoError", async () => {
+test("renderSystemPromptForPreview: messages render throws → ventoError", async () => {
   const { ventoEnv } = await mkEngine();
   const result = await renderSystemPromptForPreview({
     mode: "default",
@@ -84,7 +86,7 @@ Deno.test("renderSystemPromptForPreview: messages render throws → ventoError",
   assert(result.ventoError);
 });
 
-Deno.test("renderSystemPromptForPreview: messages without user role → ventoError but partial messages", async () => {
+test("renderSystemPromptForPreview: messages without user role → ventoError but partial messages", async () => {
   const { ventoEnv } = await mkEngine();
   const result = await renderSystemPromptForPreview({
     mode: "default",
@@ -97,7 +99,7 @@ Deno.test("renderSystemPromptForPreview: messages without user role → ventoErr
   assert(result.ventoError, "expected assertHasUserMessage to fire");
 });
 
-Deno.test("renderSystemPromptForPreview: markdown render throws → ventoError", async () => {
+test("renderSystemPromptForPreview: markdown render throws → ventoError", async () => {
   const { ventoEnv } = await mkEngine();
   const result = await renderSystemPromptForPreview({
     mode: "default",
@@ -110,7 +112,7 @@ Deno.test("renderSystemPromptForPreview: markdown render throws → ventoError",
   assert(result.ventoError);
 });
 
-Deno.test("renderSystemPromptForPreview: SSTI rejection on plugin-fragment returns markdown shell", async () => {
+test("renderSystemPromptForPreview: SSTI rejection on plugin-fragment returns markdown shell", async () => {
   const { ventoEnv } = await mkEngine();
   const result = await renderSystemPromptForPreview({
     mode: "inline",
@@ -124,7 +126,7 @@ Deno.test("renderSystemPromptForPreview: SSTI rejection on plugin-fragment retur
   assertStringIncludes(result.ventoError!.message, "unsafe expressions");
 });
 
-Deno.test("renderSystemPromptForPreview: current/system safePath null → ventoError", async () => {
+test("renderSystemPromptForPreview: current/system safePath null → ventoError", async () => {
   const { ventoEnv } = await mkEngine();
   const deps = makeDeps({ safePath: () => null });
   const result = await renderSystemPromptForPreview({
@@ -141,7 +143,7 @@ Deno.test("renderSystemPromptForPreview: current/system safePath null → ventoE
   assertStringIncludes(result.ventoError!.message, "Invalid path");
 });
 
-Deno.test("renderSystemPromptForPreview: current/system success delegates to buildPromptFromStory", async () => {
+test("renderSystemPromptForPreview: current/system success delegates to buildPromptFromStory", async () => {
   const { ventoEnv } = await mkEngine();
   let captured: { series?: string; name?: string } = {};
   const deps = makeDeps({
@@ -165,7 +167,7 @@ Deno.test("renderSystemPromptForPreview: current/system success delegates to bui
   assertEquals(result.fixtureUsed, "current");
 });
 
-Deno.test("renderSystemPromptForPreview: current/system buildPromptFromStory returns ventoError", async () => {
+test("renderSystemPromptForPreview: current/system buildPromptFromStory returns ventoError", async () => {
   const { ventoEnv } = await mkEngine();
   const deps = makeDeps({
     // deno-lint-ignore require-await
@@ -187,7 +189,7 @@ Deno.test("renderSystemPromptForPreview: current/system buildPromptFromStory ret
   assertEquals(result.ventoError?.message, "boom");
 });
 
-Deno.test("renderSystemPromptForPreview: current/system buildPromptFromStory throws → ventoError", async () => {
+test("renderSystemPromptForPreview: current/system buildPromptFromStory throws → ventoError", async () => {
   const { ventoEnv } = await mkEngine();
   const deps = makeDeps({
     buildPromptFromStory: async () => {
@@ -208,11 +210,11 @@ Deno.test("renderSystemPromptForPreview: current/system buildPromptFromStory thr
   assertEquals(result.ventoError?.message, "kaboom");
 });
 
-Deno.test("renderSystemPromptForPreview: current/plugin-fragment merges plugin vars and lore", async () => {
+test("renderSystemPromptForPreview: current/plugin-fragment merges plugin vars and lore", async () => {
   // Create a playground with a real lore folder so resolveLoreVariables succeeds.
-  const playground = await Deno.makeTempDir({ prefix: "tp-current-pf-" });
+  const playground = await makeTempDir({ prefix: "tp-current-pf-" });
   const storyDir = join(playground, "Sx", "Stx");
-  await Deno.mkdir(storyDir, { recursive: true });
+  await fs.mkdir(storyDir, { recursive: true });
 
   const { ventoEnv } = await mkEngine();
   const deps = makeDeps({
@@ -239,13 +241,13 @@ Deno.test("renderSystemPromptForPreview: current/plugin-fragment merges plugin v
       assertStringIncludes(result.content, "Sx");
     }
   } finally {
-    await Deno.remove(playground, { recursive: true });
+    await fs.rm(playground, { recursive: true });
   }
 });
 
-Deno.test("renderSystemPromptForPreview: current/plugin-fragment vento failure → ventoError", async () => {
-  const playground = await Deno.makeTempDir({ prefix: "tp-current-pf-err-" });
-  await Deno.mkdir(join(playground, "S", "St"), { recursive: true });
+test("renderSystemPromptForPreview: current/plugin-fragment vento failure → ventoError", async () => {
+  const playground = await makeTempDir({ prefix: "tp-current-pf-err-" });
+  await fs.mkdir(join(playground, "S", "St"), { recursive: true });
   const { ventoEnv } = await mkEngine();
   const deps = makeDeps({
     playgroundDir: playground,
@@ -264,11 +266,11 @@ Deno.test("renderSystemPromptForPreview: current/plugin-fragment vento failure �
     assertEquals(result.kind, "markdown");
     assert(result.ventoError);
   } finally {
-    await Deno.remove(playground, { recursive: true });
+    await fs.rm(playground, { recursive: true });
   }
 });
 
-Deno.test("loadDefaultFixture: caches on first read", async () => {
+test("loadDefaultFixture: caches on first read", async () => {
   _resetDefaultFixtureCache();
   const a = await loadDefaultFixture(ROOT_DIR);
   const b = await loadDefaultFixture(ROOT_DIR);

@@ -13,14 +13,16 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { buildIntrospectionDump } from "../../../writer/lib/introspection-dump.ts";
 
-Deno.test({
+test({
   name: "QUALITY-8: observer subscriptions surface via introspection",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -28,12 +30,12 @@ Deno.test({
     const logStub = stub(console, "log", () => {});
     const warnStub = stub(console, "warn", () => {});
     const errorStub = stub(console, "error", () => {});
-    const tmpDir = await Deno.makeTempDir({ prefix: "pm-observer-" });
+    const tmpDir = await makeTempDir({ prefix: "pm-observer-" });
     try {
       const pluginDir = join(tmpDir, "plugins");
       const pDir = join(pluginDir, "watcher");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
         join(pDir, "plugin.json"),
         JSON.stringify({
           name: "watcher",
@@ -43,7 +45,7 @@ Deno.test({
         }),
       );
       // Plugin's register() subscribes to both kinds.
-      await Deno.writeTextFile(
+      await fs.writeFile(
         join(pDir, "backend.ts"),
         `export function register({ hooks }) {
           hooks.onHandlerStart?.(() => {});
@@ -52,7 +54,7 @@ Deno.test({
       );
 
       const hd = new HookDispatcher();
-      const pm = new PluginManager(pluginDir, undefined, hd, await Deno.makeTempDir());
+      const pm = new PluginManager(pluginDir, undefined, hd, await makeTempDir());
       await pm.init();
 
       const subs = hd.getHandlerEventSubscribers();
@@ -62,7 +64,7 @@ Deno.test({
       const dump = buildIntrospectionDump(pm, hd);
       assertEquals(dump.observerSubscribers.watcher!.sort(), ["handler-end", "handler-start"]);
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
       logStub.restore();
       warnStub.restore();
       errorStub.restore();

@@ -14,10 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { join } from "node:path";
 import process from "node:process";
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import {
   _resetLogger,
   closeLogger,
@@ -39,7 +40,7 @@ function forceTty(stream: "stdout" | "stderr", value: boolean): () => void {
   };
 }
 
-Deno.test("shouldUseAnsiColors follows the requested stream and NO_COLOR", () => {
+test("shouldUseAnsiColors follows the requested stream and NO_COLOR", () => {
   const noColor = process.env.NO_COLOR;
   delete process.env.NO_COLOR;
   const restoreOut = forceTty("stdout", true);
@@ -57,7 +58,7 @@ Deno.test("shouldUseAnsiColors follows the requested stream and NO_COLOR", () =>
   }
 });
 
-Deno.test("Logger", async (t) => {
+test("Logger", async (t) => {
   await t.step("level filtering", async (t) => {
     await t.step("filters messages below configured level", async () => {
       _resetLogger();
@@ -248,7 +249,7 @@ Deno.test("Logger", async (t) => {
   await t.step("file output", async (t) => {
     await t.step("writes JSON Lines to file", async () => {
       _resetLogger();
-      const tmpDir = await Deno.makeTempDir();
+      const tmpDir = await makeTempDir();
       const logFile = join(tmpDir, "test.jsonl");
       const logStub = stub(console, "log", () => {});
       const warnStub = stub(console, "warn", () => {});
@@ -262,7 +263,7 @@ Deno.test("Logger", async (t) => {
         // Give async write time to complete
         await new Promise((r) => setTimeout(r, 50));
 
-        const content = await Deno.readTextFile(logFile);
+        const content = await fs.readFile(logFile, "utf8");
         const lines = content.trim().split("\n");
         assertEquals(lines.length, 2);
 
@@ -281,13 +282,13 @@ Deno.test("Logger", async (t) => {
         logStub.restore();
         warnStub.restore();
         _resetLogger();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("respects level filtering for file output", async () => {
       _resetLogger();
-      const tmpDir = await Deno.makeTempDir();
+      const tmpDir = await makeTempDir();
       const logFile = join(tmpDir, "level-test.jsonl");
       const logStub = stub(console, "log", () => {});
       try {
@@ -300,7 +301,7 @@ Deno.test("Logger", async (t) => {
 
         await new Promise((r) => setTimeout(r, 50));
 
-        const content = await Deno.readTextFile(logFile);
+        const content = await fs.readFile(logFile, "utf8");
         const lines = content.trim().split("\n");
         assertEquals(lines.length, 1);
         const entry: LogEntry = JSON.parse(lines[0]!);
@@ -308,7 +309,7 @@ Deno.test("Logger", async (t) => {
       } finally {
         logStub.restore();
         _resetLogger();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
   });
@@ -340,15 +341,15 @@ Deno.test("Logger", async (t) => {
 
   await t.step("initLogger falls back to info for invalid LOG_LEVEL env", async () => {
     _resetLogger();
-    const prevLevel = Deno.env.get("LOG_LEVEL");
+    const prevLevel = process.env.LOG_LEVEL;
     const logStub = stub(console, "log", () => {});
     try {
-      Deno.env.set("LOG_LEVEL", "not-a-level");
+      process.env.LOG_LEVEL = "not-a-level";
       await initLogger({ filePath: null, llmFilePath: null });
       assertEquals(getLogLevel(), "info");
     } finally {
-      if (prevLevel === undefined) Deno.env.delete("LOG_LEVEL");
-      else Deno.env.set("LOG_LEVEL", prevLevel);
+      if (prevLevel === undefined) delete process.env.LOG_LEVEL;
+      else process.env.LOG_LEVEL = prevLevel;
       logStub.restore();
       _resetLogger();
     }
@@ -356,15 +357,15 @@ Deno.test("Logger", async (t) => {
 
   await t.step("initLogger uses valid LOG_LEVEL from env when options.level omitted", async () => {
     _resetLogger();
-    const prevLevel = Deno.env.get("LOG_LEVEL");
+    const prevLevel = process.env.LOG_LEVEL;
     const logStub = stub(console, "log", () => {});
     try {
-      Deno.env.set("LOG_LEVEL", "warn");
+      process.env.LOG_LEVEL = "warn";
       await initLogger({ filePath: null, llmFilePath: null });
       assertEquals(getLogLevel(), "warn");
     } finally {
-      if (prevLevel === undefined) Deno.env.delete("LOG_LEVEL");
-      else Deno.env.set("LOG_LEVEL", prevLevel);
+      if (prevLevel === undefined) delete process.env.LOG_LEVEL;
+      else process.env.LOG_LEVEL = prevLevel;
       logStub.restore();
       _resetLogger();
     }
@@ -372,94 +373,94 @@ Deno.test("Logger", async (t) => {
 
   await t.step("LOG_FILE empty string disables default audit file", async () => {
     _resetLogger();
-    const tmpDir = await Deno.makeTempDir();
-    const cwd = Deno.cwd();
-    const prevLogFile = Deno.env.get("LOG_FILE");
-    const prevLlmFile = Deno.env.get("LLM_LOG_FILE");
+    const tmpDir = await makeTempDir();
+    const cwd = process.cwd();
+    const prevLogFile = process.env.LOG_FILE;
+    const prevLlmFile = process.env.LLM_LOG_FILE;
     const logStub = stub(console, "log", () => {});
     try {
-      Deno.chdir(tmpDir);
-      Deno.env.set("LOG_FILE", "");
-      Deno.env.set("LLM_LOG_FILE", "");
+      process.chdir(tmpDir);
+      process.env.LOG_FILE = "";
+      process.env.LLM_LOG_FILE = "";
       await initLogger();
       createLogger("system").info("no-audit-file");
       await closeLogger();
       let hasAudit = true;
       try {
-        await Deno.stat(join(tmpDir, "playground", "_logs", "audit.jsonl"));
+        await fs.stat(join(tmpDir, "playground", "_logs", "audit.jsonl"));
       } catch {
         hasAudit = false;
       }
       assertEquals(hasAudit, false);
     } finally {
-      if (prevLogFile === undefined) Deno.env.delete("LOG_FILE");
-      else Deno.env.set("LOG_FILE", prevLogFile);
-      if (prevLlmFile === undefined) Deno.env.delete("LLM_LOG_FILE");
-      else Deno.env.set("LLM_LOG_FILE", prevLlmFile);
-      Deno.chdir(cwd);
+      if (prevLogFile === undefined) delete process.env.LOG_FILE;
+      else process.env.LOG_FILE = prevLogFile;
+      if (prevLlmFile === undefined) delete process.env.LLM_LOG_FILE;
+      else process.env.LLM_LOG_FILE = prevLlmFile;
+      process.chdir(cwd);
       logStub.restore();
       _resetLogger();
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("LOG_FILE env path is used when options.filePath is omitted", async () => {
     _resetLogger();
-    const tmpDir = await Deno.makeTempDir();
-    const cwd = Deno.cwd();
-    const prevLogFile = Deno.env.get("LOG_FILE");
-    const prevLlmFile = Deno.env.get("LLM_LOG_FILE");
+    const tmpDir = await makeTempDir();
+    const cwd = process.cwd();
+    const prevLogFile = process.env.LOG_FILE;
+    const prevLlmFile = process.env.LLM_LOG_FILE;
     const envLogFile = join(tmpDir, "env-audit.jsonl");
     const logStub = stub(console, "log", () => {});
     try {
-      Deno.chdir(tmpDir);
-      Deno.env.set("LOG_FILE", envLogFile);
-      Deno.env.set("LLM_LOG_FILE", "");
+      process.chdir(tmpDir);
+      process.env.LOG_FILE = envLogFile;
+      process.env.LLM_LOG_FILE = "";
       await initLogger();
       createLogger("system").info("env path");
       await closeLogger();
-      const content = await Deno.readTextFile(envLogFile);
+      const content = await fs.readFile(envLogFile, "utf8");
       const entry: LogEntry = JSON.parse(content.trim());
       assertEquals(entry.message, "env path");
     } finally {
-      if (prevLogFile === undefined) Deno.env.delete("LOG_FILE");
-      else Deno.env.set("LOG_FILE", prevLogFile);
-      if (prevLlmFile === undefined) Deno.env.delete("LLM_LOG_FILE");
-      else Deno.env.set("LLM_LOG_FILE", prevLlmFile);
-      Deno.chdir(cwd);
+      if (prevLogFile === undefined) delete process.env.LOG_FILE;
+      else process.env.LOG_FILE = prevLogFile;
+      if (prevLlmFile === undefined) delete process.env.LLM_LOG_FILE;
+      else process.env.LLM_LOG_FILE = prevLlmFile;
+      process.chdir(cwd);
       logStub.restore();
       _resetLogger();
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("defaults LOG_FILE to playground/_logs/audit.jsonl when unset", async () => {
     _resetLogger();
-    const tmpDir = await Deno.makeTempDir();
-    const cwd = Deno.cwd();
-    const prevLogFile = Deno.env.get("LOG_FILE");
-    const prevLlmFile = Deno.env.get("LLM_LOG_FILE");
+    const tmpDir = await makeTempDir();
+    const cwd = process.cwd();
+    const prevLogFile = process.env.LOG_FILE;
+    const prevLlmFile = process.env.LLM_LOG_FILE;
     const logStub = stub(console, "log", () => {});
     try {
-      Deno.chdir(tmpDir);
-      Deno.env.delete("LOG_FILE");
-      Deno.env.set("LLM_LOG_FILE", "");
+      process.chdir(tmpDir);
+      delete process.env.LOG_FILE;
+      process.env.LLM_LOG_FILE = "";
       await initLogger();
       createLogger("system").info("default path");
       await closeLogger();
       const defaultPath = join(tmpDir, "playground", "_logs", "audit.jsonl");
-      const content = await Deno.readTextFile(defaultPath);
+      const content = await fs.readFile(defaultPath, "utf8");
       const entry: LogEntry = JSON.parse(content.trim());
       assertEquals(entry.message, "default path");
     } finally {
-      if (prevLogFile === undefined) Deno.env.delete("LOG_FILE");
-      else Deno.env.set("LOG_FILE", prevLogFile);
-      if (prevLlmFile === undefined) Deno.env.delete("LLM_LOG_FILE");
-      else Deno.env.set("LLM_LOG_FILE", prevLlmFile);
-      Deno.chdir(cwd);
+      if (prevLogFile === undefined) delete process.env.LOG_FILE;
+      else process.env.LOG_FILE = prevLogFile;
+      if (prevLlmFile === undefined) delete process.env.LLM_LOG_FILE;
+      else process.env.LLM_LOG_FILE = prevLlmFile;
+      process.chdir(cwd);
       logStub.restore();
       _resetLogger();
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
@@ -525,7 +526,7 @@ Deno.test("Logger", async (t) => {
 
   await t.step("initLogger closes the audit handle when a later setup step fails", async () => {
     _resetLogger();
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     const realOpen = fs.open;
     let closed = 0;
     const openStub = stub(fs, "open", async (path, flags, mode) => {
@@ -554,7 +555,7 @@ Deno.test("Logger", async (t) => {
       openStub.restore();
       logStub.restore();
       _resetLogger();
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
@@ -563,7 +564,7 @@ Deno.test("Logger", async (t) => {
       "data values are included as-is (caller is responsible for exclusion)",
       async () => {
         _resetLogger();
-        const tmpDir = await Deno.makeTempDir();
+        const tmpDir = await makeTempDir();
         const logFile = join(tmpDir, "sensitive.jsonl");
         const logStub = stub(console, "log", () => {});
         try {
@@ -575,14 +576,14 @@ Deno.test("Logger", async (t) => {
 
           await new Promise((r) => setTimeout(r, 50));
 
-          const content = await Deno.readTextFile(logFile);
+          const content = await fs.readFile(logFile, "utf8");
           const entry: LogEntry = JSON.parse(content.trim());
           assertEquals(entry.data?.method, "POST");
           assertEquals(entry.data?.path, "/api/auth/verify");
         } finally {
           logStub.restore();
           _resetLogger();
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
@@ -590,7 +591,7 @@ Deno.test("Logger", async (t) => {
 
   await t.step("closeLogger flushes pending writes", async () => {
     _resetLogger();
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     const logFile = join(tmpDir, "flush-test.jsonl");
     const logStub = stub(console, "log", () => {});
     try {
@@ -606,42 +607,42 @@ Deno.test("Logger", async (t) => {
       await closeLogger();
 
       // All entries should be written
-      const content = await Deno.readTextFile(logFile);
+      const content = await fs.readFile(logFile, "utf8");
       const lines = content.trim().split("\n");
       assertEquals(lines.length, 3);
     } finally {
       logStub.restore();
       _resetLogger();
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("rotates audit log file when size limit is exceeded", async () => {
     _resetLogger();
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     const logFile = join(tmpDir, "rotate.jsonl");
     const logStub = stub(console, "log", () => {});
-    await Deno.writeFile(logFile, new Uint8Array(10 * 1024 * 1024));
+    await fs.writeFile(logFile, new Uint8Array(10 * 1024 * 1024));
     try {
       await initLogger({ level: "info", filePath: logFile, llmFilePath: null });
       createLogger("system").info("after-rotate");
       await closeLogger();
 
-      const rotated = await Deno.readTextFile(`${logFile}.1`);
+      const rotated = await fs.readFile(`${logFile}.1`, "utf8");
       assertEquals(rotated.length, 10 * 1024 * 1024);
-      const fresh = await Deno.readTextFile(logFile);
+      const fresh = await fs.readFile(logFile, "utf8");
       assertStringIncludes(fresh, "after-rotate");
     } finally {
       logStub.restore();
       _resetLogger();
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("baseData support", async (t) => {
     await t.step("merges baseData into every log entry", async () => {
       _resetLogger();
-      const tmpDir = await Deno.makeTempDir();
+      const tmpDir = await makeTempDir();
       const logFile = join(tmpDir, "basedata.jsonl");
       const logStub = stub(console, "log", () => {});
       try {
@@ -652,20 +653,20 @@ Deno.test("Logger", async (t) => {
 
         await new Promise((r) => setTimeout(r, 50));
 
-        const content = await Deno.readTextFile(logFile);
+        const content = await fs.readFile(logFile, "utf8");
         const entry: LogEntry = JSON.parse(content.trim());
         assertEquals(entry.data?.plugin, "test-plugin");
         assertEquals(entry.message, "Hello");
       } finally {
         logStub.restore();
         _resetLogger();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("call-site data takes precedence over baseData", async () => {
       _resetLogger();
-      const tmpDir = await Deno.makeTempDir();
+      const tmpDir = await makeTempDir();
       const logFile = join(tmpDir, "precedence.jsonl");
       const logStub = stub(console, "log", () => {});
       try {
@@ -676,20 +677,20 @@ Deno.test("Logger", async (t) => {
 
         await new Promise((r) => setTimeout(r, 50));
 
-        const content = await Deno.readTextFile(logFile);
+        const content = await fs.readFile(logFile, "utf8");
         const entry: LogEntry = JSON.parse(content.trim());
         assertEquals(entry.data?.plugin, "override");
         assertEquals(entry.data?.extra, "kept");
       } finally {
         logStub.restore();
         _resetLogger();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("withContext accumulates baseData", async () => {
       _resetLogger();
-      const tmpDir = await Deno.makeTempDir();
+      const tmpDir = await makeTempDir();
       const logFile = join(tmpDir, "accumulate.jsonl");
       const logStub = stub(console, "log", () => {});
       try {
@@ -701,20 +702,20 @@ Deno.test("Logger", async (t) => {
 
         await new Promise((r) => setTimeout(r, 50));
 
-        const content = await Deno.readTextFile(logFile);
+        const content = await fs.readFile(logFile, "utf8");
         const entry: LogEntry = JSON.parse(content.trim());
         assertEquals(entry.data?.plugin, "my-plugin");
         assertEquals(entry.data?.request, "req-1");
       } finally {
         logStub.restore();
         _resetLogger();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("withContext baseData overrides parent baseData on collision", async () => {
       _resetLogger();
-      const tmpDir = await Deno.makeTempDir();
+      const tmpDir = await makeTempDir();
       const logFile = join(tmpDir, "override-chain.jsonl");
       const logStub = stub(console, "log", () => {});
       try {
@@ -726,20 +727,20 @@ Deno.test("Logger", async (t) => {
 
         await new Promise((r) => setTimeout(r, 50));
 
-        const content = await Deno.readTextFile(logFile);
+        const content = await fs.readFile(logFile, "utf8");
         const entry: LogEntry = JSON.parse(content.trim());
         assertEquals(entry.data?.plugin, "parent");
         assertEquals(entry.data?.shared, "new");
       } finally {
         logStub.restore();
         _resetLogger();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("createLogger with context sets both correlationId and baseData", async () => {
       _resetLogger();
-      const tmpDir = await Deno.makeTempDir();
+      const tmpDir = await makeTempDir();
       const logFile = join(tmpDir, "both.jsonl");
       const logStub = stub(console, "log", () => {});
       try {
@@ -753,14 +754,14 @@ Deno.test("Logger", async (t) => {
 
         await new Promise((r) => setTimeout(r, 50));
 
-        const content = await Deno.readTextFile(logFile);
+        const content = await fs.readFile(logFile, "utf8");
         const entry: LogEntry = JSON.parse(content.trim());
         assertEquals(entry.correlationId, "corr-123");
         assertEquals(entry.data?.plugin, "dual");
       } finally {
         logStub.restore();
         _resetLogger();
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
   });

@@ -14,9 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { extractLeadingUserMessage } from "../../../writer/lib/user-message-prefix.ts";
 
-Deno.test("extractLeadingUserMessage: captures leading block incl. <=2-break separator", () => {
+test("extractLeadingUserMessage: captures leading block incl. <=2-break separator", () => {
   const raw = "<user_message>\n玩家輸入\n</user_message>\n\n散文。\n";
   assertEquals(
     extractLeadingUserMessage(raw),
@@ -24,7 +25,7 @@ Deno.test("extractLeadingUserMessage: captures leading block incl. <=2-break sep
   );
 });
 
-Deno.test("extractLeadingUserMessage: single LF separator captured", () => {
+test("extractLeadingUserMessage: single LF separator captured", () => {
   const raw = "<user_message>\nx\n</user_message>\n散文";
   assertEquals(
     extractLeadingUserMessage(raw),
@@ -32,7 +33,7 @@ Deno.test("extractLeadingUserMessage: single LF separator captured", () => {
   );
 });
 
-Deno.test("extractLeadingUserMessage: no separator (immediately followed by prose)", () => {
+test("extractLeadingUserMessage: no separator (immediately followed by prose)", () => {
   const raw = "<user_message>\nx\n</user_message>散文";
   assertEquals(
     extractLeadingUserMessage(raw),
@@ -40,32 +41,32 @@ Deno.test("extractLeadingUserMessage: no separator (immediately followed by pros
   );
 });
 
-Deno.test("extractLeadingUserMessage: no block at all returns empty string", () => {
+test("extractLeadingUserMessage: no block at all returns empty string", () => {
   assertEquals(extractLeadingUserMessage("只是純散文，沒有任何標籤。\n"), "");
 });
 
-Deno.test("extractLeadingUserMessage: unterminated/malformed block returns empty string", () => {
+test("extractLeadingUserMessage: unterminated/malformed block returns empty string", () => {
   const raw = "<user_message>\n沒有結束標籤的內容\n\n更多散文";
   assertEquals(extractLeadingUserMessage(raw), "");
 });
 
-Deno.test("extractLeadingUserMessage: mid-body-only block returns empty string", () => {
+test("extractLeadingUserMessage: mid-body-only block returns empty string", () => {
   const raw = "開頭散文。\n\n<user_message>\n中段\n</user_message>\n\n結尾。";
   assertEquals(extractLeadingUserMessage(raw), "");
 });
 
-Deno.test("extractLeadingUserMessage: block preceded by other content returns empty string", () => {
+test("extractLeadingUserMessage: block preceded by other content returns empty string", () => {
   const raw = "<meta>頭</meta>\n<user_message>\nx\n</user_message>\n\n散文";
   assertEquals(extractLeadingUserMessage(raw), "");
 });
 
-Deno.test("extractLeadingUserMessage: leading whitespace before tag returns empty string", () => {
+test("extractLeadingUserMessage: leading whitespace before tag returns empty string", () => {
   // Byte-0 anchor — even a single leading newline disqualifies the match.
   const raw = "\n<user_message>\nx\n</user_message>\n\n散文";
   assertEquals(extractLeadingUserMessage(raw), "");
 });
 
-Deno.test("extractLeadingUserMessage: over-long trailing whitespace bounded to 2 breaks", () => {
+test("extractLeadingUserMessage: over-long trailing whitespace bounded to 2 breaks", () => {
   const raw = "<user_message>\nx\n</user_message>\n\n\n   散文";
   // Only the first two line breaks are absorbed; the third break and the
   // indentation belong to the prose body.
@@ -75,12 +76,12 @@ Deno.test("extractLeadingUserMessage: over-long trailing whitespace bounded to 2
   );
 });
 
-Deno.test("extractLeadingUserMessage: uppercase USER_MESSAGE not captured (case-sensitive)", () => {
+test("extractLeadingUserMessage: uppercase USER_MESSAGE not captured (case-sensitive)", () => {
   const raw = "<USER_MESSAGE>\nx\n</USER_MESSAGE>\n\n散文";
   assertEquals(extractLeadingUserMessage(raw), "");
 });
 
-Deno.test("extractLeadingUserMessage: CRLF separator captured", () => {
+test("extractLeadingUserMessage: CRLF separator captured", () => {
   const raw = "<user_message>\r\nx\r\n</user_message>\r\n\r\n散文";
   assertEquals(
     extractLeadingUserMessage(raw),
@@ -88,7 +89,7 @@ Deno.test("extractLeadingUserMessage: CRLF separator captured", () => {
   );
 });
 
-Deno.test("extractLeadingUserMessage: open tag with attributes captured", () => {
+test("extractLeadingUserMessage: open tag with attributes captured", () => {
   const raw = '<user_message data-x="1">\nx\n</user_message>\n\n散文';
   assertEquals(
     extractLeadingUserMessage(raw),

@@ -13,8 +13,12 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
+import { isNotFound } from "../../../writer/lib/errors.ts";
 import { ChatAbortError, executeChat } from "../../../writer/lib/chat-shared.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
@@ -102,17 +106,17 @@ function buildPromptStub() {
     } as BuildPromptResult);
 }
 
-Deno.test({
+test({
   name: "chat-shared usage persistence",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("LLM_API_KEY", "k");
+    process.env.LLM_API_KEY = "k";
 
     await t.step("success with usage → append to _usage.json and return record", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-usage-ok-" });
+      const tmpDir = await makeTempDir({ prefix: "chat-usage-ok-" });
       try {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const stub = stubFetch([
           'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
           'data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":22,"total_tokens":33}}\n\n',
@@ -140,16 +144,16 @@ Deno.test({
         assertEquals(records.length, 1);
         assertEquals(records[0]!.totalTokens, 33);
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "success without usage → ChatResult.usage is null and no file written",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-usage-none-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-usage-none-" });
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const stub = stubFetch([
             'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
             "data: [DONE]\n\n",
@@ -169,21 +173,21 @@ Deno.test({
             stub.restore();
           }
           try {
-            await Deno.stat(join(tmpDir, "s1", "n1", USAGE_FILENAME));
+            await fs.stat(join(tmpDir, "s1", "n1", USAGE_FILENAME));
             throw new Error("_usage.json should not exist");
           } catch (err) {
-            if (!(err instanceof Deno.errors.NotFound)) throw err;
+            if (!isNotFound(err)) throw err;
           }
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
     await t.step("abort path → no usage written", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-usage-abort-" });
+      const tmpDir = await makeTempDir({ prefix: "chat-usage-abort-" });
       try {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const controller = new AbortController();
         // Abort before fetch completes via a fetch that rejects with AbortError.
         const original = globalThis.fetch;
@@ -211,24 +215,24 @@ Deno.test({
           globalThis.fetch = original;
         }
         try {
-          await Deno.stat(join(tmpDir, "s1", "n1", USAGE_FILENAME));
+          await fs.stat(join(tmpDir, "s1", "n1", USAGE_FILENAME));
           throw new Error("_usage.json should not exist");
         } catch (err) {
-          if (!(err instanceof Deno.errors.NotFound)) {
+          if (!isNotFound(err)) {
             throw err;
           }
         }
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "upstream cost from final SSE chunk propagates into post-response payload",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-usage-cost-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-usage-cost-" });
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const stub = stubFetch([
             'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
             'data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":22,"total_tokens":33,"cost":0.0123}}\n\n',
@@ -260,7 +264,7 @@ Deno.test({
           assertEquals(records.length, 1);
           assertEquals(records[0]!.upstreamCostUsd, 0.0123);
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
@@ -268,9 +272,9 @@ Deno.test({
     await t.step(
       "missing upstream cost → upstreamCostUsd omitted from post-response usage",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-usage-nocost-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-usage-nocost-" });
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const stub = stubFetch([
             'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
             'data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":22,"total_tokens":33}}\n\n',
@@ -299,15 +303,15 @@ Deno.test({
           assertEquals(p?.usage !== null && p?.usage !== undefined, true);
           assertEquals("upstreamCostUsd" in (p!.usage as Record<string, unknown>), false);
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
     await t.step("non-finite/negative upstream cost is treated as absent", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-usage-badcost-" });
+      const tmpDir = await makeTempDir({ prefix: "chat-usage-badcost-" });
       try {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const stub = stubFetch([
           'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
           'data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":22,"total_tokens":33,"cost":-1}}\n\n',
@@ -329,10 +333,10 @@ Deno.test({
           stub.restore();
         }
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
-    Deno.env.delete("LLM_API_KEY");
+    delete process.env.LLM_API_KEY;
   },
 });

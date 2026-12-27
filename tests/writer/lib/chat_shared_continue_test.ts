@@ -14,8 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import {
   ChatAbortError,
   ChatError,
@@ -102,8 +104,8 @@ async function setupStory(
   chapterContent: string,
 ): Promise<string> {
   const dir = join(tmpDir, series, name);
-  await Deno.mkdir(dir, { recursive: true });
-  await Deno.writeTextFile(join(dir, "001.md"), chapterContent);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(join(dir, "001.md"), chapterContent);
   return dir;
 }
 
@@ -130,20 +132,20 @@ function makePromptResult(
   };
 }
 
-Deno.test({
+test({
   name: "executeContinue / streamLlmAndPersist – continue mode",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const previousKey = Deno.env.get("LLM_API_KEY");
-    Deno.env.set("LLM_API_KEY", "test-key");
+    const previousKey = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "test-key";
 
     try {
       // ───────────────────────────────────────────────────────────
       await t.step(
         "happy path: stream content appended; chapterContentAfter = existing + streamed",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_happy_" });
+          const tmpDir = await makeTempDir({ prefix: "hr_test_continue_happy_" });
           try {
             const original = "<user_message>q</user_message>\n\nseed";
             await setupStory(tmpDir, "s1", "n1", original);
@@ -184,7 +186,7 @@ Deno.test({
                 original + " extra tail",
                 "HTTP content must be the FULL chapter (existing + streamed bytes)",
               );
-              const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+              const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
               assertEquals(onDisk, original + " extra tail");
 
               assertEquals(postSource, "continue", "post-response must fire with source: continue");
@@ -194,14 +196,14 @@ Deno.test({
               restore();
             }
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
 
       // ───────────────────────────────────────────────────────────
       await t.step("<think> framing: reasoning bytes wrapped like write-new-chapter", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_think_" });
+        const tmpDir = await makeTempDir({ prefix: "hr_test_continue_think_" });
         try {
           const original = "<user_message>q</user_message>\n\nseed";
           await setupStory(tmpDir, "s1", "n1", original);
@@ -223,7 +225,7 @@ Deno.test({
                 Promise.resolve(makePromptResult(original, "seed", "q")),
             });
 
-            const onDisk = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+            const onDisk = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
             assertStringIncludes(onDisk, "<think>\nthinking…\n</think>\n\n");
             assert(onDisk.startsWith(original), "original bytes must be preserved at file head");
             assert(
@@ -234,7 +236,7 @@ Deno.test({
             restore();
           }
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
@@ -242,7 +244,7 @@ Deno.test({
       await t.step(
         "snapshot guard: existingContent mismatch → ChatError(conflict, 409)",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_conflict_" });
+          const tmpDir = await makeTempDir({ prefix: "hr_test_continue_conflict_" });
           try {
             const onDisk = "DIFFERENT bytes on disk";
             await setupStory(tmpDir, "s1", "n1", onDisk);
@@ -276,12 +278,12 @@ Deno.test({
               assertEquals(err.code, "conflict");
               assertEquals(err.httpStatus, 409);
               // File unchanged on disk.
-              assertEquals(await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md")), onDisk);
+              assertEquals(await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8"), onDisk);
             } finally {
               restore();
             }
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
@@ -290,9 +292,9 @@ Deno.test({
       await t.step(
         "missing chapter file → ChatError(no-chapter, 400)",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_notfound_" });
+          const tmpDir = await makeTempDir({ prefix: "hr_test_continue_notfound_" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             // Deliberately do NOT create 001.md.
 
             const restore = mockFetchFromChunks(["data: [DONE]\n\n"]);
@@ -325,7 +327,7 @@ Deno.test({
               restore();
             }
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
@@ -334,13 +336,13 @@ Deno.test({
       await t.step(
         "chapter deleted between snapshot and open → no-chapter, not recreated",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_vanish_" });
+          const tmpDir = await makeTempDir({ prefix: "hr_test_continue_vanish_" });
           const storyDir = await setupStory(tmpDir, "s1", "n1", "anything");
           const chapter = join(storyDir, "001.md");
           const restore = mockFetchFromChunks(["data: [DONE]\n\n"]);
           const realOpen = fs.open;
           const openStub = stub(fs, "open", async (path, flags, mode) => {
-            if (path === chapter) await Deno.remove(chapter);
+            if (path === chapter) await fs.rm(chapter);
             return await realOpen(path, flags, mode);
           });
           try {
@@ -364,18 +366,18 @@ Deno.test({
               ChatError,
             );
             assertEquals([err.code, err.httpStatus], ["no-chapter", 400]);
-            assertEquals([...Deno.readDirSync(storyDir)], []);
+            assertEquals(await fs.readdir(storyDir), []);
           } finally {
             openStub.restore();
             restore();
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
 
       // ───────────────────────────────────────────────────────────
       await t.step("a failing chapter close does not replace the stream result", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_close_" });
+        const tmpDir = await makeTempDir({ prefix: "hr_test_continue_close_" });
         const storyDir = await setupStory(tmpDir, "s1", "n1", "before ");
         const restore = mockFetchFromChunks([
           'data: {"choices":[{"delta":{"content":"after"}}]}\n\n',
@@ -411,7 +413,7 @@ Deno.test({
         } finally {
           openStub.restore();
           restore();
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
@@ -419,9 +421,9 @@ Deno.test({
       await t.step(
         "executeContinue translates ContinuePromptError(no-chapter) → ChatError(no-chapter, 400)",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_xlate_nc_" });
+          const tmpDir = await makeTempDir({ prefix: "hr_test_continue_xlate_nc_" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             const err = await assertRejects(
               () =>
                 executeContinue({
@@ -439,7 +441,7 @@ Deno.test({
             assertEquals(err.code, "no-chapter");
             assertEquals(err.httpStatus, 400);
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
@@ -447,9 +449,9 @@ Deno.test({
       await t.step(
         "executeContinue translates ContinuePromptError(no-content) → ChatError(no-content, 400)",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_xlate_no_" });
+          const tmpDir = await makeTempDir({ prefix: "hr_test_continue_xlate_no_" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             const err = await assertRejects(
               () =>
                 executeContinue({
@@ -467,7 +469,7 @@ Deno.test({
             assertEquals(err.code, "no-content");
             assertEquals(err.httpStatus, 400);
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
@@ -476,7 +478,7 @@ Deno.test({
       await t.step(
         "concurrent generation lock: second executeContinue → ChatError(concurrent, 409)",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_concurrent_" });
+          const tmpDir = await makeTempDir({ prefix: "hr_test_continue_concurrent_" });
           try {
             const original = "<user_message>q</user_message>\n\nseed";
             await setupStory(tmpDir, "s1", "n1", original);
@@ -553,14 +555,14 @@ Deno.test({
               globalThis.fetch = originalFetch;
             }
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
 
       // ───────────────────────────────────────────────────────────
       await t.step("abort signal aborts the stream → ChatAbortError", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_abort_" });
+        const tmpDir = await makeTempDir({ prefix: "hr_test_continue_abort_" });
         try {
           const original = "<user_message>q</user_message>\n\nseed";
           await setupStory(tmpDir, "s1", "n1", original);
@@ -598,17 +600,17 @@ Deno.test({
             ctrl.abort();
             await assertRejects(() => promise, ChatAbortError);
             // File untouched.
-            assertEquals(await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md")), original);
+            assertEquals(await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8"), original);
           } finally {
             globalThis.fetch = originalFetch;
           }
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
     } finally {
-      if (previousKey === undefined) Deno.env.delete("LLM_API_KEY");
-      else Deno.env.set("LLM_API_KEY", previousKey);
+      if (previousKey === undefined) delete process.env.LLM_API_KEY;
+      else process.env.LLM_API_KEY = previousKey;
     }
   },
 });

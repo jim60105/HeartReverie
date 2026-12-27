@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { executeChat } from "../../../writer/lib/chat-shared.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
@@ -94,21 +97,21 @@ function captureUpstreamFetch(): {
   };
 }
 
-Deno.test({
+test({
   name: "chat-shared: per-story _config.json overrides reach upstream fetch body",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("LLM_API_KEY", "k");
+    process.env.LLM_API_KEY = "k";
 
     await t.step(
       "temperature override is applied; other fields fall back to defaults",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-pso-" });
+        const tmpDir = await makeTempDir({ prefix: "chat-pso-" });
         try {
           const storyDir = join(tmpDir, "s1", "n1");
-          await Deno.mkdir(storyDir, { recursive: true });
-          await Deno.writeTextFile(
+          await fs.mkdir(storyDir, { recursive: true });
+          await fs.writeFile(
             join(storyDir, "_config.json"),
             JSON.stringify({ temperature: 0.9, model: "story-specific" }),
           );
@@ -144,15 +147,15 @@ Deno.test({
           assertEquals(body.top_k, 10);
           assertEquals(body.frequency_penalty, 0.13);
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
     await t.step("absent _config.json → defaults are used verbatim", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-pso-def-" });
+      const tmpDir = await makeTempDir({ prefix: "chat-pso-def-" });
       try {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const cap = captureUpstreamFetch();
         try {
           await executeChat({
@@ -179,10 +182,10 @@ Deno.test({
         assertEquals(body.model, "default-model");
         assertEquals(body.temperature, 0.1);
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
-    Deno.env.delete("LLM_API_KEY");
+    delete process.env.LLM_API_KEY;
   },
 });

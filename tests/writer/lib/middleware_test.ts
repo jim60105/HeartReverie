@@ -13,9 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import { assertEquals, assertMatch } from "@std/assert";
 import { Hono } from "@hono/hono";
 import type { MiddlewareHandler } from "@hono/hono";
+import { test } from "../../_support/harness.ts";
 import { validateParams, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 
 function createTestApp(middleware: MiddlewareHandler) {
@@ -25,10 +27,10 @@ function createTestApp(middleware: MiddlewareHandler) {
   return app;
 }
 
-Deno.test("verifyPassphrase", async (t) => {
+test("verifyPassphrase", async (t) => {
   await t.step("calls next() with correct passphrase", async () => {
-    const original = Deno.env.get("PASSPHRASE");
-    Deno.env.set("PASSPHRASE", "test-secret");
+    const original = process.env.PASSPHRASE;
+    process.env.PASSPHRASE = "test-secret";
 
     const app = createTestApp(verifyPassphrase);
     const res = await app.fetch(
@@ -38,13 +40,13 @@ Deno.test("verifyPassphrase", async (t) => {
     );
 
     assertEquals(res.status, 200);
-    if (original !== undefined) Deno.env.set("PASSPHRASE", original);
-    else Deno.env.delete("PASSPHRASE");
+    if (original !== undefined) process.env.PASSPHRASE = original;
+    else delete process.env.PASSPHRASE;
   });
 
   await t.step("returns 401 for wrong passphrase", async () => {
-    const original = Deno.env.get("PASSPHRASE");
-    Deno.env.set("PASSPHRASE", "correct-pass");
+    const original = process.env.PASSPHRASE;
+    process.env.PASSPHRASE = "correct-pass";
 
     const app = createTestApp(verifyPassphrase);
     const res = await app.fetch(
@@ -56,25 +58,25 @@ Deno.test("verifyPassphrase", async (t) => {
 
     assertEquals(res.status, 401);
     assertEquals(body.title, "Unauthorized");
-    if (original !== undefined) Deno.env.set("PASSPHRASE", original);
-    else Deno.env.delete("PASSPHRASE");
+    if (original !== undefined) process.env.PASSPHRASE = original;
+    else delete process.env.PASSPHRASE;
   });
 
   await t.step("returns 401 for missing passphrase header", async () => {
-    const original = Deno.env.get("PASSPHRASE");
-    Deno.env.set("PASSPHRASE", "test-secret");
+    const original = process.env.PASSPHRASE;
+    process.env.PASSPHRASE = "test-secret";
 
     const app = createTestApp(verifyPassphrase);
     const res = await app.fetch(new Request("http://localhost/test"));
 
     assertEquals(res.status, 401);
-    if (original !== undefined) Deno.env.set("PASSPHRASE", original);
-    else Deno.env.delete("PASSPHRASE");
+    if (original !== undefined) process.env.PASSPHRASE = original;
+    else delete process.env.PASSPHRASE;
   });
 
   await t.step("returns 503 when PASSPHRASE env var is not set", async () => {
-    const original = Deno.env.get("PASSPHRASE");
-    Deno.env.delete("PASSPHRASE");
+    const original = process.env.PASSPHRASE;
+    delete process.env.PASSPHRASE;
 
     const app = createTestApp(verifyPassphrase);
     const res = await app.fetch(
@@ -86,13 +88,13 @@ Deno.test("verifyPassphrase", async (t) => {
 
     assertEquals(res.status, 503);
     assertEquals(body.title, "Service Unavailable");
-    if (original !== undefined) Deno.env.set("PASSPHRASE", original);
-    else Deno.env.delete("PASSPHRASE");
+    if (original !== undefined) process.env.PASSPHRASE = original;
+    else delete process.env.PASSPHRASE;
   });
 
   await t.step("uses timing-safe comparison (always runs timingSafeEqual)", async () => {
-    const original = Deno.env.get("PASSPHRASE");
-    Deno.env.set("PASSPHRASE", "abc");
+    const original = process.env.PASSPHRASE;
+    process.env.PASSPHRASE = "abc";
 
     // Different-length passphrase — should still return 401 without throwing
     const app = createTestApp(verifyPassphrase);
@@ -103,13 +105,13 @@ Deno.test("verifyPassphrase", async (t) => {
     );
 
     assertEquals(res.status, 401);
-    if (original !== undefined) Deno.env.set("PASSPHRASE", original);
-    else Deno.env.delete("PASSPHRASE");
+    if (original !== undefined) process.env.PASSPHRASE = original;
+    else delete process.env.PASSPHRASE;
   });
 
   await t.step("failed auth logs audit message via console.warn", async () => {
-    const original = Deno.env.get("PASSPHRASE");
-    Deno.env.set("PASSPHRASE", "correct-pass");
+    const original = process.env.PASSPHRASE;
+    process.env.PASSPHRASE = "correct-pass";
 
     const warnCalls: string[] = [];
     const origWarn = console.warn;
@@ -131,15 +133,15 @@ Deno.test("verifyPassphrase", async (t) => {
       assertEquals(hasAuditLog, true, "console.warn should log [auth] rejection");
     } finally {
       console.warn = origWarn;
-      if (original !== undefined) Deno.env.set("PASSPHRASE", original);
-      else Deno.env.delete("PASSPHRASE");
+      if (original !== undefined) process.env.PASSPHRASE = original;
+      else delete process.env.PASSPHRASE;
     }
   });
 
   await t.step("passphrase value is NOT in audit log output", async () => {
-    const original = Deno.env.get("PASSPHRASE");
+    const original = process.env.PASSPHRASE;
     const secretPassphrase = "super-secret-value-12345";
-    Deno.env.set("PASSPHRASE", secretPassphrase);
+    process.env.PASSPHRASE = secretPassphrase;
 
     const warnCalls: string[] = [];
     const origWarn = console.warn;
@@ -165,13 +167,13 @@ Deno.test("verifyPassphrase", async (t) => {
       }
     } finally {
       console.warn = origWarn;
-      if (original !== undefined) Deno.env.set("PASSPHRASE", original);
-      else Deno.env.delete("PASSPHRASE");
+      if (original !== undefined) process.env.PASSPHRASE = original;
+      else delete process.env.PASSPHRASE;
     }
   });
 });
 
-Deno.test("validateParams", async (t) => {
+test("validateParams", async (t) => {
   await t.step("calls next() for valid params", async () => {
     const app = new Hono();
     app.use("/:series/:name", validateParams);

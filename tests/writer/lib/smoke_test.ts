@@ -14,7 +14,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 
-Deno.test("smoke test - should verify the test runner works", () => {
+test("smoke test - should verify the test runner works", () => {
   assertEquals(1 + 1, 2);
 });

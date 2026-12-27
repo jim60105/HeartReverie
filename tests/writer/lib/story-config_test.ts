@@ -14,9 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals, assertRejects, assertThrows } from "@std/assert";
-import { join } from "@std/path";
 import { stub } from "@std/testing/mock";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import {
   readStoryLlmConfig,
   resolveStoryLlmConfig,
@@ -42,7 +43,7 @@ const defaults: LlmConfig = {
   maxCompletionTokens: 4096,
 };
 
-Deno.test("validateStoryLlmConfig", async (t) => {
+test("validateStoryLlmConfig", async (t) => {
   await t.step("strips unknown keys", () => {
     const out = validateStoryLlmConfig({ temperature: 0.7, foo: "bar", __proto__: 1 });
     assertEquals(out, { temperature: 0.7 });
@@ -237,8 +238,8 @@ Deno.test("validateStoryLlmConfig", async (t) => {
   );
 });
 
-Deno.test("readStoryLlmConfig / writeStoryLlmConfig round-trip", async (t) => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "story-config-test-" });
+test("readStoryLlmConfig / writeStoryLlmConfig round-trip", async (t) => {
+  const tmpDir = await makeTempDir({ prefix: "story-config-test-" });
   try {
     await t.step("returns {} when file is absent", async () => {
       assertEquals(await readStoryLlmConfig(tmpDir), {});
@@ -252,7 +253,7 @@ Deno.test("readStoryLlmConfig / writeStoryLlmConfig round-trip", async (t) => {
       });
       assertEquals(persisted, { temperature: 0.9, topK: 5 });
 
-      const onDisk = await Deno.readTextFile(join(tmpDir, "_config.json"));
+      const onDisk = await fs.readFile(join(tmpDir, "_config.json"), "utf8");
       const parsed = JSON.parse(onDisk);
       assertEquals(parsed, { temperature: 0.9, topK: 5 });
 
@@ -266,7 +267,7 @@ Deno.test("readStoryLlmConfig / writeStoryLlmConfig round-trip", async (t) => {
     });
 
     await t.step("malformed JSON throws validation error", async () => {
-      await Deno.writeTextFile(join(tmpDir, "_config.json"), "{ not json ");
+      await fs.writeFile(join(tmpDir, "_config.json"), "{ not json ");
       await assertRejects(
         () => readStoryLlmConfig(tmpDir),
         StoryConfigValidationError,
@@ -274,16 +275,16 @@ Deno.test("readStoryLlmConfig / writeStoryLlmConfig round-trip", async (t) => {
     });
 
     await t.step("empty config file returns {}", async () => {
-      await Deno.writeTextFile(join(tmpDir, "_config.json"), "   \n");
+      await fs.writeFile(join(tmpDir, "_config.json"), "   \n");
       assertEquals(await readStoryLlmConfig(tmpDir), {});
     });
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("writeStoryLlmConfig rejects missing story dir", async () => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "story-config-nf-" });
+test("writeStoryLlmConfig rejects missing story dir", async () => {
+  const tmpDir = await makeTempDir({ prefix: "story-config-nf-" });
   try {
     const missing = join(tmpDir, "does-not-exist");
     await assertRejects(
@@ -291,25 +292,25 @@ Deno.test("writeStoryLlmConfig rejects missing story dir", async () => {
       StoryConfigNotFoundError,
     );
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("writeStoryLlmConfig rejects non-directory story path", async () => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "story-config-file-" });
+test("writeStoryLlmConfig rejects non-directory story path", async () => {
+  const tmpDir = await makeTempDir({ prefix: "story-config-file-" });
   const storyFile = join(tmpDir, "story.md");
   try {
-    await Deno.writeTextFile(storyFile, "not a directory");
+    await fs.writeFile(storyFile, "not a directory");
     await assertRejects(
       () => writeStoryLlmConfig(storyFile, { temperature: 0.7 }),
       StoryConfigNotFoundError,
     );
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("readStoryLlmConfig rethrows non-notfound file errors", async () => {
+test("readStoryLlmConfig rethrows non-notfound file errors", async () => {
   const readStub = stub(fs, "readFile", () => {
     throw Object.assign(new Error("denied"), { code: "EACCES" });
   });
@@ -320,7 +321,7 @@ Deno.test("readStoryLlmConfig rethrows non-notfound file errors", async () => {
   }
 });
 
-Deno.test("writeStoryLlmConfig rethrows unexpected stat errors", async () => {
+test("writeStoryLlmConfig rethrows unexpected stat errors", async () => {
   const statStub = stub(fs, "stat", () => {
     throw new Error("stat failed");
   });
@@ -335,8 +336,8 @@ Deno.test("writeStoryLlmConfig rethrows unexpected stat errors", async () => {
   }
 });
 
-Deno.test("writeStoryLlmConfig removes temp file when rename fails", async () => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "story-config-rename-" });
+test("writeStoryLlmConfig removes temp file when rename fails", async () => {
+  const tmpDir = await makeTempDir({ prefix: "story-config-rename-" });
   const renameStub = stub(fs, "rename", () => {
     throw new Error("rename failed");
   });
@@ -347,34 +348,34 @@ Deno.test("writeStoryLlmConfig removes temp file when rename fails", async () =>
       "rename failed",
     );
     const entries: string[] = [];
-    for await (const entry of Deno.readDir(tmpDir)) {
+    for (const entry of await fs.readdir(tmpDir, { withFileTypes: true })) {
       entries.push(entry.name);
     }
     assertEquals(entries.some((name) => name.endsWith(".tmp")), false);
   } finally {
     renameStub.restore();
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("writeStoryLlmConfig ignores chmod failures after rename", async () => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "story-config-chmod-" });
+test("writeStoryLlmConfig ignores chmod failures after rename", async () => {
+  const tmpDir = await makeTempDir({ prefix: "story-config-chmod-" });
   const chmodStub = stub(fs, "chmod", () => {
     throw new Error("chmod unsupported");
   });
   try {
     const persisted = await writeStoryLlmConfig(tmpDir, { temperature: 0.65 });
     assertEquals(persisted, { temperature: 0.65 });
-    const onDisk = JSON.parse(await Deno.readTextFile(join(tmpDir, "_config.json")));
+    const onDisk = JSON.parse(await fs.readFile(join(tmpDir, "_config.json"), "utf8"));
     assertEquals(onDisk, { temperature: 0.65 });
   } finally {
     chmodStub.restore();
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("resolveStoryLlmConfig merges defaults with overrides", async () => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "story-config-merge-" });
+test("resolveStoryLlmConfig merges defaults with overrides", async () => {
+  const tmpDir = await makeTempDir({ prefix: "story-config-merge-" });
   try {
     // No file → returns defaults as-is
     assertEquals(await resolveStoryLlmConfig(tmpDir, defaults), defaults);
@@ -387,15 +388,15 @@ Deno.test("resolveStoryLlmConfig merges defaults with overrides", async () => {
     assertEquals(merged.topK, defaults.topK);
     assertEquals(merged.frequencyPenalty, defaults.frequencyPenalty);
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("resolveStoryLlmConfig: explicit null maxCompletionTokens overrides non-null env default", async () => {
+test("resolveStoryLlmConfig: explicit null maxCompletionTokens overrides non-null env default", async () => {
   // Per spec: `null` in `_config.json` is an EXPLICIT override that replaces
   // the env default with `null`, in contrast to the default fall-through-on-null
   // semantics applied to every other field.
-  const tmpDir = await Deno.makeTempDir({ prefix: "story-config-null-merge-" });
+  const tmpDir = await makeTempDir({ prefix: "story-config-null-merge-" });
   try {
     const envDefaults = { ...defaults, maxCompletionTokens: 4096 };
     await writeStoryLlmConfig(tmpDir, { maxCompletionTokens: null });
@@ -404,23 +405,23 @@ Deno.test("resolveStoryLlmConfig: explicit null maxCompletionTokens overrides no
     // Other fields fall through to env defaults unchanged.
     assertEquals(merged.temperature, envDefaults.temperature);
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("resolveStoryLlmConfig: missing maxCompletionTokens falls through to env default", async () => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "story-config-fallthrough-" });
+test("resolveStoryLlmConfig: missing maxCompletionTokens falls through to env default", async () => {
+  const tmpDir = await makeTempDir({ prefix: "story-config-fallthrough-" });
   try {
     const envDefaults = { ...defaults, maxCompletionTokens: 4096 };
     await writeStoryLlmConfig(tmpDir, { temperature: 0.5 });
     const merged = await resolveStoryLlmConfig(tmpDir, envDefaults);
     assertEquals(merged.maxCompletionTokens, 4096);
   } finally {
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });
 
-Deno.test("STORY_LLM_CONFIG_KEYS lock-step with validator", async () => {
+test("STORY_LLM_CONFIG_KEYS lock-step with validator", async () => {
   const { STORY_LLM_CONFIG_KEYS, validateStoryLlmConfig } = await import(
     "../../../writer/lib/story-config.ts"
   );

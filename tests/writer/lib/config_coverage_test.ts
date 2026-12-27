@@ -13,63 +13,39 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { join, resolve } from "@std/path";
+import { makeTempDir, runScript, test } from "../../_support/harness.ts";
 import { reportLlmConfigErrors, validateLlmApiBaseUrl } from "../../../writer/lib/config.ts";
 import type { Logger } from "../../../writer/lib/logger.ts";
 
 // config.ts evaluates all module-level constants once at import time. To exercise
-// every parsing branch we spawn a fresh `deno run` subprocess per scenario and
-// propagate `--coverage=$DENO_COVERAGE_DIR` so the parent's coverage report
-// aggregates the subprocess profiles too. This is the only way to drive coverage
-// through paths gated by env vars that are only consulted at module load.
-//
-// `deno eval` does not accept `--coverage`, so we materialize the script in a
-// temporary directory and import the repo module by absolute URL.
+// every parsing branch we run a script in a fresh process per scenario. The
+// script is in a temporary directory and imports the repo module by absolute URL.
+// `deno test --coverage` passes its data directory on through the environment, so
+// the report includes these processes too.
 
-const ROOT = resolve(import.meta.dirname!, "../../..");
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const CONFIG_MODULE_URL = new URL("../../../writer/lib/config.ts", import.meta.url)
   .href;
-const COV_DIR = Deno.env.get("DENO_COVERAGE_DIR");
-
-let scriptCounter = 0;
 
 async function runConfigSubprocess(
   env: Record<string, string>,
   body: string,
-): Promise<{ stdout: string; stderr: string; code: number }> {
-  const subEnv: Record<string, string> = { ...env, NO_COLOR: "1" };
-  const scriptDir = await Deno.makeTempDir({ prefix: "config-cov-subscript-" });
-  const scriptName = `._config_cov_subscript_${Date.now()}_${++scriptCounter}.ts`;
-  const scriptPath = join(scriptDir, scriptName);
-  await Deno.writeTextFile(scriptPath, body);
+): Promise<{ stdout: string; stderr: string }> {
+  const dir = await makeTempDir({ prefix: "config-cov-subscript-" });
   try {
-    const args = [
-      "run",
-      `--config=${join(ROOT, "deno.json")}`,
-      "--allow-read",
-      "--allow-env",
-      "--allow-write",
-    ];
-    if (COV_DIR) args.push("--coverage=" + COV_DIR);
-    args.push(scriptPath);
-    const cmd = new Deno.Command(Deno.execPath(), {
-      args,
+    const file = join(dir, "script.ts");
+    await fs.writeFile(file, body);
+    const { stdout, stderr } = await runScript(file, {
       cwd: ROOT,
-      env: subEnv,
-      stdout: "piped",
-      stderr: "piped",
+      env: { ...env, NO_COLOR: "1" },
     });
-    const { stdout, stderr, code } = await cmd.output();
-    return {
-      stdout: new TextDecoder().decode(stdout).trim(),
-      stderr: new TextDecoder().decode(stderr),
-      code,
-    };
+    return { stdout: stdout.trim(), stderr };
   } finally {
-    try {
-      await Deno.remove(scriptDir, { recursive: true });
-    } catch { /* ignore */ }
+    await fs.rm(dir, { recursive: true });
   }
 }
 
@@ -113,7 +89,7 @@ async function evalAll(env: Record<string, string>): Promise<{
   return { values: JSON.parse(stdout), stderr };
 }
 
-Deno.test("config.ts – defaults when no env vars set", async () => {
+test("config.ts – defaults when no env vars set", async () => {
   // `runConfigSubprocess` merges the parent shell env, so pin the endpoint
   // vars to "" to keep this scenario independent of the developer's shell.
   const { values } = await evalAll({
@@ -155,7 +131,7 @@ Deno.test("config.ts – defaults when no env vars set", async () => {
   );
 });
 
-Deno.test("config.ts – numEnv accepts numeric values for all sampling vars", async () => {
+test("config.ts – numEnv accepts numeric values for all sampling vars", async () => {
   const { values } = await evalAll({
     LLM_TEMPERATURE: "0.7",
     LLM_FREQUENCY_PENALTY: "0.3",
@@ -176,7 +152,7 @@ Deno.test("config.ts – numEnv accepts numeric values for all sampling vars", a
   assertEquals(values.LLM_TOP_A, 0.5);
 });
 
-Deno.test("config.ts – numEnv falls back when value is non-numeric / non-finite", async () => {
+test("config.ts – numEnv falls back when value is non-numeric / non-finite", async () => {
   // parseFloat returns NaN → not finite → fallback path (lines 38-39)
   const { values } = await evalAll({
     LLM_TEMPERATURE: "not-a-number",
@@ -186,14 +162,14 @@ Deno.test("config.ts – numEnv falls back when value is non-numeric / non-finit
   assertEquals(values.LLM_TOP_P, 0.8);
 });
 
-Deno.test("config.ts – numEnv accepts negative finite numbers verbatim", async () => {
+test("config.ts – numEnv accepts negative finite numbers verbatim", async () => {
   const { values } = await evalAll({
     LLM_FREQUENCY_PENALTY: "-0.5",
   });
   assertEquals(values.LLM_FREQUENCY_PENALTY, -0.5);
 });
 
-Deno.test("config.ts – posIntOrNullEnv covers every rejection branch with warn", async () => {
+test("config.ts – posIntOrNullEnv covers every rejection branch with warn", async () => {
   // Each invalid input triggers a different rejection path inside posIntOrNullEnv.
   for (const bad of ["0", "-5", "1.5", "1e3", "01024", "4096abc", "abc"]) {
     const { values, stderr } = await evalAll({
@@ -211,7 +187,7 @@ Deno.test("config.ts – posIntOrNullEnv covers every rejection branch with warn
   }
 });
 
-Deno.test("config.ts – posIntOrNullEnv whitespace-only and empty fall back silently", async () => {
+test("config.ts – posIntOrNullEnv whitespace-only and empty fall back silently", async () => {
   // Whitespace-only trims to empty string → silent null fallback.
   const { values: v1, stderr: e1 } = await evalAll({
     LLM_MAX_COMPLETION_TOKENS: "   ",
@@ -232,7 +208,7 @@ Deno.test("config.ts – posIntOrNullEnv whitespace-only and empty fall back sil
   );
 });
 
-Deno.test("config.ts – posIntOrNullEnv unsafe integer warns and falls back to null", async () => {
+test("config.ts – posIntOrNullEnv unsafe integer warns and falls back to null", async () => {
   const { values, stderr } = await evalAll({
     LLM_MAX_COMPLETION_TOKENS: String(Number.MAX_SAFE_INTEGER + 2), // 9007199254740993
   });
@@ -243,7 +219,7 @@ Deno.test("config.ts – posIntOrNullEnv unsafe integer warns and falls back to 
   );
 });
 
-Deno.test("config.ts – posIntOrNullEnv accepts valid positive integers verbatim", async () => {
+test("config.ts – posIntOrNullEnv accepts valid positive integers verbatim", async () => {
   const { values, stderr } = await evalAll({
     LLM_MAX_COMPLETION_TOKENS: "8192",
   });
@@ -254,12 +230,12 @@ Deno.test("config.ts – posIntOrNullEnv accepts valid positive integers verbati
   );
 });
 
-Deno.test("config.ts – LLM_MAX_COMPLETION_TOKENS unset defaults to null", async () => {
+test("config.ts – LLM_MAX_COMPLETION_TOKENS unset defaults to null", async () => {
   const { values } = await evalAll({});
   assertEquals(values.LLM_MAX_COMPLETION_TOKENS, null);
 });
 
-Deno.test("config.ts – boolEnv covers every TRUE / FALSE / unknown / empty branch", async () => {
+test("config.ts – boolEnv covers every TRUE / FALSE / unknown / empty branch", async () => {
   // True tokens (case-insensitive, trimmed)
   for (const tok of ["true", "TRUE", "True", "1", "yes", "YES", "on", " on "]) {
     const { values } = await evalAll({ LLM_REASONING_OMIT: tok });
@@ -289,7 +265,7 @@ Deno.test("config.ts – boolEnv covers every TRUE / FALSE / unknown / empty bra
   assert(us.includes("LLM_REASONING_OMIT"));
 });
 
-Deno.test("config.ts – effortEnv: empty string falls back without warn", async () => {
+test("config.ts – effortEnv: empty string falls back without warn", async () => {
   // Line 107: raw === "" returns fallback without logging.
   const { values, stderr } = await evalAll({ LLM_REASONING_EFFORT: "" });
   assertEquals(values.LLM_REASONING_EFFORT, "medium");
@@ -299,20 +275,20 @@ Deno.test("config.ts – effortEnv: empty string falls back without warn", async
   );
 });
 
-Deno.test("config.ts – effortEnv: warn-and-fallback on invalid token", async () => {
+test("config.ts – effortEnv: warn-and-fallback on invalid token", async () => {
   const { values, stderr } = await evalAll({ LLM_REASONING_EFFORT: "EXTREME" });
   assertEquals(values.LLM_REASONING_EFFORT, "medium");
   assert(stderr.includes("LLM_REASONING_EFFORT"));
 });
 
-Deno.test("config.ts – effortEnv: each valid value parsed verbatim", async () => {
+test("config.ts – effortEnv: each valid value parsed verbatim", async () => {
   for (const v of ["none", "minimal", "low", "medium", "high", "xhigh", "max"]) {
     const { values } = await evalAll({ LLM_REASONING_EFFORT: v });
     assertEquals(values.LLM_REASONING_EFFORT, v);
   }
 });
 
-Deno.test("config.ts – PORT parses provided integer / falls back to NaN-aware default", async () => {
+test("config.ts – PORT parses provided integer / falls back to NaN-aware default", async () => {
   // Note: the production code uses parseInt with fallback "8080", so non-numeric
   // value yields NaN (parseInt of "not-a-number" === NaN). This documents the
   // current behaviour rather than asserting validation.
@@ -320,7 +296,7 @@ Deno.test("config.ts – PORT parses provided integer / falls back to NaN-aware 
   assertEquals(values.PORT, 9001);
 });
 
-Deno.test("config.ts – PLAYGROUND_DIR / READER_DIR honour env overrides", async () => {
+test("config.ts – PLAYGROUND_DIR / READER_DIR honour env overrides", async () => {
   const { values } = await evalAll({
     PLAYGROUND_DIR: "/tmp-fake-playground",
     READER_DIR: "/tmp-fake-reader",
@@ -329,7 +305,7 @@ Deno.test("config.ts – PLAYGROUND_DIR / READER_DIR honour env overrides", asyn
   assertEquals(values.READER_DIR, "/tmp-fake-reader");
 });
 
-Deno.test("config.ts – PROMPT_FILE: env override (absolute, relative) and default", async () => {
+test("config.ts – PROMPT_FILE: env override (absolute, relative) and default", async () => {
   // Default — derived from PLAYGROUND_DIR
   const { values: vDefault } = await evalAll({});
   assert(typeof vDefault.PROMPT_FILE === "string");
@@ -346,12 +322,12 @@ Deno.test("config.ts – PROMPT_FILE: env override (absolute, relative) and defa
   assert((vRel.PROMPT_FILE as string).startsWith("/"));
 });
 
-Deno.test("config.ts – THEME_DIR override", async () => {
+test("config.ts – THEME_DIR override", async () => {
   const { values } = await evalAll({ THEME_DIR: "/custom/themes/" });
   assertEquals(values.THEME_DIR, "/custom/themes/");
 });
 
-Deno.test("config.ts – LOG_LEVEL / LOG_FILE / LLM_LOG_FILE pass through env", async () => {
+test("config.ts – LOG_LEVEL / LOG_FILE / LLM_LOG_FILE pass through env", async () => {
   const { values } = await evalAll({
     LOG_LEVEL: "debug",
     LOG_FILE: "/var/log/heartreverie.jsonl",
@@ -362,7 +338,7 @@ Deno.test("config.ts – LOG_LEVEL / LOG_FILE / LLM_LOG_FILE pass through env", 
   assertEquals(values.LLM_LOG_FILE, "/var/log/llm.jsonl");
 });
 
-Deno.test("config.ts – llmDefaults aggregates every sampling override", async () => {
+test("config.ts – llmDefaults aggregates every sampling override", async () => {
   const { values } = await evalAll({
     LLM_MODEL: "test/model",
     LLM_TEMPERATURE: "0.42",
@@ -394,7 +370,7 @@ Deno.test("config.ts – llmDefaults aggregates every sampling override", async 
 
 // ── LLM endpoint configuration (llm-api-transport capability) ──
 
-Deno.test("config.ts – LLM_API_MODE parses every accepted value", async () => {
+test("config.ts – LLM_API_MODE parses every accepted value", async () => {
   for (const mode of ["auto", "responses", "chat-completions"]) {
     const { values } = await evalAll({ LLM_API_MODE: mode });
     assertEquals(values.LLM_API_MODE, mode);
@@ -403,7 +379,7 @@ Deno.test("config.ts – LLM_API_MODE parses every accepted value", async () => 
   assertEquals(values.LLM_API_MODE, "chat-completions");
 });
 
-Deno.test("config.ts – LLM_API_MODE unset or empty defaults to auto silently", async () => {
+test("config.ts – LLM_API_MODE unset or empty defaults to auto silently", async () => {
   const silentCases: ReadonlyArray<Record<string, string>> = [
     {},
     { LLM_API_MODE: "" },
@@ -419,14 +395,14 @@ Deno.test("config.ts – LLM_API_MODE unset or empty defaults to auto silently",
   }
 });
 
-Deno.test("config.ts – unrecognized LLM_API_MODE falls back to auto with a warning", async () => {
+test("config.ts – unrecognized LLM_API_MODE falls back to auto with a warning", async () => {
   const { values, stderr } = await evalAll({ LLM_API_MODE: "Responses" });
   assertEquals(values.LLM_API_MODE, "auto");
   assert(stderr.includes("LLM_API_MODE"));
   assert(stderr.includes("Responses"));
 });
 
-Deno.test("config.ts – valid base URLs produce no configuration errors", async () => {
+test("config.ts – valid base URLs produce no configuration errors", async () => {
   for (
     const base of [
       "https://openrouter.ai/api/v1",
@@ -441,7 +417,7 @@ Deno.test("config.ts – valid base URLs produce no configuration errors", async
   }
 });
 
-Deno.test("config.ts – full endpoint values are rejected", async () => {
+test("config.ts – full endpoint values are rejected", async () => {
   for (
     const base of [
       "https://openrouter.ai/api/v1/chat/completions",
@@ -460,7 +436,7 @@ Deno.test("config.ts – full endpoint values are rejected", async () => {
   }
 });
 
-Deno.test("config.ts – query strings, fragments, non-URLs and bad protocols are rejected", async () => {
+test("config.ts – query strings, fragments, non-URLs and bad protocols are rejected", async () => {
   const cases: ReadonlyArray<readonly [string, string]> = [
     ["https://example.test/v1?api-version=1", "must not contain a query string or fragment"],
     ["https://example.test/v1#frag", "must not contain a query string or fragment"],
@@ -476,7 +452,7 @@ Deno.test("config.ts – query strings, fragments, non-URLs and bad protocols ar
   }
 });
 
-Deno.test("config.ts – legacy LLM_API_URL is rejected, even alongside a valid base URL", async () => {
+test("config.ts – legacy LLM_API_URL is rejected, even alongside a valid base URL", async () => {
   const { values } = await evalAll({
     LLM_API_URL: "https://openrouter.ai/api/v1/chat/completions",
     LLM_API_BASE_URL: "https://example.test/v1",
@@ -497,7 +473,7 @@ Deno.test("config.ts – legacy LLM_API_URL is rejected, even alongside a valid 
   assertStringIncludes(bothErrors[1]!, "must be a base URL without");
 });
 
-Deno.test("config.ts – empty or whitespace-only LLM_API_URL is ignored", async () => {
+test("config.ts – empty or whitespace-only LLM_API_URL is ignored", async () => {
   for (const legacy of ["", "   "]) {
     const { values } = await evalAll({
       LLM_API_URL: legacy,
@@ -507,7 +483,7 @@ Deno.test("config.ts – empty or whitespace-only LLM_API_URL is ignored", async
   }
 });
 
-Deno.test("validateLlmApiBaseUrl – bare delimiters and credential redaction", () => {
+test("validateLlmApiBaseUrl – bare delimiters and credential redaction", () => {
   assertEquals(
     validateLlmApiBaseUrl("https://example.test/v1?"),
     'LLM_API_BASE_URL must not contain a query string or fragment (got "https://example.test/v1")',
@@ -552,7 +528,7 @@ Deno.test("validateLlmApiBaseUrl – bare delimiters and credential redaction", 
   assertEquals(validateLlmApiBaseUrl("https://openrouter.ai/api/v1"), null);
 });
 
-Deno.test("reportLlmConfigErrors – logs one error per entry and reports presence", () => {
+test("reportLlmConfigErrors – logs one error per entry and reports presence", () => {
   const messages: string[] = [];
   const fake = {
     debug: () => {},

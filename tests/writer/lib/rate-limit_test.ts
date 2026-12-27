@@ -15,6 +15,7 @@
 
 import { assertEquals } from "@std/assert";
 import { Hono } from "@hono/hono";
+import { test } from "../../_support/harness.ts";
 import { rateLimiter } from "../../../writer/app.ts";
 
 function createRateLimitApp({ windowMs, limit }: { windowMs: number; limit: number }) {
@@ -31,7 +32,7 @@ function makeReq(app: Hono, ip = "127.0.0.1") {
   );
 }
 
-Deno.test({
+test({
   name: "rateLimiter",
   sanitizeOps: false,
   sanitizeResources: false,

@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertStrictEquals, assertThrows } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import {
   executeChat,
   executeContinue,
@@ -153,21 +156,21 @@ function captureNextPostResponse(hd: HookDispatcher): { current: PostResponsePay
   return captured;
 }
 
-Deno.test({
+test({
   name: "post-response payload — usage + endpoint fields",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const previousKey = Deno.env.get("LLM_API_KEY");
-    Deno.env.set("LLM_API_KEY", "k");
+    const previousKey = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "k";
     try {
       // ───────────────────────────────────────────────────────────
       await t.step(
         "4.1 write-new-chapter: usage populated, source=chat, endpoint set",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "post-resp-new-" });
+          const tmpDir = await makeTempDir({ prefix: "post-resp-new-" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             const hd = new HookDispatcher();
             const cap = captureNextPostResponse(hd);
             const restore = stubFetch(fullUsageChunks());
@@ -195,18 +198,18 @@ Deno.test({
             assertEquals(p!.usage!.chapter, 1);
             assertEquals(p!.usage!.model, "default-model");
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
 
       // ───────────────────────────────────────────────────────────
       await t.step("4.1b continue-last-chapter: source=continue, usage populated", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "post-resp-cont-" });
+        const tmpDir = await makeTempDir({ prefix: "post-resp-cont-" });
         try {
           const dir = join(tmpDir, "s1", "n1");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.writeTextFile(join(dir, "001.md"), "<user_message>q</user_message>\n\nseed");
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(join(dir, "001.md"), "<user_message>q</user_message>\n\nseed");
           const hd = new HookDispatcher();
           const cap = captureNextPostResponse(hd);
           const restore = stubFetch([
@@ -235,7 +238,7 @@ Deno.test({
           assert(p!.usage);
           assertEquals(p!.usage!.totalTokens, 120);
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
@@ -243,11 +246,11 @@ Deno.test({
       await t.step(
         "4.2 + 4.3 append-to-existing-chapter: source=plugin-action, usage+appendedTag, _usage.json grows",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "post-resp-append-" });
+          const tmpDir = await makeTempDir({ prefix: "post-resp-append-" });
           try {
             const dir = join(tmpDir, "s1", "n1");
-            await Deno.mkdir(dir, { recursive: true });
-            await Deno.writeTextFile(join(dir, "001.md"), "existing\n");
+            await fs.mkdir(dir, { recursive: true });
+            await fs.writeFile(join(dir, "001.md"), "existing\n");
             const hd = new HookDispatcher();
             const cap = captureNextPostResponse(hd);
             const config = buildConfig(tmpDir);
@@ -285,7 +288,7 @@ Deno.test({
             assertEquals(records.length, 1);
             assertEquals(records[0]!.totalTokens, 120);
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
@@ -294,11 +297,11 @@ Deno.test({
       await t.step(
         "4.1c replace-last-chapter: source=chat (plugin-action source literal)",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "post-resp-replace-" });
+          const tmpDir = await makeTempDir({ prefix: "post-resp-replace-" });
           try {
             const dir = join(tmpDir, "s1", "n1");
-            await Deno.mkdir(dir, { recursive: true });
-            await Deno.writeTextFile(join(dir, "001.md"), "original\n");
+            await fs.mkdir(dir, { recursive: true });
+            await fs.writeFile(join(dir, "001.md"), "original\n");
             const hd = new HookDispatcher();
             const cap = captureNextPostResponse(hd);
             const config = buildConfig(tmpDir);
@@ -331,16 +334,16 @@ Deno.test({
             assert(p!.usage);
             assertEquals(p!.usage!.totalTokens, 120);
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
 
       // ───────────────────────────────────────────────────────────
       await t.step("4.4 usage is explicitly null when upstream omits token counts", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "post-resp-null-" });
+        const tmpDir = await makeTempDir({ prefix: "post-resp-null-" });
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const hd = new HookDispatcher();
           const cap = captureNextPostResponse(hd);
           const restore = stubFetch(noUsageChunks());
@@ -363,7 +366,7 @@ Deno.test({
           assertStrictEquals(p!.usage, null);
           assert("usage" in (p as unknown as Record<string, unknown>));
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
@@ -371,9 +374,9 @@ Deno.test({
       await t.step(
         "4.5a payload is fully frozen — usage reassignment + content reassignment + nested mutation throw",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "post-resp-nowrite1-" });
+          const tmpDir = await makeTempDir({ prefix: "post-resp-nowrite1-" });
           try {
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             const hd = new HookDispatcher();
             const cap = captureNextPostResponse(hd);
             const restore = stubFetch(fullUsageChunks());
@@ -413,16 +416,16 @@ Deno.test({
               (p.usage as unknown as Record<string, unknown>).cost = 0.0042;
             }, TypeError);
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
 
       // ───────────────────────────────────────────────────────────
       await t.step("4.5b + 4.6 payload is frozen even when usage is null", async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "post-resp-nowrite2-" });
+        const tmpDir = await makeTempDir({ prefix: "post-resp-nowrite2-" });
         try {
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const hd = new HookDispatcher();
           const cap = captureNextPostResponse(hd);
           const restore = stubFetch(noUsageChunks());
@@ -458,7 +461,7 @@ Deno.test({
             (p as unknown as { content: string }).content = "mutated";
           }, TypeError);
         } finally {
-          await Deno.remove(tmpDir, { recursive: true });
+          await fs.rm(tmpDir, { recursive: true });
         }
       });
 
@@ -466,10 +469,10 @@ Deno.test({
       await t.step(
         "4.7 endpoint equals config.LLM_API_BASE_URL across all four branches",
         async () => {
-          const tmpDir = await Deno.makeTempDir({ prefix: "post-resp-endpoint-" });
+          const tmpDir = await makeTempDir({ prefix: "post-resp-endpoint-" });
           try {
             // write-new-chapter
-            await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
             {
               const hd = new HookDispatcher();
               const cap = captureNextPostResponse(hd);
@@ -528,7 +531,7 @@ Deno.test({
               const hd = new HookDispatcher();
               const cap = captureNextPostResponse(hd);
               const config = buildConfig(tmpDir);
-              const existing = await Deno.readTextFile(join(dir, "001.md"));
+              const existing = await fs.readFile(join(dir, "001.md"), "utf8");
               const restore = stubFetch(fullUsageChunks());
               try {
                 await streamLlmAndPersist({
@@ -583,13 +586,13 @@ Deno.test({
               assert(Object.isFrozen(cap.current), "replace-last-chapter payload must be frozen");
             }
           } finally {
-            await Deno.remove(tmpDir, { recursive: true });
+            await fs.rm(tmpDir, { recursive: true });
           }
         },
       );
     } finally {
-      if (previousKey !== undefined) Deno.env.set("LLM_API_KEY", previousKey);
-      else Deno.env.delete("LLM_API_KEY");
+      if (previousKey !== undefined) process.env.LLM_API_KEY = previousKey;
+      else delete process.env.LLM_API_KEY;
     }
   },
 });

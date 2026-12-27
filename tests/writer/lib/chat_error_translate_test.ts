@@ -14,10 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { translateChatError } from "../../../writer/lib/chat-error-translate.ts";
 import { ChatAbortError, ChatError } from "../../../writer/lib/chat-types.ts";
 
-Deno.test("translateChatError", async (t) => {
+test("translateChatError", async (t) => {
   await t.step("aborted: ChatAbortError → aborted outcome", () => {
     const result = translateChatError(new ChatAbortError("stopped"), "fallback");
     assertEquals(result.kind, "aborted");

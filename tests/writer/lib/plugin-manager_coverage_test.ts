@@ -13,9 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, makeTempDirSync, test } from "../../_support/harness.ts";
 import { isValidPluginName, PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
@@ -23,8 +25,8 @@ import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 // reached by the primary tests/writer/lib/plugin-manager_test.ts. Each step
 // uses ephemeral tmp dirs to keep test data fully isolated.
 
-Deno.test("PluginManager – uncovered branches", async (t) => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "pm-cov-" });
+test("PluginManager – uncovered branches", async (t) => {
+  const tmpDir = await makeTempDir({ prefix: "pm-cov-" });
   const logStub = stub(console, "log", () => {});
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -44,8 +46,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
     await t.step("dot-prefixed directory entries are skipped", async () => {
       const pluginDir = join(tmpDir, "scan-dot");
       const dotDir = join(pluginDir, ".hidden");
-      await Deno.mkdir(dotDir, { recursive: true });
-      await Deno.writeTextFile(
+      await fs.mkdir(dotDir, { recursive: true });
+      await fs.writeFile(
         join(dotDir, "plugin.json"),
         JSON.stringify({ name: ".hidden", displayName: ".hidden", version: "1.0.0" }),
       );
@@ -53,7 +55,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
         pluginDir,
         undefined,
         new HookDispatcher(),
-        Deno.makeTempDirSync(),
+        makeTempDirSync(),
       );
       await pm.init();
       assertEquals(pm.getPlugins().length, 0);
@@ -63,13 +65,13 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       "non-directory entries inside plugin dir are skipped",
       async () => {
         const pluginDir = join(tmpDir, "scan-file");
-        await Deno.mkdir(pluginDir, { recursive: true });
-        await Deno.writeTextFile(join(pluginDir, "stray.txt"), "not a plugin");
+        await fs.mkdir(pluginDir, { recursive: true });
+        await fs.writeFile(join(pluginDir, "stray.txt"), "not a plugin");
         const pm = new PluginManager(
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         assertEquals(pm.getPlugins().length, 0);
@@ -81,12 +83,12 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "scan-no-manifest");
         const pDir = join(pluginDir, "p");
-        await Deno.mkdir(pDir, { recursive: true });
+        await fs.mkdir(pDir, { recursive: true });
         const pm = new PluginManager(
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         assertEquals(pm.getPlugins().length, 0);
@@ -96,13 +98,13 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
     await t.step("manifest that is JSON null is rejected", async () => {
       const pluginDir = join(tmpDir, "manifest-null");
       const pDir = join(pluginDir, "p");
-      await Deno.mkdir(pDir, { recursive: true });
-      await Deno.writeTextFile(join(pDir, "plugin.json"), "null");
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(join(pDir, "plugin.json"), "null");
       const pm = new PluginManager(
         pluginDir,
         undefined,
         new HookDispatcher(),
-        Deno.makeTempDirSync(),
+        makeTempDirSync(),
       );
       await pm.init();
       assertEquals(pm.getPlugins().length, 0);
@@ -116,8 +118,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "manifest-bad-name");
         const pDir = join(pluginDir, "p");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({ name: 123, version: "1.0.0" }),
         );
@@ -125,7 +127,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         assertEquals(pm.getPlugins().length, 0);
@@ -138,13 +140,13 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
         // Triggers the catch-all branch in #scanDir that handles errors other
         // than NotFound. We point at a regular file, so readDir throws NotADirectory.
         const filePath = join(tmpDir, "not-a-dir-sentinel");
-        await Deno.writeTextFile(filePath, "hi");
+        await fs.writeFile(filePath, "hi");
         warnStub.calls.length = 0;
         const pm = new PluginManager(
           filePath,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         assertEquals(pm.getPlugins().length, 0);
@@ -159,8 +161,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "ab-nonarray");
         const pDir = join(pluginDir, "abna");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "abna",
@@ -173,7 +175,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         assertEquals(pm.getPluginActionButtons("abna"), []);
@@ -185,8 +187,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "ab-validate-each");
         const pDir = join(pluginDir, "p");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "p",
@@ -219,7 +221,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         const buttons = pm.getPluginActionButtons("p");
@@ -238,9 +240,9 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "fs-invalid");
         const pDir = join(pluginDir, "p");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(join(pDir, "ok.css"), "/* ok */");
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(join(pDir, "ok.css"), "/* ok */");
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "p",
@@ -264,7 +266,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         assertEquals(pm.getPluginStyles("p"), ["ok.css"]);
@@ -276,8 +278,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "fs-dir");
         const pDir = join(pluginDir, "p");
-        await Deno.mkdir(join(pDir, "stylesDir.css"), { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(join(pDir, "stylesDir.css"), { recursive: true });
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "p",
@@ -291,7 +293,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         assertEquals(pm.getPluginStyles("p"), []);
@@ -304,24 +306,24 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
     await t.step(
       "frontendStyles symlink to outside plugin dir is rejected",
       async () => {
-        const outerDir = await Deno.makeTempDir({
+        const outerDir = await makeTempDir({
           prefix: "pm-cov-symlink-outside-",
         });
         try {
           const outerCss = join(outerDir, "outside.css");
-          await Deno.writeTextFile(outerCss, "/* external */");
+          await fs.writeFile(outerCss, "/* external */");
 
           const pluginDir = join(tmpDir, "fs-symlink");
           const pDir = join(pluginDir, "p");
-          await Deno.mkdir(pDir, { recursive: true });
+          await fs.mkdir(pDir, { recursive: true });
           const linkPath = join(pDir, "linked.css");
           try {
-            await Deno.symlink(outerCss, linkPath);
+            await fs.symlink(outerCss, linkPath);
           } catch {
             // Skip on platforms without symlink permission
             return;
           }
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(pDir, "plugin.json"),
             JSON.stringify({
               name: "p",
@@ -336,7 +338,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
             pluginDir,
             undefined,
             new HookDispatcher(),
-            Deno.makeTempDirSync(),
+            makeTempDirSync(),
           );
           await pm.init();
           assertEquals(pm.getPluginStyles("p"), []);
@@ -346,7 +348,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
             ),
           );
         } finally {
-          await Deno.remove(outerDir, { recursive: true });
+          await fs.rm(outerDir, { recursive: true });
         }
       },
     );
@@ -356,8 +358,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "strip-junk");
         const pDir = join(pluginDir, "p");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "p",
@@ -370,7 +372,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         const re = pm.getStripTagPatterns();
@@ -384,8 +386,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "strip-bad-slash");
         const pDir = join(pluginDir, "p");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "p",
@@ -400,7 +402,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         assertEquals(pm.getStripTagPatterns(), null);
@@ -415,8 +417,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "combined-non-string");
         const pDir = join(pluginDir, "p");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "p",
@@ -430,7 +432,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         const re = pm.getCombinedStripTagPatterns();
@@ -446,8 +448,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "frag-nofile");
         const pDir = join(pluginDir, "p");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "p",
@@ -460,7 +462,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         const pv = await pm.getPromptVariables();
@@ -474,8 +476,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
       async () => {
         const pluginDir = join(tmpDir, "frag-metadata");
         const pDir = join(pluginDir, "meta-plugin");
-        await Deno.mkdir(pDir, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "meta-plugin",
@@ -487,13 +489,13 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
             ],
           }),
         );
-        await Deno.writeTextFile(join(pDir, "named.md"), "named content");
-        await Deno.writeTextFile(join(pDir, "unnamed.md"), "unnamed content");
+        await fs.writeFile(join(pDir, "named.md"), "named content");
+        await fs.writeFile(join(pDir, "unnamed.md"), "unnamed content");
         const pm = new PluginManager(
           pluginDir,
           undefined,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
         const pv = await pm.getPromptVariables();
@@ -510,7 +512,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
     await t.step(
       "getDynamicVariables: provider returning non-object skipped, core var rejected, conflicts kept first, throws caught",
       async () => {
-        // Plugin scan order is filesystem-dependent (Deno.readDir is unordered),
+        // Plugin scan order is filesystem-dependent (fs.readdir is unordered),
         // so we drive a deterministic load order by spreading plugins across
         // builtin (loaded first) and external (loaded second) directories.
         const builtinDir = join(tmpDir, "dynvars-builtin");
@@ -519,8 +521,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
         // Plugin "first" — first scanned (builtin), seeds `shared` and tries to
         // overwrite a core var (must be ignored).
         const pFirst = join(builtinDir, "first");
-        await Deno.mkdir(pFirst, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pFirst, { recursive: true });
+        await fs.writeFile(
           join(pFirst, "plugin.json"),
           JSON.stringify({
             name: "first",
@@ -529,7 +531,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
             backendModule: "i.js",
           }),
         );
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(pFirst, "i.js"),
           `export function getDynamicVariables() {
            return { shared: "from-first", user_input: "evil" };
@@ -539,8 +541,8 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
         // Plugins loaded after "first" all live in external dir; readDir ordering
         // among them doesn't matter for the assertions we make below.
         const pNullish = join(externalDir, "nullish");
-        await Deno.mkdir(pNullish, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pNullish, { recursive: true });
+        await fs.writeFile(
           join(pNullish, "plugin.json"),
           JSON.stringify({
             name: "nullish",
@@ -549,14 +551,14 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
             backendModule: "i.js",
           }),
         );
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(pNullish, "i.js"),
           `export function getDynamicVariables() { return null; }`,
         );
 
         const pConflict = join(externalDir, "conflict");
-        await Deno.mkdir(pConflict, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pConflict, { recursive: true });
+        await fs.writeFile(
           join(pConflict, "plugin.json"),
           JSON.stringify({
             name: "conflict",
@@ -565,14 +567,14 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
             backendModule: "i.js",
           }),
         );
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(pConflict, "i.js"),
           `export function getDynamicVariables() { return { shared: "from-conflict", unique_c: 1 }; }`,
         );
 
         const pThrower = join(externalDir, "thrower");
-        await Deno.mkdir(pThrower, { recursive: true });
-        await Deno.writeTextFile(
+        await fs.mkdir(pThrower, { recursive: true });
+        await fs.writeFile(
           join(pThrower, "plugin.json"),
           JSON.stringify({
             name: "thrower",
@@ -581,7 +583,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
             backendModule: "i.js",
           }),
         );
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(pThrower, "i.js"),
           `export function getDynamicVariables() { throw new Error("boom"); }`,
         );
@@ -591,7 +593,7 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
           builtinDir,
           externalDir,
           new HookDispatcher(),
-          Deno.makeTempDirSync(),
+          makeTempDirSync(),
         );
         await pm.init();
 
@@ -625,12 +627,12 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
 
     await t.step("getBuiltinDir returns constructor argument", async () => {
       const pluginDir = join(tmpDir, "builtin-dir-prop");
-      await Deno.mkdir(pluginDir, { recursive: true });
+      await fs.mkdir(pluginDir, { recursive: true });
       const pm = new PluginManager(
         pluginDir,
         undefined,
         new HookDispatcher(),
-        Deno.makeTempDirSync(),
+        makeTempDirSync(),
       );
       await pm.init();
       assertEquals(pm.getBuiltinDir(), pluginDir);
@@ -639,6 +641,6 @@ Deno.test("PluginManager – uncovered branches", async (t) => {
     logStub.restore();
     warnStub.restore();
     errorStub.restore();
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   }
 });

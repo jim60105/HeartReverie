@@ -13,8 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import {
   collectPassagesFromScope,
   computeEffectiveTags,
@@ -51,13 +53,13 @@ function makePassage(overrides: Partial<LorePassage> = {}): LorePassage {
 
 /** Write a Markdown file with optional frontmatter into a directory. */
 async function writePassageFile(dir: string, name: string, body: string): Promise<void> {
-  await Deno.mkdir(dir, { recursive: true });
-  await Deno.writeTextFile(join(dir, name), body);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(join(dir, name), body);
 }
 
 // ── parseFrontmatter ──
 
-Deno.test("parseFrontmatter", async (t) => {
+test("parseFrontmatter", async (t) => {
   await t.step("parses complete frontmatter with tags, priority, enabled", () => {
     const raw = [
       "---",
@@ -149,7 +151,7 @@ Deno.test("parseFrontmatter", async (t) => {
 
 // ── normalizeTag ──
 
-Deno.test("normalizeTag", async (t) => {
+test("normalizeTag", async (t) => {
   await t.step("simple tag passes through unchanged", () => {
     assertEquals(normalizeTag("character"), "character");
   });
@@ -181,7 +183,7 @@ Deno.test("normalizeTag", async (t) => {
 
 // ── resolveFilenameTag ──
 
-Deno.test("resolveFilenameTag", async (t) => {
+test("resolveFilenameTag", async (t) => {
   await t.step("strips .md extension and normalizes", () => {
     assertEquals(resolveFilenameTag("hero.md"), "hero");
   });
@@ -209,7 +211,7 @@ Deno.test("resolveFilenameTag", async (t) => {
 
 // ── identifyScope ──
 
-Deno.test("identifyScope", async (t) => {
+test("identifyScope", async (t) => {
   await t.step("global scope", () => {
     assertEquals(identifyScope("global/file.md"), { scope: "global" });
   });
@@ -244,7 +246,7 @@ Deno.test("identifyScope", async (t) => {
 
 // ── resolveDirectoryTag ──
 
-Deno.test("resolveDirectoryTag", async (t) => {
+test("resolveDirectoryTag", async (t) => {
   await t.step("scope root file → null", () => {
     assertEquals(resolveDirectoryTag("file.md"), null);
   });
@@ -268,7 +270,7 @@ Deno.test("resolveDirectoryTag", async (t) => {
 
 // ── computeEffectiveTags ──
 
-Deno.test("computeEffectiveTags", async (t) => {
+test("computeEffectiveTags", async (t) => {
   await t.step("union of frontmatter tags and directory tag, deduplicated", () => {
     assertEquals(computeEffectiveTags(["a", "b"], "c"), ["a", "b", "c"]);
   });
@@ -307,7 +309,7 @@ Deno.test("computeEffectiveTags", async (t) => {
 
 // ── filterEnabled ──
 
-Deno.test("filterEnabled", async (t) => {
+test("filterEnabled", async (t) => {
   await t.step("returns only enabled passages from a mix", () => {
     const passages = [
       makePassage({ filename: "a.md", frontmatter: { tags: [], priority: 0, enabled: true } }),
@@ -339,7 +341,7 @@ Deno.test("filterEnabled", async (t) => {
 
 // ── filterByTag ──
 
-Deno.test("filterByTag", async (t) => {
+test("filterByTag", async (t) => {
   await t.step("returns passages that have the tag", () => {
     const passages = [
       makePassage({ filename: "a.md", effectiveTags: ["npc", "lore"] }),
@@ -369,7 +371,7 @@ Deno.test("filterByTag", async (t) => {
 
 // ── sortPassages ──
 
-Deno.test("sortPassages", async (t) => {
+test("sortPassages", async (t) => {
   await t.step("sorts by priority descending", () => {
     const passages = [
       makePassage({ filename: "low.md", frontmatter: { tags: [], priority: 1, enabled: true } }),
@@ -409,7 +411,7 @@ Deno.test("sortPassages", async (t) => {
 
 // ── concatenateContent ──
 
-Deno.test("concatenateContent", async (t) => {
+test("concatenateContent", async (t) => {
   await t.step("joins multiple passages with separator", () => {
     const passages = [
       makePassage({ content: "AAA" }),
@@ -429,9 +431,9 @@ Deno.test("concatenateContent", async (t) => {
 
 // ── collectPassagesFromScope (filesystem) ──
 
-Deno.test("collectPassagesFromScope", async (t) => {
+test("collectPassagesFromScope", async (t) => {
   await t.step("collects .md files at scope root", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       const loreDir = join(tmpDir, "_lore");
       await writePassageFile(
@@ -453,12 +455,12 @@ Deno.test("collectPassagesFromScope", async (t) => {
       assertEquals(passages[0]!.content, "The hero.");
       assertEquals(passages[0]!.scope, "global");
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("collects files from subdirectories", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       const loreDir = join(tmpDir, "_lore");
       const subDir = join(loreDir, "npcs");
@@ -470,22 +472,22 @@ Deno.test("collectPassagesFromScope", async (t) => {
       assertEquals(passages[0]!.effectiveTags.includes("npcs"), true);
       assertEquals(passages[0]!.effectiveTags.includes("bob"), true);
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("nonexistent directory → empty array", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       const passages = await collectPassagesFromScope(join(tmpDir, "nope"), "global");
       assertEquals(passages.length, 0);
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("disabled passages are still collected", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       const loreDir = join(tmpDir, "_lore");
       await writePassageFile(
@@ -503,12 +505,12 @@ Deno.test("collectPassagesFromScope", async (t) => {
       assertEquals(passages.length, 1);
       assertEquals(passages[0]!.frontmatter.enabled, false);
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("filename-as-tag: root file gets filename tag", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       const loreDir = join(tmpDir, "_lore");
       await writePassageFile(loreDir, "hero.md", "The hero.");
@@ -517,12 +519,12 @@ Deno.test("collectPassagesFromScope", async (t) => {
       assertEquals(passages.length, 1);
       assertEquals(passages[0]!.effectiveTags.includes("hero"), true);
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("relativePath is scope-relative (not loreRoot-relative)", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       const loreDir = join(tmpDir, "_lore");
       const subDir = join(loreDir, "characters");
@@ -532,14 +534,14 @@ Deno.test("collectPassagesFromScope", async (t) => {
       assertEquals(passages.length, 1);
       assertEquals(passages[0]!.relativePath, "characters/alice.md");
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 });
 
 // ── generateLoreVariables ──
 
-Deno.test("generateLoreVariables", async (t) => {
+test("generateLoreVariables", async (t) => {
   await t.step("generates lore_all, lore_tags, and per-tag variables", () => {
     const passages = [
       makePassage({
@@ -637,9 +639,9 @@ Deno.test("generateLoreVariables", async (t) => {
 
 // ── resolveLoreVariables (integration) ──
 
-Deno.test("resolveLoreVariables", async (t) => {
+test("resolveLoreVariables", async (t) => {
   await t.step("multi-scope resolution: global + series + story", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       await writePassageFile(
         join(tmpDir, "_lore"),
@@ -689,18 +691,18 @@ Deno.test("resolveLoreVariables", async (t) => {
       assertEquals(vars["lore_magic"], "Magic system.");
       assertEquals(vars["lore_quest"], "Quest details.");
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 
   await t.step("no passages → empty variables", async () => {
-    const tmpDir = await Deno.makeTempDir();
+    const tmpDir = await makeTempDir();
     try {
       const { variables: vars } = await resolveLoreVariables(tmpDir);
       assertEquals(vars.lore_all, "");
       assertEquals(vars.lore_tags, []);
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   });
 });

@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals, assertExists, assertRejects } from "@std/assert";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { getTheme, listThemes, loadThemes, refreshThemes } from "../../../writer/lib/themes.ts";
 
 const VALID_TOML = `
@@ -30,17 +32,17 @@ text-main = "rgba(0, 0, 0, 1)"
 async function withTmpDir(
   fn: (dir: string) => Promise<void>,
 ): Promise<void> {
-  const dir = await Deno.makeTempDir();
+  const dir = await makeTempDir();
   try {
     await fn(dir);
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await fs.rm(dir, { recursive: true });
   }
 }
 
-Deno.test("themes: parses a valid TOML file", async () => {
+test("themes: parses a valid TOML file", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(`${dir}/test-theme.toml`, VALID_TOML);
+    await fs.writeFile(`${dir}/test-theme.toml`, VALID_TOML);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 1);
     assertEquals(result.skipped, 0);
@@ -55,7 +57,7 @@ Deno.test("themes: parses a valid TOML file", async () => {
   });
 });
 
-Deno.test("themes: rejects id/filename mismatch", async () => {
+test("themes: rejects id/filename mismatch", async () => {
   await withTmpDir(async (dir) => {
     const toml = `
 id = "other-name"
@@ -63,7 +65,7 @@ label = "Mismatch"
 [palette]
 text-main = "#000"
 `;
-    await Deno.writeTextFile(`${dir}/test-theme.toml`, toml);
+    await fs.writeFile(`${dir}/test-theme.toml`, toml);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 0);
     assertEquals(result.skipped, 1);
@@ -72,35 +74,35 @@ text-main = "#000"
   });
 });
 
-Deno.test("themes: skips malformed TOML without throwing", async () => {
+test("themes: skips malformed TOML without throwing", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(`${dir}/broken.toml`, "this is [[ not valid toml");
-    await Deno.writeTextFile(`${dir}/test-theme.toml`, VALID_TOML);
+    await fs.writeFile(`${dir}/broken.toml`, "this is [[ not valid toml");
+    await fs.writeFile(`${dir}/test-theme.toml`, VALID_TOML);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 1);
     assertEquals(result.skipped, 1);
   });
 });
 
-Deno.test("themes: ignores non-.toml files", async () => {
+test("themes: ignores non-.toml files", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(`${dir}/README.md`, "# Hello");
-    await Deno.writeTextFile(`${dir}/notes.txt`, "notes");
-    await Deno.writeTextFile(`${dir}/test-theme.toml`, VALID_TOML);
+    await fs.writeFile(`${dir}/README.md`, "# Hello");
+    await fs.writeFile(`${dir}/notes.txt`, "notes");
+    await fs.writeFile(`${dir}/test-theme.toml`, VALID_TOML);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 1);
     assertEquals(result.skipped, 0);
   });
 });
 
-Deno.test("themes: missing directory yields empty index", async () => {
+test("themes: missing directory yields empty index", async () => {
   const result = await loadThemes("/nonexistent-dir-that-does-not-exist-xyz");
   assertEquals(result.loaded, 0);
   assertEquals(result.skipped, 0);
   assertEquals(listThemes(), []);
 });
 
-Deno.test("themes: rejects off-origin backgroundImage (https://)", async () => {
+test("themes: rejects off-origin backgroundImage (https://)", async () => {
   await withTmpDir(async (dir) => {
     const toml = `
 id = "bad-bg"
@@ -109,14 +111,14 @@ backgroundImage = "https://example.com/bg.jpg"
 [palette]
 text-main = "#000"
 `;
-    await Deno.writeTextFile(`${dir}/bad-bg.toml`, toml);
+    await fs.writeFile(`${dir}/bad-bg.toml`, toml);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 0);
     assertEquals(result.skipped, 1);
   });
 });
 
-Deno.test("themes: rejects protocol-relative backgroundImage (//)", async () => {
+test("themes: rejects protocol-relative backgroundImage (//)", async () => {
   await withTmpDir(async (dir) => {
     const toml = `
 id = "proto-rel"
@@ -125,14 +127,14 @@ backgroundImage = "//cdn.example.com/bg.jpg"
 [palette]
 text-main = "#000"
 `;
-    await Deno.writeTextFile(`${dir}/proto-rel.toml`, toml);
+    await fs.writeFile(`${dir}/proto-rel.toml`, toml);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 0);
     assertEquals(result.skipped, 1);
   });
 });
 
-Deno.test("themes: rejects relative path backgroundImage", async () => {
+test("themes: rejects relative path backgroundImage", async () => {
   await withTmpDir(async (dir) => {
     const toml = `
 id = "relative"
@@ -141,14 +143,14 @@ backgroundImage = "assets/bg.jpg"
 [palette]
 text-main = "#000"
 `;
-    await Deno.writeTextFile(`${dir}/relative.toml`, toml);
+    await fs.writeFile(`${dir}/relative.toml`, toml);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 0);
     assertEquals(result.skipped, 1);
   });
 });
 
-Deno.test("themes: accepts url() with same-origin path", async () => {
+test("themes: accepts url() with same-origin path", async () => {
   await withTmpDir(async (dir) => {
     const toml = `
 id = "valid-path"
@@ -157,7 +159,7 @@ backgroundImage = "url('/assets/heart.webp')"
 [palette]
 text-main = "#000"
 `;
-    await Deno.writeTextFile(`${dir}/valid-path.toml`, toml);
+    await fs.writeFile(`${dir}/valid-path.toml`, toml);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 1);
     assertEquals(result.skipped, 0);
@@ -167,7 +169,7 @@ text-main = "#000"
   });
 });
 
-Deno.test("themes: accepts url() with data: URI", async () => {
+test("themes: accepts url() with data: URI", async () => {
   await withTmpDir(async (dir) => {
     const toml = `
 id = "data-url"
@@ -176,7 +178,7 @@ backgroundImage = "url('data:image/png;base64,iVBORw0KGgo')"
 [palette]
 text-main = "#000"
 `;
-    await Deno.writeTextFile(`${dir}/data-url.toml`, toml);
+    await fs.writeFile(`${dir}/data-url.toml`, toml);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 1);
     assertEquals(result.skipped, 0);
@@ -186,7 +188,7 @@ text-main = "#000"
   });
 });
 
-Deno.test("themes: accepts CSS gradient backgroundImage", async () => {
+test("themes: accepts CSS gradient backgroundImage", async () => {
   await withTmpDir(async (dir) => {
     const toml = `
 id = "gradient"
@@ -195,7 +197,7 @@ backgroundImage = "linear-gradient(160deg, #F5F0E6 0%, #EDE7DB 40%, #E8E0D2 100%
 [palette]
 text-main = "#000"
 `;
-    await Deno.writeTextFile(`${dir}/gradient.toml`, toml);
+    await fs.writeFile(`${dir}/gradient.toml`, toml);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 1);
     assertEquals(result.skipped, 0);
@@ -208,7 +210,7 @@ text-main = "#000"
   });
 });
 
-Deno.test("themes: listThemes returns custom themes in alphabetical order", async () => {
+test("themes: listThemes returns custom themes in alphabetical order", async () => {
   await withTmpDir(async (dir) => {
     const makeToml = (id: string, label: string) => `
 id = "${id}"
@@ -216,9 +218,9 @@ label = "${label}"
 [palette]
 text-main = "#000"
 `;
-    await Deno.writeTextFile(`${dir}/zebra.toml`, makeToml("zebra", "Zebra"));
-    await Deno.writeTextFile(`${dir}/alpha.toml`, makeToml("alpha", "Alpha"));
-    await Deno.writeTextFile(`${dir}/mid.toml`, makeToml("mid", "Mid"));
+    await fs.writeFile(`${dir}/zebra.toml`, makeToml("zebra", "Zebra"));
+    await fs.writeFile(`${dir}/alpha.toml`, makeToml("alpha", "Alpha"));
+    await fs.writeFile(`${dir}/mid.toml`, makeToml("mid", "Mid"));
     await loadThemes(dir);
     const list = listThemes();
     assertEquals(list, [
@@ -229,9 +231,9 @@ text-main = "#000"
   });
 });
 
-Deno.test("themes: rejects missing/non-string id", async () => {
+test("themes: rejects missing/non-string id", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${dir}/no-id.toml`,
       `label = "No ID"\n[palette]\ntext-main = "#000"\n`,
     );
@@ -241,9 +243,9 @@ Deno.test("themes: rejects missing/non-string id", async () => {
   });
 });
 
-Deno.test("themes: rejects non-kebab-case id", async () => {
+test("themes: rejects non-kebab-case id", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${dir}/Bad_ID.toml`,
       `id = "Bad_ID"\nlabel = "Bad"\n[palette]\ntext-main = "#000"\n`,
     );
@@ -253,9 +255,9 @@ Deno.test("themes: rejects non-kebab-case id", async () => {
   });
 });
 
-Deno.test("themes: rejects missing label", async () => {
+test("themes: rejects missing label", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${dir}/no-label.toml`,
       `id = "no-label"\n[palette]\ntext-main = "#000"\n`,
     );
@@ -265,9 +267,9 @@ Deno.test("themes: rejects missing label", async () => {
   });
 });
 
-Deno.test("themes: rejects empty label string", async () => {
+test("themes: rejects empty label string", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${dir}/empty-label.toml`,
       `id = "empty-label"\nlabel = ""\n[palette]\ntext-main = "#000"\n`,
     );
@@ -277,9 +279,9 @@ Deno.test("themes: rejects empty label string", async () => {
   });
 });
 
-Deno.test("themes: rejects invalid colorScheme value", async () => {
+test("themes: rejects invalid colorScheme value", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${dir}/bad-cs.toml`,
       `id = "bad-cs"\nlabel = "Bad CS"\ncolorScheme = "neon"\n[palette]\ntext-main = "#000"\n`,
     );
@@ -289,9 +291,9 @@ Deno.test("themes: rejects invalid colorScheme value", async () => {
   });
 });
 
-Deno.test("themes: rejects palette declared as array", async () => {
+test("themes: rejects palette declared as array", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${dir}/bad-palette.toml`,
       `id = "bad-palette"\nlabel = "Bad Palette"\npalette = ["a", "b"]\n`,
     );
@@ -301,9 +303,9 @@ Deno.test("themes: rejects palette declared as array", async () => {
   });
 });
 
-Deno.test("themes: rejects palette value that is not a string", async () => {
+test("themes: rejects palette value that is not a string", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${dir}/bad-val.toml`,
       `id = "bad-val"\nlabel = "Bad Val"\n[palette]\ntext-main = 42\n`,
     );
@@ -313,18 +315,18 @@ Deno.test("themes: rejects palette value that is not a string", async () => {
   });
 });
 
-Deno.test("themes: loadThemes rethrows non-NotFound directory errors", async () => {
+test("themes: loadThemes rethrows non-NotFound directory errors", async () => {
   await withTmpDir(async (dir) => {
     // Create a file at the path so readDir fails with NotADirectory, not NotFound
     const filePath = `${dir}/not-a-dir`;
-    await Deno.writeTextFile(filePath, "");
+    await fs.writeFile(filePath, "");
     await assertRejects(() => loadThemes(filePath));
   });
 });
 
-Deno.test("themes: refreshThemes delegates to loadThemes", async () => {
+test("themes: refreshThemes delegates to loadThemes", async () => {
   await withTmpDir(async (dir) => {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${dir}/refresh-me.toml`,
       VALID_TOML.replace(/test-theme/g, "refresh-me"),
     );
@@ -334,7 +336,7 @@ Deno.test("themes: refreshThemes delegates to loadThemes", async () => {
   });
 });
 
-Deno.test("themes: listThemes returns priority order (default > built-in > custom)", async () => {
+test("themes: listThemes returns priority order (default > built-in > custom)", async () => {
   await withTmpDir(async (dir) => {
     const makeToml = (id: string, label: string) => `
 id = "${id}"
@@ -342,11 +344,11 @@ label = "${label}"
 [palette]
 text-main = "#000"
 `;
-    await Deno.writeTextFile(`${dir}/default.toml`, makeToml("default", "Default"));
-    await Deno.writeTextFile(`${dir}/light.toml`, makeToml("light", "Light"));
-    await Deno.writeTextFile(`${dir}/dark.toml`, makeToml("dark", "Dark"));
-    await Deno.writeTextFile(`${dir}/cyberpunk.toml`, makeToml("cyberpunk", "Cyberpunk"));
-    await Deno.writeTextFile(`${dir}/autumn.toml`, makeToml("autumn", "Autumn"));
+    await fs.writeFile(`${dir}/default.toml`, makeToml("default", "Default"));
+    await fs.writeFile(`${dir}/light.toml`, makeToml("light", "Light"));
+    await fs.writeFile(`${dir}/dark.toml`, makeToml("dark", "Dark"));
+    await fs.writeFile(`${dir}/cyberpunk.toml`, makeToml("cyberpunk", "Cyberpunk"));
+    await fs.writeFile(`${dir}/autumn.toml`, makeToml("autumn", "Autumn"));
     await loadThemes(dir);
     const list = listThemes();
     assertEquals(list, [

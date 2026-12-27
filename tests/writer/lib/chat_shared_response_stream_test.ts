@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { executeChat } from "../../../writer/lib/chat-shared.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
@@ -96,7 +99,7 @@ interface RunOptions {
 async function runChat(tmpDir: string, opts: RunOptions) {
   const series = opts.series ?? "s1";
   const name = opts.name ?? "n1";
-  await Deno.mkdir(join(tmpDir, series, name), { recursive: true });
+  await fs.mkdir(join(tmpDir, series, name), { recursive: true });
   const restore = mockFetchFromChunks(opts.chunks);
   try {
     return await executeChat({
@@ -122,15 +125,15 @@ async function runChat(tmpDir: string, opts: RunOptions) {
   }
 }
 
-Deno.test({
+test({
   name: "response-stream hook – chat-shared",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("LLM_API_KEY", "test-key");
+    process.env.LLM_API_KEY = "test-key";
 
     await t.step("3.2 dispatch occurs per delta with original chunk values", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-per-delta-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-per-delta-" });
       try {
         const seen: string[] = [];
         const hd = new HookDispatcher();
@@ -149,12 +152,12 @@ Deno.test({
         });
         assertEquals(seen, ["alpha", "beta", "gamma"]);
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.3 no-handler baseline byte-for-byte identical", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-baseline-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-baseline-" });
       try {
         const deltas: string[] = [];
         const hd = new HookDispatcher();
@@ -169,15 +172,15 @@ Deno.test({
         });
         assertEquals(deltas, ["Hello ", "world"]);
         assertEquals(result.content, "Hello world");
-        const written = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const written = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(written, "Hello world");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.4 handler transforms chunk (uppercase)", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-transform-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-transform-" });
       try {
         const deltas: string[] = [];
         const hd = new HookDispatcher();
@@ -196,15 +199,15 @@ Deno.test({
         });
         assertEquals(deltas, ["HELLO ", "WORLD"]);
         assertEquals(result.content, "HELLO WORLD");
-        const written = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const written = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(written, "HELLO WORLD");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.5 handler drops specific chunk via empty string", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-drop-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-drop-" });
       try {
         const deltas: string[] = [];
         const hd = new HookDispatcher();
@@ -224,15 +227,15 @@ Deno.test({
         });
         assertEquals(deltas, ["keep1", "keep2"]);
         assertEquals(result.content, "keep1keep2");
-        const written = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const written = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(written, "keep1keep2");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.6 multiple handlers compose by priority", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-compose-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-compose-" });
       try {
         const hd = new HookDispatcher();
         hd.register("response-stream", (ctx) => {
@@ -252,12 +255,12 @@ Deno.test({
         });
         assertEquals(result.content, "<HELLO>");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.7 non-string mutation coerces to empty (drop)", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-nonstring-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-nonstring-" });
       try {
         const deltas: string[] = [];
         const hd = new HookDispatcher();
@@ -279,12 +282,12 @@ Deno.test({
         assertEquals(deltas, ["good"]);
         assertEquals(result.content, "good");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.8 handler exception isolated; stream continues", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-error-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-error-" });
       try {
         const deltas: string[] = [];
         const hd = new HookDispatcher();
@@ -309,12 +312,12 @@ Deno.test({
         assertEquals(deltas, ["[x]", "[y]"]);
         assertEquals(result.content, "[x][y]");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.9 trailing-buffer delta is dispatched", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-trailing-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-trailing-" });
       try {
         const seen: string[] = [];
         const hd = new HookDispatcher();
@@ -333,12 +336,12 @@ Deno.test({
         assertEquals(seen, ["first", "last"]);
         assertStringIncludes(result.content, "firstlast");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.10 other field mutations ignored for persistence", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-readonly-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-readonly-" });
       try {
         const hd = new HookDispatcher();
         hd.register("response-stream", (ctx) => {
@@ -355,15 +358,15 @@ Deno.test({
           ],
         });
         assertEquals(result.chapter, 1);
-        const written = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const written = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertStringIncludes(written, "abc");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.11 all chunks dropped completes without 502", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-all-dropped-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-all-dropped-" });
       try {
         const deltas: string[] = [];
         const hd = new HookDispatcher();
@@ -384,15 +387,15 @@ Deno.test({
         // No deltas surfaced; content is empty; but no error was thrown.
         assertEquals(deltas, []);
         assertEquals(result.content, "");
-        const written = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const written = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertEquals(written, "");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("3.12 delete context.chunk coerces to drop", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "rs-delete-" });
+      const tmpDir = await makeTempDir({ prefix: "rs-delete-" });
       try {
         const deltas: string[] = [];
         const hd = new HookDispatcher();
@@ -415,10 +418,10 @@ Deno.test({
         assertEquals(deltas, ["keep1", "keep2"]);
         assertEquals(result.content, "keep1keep2");
       } finally {
-        await Deno.remove(tmpDir, { recursive: true });
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
-    Deno.env.delete("LLM_API_KEY");
+    delete process.env.LLM_API_KEY;
   },
 });

@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals, assertExists, assertMatch, assertThrows } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { createTemplateEngine, validateTemplate } from "../../../writer/lib/template.ts";
 import {
   ALLOWED_MESSAGE_ROLES,
@@ -46,7 +47,7 @@ async function render(
   });
 }
 
-Deno.test("vento-message-tag: literal role rendering", async (t) => {
+test("vento-message-tag: literal role rendering", async (t) => {
   await t.step("system role produces single system message", async () => {
     const r = await render(
       `{{ message "system" }}content{{ /message }}{{ message "user" }}u{{ /message }}`,
@@ -71,7 +72,7 @@ Deno.test("vento-message-tag: literal role rendering", async (t) => {
   });
 });
 
-Deno.test("vento-message-tag: identifier role resolved at runtime", async () => {
+test("vento-message-tag: identifier role resolved at runtime", async () => {
   // Pass `r` via a plugin-managed dynamic variable. Here we use a custom
   // pluginManager that injects `r`.
   const mgr = {
@@ -90,7 +91,7 @@ Deno.test("vento-message-tag: identifier role resolved at runtime", async () => 
   assertEquals(r.messages, [{ role: "user", content: "body" }]);
 });
 
-Deno.test("vento-message-tag: variable interpolation inside body", async () => {
+test("vento-message-tag: variable interpolation inside body", async () => {
   const mgr = {
     getPromptVariables: async () => ({
       variables: { name: "Aria" },
@@ -107,7 +108,7 @@ Deno.test("vento-message-tag: variable interpolation inside body", async () => {
   assertEquals(r.messages, [{ role: "user", content: "Hello Aria" }]);
 });
 
-Deno.test("vento-message-tag: adjacent blocks produce three messages in order", async () => {
+test("vento-message-tag: adjacent blocks produce three messages in order", async () => {
   const r = await render(
     `{{ message "system" }}A{{ /message }}{{ message "user" }}B{{ /message }}{{ message "assistant" }}C{{ /message }}`,
   );
@@ -119,7 +120,7 @@ Deno.test("vento-message-tag: adjacent blocks produce three messages in order", 
   ]);
 });
 
-Deno.test("vento-message-tag: whitespace-only between blocks discarded", async () => {
+test("vento-message-tag: whitespace-only between blocks discarded", async () => {
   const r = await render(
     `{{ message "user" }}A{{ /message }}\n\n{{ message "assistant" }}B{{ /message }}`,
   );
@@ -130,7 +131,7 @@ Deno.test("vento-message-tag: whitespace-only between blocks discarded", async (
   ]);
 });
 
-Deno.test("vento-message-tag: top-level text auto-roled to system", async () => {
+test("vento-message-tag: top-level text auto-roled to system", async () => {
   const r = await render(
     `Prefix {{ message "user" }}live{{ /message }} Suffix`,
   );
@@ -142,7 +143,7 @@ Deno.test("vento-message-tag: top-level text auto-roled to system", async () => 
   ]);
 });
 
-Deno.test("vento-message-tag: adjacent system messages coalesce", async () => {
+test("vento-message-tag: adjacent system messages coalesce", async () => {
   const r = await render(
     `{{ message "system" }}first{{ /message }}{{ message "system" }}second{{ /message }}{{ message "user" }}u{{ /message }}`,
   );
@@ -153,7 +154,7 @@ Deno.test("vento-message-tag: adjacent system messages coalesce", async () => {
   ]);
 });
 
-Deno.test("vento-message-tag: control flow inside body", async (t) => {
+test("vento-message-tag: control flow inside body", async (t) => {
   await t.step("if true branch", async () => {
     const mgr = {
       getPromptVariables: async () => ({
@@ -189,7 +190,7 @@ Deno.test("vento-message-tag: control flow inside body", async (t) => {
   });
 });
 
-Deno.test("vento-message-tag: for-loop emits one message per iteration", async () => {
+test("vento-message-tag: for-loop emits one message per iteration", async () => {
   // Member access (`ex.q`) is rejected by the SSTI whitelist for templateOverride,
   // so this exercise uses a flat list of strings — adequate to validate that the
   // sentinel/buffer side-channel survives loop iteration.
@@ -214,7 +215,7 @@ Deno.test("vento-message-tag: for-loop emits one message per iteration", async (
   ]);
 });
 
-Deno.test("vento-message-tag: nested blocks rejected at compile time", async (t) => {
+test("vento-message-tag: nested blocks rejected at compile time", async (t) => {
   await t.step("direct nesting", async () => {
     const r = await render(
       `{{ message "system" }}outer{{ message "user" }}inner{{ /message }}{{ /message }}`,
@@ -240,7 +241,7 @@ Deno.test("vento-message-tag: nested blocks rejected at compile time", async (t)
   });
 });
 
-Deno.test("vento-message-tag: invalid literal role rejected at SSTI level for templateOverride", async () => {
+test("vento-message-tag: invalid literal role rejected at SSTI level for templateOverride", async () => {
   // Disallowed literal "tool" is rejected by the SSTI whitelist before even
   // reaching the plugin's compile-time handler. The non-override path (reading
   // system.md from disk) is covered by the plugin's own SourceError throw —
@@ -253,7 +254,7 @@ Deno.test("vento-message-tag: invalid literal role rejected at SSTI level for te
   assertEquals(r.messages, []);
 });
 
-Deno.test("vento-message-tag: invalid identifier role rejected at runtime", async (t) => {
+test("vento-message-tag: invalid identifier role rejected at runtime", async (t) => {
   await t.step("identifier resolves to disallowed role string", async () => {
     const mgr = {
       getPromptVariables: async () => ({
@@ -306,7 +307,7 @@ Deno.test("vento-message-tag: invalid identifier role rejected at runtime", asyn
   });
 });
 
-Deno.test("vento-message-tag: malformed tag shapes rejected", async (t) => {
+test("vento-message-tag: malformed tag shapes rejected", async (t) => {
   await t.step("unclosed message block", async () => {
     const r = await render(`{{ message "user" }}body with no closer`);
     assertExists(r.error);
@@ -328,7 +329,7 @@ Deno.test("vento-message-tag: malformed tag shapes rejected", async (t) => {
   });
 });
 
-Deno.test("vento-message-tag: assertHasUserMessage", async (t) => {
+test("vento-message-tag: assertHasUserMessage", async (t) => {
   await t.step(
     "no user message produces no-user-message error from renderSystemPrompt",
     async () => {
@@ -355,7 +356,7 @@ Deno.test("vento-message-tag: assertHasUserMessage", async (t) => {
   });
 });
 
-Deno.test("vento-message-tag: splitRenderedMessages direct unit tests", async (t) => {
+test("vento-message-tag: splitRenderedMessages direct unit tests", async (t) => {
   const nonce = "test-nonce-1234";
   const sentinel = (i: number) => `\u0000MSG_${nonce}_${i}\u0000`;
 
@@ -467,7 +468,7 @@ Deno.test("vento-message-tag: splitRenderedMessages direct unit tests", async (t
   });
 });
 
-Deno.test("vento-message-tag: per-render nonce isolation under concurrent renders", async () => {
+test("vento-message-tag: per-render nonce isolation under concurrent renders", async () => {
   const mgrA = {
     getPromptVariables: async () => ({
       variables: { tag: "A" },
@@ -516,7 +517,7 @@ Deno.test("vento-message-tag: per-render nonce isolation under concurrent render
   assertEquals(r2.messages, [{ role: "user", content: "two" }]);
 });
 
-Deno.test("vento-message-tag: SSTI whitelist accepts and rejects per spec", async (t) => {
+test("vento-message-tag: SSTI whitelist accepts and rejects per spec", async (t) => {
   await t.step("accepts literal-role opening tags for the three valid roles", () => {
     for (const role of ALLOWED_MESSAGE_ROLES) {
       assertEquals(
@@ -592,7 +593,7 @@ Deno.test("vento-message-tag: SSTI whitelist accepts and rejects per spec", asyn
   });
 });
 
-Deno.test("vento-message-tag: SSTI edge cases (trim markers, single quotes)", () => {
+test("vento-message-tag: SSTI edge cases (trim markers, single quotes)", () => {
   // Vento whitespace-trim markers `{{- … -}}` are accepted by the backend SSTI
   // whitelist: validateTemplate strips a single leading/trailing `-` (the
   // trim-control marker, not part of the expression) before whitelist
@@ -610,7 +611,7 @@ Deno.test("vento-message-tag: SSTI edge cases (trim markers, single quotes)", ()
   assert(sqErrs.length > 0);
 });
 
-Deno.test("vento-message-tag: simple template with no message blocks → single system message via auto-roling", async () => {
+test("vento-message-tag: simple template with no message blocks → single system message via auto-roling", async () => {
   // No {{ message }} block — the whole rendered text is auto-roled to system.
   // assertHasUserMessage will therefore reject this template (no-user-message).
   const r = await render(`Plain {{ user_input }} body`);
@@ -618,7 +619,7 @@ Deno.test("vento-message-tag: simple template with no message blocks → single 
   assertEquals(r.error?.type, "multi-message:no-user-message");
 });
 
-Deno.test("vento-message-tag: empty / whitespace-only message content silently dropped at render time", async (t) => {
+test("vento-message-tag: empty / whitespace-only message content silently dropped at render time", async (t) => {
   await t.step("sole empty user message → no messages, render fails no-user-message", async () => {
     const r = await render(`{{ message "user" }}{{ /message }}`);
     assertExists(r.error);
