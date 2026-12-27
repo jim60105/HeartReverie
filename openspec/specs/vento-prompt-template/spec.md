@@ -3,7 +3,9 @@
 ## Purpose
 
 Defines the template variable contract and prompt structure requirements for the Vento-based system prompt template (`playground/_prompts/system.md`). This spec governs what variables the server passes to the template and how the template uses them to construct the complete prompt output.
+
 ## Requirements
+
 ### Requirement: Template variables
 
 The system prompt template (`system.md`) SHALL receive these variables from the server: `previous_context` (array of strings), `user_input` (string), `isFirstRound` (boolean), `plugin_prompts` (array of `{name, content}` objects), `series_name` and `story_name` (strings), `lore_all` (string), dynamic `lore_<tag>` (string, one per unique tag), `lore_tags` (string[]), and plugin-provided dynamic variables from `getDynamicVariables()`.
@@ -311,7 +313,7 @@ The Vento template validator (`validateTemplate()`) SHALL classify any of the fo
 
 ### Requirement: Lint pipeline uses compile() AST path
 
-The engine SHALL expose `ventoEnv.compile(source, filename?, defaults?): VentoTemplate` (synchronous, parse-only) in its vendor ambient typings, and the lint pipeline SHALL use `compile()` rather than `runString()` (dry-run) to collect parse-time diagnostics. The pipeline SHALL preserve the parsed AST for downstream consumers (variable AST walk, future lint rules).
+The engine SHALL expose `ventoEnv.compile(source, filename?, defaults?): VentoTemplate` (synchronous, parse-only), typed by the declarations that the `ventojs` package ships, and the lint pipeline SHALL use `compile()` rather than `runString()` (dry-run) to collect parse-time diagnostics. The pipeline SHALL preserve the parsed AST for downstream consumers (variable AST walk, future lint rules).
 
 #### Scenario: compile() catches parse-time SourceError
 
@@ -324,7 +326,7 @@ The engine SHALL expose `ventoEnv.compile(source, filename?, defaults?): VentoTe
 
 - **WHEN** the lint pipeline parses a template referencing variables it does not have
 - **THEN** the call throws a parse error OR returns an AST (no execution)
-- **AND** no filesystem reads occur outside `writer/vendor` and the in-memory source
+- **AND** no filesystem reads occur, because only the in-memory source is parsed
 
 ### Requirement: Lore passage templates are lintable via lore: path
 
@@ -373,4 +375,3 @@ The lint variable catalog SHALL include `chapter_number` (type `number`, source 
 - **WHEN** `fixtureToContext({})` is invoked with an empty fixture
 - **THEN** the returned context contains `chapter_number: 1`
 - **AND** `injected[]` lists `"chapter_number"`
-
