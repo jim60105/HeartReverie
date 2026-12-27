@@ -18,3 +18,13 @@ The repository SHALL ship `scripts/check-vento-helpers.ts` which compares the `V
 - **WHEN** CI runs the check script
 - **THEN** the script exits non-zero
 - **AND** the output names the missing helper
+
+### Requirement: Bundled default fixture
+
+The engine SHALL ship a `writer/fixtures/template-preview.json` fixture inside the container image, containing at minimum `series_name`, `story_name`, `user_input`, `isFirstRound: false`, `previous_context[]`, `lore`, and `pluginVariables` keys with representative example values.
+
+#### Scenario: Fixture file is present after build
+
+- **WHEN** the engine container is built and started
+- **THEN** the path `writer/fixtures/template-preview.json` exists inside the container
+- **AND** the file is valid JSON parseable by `JSON.parse`

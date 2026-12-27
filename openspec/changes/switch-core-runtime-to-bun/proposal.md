@@ -22,7 +22,7 @@ None.
 
 - `server-runtime`, `project-toolchain`: Bun is the runtime, and package scripts are the entry points.
 - `containerization`, `container-file-permissions`, `unified-server`, `writer-backend`, `gitignore-config`: image, start-up and ignore rules name Bun.
-- `ci-coverage-codecov-upload`, `ci-latest-publish-webhook-dispatch`, `coverage-quality-gate`, `test-infrastructure`, `frontend-tests`, `vue-frontend-tests`, `vue-component-architecture`, `security-headers`, `hook-inspector`, `template-editor`, `typescript-type-system`: commands become package scripts.
+- `ci-coverage-codecov-upload`, `ci-latest-publish-webhook-dispatch`, `coverage-quality-gate`, `test-infrastructure`, `frontend-tests`, `vue-frontend-tests`, `vue-component-architecture`, `security-headers`, `hook-inspector`, `template-editor`, `typescript-type-system`, `code-style-tooling`: commands become package scripts.
 - `plugin-core`, `md-renderer`, `optional-llm-api-key`, `hook-observability`, `hook-parallel-dispatch`, `plugin-hooks`: drop the runtime name from otherwise unchanged requirements.
 - `deno-migration`, `deno-frontend-toolchain`: retired.
 

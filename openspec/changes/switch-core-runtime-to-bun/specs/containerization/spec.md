@@ -31,7 +31,7 @@ The root `Containerfile` MUST use a multi-stage build with exactly five stages: 
 - **THEN** it SHALL copy `node_modules` from `deps`, and `package.json`, `scripts/vue-tsc.ts` and `reader-src/` from the build context, before running the build
 
 #### Scenario: A type error stops the image build
-- **WHEN** a `.vue` file under `reader-src/` contains a type error and the image is built
+- **WHEN** a `.vue` file under `reader-src/src/` contains a type error and the image is built
 - **THEN** the build SHALL fail in the `frontend-build` stage, although the base image contains no Node.js
 
 #### Scenario: final stage assembles the runtime image without TLS artifacts

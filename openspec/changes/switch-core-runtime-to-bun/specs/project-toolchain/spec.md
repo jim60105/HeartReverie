@@ -14,7 +14,7 @@ The root `package.json` SHALL provide scripts to start the server, build and ser
 #### Scenario: Reader build
 - **WHEN** `bun run build:reader` is executed
 - **THEN** the reader is type-checked and then built into `reader-dist/`
-- **AND** a type error in a `.ts` or `.vue` file stops the build, with and without Node.js on the machine
+- **AND** a type error in a `.ts` or `.vue` file under `reader-src/src/` stops the build, with and without Node.js on the machine
 
 #### Scenario: Vue support is missing from the type check
 - **WHEN** the compiler starts without its support for `.vue` files

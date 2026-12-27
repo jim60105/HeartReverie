@@ -59,7 +59,7 @@ Keep only `fmt`, `lint` and the tasks `fmt`, `fmt:check` and `lint`. The package
 
 Use `oven-sh/setup-bun@v2` with `bun-version: "1.4.4"` and `bun install --frozen-lockfile`.
 
-- `ci.yaml`: `fmt-lint` keeps `denoland/setup-deno@v2` and its two `deno task` commands. `test` runs `bun run typecheck`, `bun run build:reader`, `bun run test`. `coverage` runs `bun run test:coverage` and uploads to Codecov. Delete the `bun` job added earlier.
+- `ci.yaml`: `fmt-lint` keeps `denoland/setup-deno@v2` and its two `deno task` commands. `test` runs `bun run typecheck`, `bun run check:vento-helpers`, `bun run build:reader`, `bun run test`. The specification has always said that CI runs the helper check, but no workflow did. `coverage` runs `bun run test:coverage` and uploads to Codecov. Delete the `bun` job added earlier.
 - `release.yaml`: `bun run typecheck`, `bun run build:reader`, `bun run test`.
 - `copilot-setup-steps.yaml`: `bun install --frozen-lockfile`. Deno stays installed, because the agent has to run the formatter and the linter.
 - `docker-publish-latest.yaml`, job `plugins`: set up Bun, and keep Deno `2.8.0` for the formatter and linter. `check_plugins` runs these lines in order:
