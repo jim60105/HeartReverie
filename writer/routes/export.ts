@@ -13,9 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { validateParams } from "../lib/middleware.ts";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import {
   buildContentDisposition,
   type ExportChapter,
@@ -80,14 +81,14 @@ export function registerExportRoutes(
       let chapterFiles: string[];
       try {
         const entries: string[] = [];
-        for await (const entry of Deno.readDir(dirPath)) {
-          if (entry.isFile) entries.push(entry.name);
+        for (const entry of await fs.readdir(dirPath, { withFileTypes: true })) {
+          if (entry.isFile()) entries.push(entry.name);
         }
         chapterFiles = entries
           .filter((f) => /^\d+\.md$/.test(f))
           .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
       } catch (err: unknown) {
-        if (err instanceof Deno.errors.NotFound) {
+        if (isNotFound(err)) {
           return c.json(problemJson("Not Found", 404, "Story not found"), 404);
         }
         log.warn("Failed to read story for export", {
@@ -105,7 +106,7 @@ export function registerExportRoutes(
       const chapters: ExportChapter[] = [];
       try {
         for (const file of chapterFiles) {
-          const raw = await Deno.readTextFile(join(dirPath, file));
+          const raw = await fs.readFile(join(dirPath, file), "utf8");
           const stripped = stripRegex ? raw.replaceAll(stripRegex, "") : raw;
           const trimmed = stripped.trim();
           if (trimmed.length === 0) continue;

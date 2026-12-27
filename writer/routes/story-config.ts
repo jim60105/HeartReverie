@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { validateParams } from "../lib/middleware.ts";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import {
   readStoryLlmConfig,
@@ -44,12 +45,12 @@ export function registerStoryConfigRoutes(
       }
       // Verify story directory exists (consistent with PUT behaviour)
       try {
-        const stat = await Deno.stat(storyDir);
-        if (!stat.isDirectory) {
+        const stat = await fs.stat(storyDir);
+        if (!stat.isDirectory()) {
           return c.json(problemJson("Not Found", 404, "Story not found"), 404);
         }
       } catch (err) {
-        if (err instanceof Deno.errors.NotFound) {
+        if (isNotFound(err)) {
           return c.json(problemJson("Not Found", 404, "Story not found"), 404);
         }
         const message = errorMessage(err);
@@ -90,12 +91,12 @@ export function registerStoryConfigRoutes(
 
       // Require the story directory to already exist — PUT must not implicitly create a story.
       try {
-        const stat = await Deno.stat(storyDir);
-        if (!stat.isDirectory) {
+        const stat = await fs.stat(storyDir);
+        if (!stat.isDirectory()) {
           return c.json(problemJson("Not Found", 404, "Story not found"), 404);
         }
       } catch (err) {
-        if (err instanceof Deno.errors.NotFound) {
+        if (isNotFound(err)) {
           return c.json(problemJson("Not Found", 404, "Story not found"), 404);
         }
         const message = errorMessage(err);

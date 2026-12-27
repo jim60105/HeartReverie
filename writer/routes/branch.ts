@@ -13,9 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { isValidParam, validateParams } from "../lib/middleware.ts";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import { errorMessage, isAlreadyExists, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import { copyChapterFile, listChapterFiles } from "../lib/story.ts";
 import { copyUsage } from "../lib/usage.ts";
@@ -34,16 +35,17 @@ const SAFE_FILENAME_RE = /^[\w\-\.]+$/;
  * Symlinks are silently skipped to prevent traversal outside the story tree.
  */
 async function copyDirRecursive(src: string, dst: string): Promise<void> {
-  await Deno.mkdir(dst, { recursive: true, mode: 0o775 });
-  for await (const entry of Deno.readDir(src)) {
-    if (entry.isSymlink) continue;
+  await fs.mkdir(dst, { recursive: true, mode: 0o775 });
+  for (const entry of await fs.readdir(src, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) continue;
     const srcPath = join(src, entry.name);
     const dstPath = join(dst, entry.name);
-    if (entry.isDirectory) {
+    if (entry.isDirectory()) {
       await copyDirRecursive(srcPath, dstPath);
-    } else if (entry.isFile) {
-      const content = await Deno.readTextFile(srcPath);
-      await Deno.writeTextFile(dstPath, content, { mode: 0o664 });
+    } else if (entry.isFile()) {
+      const content = await fs.readFile(srcPath, "utf8");
+      await fs.writeFile(dstPath, content, { mode: 0o664 });
+      await fs.chmod(dstPath, 0o664); // the umask filters the mode above
     }
   }
 }
@@ -75,12 +77,12 @@ export function registerBranchRoutes(
       }
 
       try {
-        const stat = await Deno.stat(srcDir);
-        if (!stat.isDirectory) {
+        const stat = await fs.stat(srcDir);
+        if (!stat.isDirectory()) {
           return c.json(problemJson("Not Found", 404, "Story not found"), 404);
         }
       } catch (err: unknown) {
-        if (err instanceof Deno.errors.NotFound) {
+        if (isNotFound(err)) {
           return c.json(problemJson("Not Found", 404, "Story not found"), 404);
         }
         const message = errorMessage(err);
@@ -150,9 +152,9 @@ export function registerBranchRoutes(
       }
 
       try {
-        await Deno.mkdir(destDir, { recursive: false, mode: 0o775 });
+        await fs.mkdir(destDir, { recursive: false, mode: 0o775 });
       } catch (err: unknown) {
-        if (err instanceof Deno.errors.AlreadyExists) {
+        if (isAlreadyExists(err)) {
           return c.json(problemJson("Conflict", 409, "Destination story already exists"), 409);
         }
         const errMsg = errorMessage(err);
@@ -185,7 +187,7 @@ export function registerBranchRoutes(
           for (const suffix of ["-state.yaml", "-state-diff.yaml"]) {
             const fileName = `${pad}${suffix}`;
             try {
-              await Deno.copyFile(join(srcDir, fileName), join(destDir, fileName));
+              await fs.copyFile(join(srcDir, fileName), join(destDir, fileName));
             } catch {
               // State/diff files may not exist for all chapters — that's fine
             }
@@ -196,12 +198,12 @@ export function registerBranchRoutes(
         // Copy story-scoped _lore/ when present.
         const loreSrc = join(srcDir, "_lore");
         try {
-          const loreStat = await Deno.stat(loreSrc);
-          if (loreStat.isDirectory) {
+          const loreStat = await fs.stat(loreSrc);
+          if (loreStat.isDirectory()) {
             await copyDirRecursive(loreSrc, join(destDir, "_lore"));
           }
         } catch (err: unknown) {
-          if (!(err instanceof Deno.errors.NotFound)) throw err;
+          if (!isNotFound(err)) throw err;
         }
 
         // Copy usage records filtered to `chapter <= fromChapter`.
@@ -209,9 +211,9 @@ export function registerBranchRoutes(
 
         // Copy story config (best-effort)
         try {
-          await Deno.copyFile(join(srcDir, "_config.json"), join(destDir, "_config.json"));
+          await fs.copyFile(join(srcDir, "_config.json"), join(destDir, "_config.json"));
         } catch (err: unknown) {
-          if (!(err instanceof Deno.errors.NotFound)) {
+          if (!isNotFound(err)) {
             log.warn(`[branch] Failed to copy _config.json: ${errorMessage(err)}`);
           }
         }
@@ -220,7 +222,7 @@ export function registerBranchRoutes(
         let filteredEntries: Array<{ filename: string; chapter: number; [key: string]: unknown }> =
           [];
         try {
-          const metaRaw = await Deno.readTextFile(join(srcDir, "_images", "_metadata.json"));
+          const metaRaw = await fs.readFile(join(srcDir, "_images", "_metadata.json"), "utf8");
           const metadata = JSON.parse(metaRaw) as {
             images: Array<
               { filename: string; chapter: number; status: string; [key: string]: unknown }
@@ -233,30 +235,30 @@ export function registerBranchRoutes(
               !entry.filename.includes(".."),
           );
           if (filteredEntries.length > 0) {
-            await Deno.mkdir(join(destDir, "_images"), { recursive: true });
-            await Deno.writeTextFile(
+            await fs.mkdir(join(destDir, "_images"), { recursive: true });
+            await fs.writeFile(
               join(destDir, "_images", "_metadata.json"),
               JSON.stringify({ images: filteredEntries }, null, 2),
             );
           }
         } catch (err: unknown) {
-          if (!(err instanceof Deno.errors.NotFound)) {
+          if (!isNotFound(err)) {
             log.warn(`[branch] Failed to copy image metadata: ${errorMessage(err)}`);
           }
         }
 
         // Copy image files referenced by filtered metadata entries
         if (filteredEntries.length > 0) {
-          await Deno.mkdir(join(destDir, "_images"), { recursive: true });
+          await fs.mkdir(join(destDir, "_images"), { recursive: true });
           for (const entry of filteredEntries) {
             if (!entry.filename) continue;
             try {
-              await Deno.copyFile(
+              await fs.copyFile(
                 join(srcDir, "_images", entry.filename),
                 join(destDir, "_images", entry.filename),
               );
             } catch (err: unknown) {
-              if (!(err instanceof Deno.errors.NotFound)) {
+              if (!isNotFound(err)) {
                 log.warn(
                   `[branch] Failed to copy image file ${entry.filename}: ${errorMessage(err)}`,
                 );
@@ -290,7 +292,7 @@ export function registerBranchRoutes(
           error: errMsg,
         });
         try {
-          await Deno.remove(destDir, { recursive: true });
+          await fs.rm(destDir, { recursive: true });
         } catch {
           // Best-effort cleanup
         }

@@ -228,11 +228,13 @@ Deno.test({
       );
 
       await t.step(
-        "WHEN Deno.stat throws non-NotFound on GET THEN returns 500 internal error",
+        "WHEN stat throws non-ENOENT on GET THEN returns 500 internal error",
         async () => {
-          const statStub = stub(Deno, "stat", () => {
-            throw new Error("stat failed unexpectedly");
-          });
+          const statStub = stub(
+            fs,
+            "stat",
+            () => Promise.reject(new Error("stat failed unexpectedly")),
+          );
           try {
             const res = await makeRequest(app, "GET", "/api/series1/story1/config");
             assertEquals(res.status, 500);
@@ -244,11 +246,13 @@ Deno.test({
       );
 
       await t.step(
-        "WHEN Deno.stat throws non-NotFound on PUT THEN returns 500 internal error",
+        "WHEN stat throws non-ENOENT on PUT THEN returns 500 internal error",
         async () => {
-          const statStub = stub(Deno, "stat", () => {
-            throw new Error("stat failed unexpectedly");
-          });
+          const statStub = stub(
+            fs,
+            "stat",
+            () => Promise.reject(new Error("stat failed unexpectedly")),
+          );
           try {
             const res = await makeRequest(app, "PUT", "/api/series1/story1/config", {
               temperature: 0.5,

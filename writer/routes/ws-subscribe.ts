@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import type { WSContext } from "@hono/hono/ws";
 import { isValidParam } from "../lib/middleware.ts";
 import { listChapterFiles, readStateDiff } from "../lib/story.ts";
@@ -74,7 +75,7 @@ export async function handleSubscribe(
         const lastFile = chapterFiles[count - 1]!;
         const lastNum = parseInt(lastFile, 10);
         try {
-          const content = await Deno.readTextFile(join(storyDir, lastFile));
+          const content = await fs.readFile(join(storyDir, lastFile), "utf8");
 
           // Try to load stateDiff for the last chapter. The shared helper
           // stays silent on an absent sidecar (NotFound) and logs only real

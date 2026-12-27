@@ -28,22 +28,23 @@
  * other separator characters.
  */
 
+import type { Dirent, Stats } from "node:fs";
+import fs from "node:fs/promises";
 import { isValidSegment } from "./templates-path.ts";
 
 /** Recursively yield absolute paths of `.md` files under `root`. */
 export async function* walkMd(root: string): AsyncGenerator<string> {
-  let entries: Deno.DirEntry[];
+  let entries: Dirent[];
   try {
-    entries = [];
-    for await (const e of Deno.readDir(root)) entries.push(e);
+    entries = await fs.readdir(root, { withFileTypes: true });
   } catch {
     return;
   }
   for (const e of entries) {
     const full = `${root}/${e.name}`;
-    if (e.isDirectory) {
+    if (e.isDirectory()) {
       yield* walkMd(full);
-    } else if (e.isFile && e.name.endsWith(".md")) {
+    } else if (e.isFile() && e.name.endsWith(".md")) {
       yield full;
     }
   }
@@ -58,19 +59,19 @@ export async function enumerateAllLore(
     scopeRoot: string,
     builder: (rel: string) => { tp: string; label: string; scope: "global" | "series" | "story" },
   ) {
-    let stat: Deno.FileInfo;
+    let stat: Stats;
     try {
-      stat = await Deno.stat(scopeRoot);
+      stat = await fs.stat(scopeRoot);
     } catch {
       return;
     }
-    if (!stat.isDirectory) return;
+    if (!stat.isDirectory()) return;
     for await (const top of walkMd(scopeRoot)) {
       const rel = top.slice(scopeRoot.length).replace(/^[/\\]+/, "");
       const meta = builder(rel);
       let sizeBytes = 0;
       try {
-        sizeBytes = (await Deno.stat(top)).size;
+        sizeBytes = (await fs.stat(top)).size;
       } catch { /* ignore */ }
       out.push({
         id: meta.tp,
@@ -93,14 +94,14 @@ export async function enumerateAllLore(
   }));
 
   // Series + story scopes
-  let topEntries: Deno.DirEntry[] = [];
+  let topEntries: Dirent[] = [];
   try {
-    for await (const e of Deno.readDir(playgroundDir)) topEntries.push(e);
+    topEntries = await fs.readdir(playgroundDir, { withFileTypes: true });
   } catch {
     topEntries = [];
   }
   for (const seriesEntry of topEntries) {
-    if (!seriesEntry.isDirectory) continue;
+    if (!seriesEntry.isDirectory()) continue;
     const seriesName = seriesEntry.name;
     if (!isValidSegment(seriesName)) continue;
     const seriesPath = `${playgroundDir}/${seriesName}`;
@@ -110,14 +111,14 @@ export async function enumerateAllLore(
       scope: "series" as const,
     }));
 
-    let storyEntries: Deno.DirEntry[] = [];
+    let storyEntries: Dirent[] = [];
     try {
-      for await (const e of Deno.readDir(seriesPath)) storyEntries.push(e);
+      storyEntries = await fs.readdir(seriesPath, { withFileTypes: true });
     } catch {
       storyEntries = [];
     }
     for (const storyEntry of storyEntries) {
-      if (!storyEntry.isDirectory) continue;
+      if (!storyEntry.isDirectory()) continue;
       const storyName = storyEntry.name;
       if (!isValidSegment(storyName)) continue;
       const storyPath = `${seriesPath}/${storyName}`;

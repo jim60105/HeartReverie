@@ -36,7 +36,8 @@
  * exceptions propagate.
  */
 
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { problemJson } from "../lib/errors.ts";
 import { listChapterFiles } from "../lib/story.ts";
 import { streamLlmAndPersist, type WriteMode } from "../lib/chat-shared.ts";
@@ -111,7 +112,7 @@ export async function runUnderLock(
     }
     const lastFile = chapterFiles[chapterFiles.length - 1]!;
     const lastChapterPath = join(storyDir, lastFile);
-    const rawDraft = await Deno.readTextFile(lastChapterPath);
+    const rawDraft = await fs.readFile(lastChapterPath, "utf8");
     // Capture the leading `<user_message>` block from the RAW bytes BEFORE the
     // strip pass, independent of whether `getStripTagPatterns()` is non-null.
     // The LLM still never sees the block (it stays out of `draft`); this is
@@ -132,7 +133,7 @@ export async function runUnderLock(
     }
     const lastFile = chapterFiles[chapterFiles.length - 1]!;
     const lastChapterPath = join(storyDir, lastFile);
-    insertSnapshot = await Deno.readTextFile(lastChapterPath);
+    insertSnapshot = await fs.readFile(lastChapterPath, "utf8");
     const stripRegex = pluginManager.getStripTagPatterns();
     insertParagraphs = splitChapterParagraphs(insertSnapshot, stripRegex);
     renderVariables.numbered_paragraphs = renderNumberedParagraphs(insertParagraphs);

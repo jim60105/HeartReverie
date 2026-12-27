@@ -35,7 +35,8 @@
  * Keep the sequence below in sync with the original inlined order.
  */
 
-import { errorMessage, pluginActionProblems, problemJson } from "../lib/errors.ts";
+import fs from "node:fs/promises";
+import { errorMessage, isNotFound, pluginActionProblems, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import { isValidPluginName } from "../lib/plugin-manager.ts";
 import { resolveStoryLlmConfig, StoryConfigValidationError } from "../lib/story-config.ts";
@@ -229,9 +230,9 @@ export async function runPreflight(
 
   let promptContent: string;
   try {
-    promptContent = await Deno.readTextFile(resolvedPromptPath);
+    promptContent = await fs.readFile(resolvedPromptPath, "utf8");
   } catch (err: unknown) {
-    if (err instanceof Deno.errors.NotFound) {
+    if (isNotFound(err)) {
       return {
         ok: false,
         outcome: {

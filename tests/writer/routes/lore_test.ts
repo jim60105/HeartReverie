@@ -115,6 +115,24 @@ Deno.test({
         assertEquals(res.body.message, "Passage created");
       });
 
+      await t.step("PUT leaves the passage group-writable whatever the umask", async () => {
+        const file = join(tmpDir, "_lore", "mode.md");
+        const mode = async () => (await Deno.stat(file)).mode! & 0o777;
+        const previous = Deno.umask(0o022);
+        try {
+          const save = () =>
+            makeRequest(app, "PUT", "/api/lore/global/mode.md", passageBody(["x"], "body"));
+          assertEquals((await save()).status, 201);
+          assertEquals(await mode(), 0o664, "new file");
+          await Deno.chmod(file, 0o600);
+          assertEquals((await save()).status, 200);
+          assertEquals(await mode(), 0o664, "existing file");
+        } finally {
+          Deno.umask(previous);
+          await Deno.remove(file).catch(() => {});
+        }
+      });
+
       await t.step("PUT updates an existing global passage → 200", async () => {
         const res = await makeRequest(
           app,

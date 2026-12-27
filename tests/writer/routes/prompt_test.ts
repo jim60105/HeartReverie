@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { join } from "@std/path";
@@ -345,10 +346,32 @@ Deno.test({
         assertEquals(res.body.ok, true);
       });
 
+      await t.step(
+        "PUT /api/template leaves the file group-writable whatever the umask",
+        async () => {
+          await Deno.remove(promptFile).catch(() => {});
+          const mode = async () => (await Deno.stat(promptFile)).mode! & 0o777;
+          const previous = Deno.umask(0o022);
+          try {
+            const save = () => makeRequest(app, "PUT", "/api/template", { content: "plain text" });
+            assertEquals((await save()).status, 200);
+            assertEquals(await mode(), 0o664, "new file");
+            await Deno.chmod(promptFile, 0o600);
+            assertEquals((await save()).status, 200);
+            assertEquals(await mode(), 0o664, "existing file");
+          } finally {
+            Deno.umask(previous);
+            await Deno.remove(promptFile).catch(() => {});
+          }
+        },
+      );
+
       await t.step("DELETE /api/template returns 500 on non-NotFound errors", async () => {
-        const removeStub = stub(Deno, "remove", () => {
-          throw new Error("permission denied");
-        });
+        const removeStub = stub(
+          fs,
+          "rm",
+          () => Promise.reject(new Error("permission denied")),
+        );
         try {
           const res = await makeRequest(app, "DELETE", "/api/template");
           assertEquals(res.status, 500);

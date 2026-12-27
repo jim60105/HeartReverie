@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { join } from "@std/path";
@@ -151,10 +152,8 @@ Deno.test({
         },
       );
 
-      await t.step("WHEN readDir throws on GET /api/stories THEN returns 500", async () => {
-        const readDirStub = stub(Deno, "readDir", () => {
-          throw new Error("disk error");
-        });
+      await t.step("WHEN readdir throws on GET /api/stories THEN returns 500", async () => {
+        const readDirStub = stub(fs, "readdir", () => Promise.reject(new Error("disk error")));
         try {
           const res = await makeRequest(app, "GET", "/api/stories");
           assertEquals(res.status, 500);
@@ -165,11 +164,13 @@ Deno.test({
       });
 
       await t.step(
-        "WHEN readDir throws non-NotFound on GET /api/stories/:series THEN returns 500",
+        "WHEN readdir throws non-ENOENT on GET /api/stories/:series THEN returns 500",
         async () => {
-          const readDirStub = stub(Deno, "readDir", () => {
-            throw new Error("disk read error");
-          });
+          const readDirStub = stub(
+            fs,
+            "readdir",
+            () => Promise.reject(new Error("disk read error")),
+          );
           try {
             const res = await makeRequest(app, "GET", "/api/stories/scifi");
             assertEquals(res.status, 500);

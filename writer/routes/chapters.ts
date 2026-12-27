@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { validateParams } from "../lib/middleware.ts";
 import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
@@ -47,7 +48,7 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       const includeContent = c.req.query("include") === "content";
 
       try {
-        await Deno.stat(dirPath);
+        await fs.stat(dirPath);
         const chapterFiles = await listChapterFiles(dirPath);
 
         if (!includeContent) {
@@ -57,13 +58,13 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
         // Batch mode: read all chapter contents in one response
         const results: { number: number; content: string; stateDiff?: StateDiffPayload }[] = [];
         for (const file of chapterFiles) {
-          const content = await Deno.readTextFile(join(dirPath, file));
+          const content = await fs.readFile(join(dirPath, file), "utf8");
           const stateDiff = await readStateDiff(dirPath, parseInt(file, 10), log);
           results.push({ number: parseInt(file, 10), content, stateDiff });
         }
         return c.json(results);
       } catch (err: unknown) {
-        if (err instanceof Deno.errors.NotFound) {
+        if (isNotFound(err)) {
           return c.json(problemJson("Not Found", 404, "Story not found"), 404);
         }
         const message = errorMessage(err);
@@ -94,7 +95,7 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       }
 
       try {
-        const content = await Deno.readTextFile(filePath);
+        const content = await fs.readFile(filePath, "utf8");
         const dirPath = safePath(
           c.req.param("series")!,
           c.req.param("name")!,
@@ -102,7 +103,7 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
         const stateDiff = dirPath ? await readStateDiff(dirPath, num, log) : undefined;
         return c.json({ number: num, content, stateDiff });
       } catch (err: unknown) {
-        if (err instanceof Deno.errors.NotFound) {
+        if (isNotFound(err)) {
           return c.json(problemJson("Not Found", 404, "Chapter not found"), 404);
         }
         const message = errorMessage(err);
@@ -138,7 +139,7 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
         );
       }
       try {
-        await Deno.stat(dirPath);
+        await fs.stat(dirPath);
         const result = await deleteLastChapter(dirPath);
         if (!result.ok) {
           return c.json(problemJson("Not Found", 404, "No chapters to delete"), 404);
@@ -213,9 +214,9 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       }
       try {
         try {
-          await Deno.stat(filePath);
+          await fs.stat(filePath);
         } catch (err: unknown) {
-          if (err instanceof Deno.errors.NotFound) {
+          if (isNotFound(err)) {
             return c.json(problemJson("Not Found", 404, "Chapter not found"), 404);
           }
           const message = errorMessage(err);
@@ -234,14 +235,14 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
 
           // Cache invalidation: delete state/diff from edited chapter onward
           const stateFiles: Promise<unknown>[] = [];
-          for await (const entry of Deno.readDir(dirPath)) {
-            if (!entry.isFile) continue;
+          for (const entry of await fs.readdir(dirPath, { withFileTypes: true })) {
+            if (!entry.isFile()) continue;
             const stateMatch = entry.name.match(/^(\d+)-state(?:-diff)?\.yaml$/);
             if (stateMatch && parseInt(stateMatch[1]!, 10) >= num) {
-              stateFiles.push(Deno.remove(join(dirPath, entry.name)).catch(() => {}));
+              stateFiles.push(fs.rm(join(dirPath, entry.name)).catch(() => {}));
             }
           }
-          stateFiles.push(Deno.remove(join(dirPath, "current-status.yaml")).catch(() => {}));
+          stateFiles.push(fs.rm(join(dirPath, "current-status.yaml")).catch(() => {}));
           await Promise.allSettled(stateFiles);
 
           return c.json({ number: num, content });
@@ -295,9 +296,9 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       }
       try {
         try {
-          await Deno.stat(dirPath);
+          await fs.stat(dirPath);
         } catch (err: unknown) {
-          if (err instanceof Deno.errors.NotFound) {
+          if (isNotFound(err)) {
             return c.json(problemJson("Not Found", 404, "Story not found"), 404);
           }
           const message = errorMessage(err);
@@ -316,11 +317,11 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
           const padded = String(n).padStart(3, "0");
           const path = join(dirPath, `${padded}.md`);
           try {
-            await Deno.remove(path);
+            await fs.rm(path);
             deleted.push(n);
             log.info("Chapter deleted", { op: "delete", path, chapter: n });
           } catch (err: unknown) {
-            if (err instanceof Deno.errors.NotFound) continue;
+            if (isNotFound(err)) continue;
             const errMsg = errorMessage(err);
             log.warn("Failed to delete chapter", { op: "delete", path, error: errMsg });
             return c.json(
@@ -332,14 +333,14 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
 
         // Clean up state/diff files for rewound chapters
         const stateCleanup: Promise<unknown>[] = [];
-        for await (const entry of Deno.readDir(dirPath)) {
-          if (!entry.isFile) continue;
+        for (const entry of await fs.readdir(dirPath, { withFileTypes: true })) {
+          if (!entry.isFile()) continue;
           const stateMatch = entry.name.match(/^(\d+)-state(?:-diff)?\.yaml$/);
           if (stateMatch && parseInt(stateMatch[1]!, 10) > num) {
-            stateCleanup.push(Deno.remove(join(dirPath, entry.name)).catch(() => {}));
+            stateCleanup.push(fs.rm(join(dirPath, entry.name)).catch(() => {}));
           }
         }
-        stateCleanup.push(Deno.remove(join(dirPath, "current-status.yaml")).catch(() => {}));
+        stateCleanup.push(fs.rm(join(dirPath, "current-status.yaml")).catch(() => {}));
         await Promise.allSettled(stateCleanup);
 
         // Keep usage records aligned with remaining chapters.
@@ -366,13 +367,14 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       const filePath = join(dirPath, "001.md");
 
       try {
-        await Deno.mkdir(dirPath, { recursive: true, mode: 0o775 });
+        await fs.mkdir(dirPath, { recursive: true, mode: 0o775 });
         try {
-          await Deno.stat(filePath);
+          await fs.stat(filePath);
           return c.json({ message: "Story already exists" }, 200);
         } catch (err: unknown) {
-          if (!(err instanceof Deno.errors.NotFound)) throw err;
-          await Deno.writeTextFile(filePath, "", { mode: 0o664 });
+          if (!isNotFound(err)) throw err;
+          await fs.writeFile(filePath, "", { mode: 0o664 });
+          await fs.chmod(filePath, 0o664); // the umask filters the mode above
           log.info("Story initialized", { op: "write", path: filePath, bytes: 0 });
           return c.json({ message: "Story initialized" }, 201);
         }

@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { timingSafeEqual } from "@std/crypto/timing-safe-equal";
+import process from "node:process";
+import { timingSafeEqual } from "node:crypto";
 
 export const IDLE_TIMEOUT_MS = 60_000;
 export const MAX_MESSAGE_LENGTH = 100_000;
@@ -34,7 +35,7 @@ export const PRE_AUTH_PAYLOAD_CAP_BYTES = 4096;
  * NOT reset this deadline.
  */
 export function getAuthDeadlineMs(): number {
-  const raw = Deno.env.get("WS_AUTH_DEADLINE_MS");
+  const raw = process.env.WS_AUTH_DEADLINE_MS;
   const n = raw ? Number(raw) : NaN;
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 30_000;
 }
@@ -44,7 +45,7 @@ export function getAuthDeadlineMs(): number {
  * Overridable via the `MAX_WS_CONNECTIONS` env var (primarily for tests).
  */
 export function getMaxWsConnections(): number {
-  const raw = Deno.env.get("MAX_WS_CONNECTIONS");
+  const raw = process.env.MAX_WS_CONNECTIONS;
   const n = raw ? Number(raw) : NaN;
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 256;
 }
@@ -55,7 +56,7 @@ export function getMaxWsConnections(): number {
  * @returns true if the passphrase matches the configured PASSPHRASE
  */
 export function verifyWsPassphrase(passphrase: string): boolean {
-  const expected = Deno.env.get("PASSPHRASE");
+  const expected = process.env.PASSPHRASE;
   if (!expected) return false;
 
   const encoder = new TextEncoder();

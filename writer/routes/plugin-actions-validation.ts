@@ -13,8 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { resolve } from "@std/path";
-import { pluginActionProblems, problemJson } from "../lib/errors.ts";
+import type { Stats } from "node:fs";
+import fs from "node:fs/promises";
+import { resolve } from "node:path";
+import { isNotFound, pluginActionProblems, problemJson } from "../lib/errors.ts";
 import { isValidParam } from "../lib/middleware.ts";
 import type { ProblemDetail } from "../types.ts";
 import {
@@ -84,7 +86,7 @@ export async function resolvePromptPath(
   let realCandidate: string;
   let realPluginDir: string;
   try {
-    realPluginDir = await Deno.realPath(pluginDir);
+    realPluginDir = await fs.realpath(pluginDir);
   } catch {
     return {
       ok: false,
@@ -94,9 +96,9 @@ export async function resolvePromptPath(
     };
   }
   try {
-    realCandidate = await Deno.realPath(candidate);
+    realCandidate = await fs.realpath(candidate);
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) {
+    if (isNotFound(err)) {
       return { ok: false, problem: pluginActionProblems.promptFileNotFound() };
     }
     return { ok: false, problem: pluginActionProblems.invalidPromptPath() };
@@ -113,13 +115,13 @@ export async function resolvePromptPath(
       ),
     };
   }
-  let stat: Deno.FileInfo;
+  let stat: Stats;
   try {
-    stat = await Deno.stat(realCandidate);
+    stat = await fs.stat(realCandidate);
   } catch {
     return { ok: false, problem: pluginActionProblems.promptFileNotFound() };
   }
-  if (!stat.isFile) {
+  if (!stat.isFile()) {
     return {
       ok: false,
       problem: pluginActionProblems.promptFileNotFound(
@@ -167,8 +169,8 @@ export async function validateAndResolveStoryDir(
     };
   }
   try {
-    const stat = await Deno.stat(storyDir);
-    if (!stat.isDirectory) {
+    const stat = await fs.stat(storyDir);
+    if (!stat.isDirectory()) {
       return {
         ok: false,
         problem: problemJson("Not Found", 404, "Story directory not found"),
@@ -176,7 +178,7 @@ export async function validateAndResolveStoryDir(
       };
     }
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) {
+    if (isNotFound(err)) {
       return {
         ok: false,
         problem: problemJson("Not Found", 404, "Story directory not found"),

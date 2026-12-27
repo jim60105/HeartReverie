@@ -911,3 +911,67 @@ Deno.test({
     await Deno.remove(tmpDir, { recursive: true });
   },
 });
+
+Deno.test({
+  name: "plugin asset routes follow symlinks only inside their directory",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async (t) => {
+    Deno.env.set("PASSPHRASE", "test-pass");
+
+    const tmpDir = await Deno.makeTempDir();
+    const pluginDir = join(tmpDir, "linked");
+    const assets = [
+      { dir: join(tmpDir, "_shared"), url: "/plugins/_shared", ext: "js" },
+      { dir: pluginDir, url: "/plugins/linked", ext: "js" },
+      { dir: pluginDir, url: "/plugins/linked", ext: "css" },
+    ];
+    for (const { dir, ext } of assets) {
+      await Deno.mkdir(dir, { recursive: true });
+      await Deno.writeTextFile(join(tmpDir, `outside.${ext}`), "outside");
+      await Deno.writeTextFile(join(dir, `target.${ext}`), "inside");
+      await Deno.symlink(join(dir, `target.${ext}`), join(dir, `inner.${ext}`));
+      await Deno.symlink(join(tmpDir, `outside.${ext}`), join(dir, `escape.${ext}`));
+    }
+
+    const app = createApp({
+      config: {
+        READER_DIR: "/nonexistent-reader",
+        PLAYGROUND_DIR: "/nonexistent-playground",
+        ROOT_DIR: "/nonexistent-root",
+      } as unknown as AppConfig,
+      safePath: () => null,
+      pluginManager: {
+        getPlugins: () => [{ name: "linked" }],
+        getPluginDir: (name: string) => name === "linked" ? pluginDir : null,
+        getBuiltinDir: () => tmpDir,
+        getPluginStyles: () => ["inner.css", "escape.css"],
+        getPluginActionButtons: () => [],
+        getPluginAllowedJsFiles: () => new Set(["inner.js", "escape.js"]),
+      } as unknown as PluginManager,
+      hookDispatcher: new HookDispatcher(),
+      templateEngine: null,
+      verifyPassphrase,
+    } as unknown as AppDeps);
+    const get = (url: string) =>
+      app.fetch(
+        new Request(`http://localhost${url}`, { headers: { "x-passphrase": "test-pass" } }),
+      );
+
+    try {
+      for (const { url, ext } of assets) {
+        await t.step(`${url} (.${ext})`, async () => {
+          const inner = await get(`${url}/inner.${ext}`);
+          assertEquals(inner.status, 200);
+          assertEquals(await inner.text(), "inside");
+
+          const escape = await get(`${url}/escape.${ext}`);
+          assertEquals(escape.status, 404);
+          assert(!(await escape.text()).includes("outside"));
+        });
+      }
+    } finally {
+      await Deno.remove(tmpDir, { recursive: true });
+    }
+  },
+});

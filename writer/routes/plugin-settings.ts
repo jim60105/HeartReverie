@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import { problemJson } from "../lib/errors.ts";
 import type { Context, Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
@@ -24,7 +25,7 @@ const log = createLogger("plugin");
 const SUPPORTED_FORMATS = ["path", "color", "url", "email", "uuid"];
 
 function isReaderOnly(): boolean {
-  return Deno.env.get("HEARTREVERIE_READER_ONLY") === "1";
+  return process.env.HEARTREVERIE_READER_ONLY === "1";
 }
 
 /**

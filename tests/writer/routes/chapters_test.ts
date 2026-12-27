@@ -274,6 +274,18 @@ Deno.test({
         assertEquals(content, "");
       });
 
+      await t.step("POST init creates a group-writable 001.md whatever the umask", async () => {
+        const previous = Deno.umask(0o022);
+        try {
+          const res = await makeRequest(app, "POST", "/api/stories/modeseries/story/init");
+          assertEquals(res.status, 201);
+          const stat = await Deno.stat(join(tmpDir, "modeseries", "story", "001.md"));
+          assertEquals(stat.mode! & 0o777, 0o664);
+        } finally {
+          Deno.umask(previous);
+        }
+      });
+
       await t.step("POST init returns 200 when story already exists", async () => {
         // Story was created by the previous step
         const res = await makeRequest(app, "POST", "/api/stories/newseries/newstory/init");

@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { dirname } from "@std/path";
+import fs from "node:fs/promises";
+import { dirname } from "node:path";
 import { validateParams } from "../lib/middleware.ts";
 import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { validateTemplate } from "../lib/template.ts";
@@ -72,8 +73,9 @@ export function registerPromptRoutes(
         }, 422);
       }
 
-      await Deno.mkdir(dirname(config.PROMPT_FILE), { recursive: true, mode: 0o775 });
-      await Deno.writeTextFile(config.PROMPT_FILE, content, { mode: 0o664 });
+      await fs.mkdir(dirname(config.PROMPT_FILE), { recursive: true, mode: 0o775 });
+      await fs.writeFile(config.PROMPT_FILE, content, { mode: 0o664 });
+      await fs.chmod(config.PROMPT_FILE, 0o664); // the umask filters the mode above
       log.info("Template file saved", {
         op: "write",
         path: config.PROMPT_FILE,
@@ -92,10 +94,10 @@ export function registerPromptRoutes(
 
   app.delete("/api/template", async (c) => {
     try {
-      await Deno.remove(config.PROMPT_FILE);
+      await fs.rm(config.PROMPT_FILE);
       log.info("Template file deleted", { op: "delete", path: config.PROMPT_FILE });
     } catch (err: unknown) {
-      if (!(err instanceof Deno.errors.NotFound)) {
+      if (!isNotFound(err)) {
         log.error("Failed to delete template", {
           op: "delete",
           path: config.PROMPT_FILE,

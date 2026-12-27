@@ -13,9 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import { buildVariableCatalog, type TemplateKind } from "../lib/template-lint.ts";
 import { parseTemplatePath, resolveTemplatePath } from "./templates-path.ts";
@@ -36,11 +37,11 @@ export function registerTemplateReadRoutes(app: Hono, deps: AppDeps): void {
       // fallback semantics).
       let systemSize = 0;
       try {
-        const stat = await Deno.stat(deps.config.PROMPT_FILE);
+        const stat = await fs.stat(deps.config.PROMPT_FILE);
         systemSize = stat.size;
       } catch {
         try {
-          const stat = await Deno.stat(`${deps.config.ROOT_DIR}/system.md`);
+          const stat = await fs.stat(`${deps.config.ROOT_DIR}/system.md`);
           systemSize = stat.size;
         } catch { /* neither present */ }
       }
@@ -165,10 +166,10 @@ export function registerTemplateReadRoutes(app: Hono, deps: AppDeps): void {
       );
     }
     try {
-      const source = await Deno.readTextFile(resolved.value.absolute);
+      const source = await fs.readFile(resolved.value.absolute, "utf8");
       return c.json({ templatePath, source });
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         // For `system.md`, fall back to the engine default at
         // `ROOT_DIR/system.md` when the user has not yet customised the
         // playground copy. Matches `renderSystemPrompt` / `readTemplate`
@@ -176,8 +177,9 @@ export function registerTemplateReadRoutes(app: Hono, deps: AppDeps): void {
         // engine would actually render.
         if (parsed.value.kind === "system") {
           try {
-            const fallback = await Deno.readTextFile(
+            const fallback = await fs.readFile(
               `${deps.config.ROOT_DIR}/system.md`,
+              "utf8",
             );
             return c.json({ templatePath, source: fallback });
           } catch { /* fall through to empty */ }
