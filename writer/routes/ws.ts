@@ -13,11 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { upgradeWebSocket } from "@hono/hono/deno";
 import type { Hono } from "@hono/hono";
 import type { WSContext } from "@hono/hono/ws";
 import type { AppDeps } from "../types.ts";
 import { createLogger } from "../lib/logger.ts";
+import { upgradeWebSocket } from "../runtime/http.ts";
 import { WsConnection } from "./ws-connection.ts";
 import { getMaxWsConnections } from "./ws-auth.ts";
 

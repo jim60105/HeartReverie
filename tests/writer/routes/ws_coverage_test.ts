@@ -16,6 +16,7 @@
 import { assert as assertTrue, assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { createApp } from "../../../writer/app.ts";
+import { serveHttp } from "../../../writer/runtime/http.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
@@ -108,8 +109,8 @@ function waitForClose(ws: WebSocket, timeoutMs = 2000): Promise<CloseEvent> {
   });
 }
 
-function openWs(addr: Deno.NetAddr): Promise<WebSocket> {
-  const ws = new WebSocket(`ws://localhost:${addr.port}/api/ws`);
+function openWs(port: number): Promise<WebSocket> {
+  const ws = new WebSocket(`ws://localhost:${port}/api/ws`);
   attachQueue(ws);
   return new Promise((resolve, reject) => {
     ws.onopen = () => resolve(ws);
@@ -272,8 +273,8 @@ Deno.test({
     } as AppDeps;
 
     const app = createApp(deps);
-    const server = Deno.serve({ port: 0, onListen: () => {} }, app.fetch);
-    const addr = server.addr;
+    const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
+    const { port } = server;
 
     try {
       // ── plugin-action:run / :abort ──
@@ -281,7 +282,7 @@ Deno.test({
       await t.step(
         "plugin-action:run with non-string correlationId is rejected",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           ws.send(JSON.stringify({
             type: "plugin-action:run",
@@ -299,7 +300,7 @@ Deno.test({
       await t.step(
         "plugin-action:run with non-string pluginName is rejected",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           ws.send(JSON.stringify({
             type: "plugin-action:run",
@@ -316,7 +317,7 @@ Deno.test({
       await t.step(
         "plugin-action:run with unknown plugin emits plugin-action:error",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           ws.send(JSON.stringify({
             type: "plugin-action:run",
@@ -339,7 +340,7 @@ Deno.test({
       await t.step(
         "plugin-action:run append with explicit null appendTag emits invalid-append-tag error",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           ws.send(JSON.stringify({
             type: "plugin-action:run",
@@ -364,7 +365,7 @@ Deno.test({
       await t.step(
         "plugin-action:run replace with explicit null appendTag emits invalid-replace-combo error",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           ws.send(JSON.stringify({
             type: "plugin-action:run",
@@ -389,7 +390,7 @@ Deno.test({
       await t.step(
         "plugin-action:run insert combined with append emits invalid-insert-combo error",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           ws.send(JSON.stringify({
             type: "plugin-action:run",
@@ -414,7 +415,7 @@ Deno.test({
       await t.step(
         "plugin-action:run discard mode streams deltas and emits plugin-action:done",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           try {
             mockLLMSuccess("RESULT");
@@ -451,7 +452,7 @@ Deno.test({
         "plugin-action:run append with no appendTag performs tagless append; done has appendedTag:null",
         async () => {
           await Deno.writeTextFile(join(storyDir, "001.md"), "WSBASE\n");
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           try {
             mockLLMSuccess("<image>x</image>\n\nprose\n\n<image>y</image>");
@@ -488,7 +489,7 @@ Deno.test({
         async () => {
           // Reset the chapter to a known state; abort must NOT mutate it.
           await Deno.writeTextFile(join(storyDir, "001.md"), "PRISTINE\n");
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           try {
             mockLLMHangThenAbort();
@@ -528,7 +529,7 @@ Deno.test({
       await t.step(
         "plugin-action:abort with missing correlationId is silently ignored",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           ws.send(JSON.stringify({ type: "plugin-action:abort" }));
           let gotMessage = false;
@@ -545,7 +546,7 @@ Deno.test({
       await t.step(
         "plugin-action:abort with unknown correlationId is silently ignored",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           ws.send(JSON.stringify({
             type: "plugin-action:abort",
@@ -574,7 +575,7 @@ Deno.test({
           await Deno.writeTextFile(join(subSeriesA, "001.md"), "A1");
           await Deno.writeTextFile(join(subSeriesB, "001.md"), "B1");
 
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           try {
             ws.send(
@@ -639,7 +640,7 @@ Deno.test({
             }
             return originalFetch(url as string, opts);
           };
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           try {
             ws.send(JSON.stringify({
@@ -683,7 +684,7 @@ Deno.test({
           // `onError`, which delegates to `cleanup()`. We can't easily observe
           // this from the client side, but we can verify the connection is
           // closed without deadlocking the server.
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           // Send an oversized buffer to force a transport-level error on some
           // implementations; if the platform tolerates it, simply close.
@@ -700,7 +701,7 @@ Deno.test({
       await t.step(
         "chat:send completes with chat:done including usage payload",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           try {
             // mockLLMSuccess emits a usage SSE chunk with prompt_tokens=1,
@@ -755,7 +756,7 @@ Deno.test({
           const previous = Deno.env.get("PASSPHRASE");
           try {
             Deno.env.delete("PASSPHRASE");
-            const ws = await openWs(addr);
+            const ws = await openWs(port);
             ws.send(JSON.stringify({ type: "auth", passphrase: "anything" }));
             const msg = await readMessage(ws);
             assertEquals(msg.type, "auth:error");
@@ -794,12 +795,9 @@ Deno.test({
             pluginManager: throwingManager,
           } as AppDeps;
           const altApp = createApp(altDeps);
-          const altServer = Deno.serve(
-            { port: 0, onListen: () => {} },
-            altApp.fetch,
-          );
+          const altServer = serveHttp((req, env) => altApp.fetch(req, env), { port: 0 });
           try {
-            const ws = await openWs(altServer.addr);
+            const ws = await openWs(altServer.port);
             await authenticate(ws);
             ws.send(JSON.stringify({
               type: "plugin-action:run",
@@ -828,7 +826,7 @@ Deno.test({
       await t.step(
         "subscribe to non-existent story dir is silently tolerated",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
           try {
             ws.send(JSON.stringify({

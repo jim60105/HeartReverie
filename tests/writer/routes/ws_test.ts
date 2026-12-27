@@ -18,6 +18,7 @@ import { assertEquals, assertExists } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { join } from "@std/path";
 import { createApp } from "../../../writer/app.ts";
+import { serveHttp } from "../../../writer/runtime/http.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { getLiveWsConnectionCount } from "../../../writer/routes/ws.ts";
@@ -64,8 +65,8 @@ function waitForClose(ws: WebSocket, timeoutMs = 2000): Promise<CloseEvent> {
 }
 
 /** Open a WebSocket to the given server and wait for the connection to open. */
-function openWs(addr: Deno.NetAddr): Promise<WebSocket> {
-  const ws = new WebSocket(`ws://localhost:${addr.port}/api/ws`);
+function openWs(port: number): Promise<WebSocket> {
+  const ws = new WebSocket(`ws://localhost:${port}/api/ws`);
   return new Promise((resolve, reject) => {
     ws.onopen = () => resolve(ws);
     ws.onerror = (e) => reject(e);
@@ -175,14 +176,14 @@ Deno.test({
       verifyPassphrase,
     } as AppDeps);
 
-    const server = Deno.serve({ port: 0, onListen: () => {} }, app.fetch);
-    const addr = server.addr;
+    const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
+    const { port } = server;
 
     try {
       // ── 8.1: WebSocket upgrade ──
 
       await t.step("connects via WebSocket upgrade", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         assertExists(ws);
         assertEquals(ws.readyState, WebSocket.OPEN);
         ws.close();
@@ -192,7 +193,7 @@ Deno.test({
       // ── 8.2: First-message authentication ──
 
       await t.step("auth: valid passphrase returns auth:ok", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         ws.send(JSON.stringify({ type: "auth", passphrase: "test-pass" }));
         const msg = await readMessage(ws);
         assertEquals(msg.type, "auth:ok");
@@ -201,7 +202,7 @@ Deno.test({
       });
 
       await t.step("auth: invalid passphrase returns auth:error and closes 4001", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         ws.send(JSON.stringify({ type: "auth", passphrase: "wrong-pass" }));
         const msg = await readMessage(ws);
         assertEquals(msg.type, "auth:error");
@@ -212,7 +213,7 @@ Deno.test({
       await t.step(
         "auth: non-auth message before auth returns error and closes 4001",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           ws.send(JSON.stringify({ type: "subscribe", series: "s", story: "t" }));
           const msg = await readMessage(ws);
           assertEquals(msg.type, "error");
@@ -225,7 +226,7 @@ Deno.test({
       await t.step(
         "auth: oversized pre-auth payload closes 1009 without processing",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           // Payload well over the 4096-byte pre-auth cap.
           ws.send(JSON.stringify({ type: "auth", passphrase: "x".repeat(5000) }));
           const closeEvt = await waitForClose(ws);
@@ -236,7 +237,7 @@ Deno.test({
       await t.step(
         "auth: large binary pre-auth frame closes 1003 (cannot bypass cap)",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           // A multi-KiB binary frame would stringify to "[object ...]" (tiny)
           // and bypass a string-length cap — the server must reject it as binary.
           ws.send(new Uint8Array(6000));
@@ -248,7 +249,7 @@ Deno.test({
       await t.step(
         "auth: a realistic auth message is within the pre-auth cap",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           ws.send(JSON.stringify({ type: "auth", passphrase: "test-pass" }));
           const msg = await readMessage(ws);
           assertEquals(msg.type, "auth:ok");
@@ -260,7 +261,7 @@ Deno.test({
       // ── 8.3: Subscribe ──
 
       await t.step("subscribe: valid params accepted without error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         await Deno.mkdir(join(tmpDir, "sub-series", "sub-story"), { recursive: true });
@@ -281,7 +282,7 @@ Deno.test({
       });
 
       await t.step("subscribe: invalid params returns error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({ type: "subscribe" }));
@@ -293,7 +294,7 @@ Deno.test({
       });
 
       await t.step("subscribe: path-traversal series returns error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({ type: "subscribe", series: "../etc", story: "passwd" }));
@@ -306,7 +307,7 @@ Deno.test({
       await t.step(
         "subscribe: polling pushes chapter count and content/stateDiff updates",
         async () => {
-          const ws = await openWs(addr);
+          const ws = await openWs(port);
           await authenticate(ws);
 
           const storyDir = join(tmpDir, "sub-watch", "story");
@@ -340,7 +341,7 @@ Deno.test({
       // ── 8.4: chat:send ──
 
       await t.step("chat:send: fails with unreachable LLM API", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({
@@ -356,7 +357,7 @@ Deno.test({
       });
 
       await t.step("chat:send: invalid params returns error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({ type: "chat:send", id: "req-2" }));
@@ -368,7 +369,7 @@ Deno.test({
       });
 
       await t.step("chat:send: invalid story naming returns chat:error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({
@@ -387,7 +388,7 @@ Deno.test({
       });
 
       await t.step("chat:send: oversized message returns chat:error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({
@@ -408,7 +409,7 @@ Deno.test({
       // ── 8.5: chat:resend ──
 
       await t.step("chat:resend: non-existent story returns chat:error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({
@@ -426,7 +427,7 @@ Deno.test({
       });
 
       await t.step("chat:resend: empty story dir returns no-chapters error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         await Deno.mkdir(join(tmpDir, "resend-s", "resend-n"), { recursive: true });
@@ -446,7 +447,7 @@ Deno.test({
       });
 
       await t.step("chat:resend: chapter vanishing before removal is story-not-found", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
         const dir = join(tmpDir, "resend-s", "vanish");
         await Deno.mkdir(dir, { recursive: true });
@@ -474,7 +475,7 @@ Deno.test({
       });
 
       await t.step("chat:resend: invalid params returns error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({ type: "chat:resend", id: "req-5" }));
@@ -486,7 +487,7 @@ Deno.test({
       });
 
       await t.step("chat:resend: invalid story naming returns chat:error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({
@@ -505,7 +506,7 @@ Deno.test({
       });
 
       await t.step("chat:resend: oversized message returns chat:error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({
@@ -524,7 +525,7 @@ Deno.test({
       });
 
       await t.step("chat:resend: deletes last chapter state artifacts before send", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         const storyDir = join(tmpDir, "resend-cleanup", "story");
@@ -566,7 +567,7 @@ Deno.test({
       // ── chat:abort ──
 
       await t.step("chat:abort: unknown id is silently ignored", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({ type: "chat:abort", id: "nonexistent-id" }));
@@ -584,7 +585,7 @@ Deno.test({
       });
 
       await t.step("chat:abort: missing id is silently ignored", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({ type: "chat:abort" }));
@@ -627,7 +628,7 @@ Deno.test({
             await Deno.mkdir(join(tmpDir, "abort-fetch-series", "abort-fetch-story"), {
               recursive: true,
             });
-            const ws = await openWs(addr);
+            const ws = await openWs(port);
             await authenticate(ws);
             try {
               ws.send(JSON.stringify({
@@ -673,7 +674,7 @@ Deno.test({
       // ── 8.6: Connection lifecycle ──
 
       await t.step("connection closes cleanly", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
         ws.close();
         const closeEvt = await waitForClose(ws);
@@ -684,7 +685,7 @@ Deno.test({
       // ── 8.7: JSON protocol ──
 
       await t.step("malformed JSON returns error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         ws.send("not-json{{{");
         const msg = await readMessage(ws);
         assertEquals(msg.type, "error");
@@ -694,7 +695,7 @@ Deno.test({
       });
 
       await t.step("JSON without type field returns error", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         ws.send(JSON.stringify({ foo: "bar" }));
         const msg = await readMessage(ws);
         assertEquals(msg.type, "error");
@@ -704,7 +705,7 @@ Deno.test({
       });
 
       await t.step("unknown type after auth is silently ignored", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({ type: "totally-unknown" }));
@@ -738,11 +739,11 @@ Deno.test({
     Deno.env.set("WS_AUTH_DEADLINE_MS", "600");
 
     const app = makeWsApp(tmpDir);
-    const server = Deno.serve({ port: 0, onListen: () => {} }, app.fetch);
-    const addr = server.addr;
+    const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
+    const { port } = server;
 
     try {
-      const ws = await openWs(addr);
+      const ws = await openWs(port);
       // The client authenticates never; sending periodic *valid-JSON, non-auth*
       // frames does NOT reset the auth deadline. But a non-auth frame closes 4001
       // immediately per the protocol rule, so to isolate the deadline we send
@@ -770,18 +771,18 @@ Deno.test({
     Deno.env.set("WS_AUTH_DEADLINE_MS", "10000");
 
     const app = makeWsApp(tmpDir);
-    const server = Deno.serve({ port: 0, onListen: () => {} }, app.fetch);
-    const addr = server.addr;
+    const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
+    const { port } = server;
 
     try {
       // Fill the cap (2 connections), authenticating each so they stay open.
-      const ws1 = await openWs(addr);
+      const ws1 = await openWs(port);
       await authenticate(ws1);
-      const ws2 = await openWs(addr);
+      const ws2 = await openWs(port);
       await authenticate(ws2);
 
       // Third connection is over the cap → server closes it with 1013.
-      const ws3 = await openWs(addr);
+      const ws3 = await openWs(port);
       const closeEvt3 = await waitForClose(ws3, 3000);
       assertEquals(closeEvt3.code, 1013);
 
@@ -791,7 +792,7 @@ Deno.test({
       // Small settle so onClose runs on the server before we reopen.
       await new Promise((r) => setTimeout(r, 100));
 
-      const ws4 = await openWs(addr);
+      const ws4 = await openWs(port);
       await authenticate(ws4);
       ws4.close();
       await waitForClose(ws4);
@@ -821,22 +822,22 @@ Deno.test({
     Deno.env.set("WS_AUTH_DEADLINE_MS", "10000");
 
     const app = makeWsApp(tmpDir);
-    const server = Deno.serve({ port: 0, onListen: () => {} }, app.fetch);
-    const addr = server.addr;
+    const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
+    const { port } = server;
 
     try {
       // Failed auth → 4001
-      const wsBad = await openWs(addr);
+      const wsBad = await openWs(port);
       wsBad.send(JSON.stringify({ type: "auth", passphrase: "wrong" }));
       await waitForClose(wsBad);
 
       // Oversized pre-auth → 1009
-      const wsBig = await openWs(addr);
+      const wsBig = await openWs(port);
       wsBig.send(JSON.stringify({ type: "auth", passphrase: "x".repeat(5000) }));
       await waitForClose(wsBig);
 
       // Binary pre-auth → 1003
-      const wsBin = await openWs(addr);
+      const wsBin = await openWs(port);
       wsBin.send(new Uint8Array(6000));
       await waitForClose(wsBin);
 

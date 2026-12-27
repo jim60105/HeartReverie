@@ -13,13 +13,14 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { errorMessage } from "./lib/errors.ts";
+import fs from "node:fs/promises";
+import { join, relative } from "node:path";
+import process from "node:process";
+import { errorMessage, isNotFound, problemJson } from "./lib/errors.ts";
 import { Hono } from "@hono/hono";
 import { secureHeaders } from "@hono/hono/secure-headers";
 import { bodyLimit } from "@hono/hono/body-limit";
-import { serveStatic } from "@hono/hono/deno";
-import { join, relative } from "@std/path";
-import { problemJson } from "./lib/errors.ts";
+import { serveStatic } from "./runtime/http.ts";
 import { createLogger } from "./lib/logger.ts";
 import { registerAuthRoutes } from "./routes/auth.ts";
 import { registerStoriesRoutes } from "./routes/stories.ts";
@@ -213,7 +214,7 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   // Serve project assets (e.g., background images)
-  const assetsRelative = relative(Deno.cwd(), join(deps.config.ROOT_DIR, "assets"));
+  const assetsRelative = relative(process.cwd(), join(deps.config.ROOT_DIR, "assets"));
   app.use(
     "/assets/*",
     serveStatic({ root: assetsRelative, rewriteRequestPath: (p) => p.replace(/^\/assets/, "") }),
@@ -227,7 +228,7 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   // Serve reader frontend
-  const readerRelative = relative(Deno.cwd(), deps.config.READER_DIR);
+  const readerRelative = relative(process.cwd(), deps.config.READER_DIR);
   app.use(
     "/*",
     serveStatic({ root: readerRelative }),
@@ -268,10 +269,10 @@ export function registerSpaFallback(app: Hono, config: { READER_DIR: string }): 
     }
     const indexPath = join(config.READER_DIR, "index.html");
     try {
-      const content = await Deno.readTextFile(indexPath);
+      const content = await fs.readFile(indexPath, "utf8");
       return c.html(content);
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) return c.notFound();
+      if (isNotFound(err)) return c.notFound();
       httpLog.error(`[SPA fallback] Failed to serve index.html: ${errorMessage(err)}`);
       return c.text("Internal Server Error", 500);
     }

@@ -16,6 +16,7 @@
 // Load .env from project root; silently skip if missing
 import "@std/dotenv/load";
 
+import process from "node:process";
 import * as config from "./lib/config.ts";
 import { closeLogger, createLogger, initLogger } from "./lib/logger.ts";
 import { HookDispatcher } from "./lib/hooks.ts";
@@ -25,6 +26,7 @@ import { createTemplateEngine } from "./lib/template.ts";
 import { createStoryEngine } from "./lib/story.ts";
 import { loadThemes } from "./lib/themes.ts";
 import { createApp, initPluginRoutes, registerSpaFallback } from "./app.ts";
+import { serveHttp } from "./runtime/http.ts";
 
 // ── Initialize logger first ────────────────────────────────────
 await initLogger();
@@ -35,10 +37,10 @@ const log = createLogger("system");
 // the process never listens with a misconfigured endpoint.
 if (config.reportLlmConfigErrors(config.LLM_CONFIG_ERRORS, log)) {
   await closeLogger();
-  Deno.exit(1);
+  process.exit(1);
 }
 
-if (!Deno.env.get("LLM_API_KEY")) {
+if (!process.env.LLM_API_KEY) {
   log.warn(
     "LLM_API_KEY is not set — upstream requests go out without an Authorization header. " +
       "Point LLM_API_BASE_URL at a keyless provider (Ollama/vLLM/LM Studio); " +
@@ -50,7 +52,7 @@ if (!Deno.env.get("LLM_API_KEY")) {
 const hookDispatcher = new HookDispatcher();
 const pluginManager = new PluginManager(
   config.PLUGINS_DIR,
-  Deno.env.get("PLUGIN_DIR"),
+  process.env.PLUGIN_DIR,
   hookDispatcher,
   config.PLAYGROUND_DIR,
 );
@@ -84,7 +86,7 @@ await initPluginRoutes(app);
 registerSpaFallback(app, config);
 
 // ── Start server (plain HTTP only — TLS is the operator's job) ──
-const serveOptions: Deno.ServeTcpOptions = {
+serveHttp((req, env) => app.fetch(req, env), {
   port: config.PORT,
   hostname: "::",
   onListen({ port }) {
@@ -94,15 +96,16 @@ const serveOptions: Deno.ServeTcpOptions = {
       playgroundDir: config.PLAYGROUND_DIR,
     });
   },
-};
-
-Deno.serve(serveOptions, (req, info) => app.fetch(req, info));
+});
 
 // ── Graceful shutdown: flush log file on SIGINT/SIGTERM ─────────
+let shuttingDown = false;
 const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   log.info("Shutdown signal received — flushing logs");
   await closeLogger();
-  Deno.exit(0);
+  process.exit(0);
 };
-Deno.addSignalListener("SIGINT", shutdown);
-Deno.addSignalListener("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

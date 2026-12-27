@@ -16,6 +16,7 @@
 import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { createApp } from "../../../writer/app.ts";
+import { serveHttp } from "../../../writer/runtime/http.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import type {
@@ -52,8 +53,8 @@ async function readUntilType(
   throw new Error(`Did not receive ${expectedType}`);
 }
 
-function openWs(addr: Deno.NetAddr): Promise<WebSocket> {
-  const ws = new WebSocket(`ws://localhost:${addr.port}/api/ws`);
+function openWs(port: number): Promise<WebSocket> {
+  const ws = new WebSocket(`ws://localhost:${port}/api/ws`);
   return new Promise((resolve, reject) => {
     ws.onopen = () => resolve(ws);
     ws.onerror = (e) => reject(e);
@@ -128,14 +129,14 @@ Deno.test({
       verifyPassphrase,
     } as AppDeps);
 
-    const server = Deno.serve({ port: 0, onListen: () => {} }, app.fetch);
-    const addr = server.addr;
+    const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
+    const { port } = server;
 
     try {
       await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
 
       await t.step("chat:send vento error → chat:error with ventoError payload", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({
@@ -155,7 +156,7 @@ Deno.test({
       });
 
       await t.step("chat:continue vento error → chat:error with ventoError payload", async () => {
-        const ws = await openWs(addr);
+        const ws = await openWs(port);
         await authenticate(ws);
 
         ws.send(JSON.stringify({
