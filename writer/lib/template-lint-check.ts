@@ -67,12 +67,9 @@ export function positionFromError(
   err: unknown,
   source: string,
 ): { line: number; column: number } {
-  const e = err as
-    | { position?: number; line?: number; column?: number }
-    | null;
-  if (e && typeof e.line === "number" && typeof e.column === "number") {
-    return { line: Math.max(1, e.line), column: Math.max(1, e.column) };
-  }
+  // `line` / `column` are ignored: a JavaScript engine may set them on any
+  // Error to a source location of its own, unrelated to the template.
+  const e = err as { position?: number } | null;
   if (e && typeof e.position === "number") {
     return positionFromOffset(source, e.position);
   }

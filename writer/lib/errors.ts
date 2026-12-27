@@ -13,8 +13,28 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { basename } from "@std/path";
+import { basename } from "node:path";
 import type { ProblemDetail, VentoError } from "../types.ts";
+
+/** The `code` of a system error (`"ENOENT"`, `"EACCES"`, …), if it has one. */
+export function errorCode(err: unknown): string | undefined {
+  return err instanceof Error && "code" in err && typeof err.code === "string"
+    ? err.code
+    : undefined;
+}
+
+/**
+ * Whether a filesystem call failed because the path does not exist. The name
+ * check covers the Deno error classes, which routes still throw.
+ */
+export function isNotFound(err: unknown): boolean {
+  return errorCode(err) === "ENOENT" || (err instanceof Error && err.name === "NotFound");
+}
+
+/** Whether a filesystem call failed because the path already exists. */
+export function isAlreadyExists(err: unknown): boolean {
+  return errorCode(err) === "EEXIST" || (err instanceof Error && err.name === "AlreadyExists");
+}
 
 export function problemJson(
   title: string,
