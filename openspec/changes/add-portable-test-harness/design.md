@@ -29,10 +29,12 @@ export interface TestDefinition {
   readonly sanitizeOps?: boolean;
   readonly sanitizeResources?: boolean;
 }
-export function test(name: string, fn: TestFn): void;
-export function test(name: string, options: Omit<TestDefinition, "name" | "fn">, fn: TestFn): void;
-export function test(definition: Omit<TestDefinition, "fn">, fn: TestFn): void;
-export function test(definition: TestDefinition): void;
+export const test: {
+  (name: string, fn: TestFn): void;
+  (name: string, options: Omit<TestDefinition, "name" | "fn">, fn: TestFn): void;
+  (definition: Omit<TestDefinition, "fn">, fn: TestFn): void;
+  (definition: TestDefinition): void;
+};
 
 export function makeTempDir(options?: { prefix?: string }): Promise<string>;
 export function makeTempDirSync(options?: { prefix?: string }): string;
@@ -44,10 +46,10 @@ export function runScript(
 ): Promise<ScriptResult>;
 ```
 
-- On Deno, `test` forwards to `Deno.test` unchanged, so sanitizers, filtering and coverage work as they do now.
-- Without a `Deno` global, `test` registers with `bun:test`, loaded through a dynamic import whose specifier is built at run time so Deno never resolves it. Steps run in order. A failing step is recorded, `step` returns `false`, later steps still run, and the test then fails with an `AggregateError` whose message lists every failed step path. The sanitizer options are ignored. The timeout is 60 seconds.
+- On Deno, `test` is `Deno.test` itself, so sanitizers, filtering and coverage work as they do now. It is a constant, not a wrapper function: Deno would report every failing test at the wrapper's line.
+- Without a `Deno` global, `test` registers with `bun:test`, loaded through a dynamic import whose specifier is built at run time so Deno never resolves it. Steps run in order. A failing step is recorded, `step` returns `false`, later steps still run, and the test then fails with an `AggregateError` whose message lists every failed step path. Bun prints the inner errors but not that message, so the harness also writes it to stderr. A step that the test does not await still runs in order and still counts. The sanitizer options are ignored. The timeout is 60 seconds.
 - The file declares the parts of `Deno` it uses with a module-scoped `declare const Deno: { ... }`, so it also compiles without Deno's types. No test uses the object form of `t.step`, so the harness does not support it.
-- `runScript` spawns `process.execPath` with `node:child_process`. Arguments are `["run", "-A", "--config=<root>/deno.json", file]` on Deno and `["--no-env-file", file]` on Bun. The child inherits the parent environment plus `env`.
+- `runScript` spawns `process.execPath` with `node:child_process`. Arguments are `["run", "-A", "--config=<root>/deno.json", file]` on Deno and `["--no-env-file", file]` on Bun. The child inherits the parent environment plus `env`. That includes the `DENO_COVERAGE_DIR` that `deno test --coverage` sets. The configuration suites rely on it; the harness tests, whose scripts are temporary, point it at their own directory.
 
 ### Conversion rules
 
@@ -64,6 +66,7 @@ Use a throwaway codemod for the mechanical part and do not commit it. `Deno.test
 | `Deno.realPath(p)` | `fs.realpath(p)` |
 | `Deno.mkdir(p, opts)` | `fs.mkdir(p, opts)`, options unchanged |
 | `Deno.remove(p)` on a file | `fs.rm(p)`; a missing path still rejects with `ENOENT` |
+| `Deno.remove(p)` on an empty directory | `fs.rmdir(p)`; `fs.rm(p)` rejects directories |
 | `Deno.remove(p, { recursive: true })` | `fs.rm(p, { recursive: true })` |
 | `Deno.open(p, { write, create, truncate, mode })` | `fs.open(p, "w", mode)` |
 | `Deno.open(p, { write, create, append, mode })` | `fs.open(p, "a", mode)` |
@@ -78,13 +81,21 @@ Use a throwaway codemod for the mechanical part and do not commit it. `Deno.test
 
 Setting the environment uses `process.env.K = value`, and restoring an unset variable uses `delete process.env.K`. Assigning `undefined` stores the string `"undefined"`.
 
-`Deno.symlink` becomes `fs.symlink`, `Deno.chdir` becomes `process.chdir`, and `Deno.env.toObject()` becomes `{ ...process.env }`.
+`Deno.symlink` becomes `fs.symlink`, `Deno.chdir` becomes `process.chdir`, `Deno.umask` becomes `process.umask`, `Deno.readDirSync` becomes `await fs.readdir`, and `Deno.env.toObject()` becomes `{ ...process.env }`.
+
+`Deno.makeTempDir({ dir, prefix })` in `plugin-manager-schema-load.test.ts` becomes `fs.mkdtemp(join(dir, prefix))`; the harness has no `dir` option.
+
+An `isFile` or `isDirectory` that stays a property still compiles, and `assert(stat.isFile)` then always passes. Search for these names without parentheses after the conversion.
+
+Some tests stub functions of the `node:fs/promises` default export, which the converted fixture code now uses too. A fixture call must not run while a stub of the same function is active, so `llm_logger_test.ts` writes its oversized file before it stubs `open`.
+
+`isNotFound` and `isAlreadyExists` recognize the Deno error classes by name. The step in `errors_test.ts` that covers this uses plain errors with those names.
 
 Strings such as `{{ Deno.env.toObject() |> JSON.stringify }}` in `template_test.ts` are attack payloads for the SSTI checks. Leave them.
 
 ### Configuration suites
 
-`config_test.ts` and `config_coverage_test.ts` write their script body to a file from `makeTempDir`, import `writer/lib/config.ts` by absolute `file://` URL and call `runScript`. Delete the `DENO_COVERAGE_DIR` handling; the parent process coverage does not depend on it.
+`config_test.ts` and `config_coverage_test.ts` write their script body to a file from `makeTempDir`, import `writer/lib/config.ts` by absolute `file://` URL and call `runScript`. Delete the `DENO_COVERAGE_DIR` handling: the child inherits the variable and Deno acts on it, so the report still includes these processes.
 
 ### Bench
 
@@ -92,5 +103,5 @@ Strings such as `{{ Deno.env.toObject() |> JSON.stringify }}` in `template_test.
 
 ## Risks / Trade-offs
 
-- [Coverage falls because subprocess coverage is no longer collected] → task 3.2 runs the 85% gate. If it fails, add in-process tests for the uncovered branches; do not lower the gate.
-- [A codemod drops a step] → task 3.1 compares counts with the base commit.
+- [Coverage falls because a child process no longer reports it] → task 3.2 runs the 85% gate, and the entry of `writer/lib/config.ts` is compared with the base commit. If it fails, add in-process tests for the uncovered branches; do not lower the gate.
+- [A codemod drops a step] → task 3.1 compares counts with the base commit. The harness tests add their own tests and steps, so the increase has to equal exactly those; tests and steps are also counted per file.
