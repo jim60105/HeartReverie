@@ -16,6 +16,10 @@
 // The only module that knows which HTTP runtime is in use. Everything else
 // imports the server, static files and WebSocket upgrade from here.
 
-import { runtime } from "./http-deno.ts";
+import type { HttpRuntime } from "./types.ts";
+
+const { runtime }: { runtime: HttpRuntime } = "Bun" in globalThis
+  ? await import("./http-bun.ts")
+  : await import("./http-deno.ts");
 
 export const { serveHttp, serveStatic, upgradeWebSocket } = runtime;

@@ -20,6 +20,8 @@ import type { UpgradeWebSocket } from "@hono/hono/ws";
 export interface HttpEnv {
   /** Peer address of the connection; the rate limiter counts per hostname. */
   readonly remoteAddr: { readonly hostname: string };
+  /** The Bun server; Hono's WebSocket helper looks it up. Absent on Deno. */
+  readonly server?: unknown;
 }
 
 export type HttpHandler = (req: Request, env: HttpEnv) => Response | Promise<Response>;
@@ -33,7 +35,10 @@ export interface HttpServerOptions {
 
 export interface HttpServerHandle {
   readonly port: number;
-  /** Stop accepting connections and wait for in-flight requests to finish. */
+  /**
+   * Stop accepting connections. Deno then waits for in-flight requests, while
+   * Bun closes them. Only tests stop a server this way.
+   */
   shutdown(): Promise<void>;
 }
 
