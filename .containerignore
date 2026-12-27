@@ -32,7 +32,6 @@ plugins/state/rust/
 .DS_Store
 Thumbs.db
 
-# Deno
+# Bun
 .coverage/
-writer/node_modules/
-node_modules/
+**/node_modules/

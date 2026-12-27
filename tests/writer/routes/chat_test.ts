@@ -54,8 +54,6 @@ async function makeRequest(
 
 test({
   name: "chat routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "chat-test-" });
     process.env.PASSPHRASE = "test-pass";
@@ -206,8 +204,6 @@ test({
 
 test({
   name: "chat routes – extended coverage",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const originalFetch = globalThis.fetch;
 

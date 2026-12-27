@@ -245,8 +245,6 @@ async function callRoute(
 
 test({
   name: "plugin-action route — extra coverage",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     await t.step(
       "empty promptFile string is rejected as invalid-prompt-path",
@@ -673,7 +671,7 @@ test({
           ctrl.abort();
           const res = await Promise.resolve(reqPromise).catch((err: unknown) => err as Error);
           if (res instanceof Error) {
-            // Some Hono/Deno versions reject app.fetch when the request signal
+            // Some Hono versions reject app.fetch when the request signal
             // fires. Either behaviour is acceptable per the spec — the key
             // invariant is that no chapter mutation occurred.
             assertTrue(

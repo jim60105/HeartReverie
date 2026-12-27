@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Vue 3 component hierarchy, Single File Component structure, composables for shared reactive state, Vite build integration with Deno, and migration of the vanilla JS frontend to a type-safe component-based architecture.
+Vue 3 component hierarchy, Single File Component structure, composables for shared reactive state, Vite build integration, and migration of the vanilla JS frontend to a type-safe component-based architecture.
 
 ## Requirements
 
@@ -155,19 +155,19 @@ All frontend TypeScript code SHALL compile under `strict: true` with `noImplicit
 - **AND** the excluded plugin-specific interfaces SHALL also include `CloseUpEntry`, `OptionsPanelProps`, and `OptionsPanelEmits`
 
 #### Scenario: Strict compilation passes
-- **WHEN** `deno task build:reader` is executed
+- **WHEN** `bun run build:reader` is executed
 - **THEN** the Vite/Vue TypeScript compilation SHALL succeed with zero type errors under strict mode
 
-### Requirement: Vite build integration with Deno
+### Requirement: Vite build integration
 
-The frontend SHALL be built using Vite with `@vitejs/plugin-vue`. Build tasks SHALL be defined in `deno.json`: `build:reader` (production build) and `dev:reader` (development server with HMR). The Vite config SHALL reside at `reader-src/vite.config.ts`. The build output SHALL target `reader-dist/` directory. The backend's static file serving route SHALL serve from the build output directory in production.
+The frontend SHALL be built using Vite with `@vitejs/plugin-vue`. Build scripts SHALL be defined in `package.json`: `build:reader` (production build) and `dev:reader` (development server with HMR). The Vite config SHALL reside at `reader-src/vite.config.ts`. The build output SHALL target `reader-dist/` directory. The backend's static file serving route SHALL serve from the build output directory in production.
 
 #### Scenario: Production build task
-- **WHEN** `deno task build:reader` is executed
+- **WHEN** `bun run build:reader` is executed
 - **THEN** Vite SHALL compile all Vue SFCs and TypeScript into bundled JavaScript in `reader-dist/`
 
 #### Scenario: Development server task
-- **WHEN** `deno task dev:reader` is executed
+- **WHEN** `bun run dev:reader` is executed
 - **THEN** Vite SHALL start a development server with Hot Module Replacement for `.vue` files
 
 #### Scenario: Vite config location and plugin
@@ -220,7 +220,7 @@ The `FrontendHookDispatcher` class SHALL be preserved as a TypeScript class to m
 
 ### Requirement: NPM package imports replace CDN dependencies
 
-CDN-loaded dependencies (`marked`, `DOMPurify`, Tailwind CSS, Google Fonts script) SHALL be replaced with npm package imports managed by the Vite build. `marked` SHALL be imported as `import { marked } from 'marked'`. `DOMPurify` SHALL be imported as `import DOMPurify from 'dompurify'`. These packages SHALL be declared in `package.json` (or `deno.json` imports) and bundled by Vite.
+CDN-loaded dependencies (`marked`, `DOMPurify`, Tailwind CSS, Google Fonts script) SHALL be replaced with npm package imports managed by the Vite build. `marked` SHALL be imported as `import { marked } from 'marked'`. `DOMPurify` SHALL be imported as `import DOMPurify from 'dompurify'`. These packages SHALL be declared in `package.json` and bundled by Vite.
 
 #### Scenario: marked imported as npm package
 - **WHEN** the markdown rendering composable uses `marked`
@@ -239,7 +239,7 @@ CDN-loaded dependencies (`marked`, `DOMPurify`, Tailwind CSS, Google Fonts scrip
 The Vite production build SHALL output a valid single-page application structure in `reader-dist/`. The output SHALL include an `index.html` entry point, hashed JS bundle(s) in `reader-dist/assets/`, hashed CSS file(s) in `reader-dist/assets/`, and source maps for debugging. The `reader-dist/` directory SHALL be gitignored.
 
 #### Scenario: Production build output structure
-- **WHEN** `deno task build:reader` completes
+- **WHEN** `bun run build:reader` completes
 - **THEN** `reader-dist/` SHALL contain `index.html`, and `assets/` with hashed `.js` and `.css` files
 
 #### Scenario: Source maps generated

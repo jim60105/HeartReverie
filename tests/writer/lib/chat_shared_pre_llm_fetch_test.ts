@@ -144,8 +144,6 @@ async function runChat(tmpDir: string, opts: RunOptions) {
 
 test({
   name: "pre-llm-fetch hook — chat-shared",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.LLM_API_KEY = "test-key";
 

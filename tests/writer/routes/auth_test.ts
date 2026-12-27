@@ -50,8 +50,6 @@ async function makeRequest(
 
 test({
   name: "GET /api/auth/verify",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.PASSPHRASE = "test-pass";
 

@@ -24,8 +24,7 @@ import type { Logger } from "../../../writer/lib/logger.ts";
 // config.ts evaluates all module-level constants once at import time. To exercise
 // every parsing branch we run a script in a fresh process per scenario. The
 // script is in a temporary directory and imports the repo module by absolute URL.
-// `deno test --coverage` passes its data directory on through the environment, so
-// the report includes these processes too.
+// The coverage report does not include these processes.
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const CONFIG_MODULE_URL = new URL("../../../writer/lib/config.ts", import.meta.url)

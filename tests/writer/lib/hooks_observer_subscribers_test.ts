@@ -24,8 +24,6 @@ import { buildIntrospectionDump } from "../../../writer/lib/introspection-dump.t
 
 test({
   name: "QUALITY-8: observer subscriptions surface via introspection",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     const logStub = stub(console, "log", () => {});
     const warnStub = stub(console, "warn", () => {});

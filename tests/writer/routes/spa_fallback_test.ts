@@ -41,8 +41,6 @@ async function makeRequest(
 
 test({
   name: "SPA fallback",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "spa-test-" });
     const readerDir = join(tmpDir, "reader");

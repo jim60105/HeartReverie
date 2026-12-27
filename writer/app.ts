@@ -69,16 +69,12 @@ function rateLimiter(
 ): (c: Context, next: Next) => Promise<Response | void> {
   const hits: Map<string, RateLimitData> = new Map();
 
-  const cleanupInterval = setInterval(() => {
+  setInterval(() => {
     const now = Date.now();
     for (const [key, data] of hits) {
       if (now > data.resetTime) hits.delete(key);
     }
   }, windowMs);
-  // Allow the process to exit even if the interval is still active
-  if (typeof cleanupInterval === "number") {
-    // Deno doesn't have unref on interval IDs directly, but this is fine
-  }
 
   return async (c: Context, next: Next) => {
     const key = c.env?.remoteAddr?.hostname || "unknown";

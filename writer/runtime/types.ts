@@ -13,14 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type { MiddlewareHandler } from "@hono/hono";
-import type { UpgradeWebSocket } from "@hono/hono/ws";
-
 /** Per-request bindings, available to routes as `c.env`. */
 export interface HttpEnv {
   /** Peer address of the connection; the rate limiter counts per hostname. */
   readonly remoteAddr: { readonly hostname: string };
-  /** The Bun server; Hono's WebSocket helper looks it up. Absent on Deno. */
+  /** The Bun server; Hono's WebSocket helper looks it up. */
   readonly server?: unknown;
 }
 
@@ -36,21 +33,8 @@ export interface HttpServerOptions {
 export interface HttpServerHandle {
   readonly port: number;
   /**
-   * Stop accepting connections. Deno then waits for in-flight requests, while
-   * Bun closes them. Only tests stop a server this way.
+   * Stop accepting connections and close those that are open, including
+   * in-flight requests. Only tests stop a server this way.
    */
   shutdown(): Promise<void>;
-}
-
-export interface StaticOptions {
-  readonly root?: string;
-  readonly path?: string;
-  readonly rewriteRequestPath?: (path: string) => string;
-}
-
-/** What the backend needs from the runtime it runs on. */
-export interface HttpRuntime {
-  serveHttp(handler: HttpHandler, options: HttpServerOptions): HttpServerHandle;
-  serveStatic(options: StaticOptions): MiddlewareHandler;
-  readonly upgradeWebSocket: UpgradeWebSocket;
 }

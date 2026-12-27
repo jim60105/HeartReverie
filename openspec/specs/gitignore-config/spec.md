@@ -2,17 +2,17 @@
 
 ## Purpose
 
-Ensures the project has comprehensive `.gitignore` coverage — a root-level gitignore with standard Deno patterns and a nested Rust-specific gitignore for the state plugin.
+Ensures the project has comprehensive `.gitignore` coverage — a root-level gitignore with standard Bun patterns and a nested Rust-specific gitignore for the state plugin.
 
 ## Requirements
 
-### Requirement: Stock Deno gitignore coverage
+### Requirement: Stock Bun gitignore coverage
 
-The root `.gitignore` file SHALL include standard Deno ignore patterns in addition to existing project-specific entries. The standard patterns SHALL cover at minimum: Deno cache directories, lock file artifacts, IDE/editor files, and OS-generated files.
+The root `.gitignore` file SHALL include standard Bun ignore patterns in addition to existing project-specific entries. The standard patterns SHALL cover at minimum: `node_modules/`, coverage output, IDE/editor files, and OS-generated files.
 
 #### Scenario: Merged gitignore content
 - **WHEN** the root `.gitignore` is updated
-- **THEN** it SHALL contain all existing project-specific entries (`.env`, `.certs/`, `playground/`, `**/current-status.yaml`, `.coverage/`) plus standard Deno community ignore patterns
+- **THEN** it SHALL contain all existing project-specific entries (`.env`, `.certs/`, `playground/`, `**/current-status.yaml`, `.coverage/`) plus standard Bun ignore patterns
 
 ### Requirement: Rust project gitignore
 

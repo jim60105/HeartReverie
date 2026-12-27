@@ -85,8 +85,6 @@ function createTestApp(tmpDir: string): Hono {
 
 test({
   name: "story-config routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "story-config-routes-" });
     process.env.PASSPHRASE = "test-pass";

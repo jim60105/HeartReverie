@@ -212,8 +212,6 @@ async function callRoute(
 
 test({
   name: "plugin-action route",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     await t.step("happy path append: appends wrapped content to last chapter", async () => {
       const { app, tmpDir, cleanup } = await makeScenario();

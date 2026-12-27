@@ -25,7 +25,7 @@ const log = createLogger("ws");
 
 /**
  * Module-level count of live WebSocket connections that currently occupy a
- * cap slot. A single-process Deno server owns exactly one of these, so a plain
+ * cap slot. A single-process server owns exactly one of these, so a plain
  * integer is authoritative. Incremented once on admission and decremented once
  * on release (see the two-state accounting in the upgrade callback below).
  */

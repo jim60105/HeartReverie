@@ -102,8 +102,6 @@ async function buildApp() {
 
 test({
   name: "templates routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const { app, tmpDir, promptFile } = await buildApp();
     try {

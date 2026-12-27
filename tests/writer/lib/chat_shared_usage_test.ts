@@ -108,8 +108,6 @@ function buildPromptStub() {
 
 test({
   name: "chat-shared usage persistence",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.LLM_API_KEY = "k";
 

@@ -151,8 +151,6 @@ async function runOnce(
 
 test({
   name: "chat-shared: reasoning block assembly",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.LLM_API_KEY = "k";
 
@@ -306,8 +304,6 @@ test({
 
 test({
   name: "chat-shared: upstream 400 with body surfaces upstream body in ChatError detail",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     process.env.LLM_API_KEY = "k";
     const tmpDir = await makeTempDir({ prefix: "chat-reason-err-" });
@@ -339,8 +335,6 @@ test({
 
 test({
   name: "chat-shared: max_completion_tokens omitted when merged value is null",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     process.env.LLM_API_KEY = "k";
     const tmpDir = await makeTempDir({ prefix: "chat-mct-null-" });
@@ -370,8 +364,6 @@ test({
 
 test({
   name: "chat-shared: max_completion_tokens present when merged value is a positive integer",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     process.env.LLM_API_KEY = "k";
     const tmpDir = await makeTempDir({ prefix: "chat-mct-int-" });

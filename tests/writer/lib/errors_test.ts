@@ -54,14 +54,6 @@ test("filesystem error classification", async (t) => {
     }
   });
 
-  await t.step("errors named like the Deno error classes are classified too", () => {
-    assertEquals(isNotFound(Object.assign(new Error("gone"), { name: "NotFound" })), true);
-    assertEquals(
-      isAlreadyExists(Object.assign(new Error("there"), { name: "AlreadyExists" })),
-      true,
-    );
-  });
-
   await t.step("anything else is neither", () => {
     const denied = Object.assign(new Error("denied"), { code: "EACCES" });
     for (const err of [denied, new Error("ENOENT"), { code: "ENOENT" }, "ENOENT", null]) {

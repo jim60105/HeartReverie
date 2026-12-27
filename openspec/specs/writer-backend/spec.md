@@ -2,17 +2,16 @@
 
 ## Purpose
 
-Deno application using Hono framework with TypeScript that serves the reader frontend, exposes REST API endpoints for story management, and proxies chat requests to an LLM API with a faithful prompt construction pipeline.
+Bun application using Hono framework with TypeScript that serves the reader frontend, exposes REST API endpoints for story management, and proxies chat requests to an LLM API with a faithful prompt construction pipeline.
 
 ## Requirements
 
 ### Requirement: Server initialization
 
-The writer backend SHALL be a Deno application using the Hono framework with TypeScript ESM modules. Route handlers SHALL live in separate module files under `writer/routes/`, middleware in `writer/lib/middleware.ts`, configuration in `writer/lib/config.ts`, and error responses SHALL be built with the shared `problemJson()` helper from `writer/lib/errors.ts`. 
-
+The writer backend SHALL be a Bun application using the Hono framework with TypeScript ESM modules. Route handlers SHALL live in separate module files under `writer/routes/`, middleware in `writer/lib/middleware.ts`, configuration in `writer/lib/config.ts`, and error responses SHALL be built with the shared `problemJson()` helper from `writer/lib/errors.ts`. 
 
 #### Scenario: Server starts and serves static frontend
-- **WHEN** the server process is started via `deno run`
+- **WHEN** the server process is started via `bun run start`
 - **THEN** the server SHALL listen on plain HTTP and serve files from the `reader/` directory at the root path `/`
 
 #### Scenario: API routes are mounted
@@ -24,13 +23,13 @@ The writer backend SHALL be a Deno application using the Hono framework with Typ
 - **THEN** each file contains handlers for a single API domain (auth, stories, chapters, chat, plugins, prompt, lore)
 
 #### Scenario: TypeScript type checking passes
-- **WHEN** a developer runs `deno check` on the writer backend entry point
+- **WHEN** a developer runs `bun run typecheck`
 - **THEN** all TypeScript files under `writer/` SHALL pass type checking without errors
 
 #### Scenario: No TLS code paths remain
 
 - **WHEN** a developer greps the `writer/` source tree for `cert`, `key`, `tls`, `https`, `HTTP_ONLY`, `CERT_FILE`, or `KEY_FILE`
-- **THEN** there SHALL be no occurrences other than (a) comments or documentation strings, (b) the `Cache-Control: no-store` header, (c) unrelated identifiers like `apiKey`, `tlsCertKey`-style ConfigMap keys, or (d) the `LLM_*` configuration knobs — i.e. the server SHALL contain no code path that constructs `Deno.serveTls`, reads cert/key files, generates self-signed certificates, or branches on `HTTP_ONLY`
+- **THEN** there SHALL be no occurrences other than (a) comments or documentation strings, (b) the `Cache-Control: no-store` header, (c) unrelated identifiers like `apiKey`, `tlsCertKey`-style ConfigMap keys, or (d) the `LLM_*` configuration knobs — i.e. the server SHALL contain no code path that enables TLS on the server, reads cert/key files, generates self-signed certificates, or branches on `HTTP_ONLY`
 
 ### Requirement: Type-safe dependency injection
 
@@ -47,7 +46,6 @@ The dependency bag passed to `createApp()` and route registrars SHALL conform to
 ### Requirement: Story directory listing
 
 The server SHALL expose `GET /api/stories` to list series directories under `playground/` and `GET /api/stories/:series` to list story directories under `playground/:series/`. Listings SHALL exclude hidden entries (those starting with `.`), non-directory entries, and system-reserved directories: underscore-prefixed names plus the exact literals `lost+found`, `$RECYCLE.BIN`, `System Volume Information`, `.Spotlight-V100`, `.Trashes`, and `.fseventsd`.
-
 
 #### Scenario: List all story series
 - **WHEN** a client sends `GET /api/stories`
@@ -120,7 +118,6 @@ The server SHALL expose endpoints to list, read, and create numbered `.md` chapt
 ### Requirement: Prompt construction pipeline
 
 The server SHALL construct the LLM messages array with a template-driven `renderSystemPrompt()` pipeline receiving `previous_context` (stripped chapter contents), `user_input` (the raw user message), `isFirstRound`, and `plugin_fragments` (plugin bodies from the prompt-assembly hook, in handler priority order). It SHALL spread `pluginManager.getDynamicVariables({ series, name, storyDir })` and the lore variables produced by `writer/lib/lore.ts` into the Vento template context.
-
 
 #### Scenario: First round prompt construction
 - **WHEN** a chat request is made and no chapters with content exist yet
@@ -203,7 +200,6 @@ The server SHALL register lore CRUD routes as a core route module at `writer/rou
 ### Requirement: LLM API proxy
 
 The server SHALL expose `POST /api/stories/:series/:name/chat` and SHALL build the prompt with the pipeline above and stream it from the endpoint selected by the `llm-api-transport` capability using native `fetch` with `stream: true`. The user message SHALL be written first to the next numbered chapter file wrapped in `<user_message>` tags, content deltas SHALL be appended there in real time, and the completed chapter SHALL be returned in the HTTP response.
-
 
 #### Scenario: Successful streaming chat completion
 
@@ -547,7 +543,6 @@ The writer backend SHALL expose `GET /api/auth/verify` that returns `{ "ok": tru
 
 The server SHALL enforce request rate limits on API routes using fixed-window counters across four tiers: a global limit of 300 requests per minute on all `/api` routes, 30 per minute on `/api/auth/verify`, 30 per minute on `/api/stories/:series/:name/chat`, and 60 per minute on `/api/stories/:series/:name/preview-prompt`. Stricter per-endpoint limits SHALL take precedence over the global limit, and an exceeded limit SHALL return HTTP 429 with a Problem Details JSON body.
 
-
 #### Scenario: Global rate limit enforced
 - **WHEN** a client exceeds 300 requests per minute to `/api` routes
 - **THEN** the server SHALL return HTTP 429 with a Problem Details error
@@ -609,7 +604,6 @@ The server SHALL log security-relevant events including: failed authentication a
 
 The writer backend SHALL initialize the plugin loader at server startup. The loader SHALL scan the built-in `plugins/` directory and an optional external directory named by the `PLUGIN_DIR` environment variable, and for each discovered plugin SHALL read its JSON or YAML manifest, validate its structure, register it in the plugin registry, and call its `init` lifecycle hook. A plugin that fails to load SHALL NOT crash the server.
 
-
 #### Scenario: Built-in plugins loaded at startup
 - **WHEN** the server starts and the `plugins/` directory contains valid plugin manifests
 - **THEN** all valid plugins SHALL be loaded, registered, and initialized before HTTP routes become available
@@ -633,7 +627,6 @@ The writer backend SHALL initialize the plugin loader at server startup. The loa
 ### Requirement: Dynamic template variable collection from plugins
 
 The `PluginManager` SHALL collect dynamic template variables from plugin backend modules that export `getDynamicVariables(context)`, calling each during template rendering with a `DynamicVariableContext` and merging the returned `Record<string, unknown>` into the Vento template context. The context SHALL be derived from data already materialized by `buildPromptFromStory()` in `writer/lib/story.ts` and SHALL be a plain serializable object.
-
 
 #### Scenario: Plugin provides dynamic variables with rich context
 - **WHEN** a plugin backend module exports `getDynamicVariables`
@@ -733,7 +726,6 @@ The `PluginModule` interface in `writer/types.ts` SHALL declare `getDynamicVaria
 
 The writer backend SHALL expose `POST /api/stories/:series/:name/preview-prompt` behind the same `verifyPassphrase` middleware as the other API routes, returning the fully rendered prompt without sending it to the LLM API. The body SHALL accept an optional `message` field (the simulated user message, empty string when absent) and an optional `template` override, falling back to the file at `PROMPT_FILE`. The endpoint SHALL return the assembled `messages: ChatMessage[]` array as JSON.
 
-
 #### Scenario: Preview prompt for a story
 - **WHEN** a client sends `POST /api/stories/:series/:name/preview-prompt` with a valid passphrase
 - **THEN** the server SHALL construct the full prompt using the same pipeline as the chat endpoint (including plugin prompt assembly) and return `{ messages: ChatMessage[], variables: {...} }` in the response body without calling the LLM API
@@ -757,7 +749,6 @@ The writer backend SHALL expose `POST /api/stories/:series/:name/preview-prompt`
 ### Requirement: Plugin API endpoints
 
 The writer backend SHALL expose `GET /api/plugins`, protected by the same `verifyPassphrase` middleware as all other API routes, returning a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `type` (full-stack, prompt-only, frontend-only, or hook-only), `enabled` status, and the verbatim manifest `hooks` declaration array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability, defaulting to `hooks: []` when the manifest omits that field.
-
 
 #### Scenario: List all loaded plugins
 - **WHEN** a client sends `GET /api/plugins` with a valid passphrase
@@ -783,7 +774,6 @@ The writer backend SHALL expose `GET /api/plugins`, protected by the same `verif
 ### Requirement: Per-story LLM config REST endpoints
 
 The server SHALL expose two authenticated routes for managing per-story LLM overrides: `GET /api/:series/:name/config`, returning the story's validated overrides or `{}` when `_config.json` is absent, and `PUT /api/:series/:name/config`, which validates a JSON body against the LLM parameter whitelist and persists it to `playground/<series>/<story>/_config.json`. Both routes SHALL be authenticated, rate limited, and resolved through `safePath()`.
-
 
 #### Scenario: GET returns empty object when file is absent
 
@@ -832,7 +822,6 @@ The server SHALL expose two authenticated routes for managing per-story LLM over
 
 `executeChat()` in `writer/lib/chat-shared.ts` SHALL, on successful completion, append a `TokenUsageRecord` (shape defined in `token-usage-tracking`) to `playground/<series>/<story>/_usage.json` via the helper `appendUsage()` in a new `writer/lib/usage.ts`, provided the captured `tokenUsage` has non-null `prompt`, `completion`, and `total` values. The returned `ChatResult` SHALL gain an optional `usage: TokenUsageRecord | null` field.
 
-
 #### Scenario: Successful generation appends a record and returns it
 - **GIVEN** `executeChat()` runs with upstream usage `{ prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }`
 - **WHEN** generation completes normally
@@ -852,7 +841,6 @@ The server SHALL expose two authenticated routes for managing per-story LLM over
 
 The backend SHALL register `GET /api/stories/:series/:name/usage` via a new `registerUsageRoutes(app, deps)` in `writer/routes/usage.ts`, wired from `writer/app.ts` behind the existing auth and rate-limit middleware. The handler SHALL validate `:series` and `:name` via `safePath()`, read the ledger via `readUsage()`, compute totals via `computeTotals()`, and return `{ records, totals }` as HTTP 200 JSON. An absent or malformed ledger SHALL be treated as empty.
 
-
 #### Scenario: Route is mounted behind auth
 - **WHEN** a client calls `GET /api/stories/<series>/<name>/usage` without a valid `X-Passphrase`
 - **THEN** the server SHALL respond with HTTP 401 via the existing passphrase middleware
@@ -869,7 +857,6 @@ The backend SHALL register `GET /api/stories/:series/:name/usage` via a new `reg
 ### Requirement: LLM defaults exposure endpoint
 
 The server SHALL register an authenticated `GET /api/llm-defaults` route that returns the env-derived `llmDefaults` filtered to exactly the keys allowed in the per-story `_config.json` whitelist. Every whitelisted key SHALL be present and well-typed, and the response SHALL include no other key, so the full `LlmConfig` object and its secrets are never serialized. The endpoint SHALL take no URL parameters and SHALL not consult per-story config.
-
 
 #### Scenario: Authenticated client receives whitelist-shaped defaults
 
@@ -902,7 +889,6 @@ The server SHALL register an authenticated `GET /api/llm-defaults` route that re
 ### Requirement: Continue endpoint resumes generation in place
 
 The server SHALL expose `POST /api/stories/:series/:name/chat/continue` as a sibling of the chat route. The endpoint SHALL invoke `executeContinue()` from `writer/lib/chat-shared.ts`, passing `c.req.raw.signal` as the abort signal. It SHALL append each delta to the existing chapter tail and return the JSON `{ chapter, content, usage }` envelope, where `content` is the full updated chapter taken from `chapterContentAfter` and `chapter` is the extended chapter number.
-
 
 #### Scenario: Successful continue via HTTP
 

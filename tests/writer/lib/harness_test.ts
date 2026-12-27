@@ -9,11 +9,9 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 import { makeTempDir, makeTempDirSync, runScript, test } from "../../_support/harness.ts";
 
 const HARNESS_URL = new URL("../../_support/harness.ts", import.meta.url).href;
-const DENO_CONFIG = fileURLToPath(new URL("../../../deno.json", import.meta.url));
 
 async function withTempDir(fn: (dir: string) => Promise<void>): Promise<void> {
   const dir = await makeTempDir({ prefix: "harness-" });
@@ -25,26 +23,17 @@ async function withTempDir(fn: (dir: string) => Promise<void>): Promise<void> {
 }
 
 /**
- * Keeps the coverage data of a child process out of the parent's report, which
- * could not find the deleted temporary files. Has no effect on Bun.
- */
-const ownCoverage = (dir: string) => ({ DENO_COVERAGE_DIR: join(dir, "coverage") });
-
-/**
- * Runs `body` as a test file of its own, with the current runtime's test
- * runner. `runScript` starts scripts, not test runners, so it is not used here.
+ * Runs `body` as a test file of its own. `runScript` starts scripts, not test
+ * runners, so it is not used here.
  */
 async function runFixture(dir: string, body: string) {
   const file = join(dir, "fixture_test.ts");
   await fs.writeFile(file, `import { test } from ${JSON.stringify(HARNESS_URL)};\n${body}`);
-  const args = "Deno" in globalThis
-    ? ["test", "-A", `--config=${DENO_CONFIG}`, file]
-    : ["test", "--no-env-file", file];
+  const args = ["test", "--no-env-file", file];
   const { status, stdout, stderr } = spawnSync(process.execPath, args, {
     cwd: dir,
     encoding: "utf8",
     timeout: 30_000,
-    env: { ...process.env, ...ownCoverage(dir) },
   });
   return { status, output: stdout + stderr };
 }
@@ -113,10 +102,7 @@ test("an error in the test body is reported along with a failed step", async () 
   });
 });
 
-// Deno rejects unawaited steps by itself, whatever they do.
-test("an unawaited step that fails still fails the test on Bun", {
-  ignore: "Deno" in globalThis,
-}, async () => {
+test("an unawaited step that fails still fails the test", async () => {
   await withTempDir(async (dir) => {
     const { status, output } = await runFixture(
       dir,
@@ -139,7 +125,7 @@ test("every call form registers a test and ignored tests do not run", async () =
       dir,
       `const ran = (name: string) => () => console.log("ran:" + name + ";");
 test("a", ran("name-fn"));
-test("b", { sanitizeOps: false, sanitizeResources: false }, ran("name-options-fn"));
+test("b", { ignore: false }, ran("name-options-fn"));
 test({ name: "c" }, ran("definition-fn"));
 test({ name: "d", fn: ran("definition") });
 test("e", { ignore: true }, ran("ignored-options"));
@@ -184,34 +170,10 @@ process.exit(3);
     const result = await runScript(file, {
       args: ["--first", "second arg"],
       cwd: dir,
-      env: { HARNESS_TEST_VALUE: "passed on", ...ownCoverage(dir) },
+      env: { HARNESS_TEST_VALUE: "passed on" },
     });
     assert.equal(result.code, 3);
     assert.equal(result.stdout.trim(), `passed on ${await fs.realpath(dir)} --first second arg`);
     assert.match(result.stderr, /to stderr/);
-  });
-});
-
-test("runScript limits the script to the permissions in denoFlags", {
-  ignore: !("Deno" in globalThis),
-}, async () => {
-  await withTempDir(async (dir) => {
-    const file = join(dir, "script.ts");
-    await fs.writeFile(
-      file,
-      `import fs from "node:fs";
-fs.readFileSync(import.meta.filename);
-console.log("read");
-fs.writeFileSync("out.txt", "");
-`,
-    );
-    const result = await runScript(file, {
-      cwd: dir,
-      env: ownCoverage(dir),
-      denoFlags: ["--no-prompt", "--allow-read"],
-    });
-    assert.equal(result.code, 1);
-    assert.equal(result.stdout.trim(), "read");
-    assert.match(result.stderr, /--allow-write/);
   });
 });

@@ -19,7 +19,7 @@ import { PIPELINE_FIELDS } from "./hook-pipeline-fields.ts";
 
 /**
  * Build the JSON payload returned by `GET /api/plugin-introspection/hooks`
- * and the `deno task introspect:hooks` CLI. Single-source the response shape
+ * and the `bun run introspect:hooks` CLI. Single-source the response shape
  * so both surfaces stay structurally identical.
  */
 export function buildIntrospectionDump(

@@ -83,8 +83,6 @@ function buildApp(tmpDir: string): Hono {
 
 test({
   name: "branch routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "branch-test-" });
     process.env.PASSPHRASE = "test-pass";

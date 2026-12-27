@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 //
-// Test harness that runs the same backend test files on Deno and on Bun.
-// Deno's own runner is used as is; on Bun, nested steps are emulated.
+// Test harness for the backend: Bun's test runner plus nested steps, helpers
+// for temporary directories, and child processes.
 
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -9,7 +9,7 @@ import { mkdtempSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { sep } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { test as bunTest } from "bun:test";
 
 export interface TestContext {
   readonly name: string;
@@ -19,13 +19,10 @@ export interface TestContext {
 
 export type TestFn = (t: TestContext) => void | Promise<void>;
 
-/** The sanitizer options only have an effect on Deno. */
 export interface TestDefinition {
   readonly name: string;
   readonly fn: TestFn;
   readonly ignore?: boolean;
-  readonly sanitizeOps?: boolean;
-  readonly sanitizeResources?: boolean;
 }
 
 interface TestFunction {
@@ -35,17 +32,7 @@ interface TestFunction {
   (definition: TestDefinition): void;
 }
 
-interface BunTestFunction {
-  (name: string, fn: () => Promise<void>, timeoutMs: number): void;
-  skip(name: string, fn: () => Promise<void>, timeoutMs: number): void;
-}
-
-// Only the part used here, so this file also compiles without Deno's types.
-declare const Deno: { readonly test: TestFunction };
-
-const onDeno = typeof Deno !== "undefined";
 const TIMEOUT_MS = 60_000;
-const DENO_CONFIG = fileURLToPath(new URL("../../deno.json", import.meta.url));
 
 interface StepFailure {
   readonly path: string;
@@ -54,9 +41,8 @@ interface StepFailure {
 
 /**
  * Runs `fn` with a context whose steps are queued, so an unawaited step still
- * runs in order and still counts. Deno stays the stricter runner: it rejects
- * unawaited steps, and steps started on an outer context from inside a step.
- * Awaiting such an outer step here waits for itself until the test times out.
+ * runs in order and still counts. Do not start a step on an outer context from
+ * inside a step: awaiting it waits for itself until the test times out.
  */
 async function runBody(path: string, name: string, fn: TestFn, failures: StepFailure[]) {
   let queue: Promise<unknown> = Promise.resolve();
@@ -101,30 +87,20 @@ async function runTest(name: string, fn: TestFn) {
   }
 }
 
-async function loadBunTest(): Promise<TestFunction> {
-  // Built at run time so Deno never tries to resolve the specifier.
-  const specifier = ["bun", "test"].join(":");
-  const bunTest: BunTestFunction = (await import(specifier)).test;
-
-  return (
-    first: string | Partial<TestDefinition>,
-    second?: Partial<TestDefinition> | TestFn,
-    third?: TestFn,
-  ) => {
-    const definition = {
-      ...(typeof first === "string" ? { name: first } : first),
-      ...(typeof second === "function" ? { fn: second } : second),
-      ...(third && { fn: third }),
-    } as TestDefinition;
-    const { name, fn, ignore } = definition;
-    const register = ignore ? bunTest.skip : bunTest;
-    register(name, () => runTest(name, fn), TIMEOUT_MS);
-  };
-}
-
-// On Deno this is `Deno.test` itself, not a wrapper: a wrapper would make Deno
-// report every test at the wrapper's line instead of the caller's.
-export const test: TestFunction = onDeno ? Deno.test : await loadBunTest();
+export const test: TestFunction = (
+  first: string | Partial<TestDefinition>,
+  second?: Partial<TestDefinition> | TestFn,
+  third?: TestFn,
+) => {
+  const definition = {
+    ...(typeof first === "string" ? { name: first } : first),
+    ...(typeof second === "function" ? { fn: second } : second),
+    ...(third && { fn: third }),
+  } as TestDefinition;
+  const { name, fn, ignore } = definition;
+  const register = ignore ? bunTest.skip : bunTest;
+  register(name, () => runTest(name, fn), TIMEOUT_MS);
+};
 
 // Not `join()`: it would drop the separator for an empty prefix.
 const tempPrefix = (prefix = "test-") => `${tmpdir()}${sep}${prefix}`;
@@ -145,10 +121,8 @@ export interface ScriptResult {
 }
 
 /**
- * Runs a script with the current runtime. `env` is added to the inherited
- * environment. The script may be outside the repository and still import from it.
- * `denoFlags` replaces `-A` on Deno, to check the permissions of a task. It must
- * contain an `--allow-*` flag: without one, Deno's `spawn` adds `-A` by itself.
+ * Runs a script with Bun. `env` is added to the inherited environment. The
+ * script may be outside the repository and still import from it.
  */
 export function runScript(
   file: string,
@@ -156,13 +130,11 @@ export function runScript(
     args?: string[];
     cwd?: string;
     env?: Record<string, string>;
-    denoFlags?: string[];
   } = {},
 ): Promise<ScriptResult> {
-  const { args = [], denoFlags = ["-A"] } = options;
-  const runtimeArgs = onDeno ? ["run", ...denoFlags, `--config=${DENO_CONFIG}`] : ["--no-env-file"];
+  const { args = [] } = options;
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [...runtimeArgs, file, ...args], {
+    const child = spawn(process.execPath, ["--no-env-file", file, ...args], {
       cwd: options.cwd,
       env: { ...process.env, ...options.env },
       stdio: ["ignore", "pipe", "pipe"],

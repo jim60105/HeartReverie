@@ -65,18 +65,6 @@ A `writer/types.ts` file SHALL contain all shared interfaces and types used acro
 - **WHEN** a plugin.json file is loaded and typed as `PluginManifest`
 - **THEN** all declared properties (`name`, `version`, `description`, `type`, `tags`, `backendModule`, `frontendModule`, `promptStripTags`, `displayStripTags`, `promptFragments`, `parameters`) SHALL be accessible with their correct types
 
-### Requirement: Import path convention
-
-All internal imports within the `writer/` directory SHALL use `.ts` file extensions in their import specifiers. Bare specifiers without extensions SHALL NOT be used for local module imports.
-
-#### Scenario: Internal imports use .ts extension
-- **WHEN** a TypeScript file under `writer/` imports another local module
-- **THEN** the import path SHALL end with `.ts` (e.g., `import { safePath } from "./lib/utils.ts"`)
-
-#### Scenario: Deno resolves .ts imports
-- **WHEN** the Deno runtime loads a module with a `.ts` import specifier
-- **THEN** the module SHALL resolve and load without errors
-
 ### Requirement: readTemplate signature and import convention preserved across the move
 
 The moved `readTemplate` function in `writer/lib/prompt-file.ts` SHALL retain its exact signature `(config: { PROMPT_FILE: string; ROOT_DIR: string }) => Promise<{ content: string; source: "custom" | "default" }>`, including its explicit return type annotation and JSDoc. The new module SHALL use the project's internal import convention (`.ts`-suffixed local import specifiers) for its `node:path` `join` dependency, and SHALL carry the AGPL-3.0-or-later header required of every source file.
@@ -138,3 +126,15 @@ All exported functions SHALL have explicit return type annotations. Functions SH
 #### Scenario: Type check validates return types
 - **WHEN** `bun run typecheck` is run on the writer backend
 - **THEN** it SHALL verify that all exported functions have return types consistent with their implementations
+
+### Requirement: Relative import specifiers
+
+All internal imports within the `writer/` directory SHALL use `.ts` file extensions in their import specifiers. Bare specifiers without extensions SHALL NOT be used for local module imports.
+
+#### Scenario: Internal imports use .ts extension
+- **WHEN** a TypeScript file under `writer/` imports another local module
+- **THEN** the import path SHALL end with `.ts` (e.g., `import { safePath } from "./lib/utils.ts"`)
+
+#### Scenario: Bun resolves .ts imports
+- **WHEN** the Bun runtime loads a module with a `.ts` import specifier
+- **THEN** the module SHALL resolve and load without errors

@@ -624,7 +624,7 @@ export interface UseLoreApiReturn {
 
 /**
  * Reasoning-effort tuple — kept in sync with the backend tuple in
- * `writer/types.ts`. The two toolchains (Deno vs Vite) cannot share a literal
+ * `writer/types.ts`. The two toolchains (Bun and Vite) cannot share a literal
  * import directly; the parity test in `__tests__/reasoning-effort-parity.test.ts`
  * locks the two declarations against drift.
  */

@@ -23,18 +23,14 @@ export function errorCode(err: unknown): string | undefined {
     : undefined;
 }
 
-/**
- * Whether a filesystem call failed because the path does not exist. The name
- * check covers the error classes of the native Deno filesystem API, which
- * external plugins may still use.
- */
+/** Whether a filesystem call failed because the path does not exist. */
 export function isNotFound(err: unknown): boolean {
-  return errorCode(err) === "ENOENT" || (err instanceof Error && err.name === "NotFound");
+  return errorCode(err) === "ENOENT";
 }
 
 /** Whether a filesystem call failed because the path already exists. */
 export function isAlreadyExists(err: unknown): boolean {
-  return errorCode(err) === "EEXIST" || (err instanceof Error && err.name === "AlreadyExists");
+  return errorCode(err) === "EEXIST";
 }
 
 export function problemJson(

@@ -134,8 +134,6 @@ function makePromptResult(
 
 test({
   name: "executeContinue / streamLlmAndPersist – continue mode",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const previousKey = process.env.LLM_API_KEY;
     process.env.LLM_API_KEY = "test-key";

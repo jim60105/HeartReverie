@@ -4,7 +4,7 @@
 
 ### Requirement: Server initialization
 
-The writer backend SHALL be a Bun application using the Hono framework with ESM modules. It SHALL serve `reader/` (or `reader-dist/` for built output) as static files at `/` via `serveStatic()`, and SHALL listen on plain HTTP through the runtime adapter. The port SHALL come from `PORT` in the process environment, defaulting to `8080`. An SPA fallback SHALL serve `index.html` for any GET request not matched by API routes, plugin routes, asset routes, the legacy `/js/` route, or existing static files.
+The writer backend SHALL be a Bun application using the Hono framework with ESM modules. It SHALL serve `reader/` (or `reader-dist/` for built output) at `/` via `serveStatic()`, and SHALL listen on plain HTTP on the port from the `PORT` environment variable, defaulting to `8080`. An SPA fallback SHALL serve `index.html` for any GET request not matched by API, plugin or asset routes, the legacy `/js/` route, or existing static files.
 
 #### Scenario: Server starts and serves static frontend
 - **WHEN** the server process is started via `bun run start`

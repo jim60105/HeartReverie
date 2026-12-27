@@ -93,8 +93,6 @@ function passageBody(
 
 test({
   name: "lore routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "lore-test-" });
     process.env.PASSPHRASE = "test-pass";

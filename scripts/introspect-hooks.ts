@@ -15,7 +15,7 @@
 
 // Hook introspection CLI: boots a minimal PluginManager (no HTTP server,
 // no LLM I/O), dumps the introspection payload to stdout as JSON, then exits.
-// Intended for CI usage (`deno task introspect:hooks`).
+// Intended for CI usage (`bun run introspect:hooks`).
 
 import "../writer/runtime/load-env.ts";
 

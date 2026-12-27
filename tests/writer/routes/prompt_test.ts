@@ -53,8 +53,6 @@ async function makeRequest(
 
 test({
   name: "prompt routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "prompt-test-" });
     process.env.PASSPHRASE = "test-pass";

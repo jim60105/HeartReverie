@@ -223,8 +223,6 @@ const baseReq = {
 
 test({
   name: "plugin-action insert-into-chapter",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     // ----- Combo rejections (400, no FS touch) -----
 

@@ -32,17 +32,6 @@ Each test case SHALL be independent and not rely on shared mutable state or exec
 - **WHEN** tests are executed in a different order
 - **THEN** all tests still pass without side effects from other tests
 
-### Requirement: Test task catalog SHALL include coverage-specific commands
-The root `deno.json` task catalog SHALL define separate coverage commands for backend and frontend test suites, plus an aggregate coverage check command that contributors can run without custom shell scripting.
-
-#### Scenario: Coverage commands are discoverable in deno task list
-- **WHEN** contributors inspect `deno.json` tasks
-- **THEN** they SHALL find named coverage commands for backend, frontend, and aggregate checks
-
-#### Scenario: Aggregate command executes both layers
-- **WHEN** contributors run the aggregate coverage command
-- **THEN** it SHALL execute backend and frontend coverage commands in a deterministic sequence
-
 ### Requirement: Coverage command outputs SHALL support CI reuse
 Coverage task outputs SHALL use stable file paths and machine-readable formats so CI can reuse the same artifacts without duplicating logic, including a canonical merged `coverage.lcov` report at the repository root.
 
@@ -68,3 +57,14 @@ The backend test harness SHALL provide a helper that runs a script in a child pr
 #### Scenario: Script helper reports the child result
 - **WHEN** a test runs a script that exits with a non-zero code
 - **THEN** the helper returns that code with the captured standard output and standard error
+
+### Requirement: Package scripts SHALL include coverage-specific commands
+The root `package.json` script catalog SHALL define separate coverage commands for backend and frontend test suites, plus an aggregate coverage check command that contributors can run without custom shell scripting.
+
+#### Scenario: Coverage commands are discoverable in the script list
+- **WHEN** contributors inspect the `package.json` scripts
+- **THEN** they SHALL find named coverage commands for backend, frontend, and aggregate checks
+
+#### Scenario: Aggregate command executes both layers
+- **WHEN** contributors run the aggregate coverage command
+- **THEN** it SHALL execute backend and frontend coverage commands in a deterministic sequence

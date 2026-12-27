@@ -158,8 +158,6 @@ async function makeStoryDir(prefix: string): Promise<string> {
 
 test({
   name: "llm-transport – chat-shared integration",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.LLM_API_KEY = "test-key";
 

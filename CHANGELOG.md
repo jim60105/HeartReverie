@@ -10,7 +10,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - **`.env` values are taken literally.** When the server loads `.env` from its working directory, it no longer expands `$VAR` or `${VAR}` in unquoted values, so a passphrase or key that contains `$` now works without quoting. If your file relied on expansion, write the full value. In double-quoted values `\n` is still a line break, but `\t` and `\r` are no longer converted; `\"` keeps its backslash, so use single quotes around a value that contains a double quote. A multi-line value keeps a line break next to its quotes. Backticks around a value now act as quotes. Variables passed with `--env-file`, Helm or an orchestrator are not affected.
-- **External plugins see less of the engine's Deno setup.** `@std/crypto` and `@std/dotenv` can no longer be imported by bare name. The engine stopped using both packages and dropped them from its import map. Use `node:crypto` instead, or import the package with a full `jsr:` specifier. In plugin routes, `c.env` now holds only `remoteAddr.hostname`; the port, the transport and `completed` are gone.
+- **BREAKING: the engine runs on Bun instead of Deno.** The container image now contains Bun 1.4.4. Stories, prompts, settings, environment variables, the HTTP and WebSocket APIs and the plugin manifest stay the same. If you use the plugin image, update it together with the core image, because older plugins do not load on the new engine. To go back, deploy the previous tags of both images; your data needs no conversion.
+- **BREAKING: development uses `bun install` and `bun run <script>`.** They replace `deno task <task>`, and `scripts/serve.sh` and `scripts/podman-build-run.sh` need Bun. Deno is still needed for the formatter and the linter, which `bun run fmt` and `bun run lint` call.
+- **BREAKING: backend plugins can no longer use the `Deno` global.** A plugin that calls it while it loads is skipped with an error in the log; the other plugins still load. A plugin that calls it only in a hook or a route loads and then fails when that code runs, so a clean start is no proof that it works. Use the `node:` modules instead:
+
+  | Before | Now |
+  | --- | --- |
+  | `Deno.readTextFile(path)` | `fs.readFile(path, "utf8")` from `node:fs/promises` |
+  | `Deno.readTextFileSync(path)` | `readFileSync(path, "utf8")` from `node:fs` |
+  | `Deno.readFile(path)` | `fs.readFile(path)` |
+  | `Deno.writeTextFile(path, text)`, `Deno.writeFile(path, bytes)` | `fs.writeFile(path, data)`; `{ append: true }` becomes `{ flag: "a" }` |
+  | `Deno.open(path, { read: true })` | `fs.open(path, "r")` |
+  | `Deno.mkdir(path, options)` | `fs.mkdir(path, options)` |
+  | `Deno.readDir(path)` | `await fs.readdir(path, { withFileTypes: true })`; `entry.isFile` and `entry.isDirectory` become methods |
+  | `Deno.stat(path)` | `fs.stat(path)`; `isFile` and `isDirectory` become methods |
+  | `Deno.rename(from, to)` | `fs.rename(from, to)` |
+  | `Deno.remove(path, options)` | `fs.rm(path, options)`, or `fs.rmdir(path)` for an empty directory |
+  | `err instanceof Deno.errors.NotFound` | `err.code === "ENOENT"` |
+  | `Deno.env.get(name)` | `process.env[name]` |
+  | `Deno.cwd()` | `process.cwd()` |
+  | `Deno.resolveDns(host, "A")` | `dns.resolve4(host)` from `node:dns/promises` |
+
+- **BREAKING: the engine no longer provides or downloads packages for backend plugins.** A plugin that imports packages needs its own `package.json` and has to be installed with `bun install` in its directory, or in a directory above it. `jsr:` and `npm:` specifiers still work, but only for installed packages, and the version in the specifier is ignored; if the plugin has no copy, the engine's own one is used when it has the package. Bare names such as `@std/path` or `@std/yaml` are no longer mapped by the engine and only resolve from the plugin's location. `@std/path`, `@std/crypto` and `@std/dotenv` are not part of the engine at all; `node:path` and `node:crypto` cover most uses.
+- **Plugin routes see less in `c.env`.** For the peer address it holds only `remoteAddr.hostname`; the port, the transport and `completed` are gone.
 
 ## [0.14.0] - 2026-11-29
 

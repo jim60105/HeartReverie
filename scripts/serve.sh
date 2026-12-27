@@ -30,8 +30,8 @@
 
 set -euo pipefail
 # umask 0002 is load-bearing: matches the container's `sh -c` CMD shim so
-# that directories created at runtime via Deno.mkdir({ mode: 0o775 }) are
-# group-writable (Deno honours the inherited process umask on mkdir).
+# that directories created at runtime via mkdir({ mode: 0o775 }) are
+# group-writable (mkdir honours the inherited process umask).
 umask 0002
 
 readonly PROJECT_DIR="$HOME/repos/HeartReverie"
@@ -56,11 +56,19 @@ echo "   Press Ctrl+C to stop"
 
 cd "$PROJECT_DIR"
 
-if ! command -v deno >/dev/null 2>&1; then
-    echo "❌ deno is required but was not found in PATH" >&2
+if ! command -v bun >/dev/null 2>&1; then
+    echo "❌ bun is required but was not found in PATH" >&2
     exit 1
 fi
 
-exec deno run \
-    --allow-net --allow-read --allow-write --allow-env --allow-run \
-    writer/server.ts
+if [[ ! -d node_modules ]]; then
+    echo "❌ Packages are not installed: run \"bun install\" first (in ${PROJECT_DIR})" >&2
+    exit 1
+fi
+
+# The server still starts without them, but plugins that need them do not load.
+if [[ -f "${PLUGINS_DIR}/package.json" && ! -d "${PLUGINS_DIR}/node_modules" ]]; then
+    echo "⚠️  Plugin packages are not installed: run \"bun install\" in ${PLUGINS_DIR}" >&2
+fi
+
+exec bun --no-install --no-env-file writer/server.ts

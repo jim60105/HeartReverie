@@ -13,9 +13,8 @@ import { makeTempDir, runScript, test } from "../../tests/_support/harness.ts";
 
 const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "coverage.ts");
 
-/** Run the script with the permission flags its `deno.json` task uses. */
-function run(flags: string[], ...args: string[]) {
-  return runScript(scriptPath, { args, denoFlags: ["--no-prompt", ...flags] });
+function run(...args: string[]) {
+  return runScript(scriptPath, { args });
 }
 
 test("coverage CLI merges reports, prints the total and applies the threshold", async () => {
@@ -26,29 +25,22 @@ test("coverage CLI merges reports, prints the total and applies the threshold", 
     const merged = join(tmp, "merged.lcov");
     await fs.writeFile(backend, "SF:a.ts\nDA:1,1\nDA:2,1\nend_of_record"); // no final newline
     await fs.writeFile(frontend, "SF:b.ts\nDA:1,3\nDA:2,0\nend_of_record\n");
-    const read = ["--allow-read"];
 
-    const merge = await run(
-      ["--allow-read", "--allow-write"],
-      "merge",
-      backend,
-      frontend,
-      merged,
-    );
+    const merge = await run("merge", backend, frontend, merged);
     assertEquals(merge.code, 0, merge.stderr);
     assertEquals(
       await fs.readFile(merged, "utf8"),
       "SF:a.ts\nDA:1,1\nDA:2,1\nend_of_record\nSF:b.ts\nDA:1,3\nDA:2,0\nend_of_record\n",
     );
 
-    const summary = await run(read, "summary", merged);
+    const summary = await run("summary", merged);
     assertEquals(summary.code, 0, summary.stderr);
     assertStringIncludes(summary.stdout, "75.00%");
 
-    assertEquals((await run(read, "gate", merged, "74")).code, 0);
-    assertEquals((await run(read, "gate", merged, "75")).code, 1);
-    assertEquals((await run(read, "gate", merged, "high")).code, 2);
-    assertEquals((await run(read)).code, 2);
+    assertEquals((await run("gate", merged, "74")).code, 0);
+    assertEquals((await run("gate", merged, "75")).code, 1);
+    assertEquals((await run("gate", merged, "high")).code, 2);
+    assertEquals((await run()).code, 2);
   } finally {
     await fs.rm(tmp, { recursive: true });
   }

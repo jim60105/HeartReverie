@@ -81,8 +81,6 @@ function makeWsApp(tmpDir: string) {
 
 test({
   name: "ws routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "ws-test-" });
     process.env.PASSPHRASE = "test-pass";
@@ -635,7 +633,7 @@ test({
         await authenticate(ws);
         ws.close();
         const closeEvt = await waitForClose(ws);
-        // 1000 = normal closure, 1005 = no status received (Deno WebSocket impl detail)
+        // 1000 = normal closure, 1005 = no status received (depends on the WebSocket implementation)
         assertEquals([1000, 1005].includes(closeEvt.code), true);
       });
 
@@ -686,8 +684,6 @@ test({
 
 test({
   name: "ws auth-deadline (Finding 3)",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     const tmpDir = await makeTempDir({ prefix: "ws-deadline-" });
     process.env.PASSPHRASE = "test-pass";
@@ -717,8 +713,6 @@ test({
 
 test({
   name: "ws concurrent-connection cap (Finding 3)",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     const tmpDir = await makeTempDir({ prefix: "ws-cap-" });
     process.env.PASSPHRASE = "test-pass";
@@ -770,8 +764,6 @@ test({
 
 test({
   name: "ws live-count released on abnormal pre-auth closes (Finding 3)",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     const tmpDir = await makeTempDir({ prefix: "ws-leak-" });
     process.env.PASSPHRASE = "test-pass";

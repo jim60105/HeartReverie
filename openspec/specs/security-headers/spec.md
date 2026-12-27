@@ -21,11 +21,11 @@ The system SHALL include a Content-Security-Policy meta tag that restricts `scri
 - **AND** any runtime dependency still served from a CDN (e.g. DOMPurify or marked, if not bundled) SHALL load only because its origin is listed in `script-src` and `connect-src`, which also covers the origins needed for source maps and resource fetches
 
 #### Scenario: Development mode CSP allows Vite HMR
-- **WHEN** the application is running in development mode via `deno task dev:reader` (Vite dev server)
+- **WHEN** the application is running in development mode via `bun run dev:reader` (Vite dev server)
 - **THEN** the CSP in the development `index.html` (`reader-src/index.html`) SHALL allow scripts from the Vite dev server origin and SHALL allow websocket connections (`ws:` / `wss:`) in `connect-src` for Hot Module Replacement. This MAY be implemented by having a different `<meta>` CSP tag in the development `reader-src/index.html` versus the production build output. The production `reader-dist/index.html` SHALL NOT include these relaxed dev-mode directives.
 
 #### Scenario: Production CSP does not include dev-mode relaxations
-- **WHEN** the production `reader-dist/index.html` CSP meta tag is inspected after `deno task build:reader`
+- **WHEN** the production `reader-dist/index.html` CSP meta tag is inspected after `bun run build:reader`
 - **THEN** the `script-src` SHALL NOT include the Vite dev server origin and `connect-src` SHALL NOT include `ws:` or `wss:` directives — only the strict `'self'` policy SHALL apply
 
 #### Scenario: CSP blocks unpinned external scripts

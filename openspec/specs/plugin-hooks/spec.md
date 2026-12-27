@@ -822,7 +822,7 @@ The assembled `PostResponsePayload` SHALL be deep-frozen via `deepFreeze(payload
 
 - **GIVEN** a dispatched `post-response` payload whose `usage` is a non-null `TokenUsageRecord` (or `null`)
 - **WHEN** a handler executes `context.usage = null` (or `context.usage = { ...someOtherRecord }`)
-- **THEN** `Object.isFrozen(payload) === true` and the assignment SHALL throw `TypeError` under strict mode, because the payload is frozen and Deno ESM modules are strict by default
+- **THEN** `Object.isFrozen(payload) === true` and the assignment SHALL throw `TypeError` under strict mode, because the payload is frozen and ESM modules are strict by default
 
 #### Scenario: Reassigning any other top-level slot throws
 

@@ -99,8 +99,6 @@ function captureUpstreamFetch(): {
 
 test({
   name: "chat-shared: per-story _config.json overrides reach upstream fetch body",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.LLM_API_KEY = "k";
 

@@ -43,8 +43,6 @@ const VENTO_ERROR = {
 
 test({
   name: "ws chat:error carries structured ventoError for a template error",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "ws-vento-err-" });
     process.env.PASSPHRASE = "test-pass";

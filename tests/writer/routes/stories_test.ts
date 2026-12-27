@@ -53,8 +53,6 @@ async function makeRequest(
 
 test({
   name: "stories routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "stories-test-" });
     process.env.PASSPHRASE = "test-pass";

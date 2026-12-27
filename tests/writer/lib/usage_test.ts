@@ -46,8 +46,6 @@ function makeRecord(
 
 test({
   name: "usage lib",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     await t.step("readUsage returns [] when file is absent", async () => {
       const dir = await makeTempDir({ prefix: "usage-missing-" });

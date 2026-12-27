@@ -34,8 +34,6 @@ function makeReq(app: Hono, ip = "127.0.0.1") {
 
 test({
   name: "rateLimiter",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     await t.step("requests within limit succeed", async () => {
       const app = createRateLimitApp({ windowMs: 60_000, limit: 3 });

@@ -8,10 +8,10 @@ Root serve script that starts the unified writer backend serving both the fronte
 
 ### Requirement: Server initialization
 
-The writer backend SHALL be a Deno application using the Hono framework with ESM modules. It SHALL serve `reader/` (or `reader-dist/` for built output) as static files at `/` via `serveStatic()`, and SHALL listen on plain HTTP via `Deno.serve()`. The port SHALL come from `PORT` via `Deno.env.get()`, defaulting to `8080`. An SPA fallback SHALL serve `index.html` for any GET request not matched by API routes, plugin routes, asset routes, the legacy `/js/` route, or existing static files.
+The writer backend SHALL be a Bun application using the Hono framework with ESM modules. It SHALL serve `reader/` (or `reader-dist/` for built output) at `/` via `serveStatic()`, and SHALL listen on plain HTTP on the port from the `PORT` environment variable, defaulting to `8080`. An SPA fallback SHALL serve `index.html` for any GET request not matched by API, plugin or asset routes, the legacy `/js/` route, or existing static files.
 
 #### Scenario: Server starts and serves static frontend
-- **WHEN** the server process is started via `deno run`
+- **WHEN** the server process is started via `bun run start`
 - **THEN** the server SHALL listen on plain HTTP with no `cert`/`key` options and serve files from the reader directory at the root path `/`
 - **AND** static files SHALL be served `via Hono's` `serveStatic()` middleware
 
@@ -47,15 +47,15 @@ The writer backend SHALL be a Deno application using the Hono framework with ESM
 
 ### Requirement: Process management
 
-The `scripts/serve.sh` script SHALL start the writer backend via `deno run` with explicit permission flags (`--allow-net`, `--allow-read`, `--allow-write`, `--allow-env`, `--allow-run`). The script SHALL check for the `deno` command instead of `node`. No `node_modules` directory or `package.json` SHALL be required. The script SHALL NOT generate TLS certificates and SHALL NOT delegate to any `entrypoint.sh`.
+The `scripts/serve.sh` script SHALL start the writer backend with Bun. It SHALL exit non-zero with an instruction when the `bun` command or the installed packages are missing. The script SHALL NOT generate TLS certificates and SHALL NOT delegate to any `entrypoint.sh`.
 
 #### Scenario: Start the unified server
 - **WHEN** `scripts/serve.sh` is executed
-- **THEN** the script SHALL invoke `deno run` directly with appropriate permission flags, and the server SHALL serve both the static frontend at `/` and the API at `/api/`
+- **THEN** the script SHALL `exec` Bun on `writer/server.ts`, and the server SHALL serve both the static frontend at `/` and the API at `/api/`
 
 #### Scenario: Server shutdown
 - **WHEN** the `scripts/serve.sh` process is terminated (e.g., Ctrl+C)
-- **THEN** the Deno process SHALL be cleanly stopped
+- **THEN** the Bun process SHALL be cleanly stopped
 
 #### Scenario: No cert generation
 

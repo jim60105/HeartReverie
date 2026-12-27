@@ -268,8 +268,6 @@ async function callRoute(
 
 test({
   name: "plugin-action replace-last-chapter",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     // ----- Tri-state validator: contradictory combinations -----
 

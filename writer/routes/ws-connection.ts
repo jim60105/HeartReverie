@@ -187,7 +187,7 @@ export class WsConnection {
       }
       // Cap the pre-auth payload BEFORE JSON.parse — bodyLimit does not cover
       // WebSocket payloads. Measure the byte length of the payload delivered to
-      // the handler (the Deno adapter reassembles fragments at the message level).
+      // the handler (the runtime reassembles fragments into whole messages).
       const byteLen = new TextEncoder().encode(evt.data).length;
       if (byteLen > PRE_AUTH_PAYLOAD_CAP_BYTES) {
         authLog.warn("WebSocket pre-auth payload exceeds cap", {

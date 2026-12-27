@@ -8,7 +8,7 @@
     "start": "bun --no-install --no-env-file writer/server.ts",
     "typecheck": "tsc -p tsconfig.json",
     "dev:reader": "cd reader-src && bun --bun x --no-install vite",
-    "build:reader": "cd reader-src && bun x --no-install vue-tsc --noEmit && bun --bun x --no-install vite build --outDir ../reader-dist",
+    "build:reader": "cd reader-src && bun --no-install ../scripts/vue-tsc.ts --noEmit && bun --bun x --no-install vite build --outDir ../reader-dist",
     "test": "bun run test:backend && bun run test:frontend",
     "test:backend": "bun test --no-env-file --isolate ./tests/writer ./tests/plugins ./tests/themes ./scripts/__tests__",
     "test:backend:coverage": "bun test --no-env-file --isolate --coverage --coverage-reporter=lcov --coverage-dir=coverage/backend ./tests/writer ./tests/plugins ./tests/themes ./scripts/__tests__",

@@ -127,8 +127,6 @@ async function runChat(tmpDir: string, opts: RunOptions) {
 
 test({
   name: "response-stream hook – chat-shared",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.LLM_API_KEY = "test-key";
 
