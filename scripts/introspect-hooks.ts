@@ -17,9 +17,9 @@
 // no LLM I/O), dumps the introspection payload to stdout as JSON, then exits.
 // Intended for CI usage (`deno task introspect:hooks`).
 
-import process from "node:process";
-import "@std/dotenv/load";
+import "../writer/runtime/load-env.ts";
 
+import process from "node:process";
 import * as config from "../writer/lib/config.ts";
 import { closeLogger, initLogger } from "../writer/lib/logger.ts";
 import { HookDispatcher } from "../writer/lib/hooks.ts";

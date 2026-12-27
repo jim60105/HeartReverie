@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 // Load .env from project root; silently skip if missing
-import "@std/dotenv/load";
+import "./runtime/load-env.ts";
 
 import process from "node:process";
 import * as config from "./lib/config.ts";

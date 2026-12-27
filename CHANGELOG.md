@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **`.env` values are taken literally.** When the server loads `.env` from its working directory, it no longer expands `$VAR` or `${VAR}` in unquoted values, so a passphrase or key that contains `$` now works without quoting. If your file relied on expansion, write the full value. In double-quoted values only `\n` is still an escape sequence; `\t`, `\r` and `\"` are kept as written, so use single quotes around a value that contains a double quote. Values in backticks lose the backticks. Variables passed with `--env-file`, Helm or an orchestrator are not affected.
+- **External plugins cannot import `@std/crypto` or `@std/dotenv` by bare name any more.** The engine stopped using both packages and dropped them from its import map. Use `node:crypto` instead, or import the package with a full `jsr:` specifier.
+
 ## [0.14.0] - 2026-11-29
 
 ### Changed
