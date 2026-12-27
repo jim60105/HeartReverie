@@ -13,8 +13,18 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert as assertTrue, assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, makeTempDirSync, test } from "../../_support/harness.ts";
+import {
+  authenticate,
+  openWs,
+  readMessage,
+  readUntilType,
+  waitForClose,
+} from "../../_support/ws-client.ts";
 import { createApp } from "../../../writer/app.ts";
 import { serveHttp } from "../../../writer/runtime/http.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
@@ -23,106 +33,6 @@ import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { createTemplateEngine } from "../../../writer/lib/template.ts";
 import { createStoryEngine } from "../../../writer/lib/story.ts";
 import type { AppConfig, AppDeps } from "../../../writer/types.ts";
-
-/**
- * Per-socket persistent message buffer.
- *
- * A naive one-shot `addEventListener("message")` per read drops any message
- * that the server dispatches in the gap between two consecutive reads (e.g.
- * `plugin-action:delta` immediately followed by `plugin-action:done`). That
- * race surfaces as a spurious "Timeout waiting for message" under load (it is
- * the CI flake this harness fixes). Instead we attach a single permanent
- * listener at open time that enqueues every inbound message, and `readMessage`
- * drains that queue — so no message is ever lost between reads.
- */
-interface WsQueue {
-  messages: Record<string, unknown>[];
-  waiter: ((msg: Record<string, unknown>) => void) | null;
-}
-
-const wsQueues = new WeakMap<WebSocket, WsQueue>();
-
-function attachQueue(ws: WebSocket): void {
-  const queue: WsQueue = { messages: [], waiter: null };
-  wsQueues.set(ws, queue);
-  ws.addEventListener("message", (e: MessageEvent) => {
-    const parsed = JSON.parse(e.data as string) as Record<string, unknown>;
-    if (queue.waiter) {
-      const resolve = queue.waiter;
-      queue.waiter = null;
-      resolve(parsed);
-    } else {
-      queue.messages.push(parsed);
-    }
-  });
-}
-
-function readMessage(
-  ws: WebSocket,
-  timeoutMs = 2000,
-): Promise<Record<string, unknown>> {
-  const queue = wsQueues.get(ws);
-  if (!queue) {
-    return Promise.reject(
-      new Error("WebSocket queue not attached (use openWs)"),
-    );
-  }
-  const buffered = queue.messages.shift();
-  if (buffered) return Promise.resolve(buffered);
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      queue.waiter = null;
-      reject(new Error("Timeout waiting for message"));
-    }, timeoutMs);
-    queue.waiter = (msg) => {
-      clearTimeout(timer);
-      resolve(msg);
-    };
-  });
-}
-
-async function readUntilType(
-  ws: WebSocket,
-  expectedType: string,
-  attempts = 8,
-  timeoutMs = 3000,
-): Promise<Record<string, unknown>> {
-  for (let i = 0; i < attempts; i++) {
-    const msg = await readMessage(ws, timeoutMs);
-    if (msg.type === expectedType) return msg;
-  }
-  throw new Error(`Did not receive ${expectedType}`);
-}
-
-function waitForClose(ws: WebSocket, timeoutMs = 2000): Promise<CloseEvent> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error("Timeout waiting for close")),
-      timeoutMs,
-    );
-    const handler = (e: CloseEvent) => {
-      clearTimeout(timer);
-      ws.removeEventListener("close", handler);
-      resolve(e);
-    };
-    ws.addEventListener("close", handler);
-  });
-}
-
-function openWs(port: number): Promise<WebSocket> {
-  const ws = new WebSocket(`ws://localhost:${port}/api/ws`);
-  attachQueue(ws);
-  return new Promise((resolve, reject) => {
-    ws.onopen = () => resolve(ws);
-    ws.onerror = (e) => reject(e);
-  });
-}
-
-async function authenticate(ws: WebSocket): Promise<void> {
-  ws.send(JSON.stringify({ type: "auth", passphrase: "test-pass" }));
-  const msg = await readMessage(ws);
-  assertEquals(msg.type, "auth:ok");
-}
 
 const originalFetch = globalThis.fetch;
 
@@ -170,43 +80,43 @@ function mockLLMHangThenAbort(): void {
   };
 }
 
-Deno.test({
+test({
   name: "ws routes — extra coverage",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "ws-cov-" });
+    const tmpDir = await makeTempDir({ prefix: "ws-cov-" });
     const pluginsRoot = join(tmpDir, "plugins");
     const playgroundDir = join(tmpDir, "play");
-    await Deno.mkdir(pluginsRoot, { recursive: true });
-    await Deno.mkdir(playgroundDir, { recursive: true });
+    await fs.mkdir(pluginsRoot, { recursive: true });
+    await fs.mkdir(playgroundDir, { recursive: true });
 
     // Plugin "tester" with a prompt file used for plugin-action:run.
     const pluginDir = join(pluginsRoot, "tester");
-    await Deno.mkdir(join(pluginDir, "prompts"), { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(join(pluginDir, "prompts"), { recursive: true });
+    await fs.writeFile(
       join(pluginDir, "plugin.json"),
       JSON.stringify({ name: "tester", displayName: "tester", version: "1.0.0" }),
     );
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(pluginDir, "prompts", "summary.md"),
       '{{ message "user" }}\nSummarise.\n{{ /message }}',
     );
 
     // Pre-create the story directory used by happy-path tests.
     const storyDir = join(playgroundDir, "s1", "n1");
-    await Deno.mkdir(storyDir, { recursive: true });
-    await Deno.writeTextFile(join(storyDir, "001.md"), "Original chapter\n");
+    await fs.mkdir(storyDir, { recursive: true });
+    await fs.writeFile(join(storyDir, "001.md"), "Original chapter\n");
 
     // Capture pre-existing env values so the outer finally can restore them
-    // even if any assertion in this test throws. No Deno.env.set may survive
+    // even if any assertion in this test throws. No process.env change may survive
     // a thrown assertion uncaught.
     const previousEnv: Record<string, string | undefined> = {
-      PASSPHRASE: Deno.env.get("PASSPHRASE"),
-      LLM_API_KEY: Deno.env.get("LLM_API_KEY"),
+      PASSPHRASE: process.env.PASSPHRASE,
+      LLM_API_KEY: process.env.LLM_API_KEY,
     };
-    Deno.env.set("PASSPHRASE", "test-pass");
-    Deno.env.set("LLM_API_KEY", "test-key");
+    process.env.PASSPHRASE = "test-pass";
+    process.env.LLM_API_KEY = "test-key";
 
     const safePath = createSafePath(playgroundDir);
     const config: AppConfig = {
@@ -233,7 +143,7 @@ Deno.test({
       },
     } as unknown as AppConfig;
 
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(tmpDir, "system.md"),
       '{{ message "user" }}\nSystem.\n{{ /message }}',
     );
@@ -243,7 +153,7 @@ Deno.test({
       pluginsRoot,
       undefined,
       hookDispatcher,
-      Deno.makeTempDirSync(),
+      makeTempDirSync(),
     );
     await pluginManager.init();
 
@@ -451,7 +361,7 @@ Deno.test({
       await t.step(
         "plugin-action:run append with no appendTag performs tagless append; done has appendedTag:null",
         async () => {
-          await Deno.writeTextFile(join(storyDir, "001.md"), "WSBASE\n");
+          await fs.writeFile(join(storyDir, "001.md"), "WSBASE\n");
           const ws = await openWs(port);
           await authenticate(ws);
           try {
@@ -470,7 +380,7 @@ Deno.test({
             assertEquals(done.correlationId, "c-tagless");
             assertEquals(done.chapterUpdated, true);
             assertEquals(done.appendedTag, null);
-            const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+            const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
             // Verbatim append: no wrapper element, both <image> blocks intact.
             assertEquals(
               chapter,
@@ -488,7 +398,7 @@ Deno.test({
         "plugin-action:abort during run emits plugin-action:aborted (no chapter change)",
         async () => {
           // Reset the chapter to a known state; abort must NOT mutate it.
-          await Deno.writeTextFile(join(storyDir, "001.md"), "PRISTINE\n");
+          await fs.writeFile(join(storyDir, "001.md"), "PRISTINE\n");
           const ws = await openWs(port);
           await authenticate(ws);
           try {
@@ -516,7 +426,7 @@ Deno.test({
               4000,
             );
             assertEquals(aborted.correlationId, "c-abort");
-            const chapter = await Deno.readTextFile(join(storyDir, "001.md"));
+            const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
             assertEquals(chapter, "PRISTINE\n");
           } finally {
             globalThis.fetch = originalFetch;
@@ -570,10 +480,10 @@ Deno.test({
         async () => {
           const subSeriesA = join(playgroundDir, "sub-A", "story");
           const subSeriesB = join(playgroundDir, "sub-B", "story");
-          await Deno.mkdir(subSeriesA, { recursive: true });
-          await Deno.mkdir(subSeriesB, { recursive: true });
-          await Deno.writeTextFile(join(subSeriesA, "001.md"), "A1");
-          await Deno.writeTextFile(join(subSeriesB, "001.md"), "B1");
+          await fs.mkdir(subSeriesA, { recursive: true });
+          await fs.mkdir(subSeriesB, { recursive: true });
+          await fs.writeFile(join(subSeriesA, "001.md"), "A1");
+          await fs.writeFile(join(subSeriesB, "001.md"), "B1");
 
           const ws = await openWs(port);
           await authenticate(ws);
@@ -753,9 +663,9 @@ Deno.test({
       await t.step(
         "WebSocket auth fails with auth:error when PASSPHRASE is unset",
         async () => {
-          const previous = Deno.env.get("PASSPHRASE");
+          const previous = process.env.PASSPHRASE;
           try {
-            Deno.env.delete("PASSPHRASE");
+            delete process.env.PASSPHRASE;
             const ws = await openWs(port);
             ws.send(JSON.stringify({ type: "auth", passphrase: "anything" }));
             const msg = await readMessage(ws);
@@ -763,7 +673,7 @@ Deno.test({
             const closeEvt = await waitForClose(ws);
             assertEquals(closeEvt.code, 4001);
           } finally {
-            if (previous !== undefined) Deno.env.set("PASSPHRASE", previous);
+            if (previous !== undefined) process.env.PASSPHRASE = previous;
           }
         },
       );
@@ -821,7 +731,7 @@ Deno.test({
         },
       );
 
-      // ── subscribe over a non-existent dir (Deno.readDir error path) ──
+      // ── subscribe over a non-existent dir (fs.readdir error path) ──
 
       await t.step(
         "subscribe to non-existent story dir is silently tolerated",
@@ -849,12 +759,12 @@ Deno.test({
       );
     } finally {
       await server.shutdown();
-      await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
+      await fs.rm(tmpDir, { recursive: true }).catch(() => {});
       globalThis.fetch = originalFetch;
       // Restore env regardless of assertion outcome.
       for (const [k, v] of Object.entries(previousEnv)) {
-        if (v === undefined) Deno.env.delete(k);
-        else Deno.env.set(k, v);
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
       }
     }
   },
