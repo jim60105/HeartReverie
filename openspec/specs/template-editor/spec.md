@@ -5,6 +5,7 @@
 Provides a browser-based Template Editor for the engine system prompt, plugin prompt fragments, and lore passages — listing and reading templates, introspecting the available variable catalog, linting and previewing Vento sources against fixtures, and saving through atomic writes with backups.
 
 ## Requirements
+
 ### Requirement: Templates listing endpoint
 
 The system SHALL provide `GET /api/templates` returning all editable / inspectable template references including the engine system prompt, every plugin promptFragment, and every lore passage, each carrying an `editable` flag.
@@ -594,3 +595,14 @@ The template REST client (`reader-src/src/lib/template-api.ts`) SHALL route erro
 - **WHEN** `reader-src/src/lib/template-api.ts` is searched for `parseError`
 - **THEN** no matches SHALL be returned
 
+### Requirement: Lint positions come from the template offset
+
+Template lint diagnostics SHALL derive line and column from the offset reported for the template source, and SHALL ignore JavaScript source locations attached to the error object.
+
+#### Scenario: Error object carries an engine source location
+- **WHEN** compilation fails with an error that has a template offset and unrelated `line` and `column` properties
+- **THEN** the diagnostic position is computed from the template offset
+
+#### Scenario: Nested message in a message body is reported
+- **WHEN** a `prompt-message-body` source containing a nested message tag is linted
+- **THEN** the response contains a `vento.message-nested` diagnostic whose line is within the submitted source

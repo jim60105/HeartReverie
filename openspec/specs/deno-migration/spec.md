@@ -27,27 +27,6 @@ The HTTP framework SHALL be Hono (`jsr:@hono/hono`) with middleware for security
 - **WHEN** the Hono app is created
 - **THEN** all existing API endpoints are registered with identical paths, methods, and response contracts
 
-### Requirement: Deno file system APIs
-All file system operations SHALL use Deno native APIs (`Deno.readTextFile`, `Deno.writeTextFile`, `Deno.readDir`, `Deno.mkdir`, `Deno.remove`, `Deno.open`).
-
-#### Scenario: Read directory
-- **WHEN** listing story directories
-- **THEN** the code uses `Deno.readDir()` async iterator (not Node.js `fs.readdir`)
-
-### Requirement: Deno path utilities
-Path manipulation SHALL use `@std/path` (`join`, `resolve`, `basename`, `relative`, `SEPARATOR`, `isAbsolute`).
-
-#### Scenario: Path operations
-- **WHEN** constructing file paths
-- **THEN** the code imports from `@std/path` (not `node:path`)
-
-### Requirement: Deno environment and crypto
-Environment variables SHALL be accessed via `Deno.env.get()`. Timing-safe comparison SHALL use `@std/crypto/timing-safe-equal` or equivalent.
-
-#### Scenario: Environment variable access
-- **WHEN** reading configuration from environment
-- **THEN** the code uses `Deno.env.get("VAR_NAME")` (not `process.env.VAR_NAME`)
-
 ### Requirement: Vento template engine compatibility
 The Vento template engine SHALL be imported as `npm:ventojs` and function identically to the Node.js version.
 

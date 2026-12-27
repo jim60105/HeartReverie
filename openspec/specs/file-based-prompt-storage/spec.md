@@ -3,7 +3,9 @@
 ## Purpose
 
 Backend file-based persistence for custom prompt templates, providing PUT/DELETE/GET endpoints for the `PROMPT_FILE` path with fallback to the default `system.md`.
+
 ## Requirements
+
 ### Requirement: Custom prompt file persistence
 
 The backend SHALL persist the user's custom prompt template to a file at the path specified by the `PROMPT_FILE` environment variable. When `PROMPT_FILE` is not set, the default path SHALL be `playground/_prompts/system.md` relative to `ROOT_DIR`. The file SHALL be created (including parent directories) on the first `PUT /api/template` request and deleted on `DELETE /api/template`.
@@ -42,7 +44,7 @@ The backend SHALL persist the user's custom prompt template to a file at the pat
 
 ### Requirement: readTemplate prompt-file helper canonical home is a library module
 
-`readTemplate` SHALL reside canonically in the library module `writer/lib/prompt-file.ts` and keep its prior signature and read-with-fallback behaviour: read `config.PROMPT_FILE`, fall back to `system.md` under `config.ROOT_DIR` on `Deno.errors.NotFound` reporting `source: "default"`, and rethrow any other error. `writer/routes/prompt.ts` SHALL retain a re-export so existing importers resolve it without call-site changes.
+`readTemplate` SHALL reside canonically in the library module `writer/lib/prompt-file.ts` and keep its prior signature and read-with-fallback behaviour: read `config.PROMPT_FILE`, fall back to `system.md` under `config.ROOT_DIR` on `ENOENT` reporting `source: "default"`, and rethrow any other error. `writer/routes/prompt.ts` SHALL retain a re-export so existing importers resolve it without call-site changes.
 
 #### Scenario: Custom prompt file is read when present
 
@@ -52,12 +54,12 @@ The backend SHALL persist the user's custom prompt template to a file at the pat
 
 #### Scenario: Fallback to system.md when custom file missing
 
-- **WHEN** `readTemplate` is called and no file exists at `config.PROMPT_FILE` (`Deno.errors.NotFound`)
+- **WHEN** `readTemplate` is called and no file exists at `config.PROMPT_FILE` (`ENOENT`)
 - **THEN** it SHALL read `system.md` under `config.ROOT_DIR` and return `{ content: <system.md content>, source: "default" }`
 
 #### Scenario: Non-NotFound errors propagate
 
-- **WHEN** reading `config.PROMPT_FILE` throws an error other than `Deno.errors.NotFound`
+- **WHEN** reading `config.PROMPT_FILE` throws an error other than `ENOENT`
 - **THEN** `readTemplate` SHALL rethrow that error and SHALL NOT fall back to `system.md`
 
 #### Scenario: Re-export keeps the routes path working
@@ -80,7 +82,7 @@ The chat route SHALL read the prompt template from the server-side file (`PROMPT
 
 ### Requirement: Template writes use atomic write with backup and symlink rejection
 
-All file writes performed by the templates route SHALL follow the atomic write + backup pattern: (a) copy the existing target (if any) to `<target>.bak`, rotating to `<target>.bak.<timestamp>` if `.bak` already exists; (b) write to a unique temp file `<parent>/.<basename>.tmp.<uuid>` within the realpath-resolved parent directory; (c) `Deno.rename` to the final target. If the target exists and is a symlink (verified via `Deno.lstat`), the write SHALL be rejected with status `400`.
+All file writes performed by the templates route SHALL follow the atomic write + backup pattern: (a) copy the existing target (if any) to `<target>.bak`, rotating to `<target>.bak.<timestamp>` if `.bak` already exists; (b) write to a unique temp file `<parent>/.<basename>.tmp.<uuid>` within the realpath-resolved parent directory; (c) `rename` to the final target. If the target exists and is a symlink (verified via `lstat`), the write SHALL be rejected with status `400`.
 
 #### Scenario: Write creates backup before overwrite
 
@@ -125,7 +127,7 @@ The templates route SHALL refuse any `PUT /api/templates` whose `templatePath` b
 
 ### Requirement: Lore passage paths are writable via lore: prefix
 
-The templates route SHALL accept `templatePath` writes prefixed `lore:global:<rel>`, `lore:series:<series>:<rel>`, or `lore:story:<series>:<story>:<rel>`, resolving each to its scope path as the scenarios define. `<series>` and `<story>` segments SHALL be validated (no path separators, no `..`), and the final path SHALL pass `isPathContained` + `Deno.realPath` containment under the scope root. Writes SHALL use the same atomic write + backup + symlink rejection pattern.
+The templates route SHALL accept `templatePath` writes prefixed `lore:global:<rel>`, `lore:series:<series>:<rel>`, or `lore:story:<series>:<story>:<rel>`, resolving each to its scope path as the scenarios define. `<series>` and `<story>` segments SHALL be validated (no path separators, no `..`), and the final path SHALL pass `isPathContained` + `realpath` containment under the scope root. Writes SHALL use the same atomic write + backup + symlink rejection pattern.
 
 #### Scenario: Series-scoped lore write succeeds
 
@@ -157,4 +159,3 @@ The templates route SHALL accept `templatePath` writes prefixed `lore:global:<re
 
 - **WHEN** the caller posts with `templatePath: "lore:series:../evil:alice.md"`
 - **THEN** the response status is `400`
-

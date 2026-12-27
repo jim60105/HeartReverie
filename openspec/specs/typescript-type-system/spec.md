@@ -91,7 +91,7 @@ All internal imports within the `writer/` directory SHALL use `.ts` file extensi
 
 ### Requirement: readTemplate signature and import convention preserved across the move
 
-The moved `readTemplate` function in `writer/lib/prompt-file.ts` SHALL retain its exact signature `(config: { PROMPT_FILE: string; ROOT_DIR: string }) => Promise<{ content: string; source: "custom" | "default" }>`, including its explicit return type annotation and JSDoc. The new module SHALL use the project's internal import convention (`.ts`-suffixed local import specifiers) for its `@std/path` `join` dependency, and SHALL carry the AGPL-3.0-or-later header required of every source file.
+The moved `readTemplate` function in `writer/lib/prompt-file.ts` SHALL retain its exact signature `(config: { PROMPT_FILE: string; ROOT_DIR: string }) => Promise<{ content: string; source: "custom" | "default" }>`, including its explicit return type annotation and JSDoc. The new module SHALL use the project's internal import convention (`.ts`-suffixed local import specifiers) for its `node:path` `join` dependency, and SHALL carry the AGPL-3.0-or-later header required of every source file.
 
 #### Scenario: Explicit return type retained
 
@@ -100,7 +100,7 @@ The moved `readTemplate` function in `writer/lib/prompt-file.ts` SHALL retain it
 
 #### Scenario: Type check passes for the new module
 
-- **WHEN** `deno check writer/server.ts` is run after the move
+- **WHEN** the backend type check is run after the move
 - **THEN** it SHALL exit 0 with no type errors introduced by `writer/lib/prompt-file.ts` or the updated import in `writer/lib/chat-shared.ts`
 
 #### Scenario: New library file carries the license header

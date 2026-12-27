@@ -56,7 +56,7 @@ The `NNN-state-diff.yaml` sidecar SHALL be read and validated exclusively throug
 - **THEN** the helper SHALL return the parsed `StateDiffPayload`
 
 #### Scenario: Missing diff file returns undefined silently
-- **WHEN** `readStateDiff(dir, n, logger)` is called and the `NNN-state-diff.yaml` file does not exist (`Deno.errors.NotFound`)
+- **WHEN** `readStateDiff(dir, n, logger)` is called and the `NNN-state-diff.yaml` file does not exist (`ENOENT`)
 - **THEN** the helper SHALL return `undefined` and SHALL NOT call `logger.warn`
 
 #### Scenario: Malformed YAML is logged and returns undefined

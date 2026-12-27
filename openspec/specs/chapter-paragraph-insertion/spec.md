@@ -123,7 +123,7 @@ An empty `insertions` array (`[]`) SHALL be accepted as a no-op: the route SHALL
 
 ### Requirement: Paragraph-addressed atomic splice
 
-The route SHALL resolve insertions against a chapter snapshot read inside the per-story generation lock, using the canonical paragraph model from `numbered-paragraph-variable`: for `insertAfterParagraph` `K` with `count` numbered paragraphs, `1..count` splices the text immediately after paragraph `K`, and `0` splices at the top before paragraph 1. The final content SHALL be written atomically via `atomicWriteChapter` (write-to-temp + `Deno.rename`), so readers never observe a partial overwrite.
+The route SHALL resolve insertions against a chapter snapshot read inside the per-story generation lock, using the canonical paragraph model from `numbered-paragraph-variable`: for `insertAfterParagraph` `K` with `count` numbered paragraphs, `1..count` splices the text immediately after paragraph `K`, and `0` splices at the top before paragraph 1. The final content SHALL be written atomically via `atomicWriteChapter` (write-to-temp + `rename`), so readers never observe a partial overwrite.
 
 #### Scenario: insert after a middle paragraph
 
