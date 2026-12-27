@@ -522,5 +522,5 @@ Run these checks before considering the plugin complete:
 4. **Path safety**: All file paths resolve within `plugins/<name>/` (no `../` traversal)
 5. **system.md integration**: If prompt fragments use named variables, confirm `{{ variable_name }}` exists in `system.md`
 6. **`settingsSchema` validity** (if present): top-level must be `type: "object"` with a `properties` record; otherwise it is silently ignored at load time
-7. **Run tests**: for a built-in plugin, run `bun install` once and then `bun test --no-env-file --isolate ./tests/plugins` in the core repository. It covers only the built-in plugins; run an external plugin's own tests in its repository
+7. **Run tests**: for a built-in plugin, run `bun install` once and then `bun run test:backend` in the core repository. For an external plugin, run the tests in its own repository
 8. **Start the server**: the `Plugins loaded` log entry must list the plugin. Then trigger every backend hook and route, because errors inside a handler do not appear at startup

@@ -228,9 +228,11 @@ The project uses a single `Containerfile` — a multi-stage build on `docker.io/
 # Build
 podman build -t heartreverie:latest .
 
-# Run
+# Run (drop --userns for rootful Podman or Docker; rootless Podman needs it to write to the mount)
+mkdir -p playground
 podman run -d --name heartreverie \
   -p 8080:8080 \
+  --userns=keep-id:uid=1000,gid=1000 \
   -e LLM_API_KEY=your-api-key \
   -e PASSPHRASE=your-passphrase \
   -v ./playground:/app/playground:z \

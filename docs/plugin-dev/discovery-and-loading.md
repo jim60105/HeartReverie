@@ -108,9 +108,9 @@ export async function getDynamicVariables({
 伺服器正常啟動並不能證明外掛相容。外掛若在載入模組或執行 `register()` 時使用 `Deno`，會被略過，log 會出現 `Failed to load backend module`，其他外掛仍會載入。以下兩種情況在啟動時不會出現錯誤：
 
 - `Deno.*` 寫在 hook、路由或 `getDynamicVariables()` 裡，要等到該段程式碼執行時才會失敗。
-- `Deno.*` 寫在 `try` 區塊裡，而 `catch` 會改用預設值，因此外掛會一直使用預設值。
+- `Deno.*` 寫在 `try` 區塊裡，且 `catch` 改用預設值時，錯誤會被吞掉，外掛將一直沿用預設值。
 
-請先在外掛目錄搜尋可能需要修改的位置，已改為方法呼叫的 `isFile()` 也會列出，確認後即可略過：
+請先在外掛目錄搜尋可能需要修改的位置。已改成方法呼叫的 `isFile()` 也會列出，確認無誤即可略過：
 
 ```bash
 grep -rnE --exclude-dir=node_modules '\b(Deno|isFile|isDirectory|isSymlink)\b' .
@@ -130,9 +130,9 @@ grep -rnE --exclude-dir=node_modules '\b(Deno|isFile|isDirectory|isSymlink)\b' .
 
 「從外掛所在位置尋找」是指從外掛檔案的目錄開始，逐層往上尋找 `node_modules/`。多個外掛放在同一個儲存庫時，可以共用上層目錄的一份 `package.json`。
 
-沒有安裝套件的外掛，有時會剛好使用到引擎自己的套件。例如引擎含有 `@std/yaml`，所以 `jsr:@std/yaml` 可以載入；引擎沒有 `@std/path`，所以 `jsr:@std/path` 會失敗。不含前綴的 `@std/yaml` 則會因外掛位置而有不同結果，放在容器的 `/app/external-plugins/` 時可以載入，因為上層的 `/app/node_modules/` 是引擎的套件，放在引擎目錄以外則會失敗。引擎的套件可能隨版本增減，請讓外掛安裝自己的套件。
+沒有安裝套件的外掛，有時會碰巧用到引擎自己的套件。例如引擎含有 `@std/yaml`，所以 `jsr:@std/yaml` 可以載入；引擎沒有 `@std/path`，所以 `jsr:@std/path` 會失敗。不含前綴的 `@std/yaml` 則會因外掛位置而有不同結果。外掛放在容器的 `/app/external-plugins/` 時可以載入，因為上層的 `/app/node_modules/` 是引擎的套件；放在引擎目錄以外時則會失敗。引擎的套件可能隨版本增減，請讓外掛安裝自己的套件。
 
-JSR 的套件（例如 `@std/yaml`）要透過 npm 相容的 registry 安裝，因此執行 `bun install` 的目錄還需要一份 `.npmrc`，內容見下方範例。含有原生程式的套件（例如 `sharp`）會依作業系統與處理器架構安裝不同的檔案，要給容器使用時，請在相同平台上安裝，或依[環境變數與 PLUGIN_DIR](../self-host/configuration.md) 的步驟透過 Bun 的容器映像安裝。
+JSR 的套件（例如 `@std/yaml`）要透過 npm 相容的 registry 安裝，因此執行 `bun install` 的目錄還需要一份 `.npmrc`，內容見下方範例。含有原生二進位檔的套件（例如 `sharp`）會依作業系統與處理器架構安裝不同的檔案，要給容器使用時，請在相同平台上安裝，或將外掛目錄掛載至 `docker.io/oven/bun:1.4.4-debian` 容器，在其中執行 `bun install`。
 
 ### 完整範例
 
@@ -207,11 +207,13 @@ export async function register({ hooks, logger }) {
 }
 ```
 
+`webhook.yaml` 的內容只有一行，例如 `url: https://example.com/hook`。
+
 接著在 `chapter-webhook/` 目錄執行 `bun install`，再重新啟動伺服器。啟動 log 的 `Plugins loaded` 會列出 `chapter-webhook`。
 
 ### 呼叫回應較慢的服務
 
-Bun 的 `fetch` 若連續約六分鐘沒有收到任何資料，會以 `TimeoutError` 中止請求，Deno 沒有這項限制。引擎對模型的請求已用 `timeout: false` 關閉它，但外掛自己發出的請求不受引擎的設定影響。若服務可能需要更久才開始回應（例如圖片生成），請關閉這項限制，並自行設定時間上限：
+Bun 的 `fetch` 若連續約六分鐘沒有收到任何資料，會以 `TimeoutError` 中止請求，Deno 沒有這項限制。引擎呼叫模型時，已用 `timeout: false` 停用這項限制，但外掛自己發出的請求不受引擎的設定影響。若服務可能需要更久才開始回應（例如圖片生成），請關閉這項限制，並自行設定時間上限：
 
 ```javascript
 const res = await fetch(url, {

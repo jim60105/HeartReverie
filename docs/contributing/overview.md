@@ -49,6 +49,7 @@ bun run typecheck
 bun run check:vento-helpers
 bun run build:reader
 bun run test
+bun run test:coverage   # 行覆蓋率須高於 85%
 bun run fmt:check   # 需要 Deno
 bun run lint        # 需要 Deno
 ```

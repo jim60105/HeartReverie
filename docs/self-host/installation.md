@@ -11,12 +11,16 @@ LLM_API_KEY=your-api-key-here
 PASSPHRASE=your-passphrase-here
 EOF
 
+mkdir -p playground
 podman run -d --name heartreverie \
   -p 8080:8080 \
+  --userns=keep-id:uid=1000,gid=1000 \
   --env-file .env \
   -v ./playground:/app/playground:z \
   ghcr.io/jim60105/heartreverie:latest
 ```
+
+`--userns=keep-id:uid=1000,gid=1000` 會把主機上的目前使用者對應到容器內執行服務的 UID 1000。以非 root 使用者執行 Podman 時，容器需要這項參數才能寫入掛載的 `playground/`。以 root 執行 Podman 或使用 Docker 時，請移除這項參數。
 
 預建置映像檔發佈於 GitHub Container Registry。如需從原始碼自行建置：
 
