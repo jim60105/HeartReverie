@@ -167,7 +167,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 const originalFetch = globalThis.fetch;
 
 function mockLLMFetch(content: string): void {
-  globalThis.fetch = async (
+  globalThis.fetch = (async (
     url: string | URL | Request,
     opts?: RequestInit,
   ) => {
@@ -191,7 +191,7 @@ function mockLLMFetch(content: string): void {
       );
     }
     return originalFetch(url, opts);
-  };
+  }) as typeof fetch;
 }
 
 async function callRoute(

@@ -28,7 +28,7 @@
  * save.
  */
 
-import type { Template as VentoTemplate } from "ventojs/core/environment";
+import type { Template as VentoTemplate } from "ventojs/core/environment.js";
 import type { Diagnostic, VariableRef } from "./template-lint.ts";
 
 /** Vento keywords that AST identifier walking should never flag as unknown vars. */

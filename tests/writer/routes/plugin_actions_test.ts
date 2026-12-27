@@ -165,7 +165,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 const originalFetch = globalThis.fetch;
 
 function mockLLMFetch(content: string) {
-  globalThis.fetch = async (url: string | URL | Request, opts?: RequestInit) => {
+  globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
     if (typeof url === "string" && url.includes("chat/completions")) {
       const sse = [
         `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
@@ -186,7 +186,7 @@ function mockLLMFetch(content: string) {
       );
     }
     return originalFetch(url, opts);
-  };
+  }) as typeof fetch;
 }
 
 async function callRoute(

@@ -127,7 +127,7 @@ test({
         const origKey = process.env.LLM_API_KEY;
         const originalFetch = globalThis.fetch;
         let capturedHeaders: Record<string, string> | undefined;
-        globalThis.fetch = async (url: string | URL | Request, opts?: RequestInit) => {
+        globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
           if (typeof url === "string" && url.includes("chat/completions")) {
             capturedHeaders = { ...(opts?.headers as Record<string, string>) };
             return new Response(
@@ -148,7 +148,7 @@ test({
             );
           }
           return originalFetch(url, opts);
-        };
+        }) as typeof fetch;
         try {
           delete process.env.LLM_API_KEY;
           const res = await makeRequest(
@@ -176,7 +176,7 @@ test({
           assertEquals(capturedHeaders?.Authorization, "Bearer test-key");
 
           const originalFetch2 = globalThis.fetch;
-          globalThis.fetch = async (url: string | URL | Request, opts?: RequestInit) => {
+          globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
             if (typeof url === "string" && url.includes("chat/completions")) {
               capturedHeaders = { ...(opts?.headers as Record<string, string>) };
               return new Response(JSON.stringify({ error: { message: "Invalid API key" } }), {
@@ -184,7 +184,7 @@ test({
               });
             }
             return originalFetch2(url, opts);
-          };
+          }) as typeof fetch;
           const errRes = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
             message: "Hello",
           });
@@ -285,7 +285,7 @@ test({
     }
 
     function mockLLMFetch(sseChunks: string[], statusCode = 200) {
-      globalThis.fetch = async (url: string | URL | Request, opts?: RequestInit) => {
+      globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
         if (typeof url === "string" && url.includes("chat/completions")) {
           return new Response(
             new ReadableStream({
@@ -301,16 +301,16 @@ test({
           );
         }
         return originalFetch(url, opts);
-      };
+      }) as typeof fetch;
     }
 
     function mockLLMFetchError(statusCode: number, body = "API error") {
-      globalThis.fetch = async (url: string | URL | Request, _opts?: RequestInit) => {
+      globalThis.fetch = (async (url: string | URL | Request, _opts?: RequestInit) => {
         if (typeof url === "string" && url.includes("chat/completions")) {
           return new Response(body, { status: statusCode });
         }
         return originalFetch(url, _opts);
-      };
+      }) as typeof fetch;
     }
 
     await t.step("returns 400 when message exceeds max length", async () => {
@@ -654,7 +654,7 @@ test({
       process.env.LLM_API_KEY = "test-key";
 
       // Mock fetch to return a stream that errors partway through
-      globalThis.fetch = async (url: string | URL | Request, _opts?: RequestInit) => {
+      globalThis.fetch = (async (url: string | URL | Request, _opts?: RequestInit) => {
         if (typeof url === "string" && url.includes("chat/completions")) {
           let chunkSent = false;
           return new Response(
@@ -675,7 +675,7 @@ test({
           );
         }
         return originalFetch(url, _opts);
-      };
+      }) as typeof fetch;
 
       try {
         const app = createApp(makeDeps({ _tmpDir: tmpDir }));
