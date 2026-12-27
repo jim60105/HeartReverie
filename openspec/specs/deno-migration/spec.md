@@ -34,13 +34,6 @@ The Vento template engine SHALL be imported as `npm:ventojs` and function identi
 - **WHEN** `renderSystemPrompt()` renders a template with plugin variables
 - **THEN** the output is identical to the Node.js version
 
-### Requirement: Deno test migration
-All tests SHALL be migrated to Deno's built-in test runner using `Deno.test()` and `@std/assert`.
-
-#### Scenario: Test execution
-- **WHEN** the developer runs `deno test`
-- **THEN** all backend and frontend tests execute and pass
-
 ### Requirement: serve.sh update
 The `scripts/serve.sh` script SHALL invoke `deno` instead of `node`, with appropriate permission flags. The script SHALL exec `deno run` directly (no `entrypoint.sh` delegation) and SHALL NOT contain any TLS / cert-generation logic.
 
