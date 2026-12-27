@@ -26,7 +26,7 @@ Follow `design.md`. Run commands from the core repository root with Bun 1.4.4. T
   - The new chapter has mode `664` and its new story directory `775`. Result: yes.
   - `sd-webui-image-gen` stores an AVIF image, and `cost-tracker` exports a parquet file. Result: both work.
   - `podman stop` ends within 5 seconds and the log contains the shutdown line. Result: 0.06 seconds, with the line.
-- [ ] 3.3 Run `scripts/podman-build-run.sh` itself and see the container start. It removes an existing container named `heartreverie`, so agree on that first.
+- [x] 3.3 Run `scripts/podman-build-run.sh` itself, in a clone next to a clone of the plugin repository, and see the container start. It removes an existing container named `heartreverie`, so agree on that first. Result: exit 0, 24 plugins loaded, no warning or error in the log, and the reader answers with 200.
 
 ## Workflow follow-up
 
