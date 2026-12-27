@@ -28,6 +28,7 @@
  * entrypoints can read top-to-bottom as thin preflight + delegate calls.
  */
 
+import fs from "node:fs/promises";
 import type { LlmTransport, TokenUsageRecord } from "../types.ts";
 import { createLlmLogger, createLogger } from "./logger.ts";
 import { buildRecord } from "./usage.ts";
@@ -100,7 +101,7 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
   // ── Resolve target chapter info (mode-dependent) ──
   const { targetNum, chapterPath } = await resolveChapterTarget(writeMode, storyDir);
   if (writeMode.kind === "write-new-chapter") {
-    await Deno.mkdir(storyDir, { recursive: true, mode: 0o775 });
+    await fs.mkdir(storyDir, { recursive: true, mode: 0o775 });
   }
   const target: ChapterTarget = { chapterPath, targetNum };
   const storyCtx: StoryContext = { storyDir, rootDir, series, name, correlationId };

@@ -32,6 +32,7 @@
  *     writes can't leak through observer plugins).
  */
 
+import fs from "node:fs/promises";
 import type { PostResponsePayload, TokenUsageRecord } from "../types.ts";
 import type { HookDispatcher } from "./hooks.ts";
 import type { Logger } from "./logger.ts";
@@ -185,11 +186,11 @@ async function finalizeAppendToExisting(
   const wrapped = appendTag === null
     ? `\n${normalised}\n`
     : `\n<${appendTag}>\n${normalised}\n</${appendTag}>\n`;
-  const existingChapter = await Deno.readTextFile(chapterPath);
+  const existingChapter = await fs.readFile(chapterPath, "utf8");
   const newChapterContent = existingChapter + wrapped;
   const padded = String(targetNum).padStart(3, "0");
   await atomicWriteChapter(storyDir, `${padded}.md`, newChapterContent);
-  const chapterContentAfter = await Deno.readTextFile(chapterPath);
+  const chapterContentAfter = await fs.readFile(chapterPath, "utf8");
 
   reqFileLog.info("Chapter file appended (plugin-action)", {
     op: "append",
@@ -241,7 +242,7 @@ async function finalizeContinueLastChapter(
 
   // Re-read the chapter file from disk to obtain the FULL updated content
   // (original pre-continue bytes + everything appended during this stream).
-  const chapterContentAfter = await Deno.readTextFile(chapterPath);
+  const chapterContentAfter = await fs.readFile(chapterPath, "utf8");
 
   reqFileLog.info("Chapter file appended (continue)", {
     op: "append",
@@ -323,7 +324,7 @@ async function finalizeReplaceLastChapter(
   const newContent = preservedPrefix + body + "\n";
   await atomicWriteChapter(storyDir, `${padded}.md`, newContent);
 
-  const chapterContentAfter = await Deno.readTextFile(chapterPath);
+  const chapterContentAfter = await fs.readFile(chapterPath, "utf8");
 
   reqFileLog.info("Chapter file replaced (plugin-action)", {
     op: "replace",
@@ -437,7 +438,7 @@ async function finalizeInsertIntoChapter(
 
   const padded = String(targetNum).padStart(3, "0");
   await atomicWriteChapter(storyDir, `${padded}.md`, spliced);
-  const chapterContentAfter = await Deno.readTextFile(chapterPath);
+  const chapterContentAfter = await fs.readFile(chapterPath, "utf8");
 
   reqFileLog.info("Chapter file inserted (plugin-action)", {
     op: "insert",

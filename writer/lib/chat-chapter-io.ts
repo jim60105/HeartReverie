@@ -13,7 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
+import { constants } from "node:fs";
+import { join } from "node:path";
+import { isNotFound } from "./errors.ts";
 import type { HookDispatcher } from "./hooks.ts";
 import type { Logger } from "./logger.ts";
 import { listChapterFiles } from "./story.ts";
@@ -116,7 +120,7 @@ export async function openChapterForStream(args: {
   hookDispatcher: HookDispatcher;
   reqFileLog: Logger;
   encoder: TextEncoder;
-}): Promise<{ file: Deno.FsFile | null; preContent: string }> {
+}): Promise<{ file: FileHandle | null; preContent: string }> {
   const { writeMode, target, storyCtx, hookDispatcher, reqFileLog, encoder } = args;
   const { chapterPath, targetNum } = target;
   const { storyDir, series, name, correlationId } = storyCtx;
@@ -135,21 +139,16 @@ export async function openChapterForStream(args: {
     });
     const preContent = typeof preWriteCtx.preContent === "string" ? preWriteCtx.preContent : "";
 
-    let file: Deno.FsFile | null = null;
+    let file: FileHandle | null = null;
     try {
-      file = await Deno.open(chapterPath, {
-        write: true,
-        create: true,
-        truncate: true,
-        mode: 0o664,
-      });
+      file = await fs.open(chapterPath, "w", 0o664);
       if (preContent) {
-        await file.write(encoder.encode(preContent));
+        await file.appendFile(encoder.encode(preContent));
       }
       return { file, preContent };
     } catch (err) {
       try {
-        file?.close();
+        await file?.close();
       } catch { /* nothing actionable; original error wins */ }
       throw err;
     }
@@ -158,9 +157,9 @@ export async function openChapterForStream(args: {
   if (writeMode.kind === "continue-last-chapter" && chapterPath !== null && targetNum !== null) {
     let onDiskContent: string;
     try {
-      onDiskContent = await Deno.readTextFile(chapterPath);
+      onDiskContent = await fs.readFile(chapterPath, "utf8");
     } catch (err) {
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         throw new ChatError("no-chapter", "Cannot continue: chapter file no longer exists", 400);
       }
       throw err;
@@ -179,15 +178,16 @@ export async function openChapterForStream(args: {
       chapter: targetNum,
     });
 
-    let file: Deno.FsFile | null = null;
+    let file: FileHandle | null = null;
     try {
-      file = await Deno.open(chapterPath, { write: true, append: true, mode: 0o664 });
+      // No O_CREAT: a chapter deleted since the snapshot read must stay deleted.
+      file = await fs.open(chapterPath, constants.O_WRONLY | constants.O_APPEND);
       return { file, preContent: "" };
     } catch (err) {
       try {
-        file?.close();
+        await file?.close();
       } catch { /* nothing actionable; original error wins */ }
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         throw new ChatError("no-chapter", "Cannot continue: chapter file no longer exists", 400);
       }
       throw err;

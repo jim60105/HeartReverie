@@ -28,6 +28,7 @@
  *      `streamLlmAndPersist` (re-exported here for other importers).
  */
 
+import process from "node:process";
 import { ContinuePromptError, resolveTargetChapterNumber } from "./story.ts";
 import { createLogger } from "./logger.ts";
 import type { Logger } from "./logger.ts";
@@ -45,7 +46,7 @@ import {
 } from "./chat-types.ts";
 import { normaliseAppendContent } from "./chat-chapter-io.ts";
 import { streamLlmAndPersist } from "./chat-stream-and-persist.ts";
-import { errorMessage } from "./errors.ts";
+import { errorMessage, isNotFound } from "./errors.ts";
 import { readTemplate } from "./prompt-file.ts";
 import type { LlmConfig } from "../types.ts";
 import { resolveStoryLlmConfig, StoryConfigValidationError } from "./story-config.ts";
@@ -82,7 +83,7 @@ const log = createLogger("llm");
 // ---------------------------------------------------------------------------
 
 function noteApiKeyMissing(reqLog: Logger): void {
-  if (!Deno.env.get("LLM_API_KEY")) {
+  if (!process.env.LLM_API_KEY) {
     reqLog.debug("LLM_API_KEY not set; proceeding without an Authorization header");
   }
 }
@@ -129,7 +130,7 @@ async function resolveTemplateOverride(
     const tpl = await readTemplate(config);
     if (tpl.source === "custom") return tpl.content;
   } catch (err: unknown) {
-    if (!(err instanceof Deno.errors.NotFound)) {
+    if (!isNotFound(err)) {
       reqLog.error(`[chat] Failed to read system prompt: ${errorMessage(err)}`);
     }
     // NotFound is expected — proceed with default
