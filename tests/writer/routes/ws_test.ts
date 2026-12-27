@@ -468,9 +468,9 @@ Deno.test({
           assertEquals([msg.type, msg.detail], ["chat:error", "Story not found"]);
         } finally {
           rmStub.restore();
+          ws.close();
+          await waitForClose(ws);
         }
-        ws.close();
-        await waitForClose(ws);
       });
 
       await t.step("chat:resend: invalid params returns error", async () => {

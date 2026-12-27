@@ -523,6 +523,41 @@ Deno.test("Logger", async (t) => {
     }
   });
 
+  await t.step("initLogger closes the audit handle when a later setup step fails", async () => {
+    _resetLogger();
+    const tmpDir = await Deno.makeTempDir();
+    const realOpen = fs.open;
+    let closed = 0;
+    const openStub = stub(fs, "open", async (path, flags, mode) => {
+      const handle = await realOpen(path, flags, mode);
+      const realClose = handle.close.bind(handle);
+      stub(handle, "stat", () => {
+        throw new Error("stat failed");
+      });
+      handle.close = async () => {
+        closed++;
+        await realClose();
+      };
+      return handle;
+    });
+    const logStub = stub(console, "log", () => {});
+    try {
+      await initLogger({
+        level: "info",
+        filePath: join(tmpDir, "audit.jsonl"),
+        llmFilePath: null,
+      });
+      assertEquals(closed, 1);
+      createLogger("system").info("console still works");
+      assertEquals(logStub.calls.length, 1);
+    } finally {
+      openStub.restore();
+      logStub.restore();
+      _resetLogger();
+      await Deno.remove(tmpDir, { recursive: true });
+    }
+  });
+
   await t.step("sensitive data handling", async (t) => {
     await t.step(
       "data values are included as-is (caller is responsible for exclusion)",

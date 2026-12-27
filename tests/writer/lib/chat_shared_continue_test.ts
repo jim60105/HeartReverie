@@ -374,6 +374,48 @@ Deno.test({
       );
 
       // ───────────────────────────────────────────────────────────
+      await t.step("a failing chapter close does not replace the stream result", async () => {
+        const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_close_" });
+        const storyDir = await setupStory(tmpDir, "s1", "n1", "before ");
+        const restore = mockFetchFromChunks([
+          'data: {"choices":[{"delta":{"content":"after"}}]}\n\n',
+          "data: [DONE]\n\n",
+        ]);
+        const realOpen = fs.open;
+        const openStub = stub(fs, "open", async (path, flags, mode) => {
+          const handle = await realOpen(path, flags, mode);
+          const realClose = handle.close.bind(handle);
+          handle.close = async () => {
+            await realClose();
+            throw new Error("close failed");
+          };
+          return handle;
+        });
+        try {
+          const result = await streamLlmAndPersist({
+            messages: [{ role: "user", content: "q" }],
+            llmConfig: buildConfig(tmpDir).llmDefaults,
+            series: "s1",
+            name: "n1",
+            storyDir,
+            rootDir: "/nonexistent-root",
+            writeMode: {
+              kind: "continue-last-chapter",
+              targetChapterNumber: 1,
+              existingContent: "before ",
+            },
+            hookDispatcher: new HookDispatcher(),
+            config: buildConfig(tmpDir),
+          });
+          assertEquals(result.chapterContentAfter, "before after");
+        } finally {
+          openStub.restore();
+          restore();
+          await Deno.remove(tmpDir, { recursive: true });
+        }
+      });
+
+      // ───────────────────────────────────────────────────────────
       await t.step(
         "executeContinue translates ContinuePromptError(no-chapter) → ChatError(no-chapter, 400)",
         async () => {
