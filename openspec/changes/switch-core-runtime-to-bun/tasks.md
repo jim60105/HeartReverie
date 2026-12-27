@@ -9,14 +9,14 @@ Follow `design.md`. Run commands from the core repository root with Bun 1.4.4. T
 
 ## 2. Code, scripts and workflows
 
-- [ ] 2.1 Remove the Deno adapter and the Deno branches named in design. Verify with `bun run typecheck && bun run test:backend`, and that `git grep -nE '\bDeno\b' -- writer plugins scripts tests ':!*.md'` lists only SSTI payload strings.
+- [ ] 2.1 Remove the Deno adapter and the Deno branches named in design. Verify with `bun run typecheck && bun run test:backend`.
 - [ ] 2.2 Update `serve.sh` and `podman-build-run.sh`, reduce `deno.json`, and delete `deno.lock`. Verify with `bash -n scripts/serve.sh scripts/podman-build-run.sh`, `bun run fmt:check` and `bun run lint`.
 - [ ] 2.3 Update the four workflows. Verify that `git grep -nE 'deno (task|run|test|install|cache)' -- .github/workflows` lists only the two `fmt-lint` commands in `ci.yaml`, and that the YAML passes `bun run fmt:check`.
-- [ ] 2.4 Add the breaking changes to `CHANGELOG.md` under Unreleased, with a table that maps common `Deno.*` calls to `node:` modules for plugin authors. Verify that every API in the table is one the first-party plugins used, by checking `git -C ../HeartReverie_Plugins log -p -S'Deno.' --oneline -- '*.ts'`.
+- [ ] 2.4 Add the breaking changes to `CHANGELOG.md` under Unreleased, with a table that maps common `Deno.*` calls to `node:` modules for plugin authors. State that the core and plugin images must be updated together. Verify that every API in the table is one the first-party plugins used, by checking `git -C ../HeartReverie_Plugins log -p -S'Deno.' --oneline -- '*.ts'`.
 
 ## 3. Integration
 
-- [ ] 3.1 Run `bun run test:coverage`. The gate passes at 85.
+- [ ] 3.1 Run `bun run test:coverage`; the gate passes at 85. `git grep -nE '\bDeno\b' -- writer plugins scripts tests ':!*.md'` lists only SSTI payload strings.
 - [ ] 3.2 Run `scripts/podman-build-run.sh`, then check each point against the running container and record the result:
   - `podman logs heartreverie 2>&1 | grep -iE "error|warn"` shows nothing new compared with the Deno image.
   - `podman exec heartreverie sh -c 'cat /proc/1/comm'` prints `dumb-init`.

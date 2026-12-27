@@ -10,7 +10,7 @@ The container `CMD` and `scripts/serve.sh` MUST set `umask 0002` at process star
 
 - **WHEN** the root `Containerfile` final-stage `CMD` JSON array is examined
 - **THEN** the `sh -c` argument string SHALL contain the substring `umask 0002` followed by `exec bun`
-- **AND** the final-stage `CMD` SHALL be `["sh", "-c", "umask 0002 && exec bun --no-env-file writer/server.ts"]`
+- **AND** the final-stage `CMD` SHALL be `["sh", "-c", "umask 0002 && exec bun --no-install --no-env-file writer/server.ts"]`
 
 #### Scenario: scripts/serve.sh sets umask 0002
 

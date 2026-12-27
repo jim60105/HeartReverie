@@ -30,7 +30,7 @@ Both installs use `--mount=type=cache,id=bun-$TARGETARCH$TARGETVARIANT,target=/r
 
 The upstream image is documented to ship a `bun` user with UID 1000, which would collide with `useradd -u $UID`. This could not be checked while planning because the registry was unreachable. Task 1.1 checks it. If the user exists, the final stage runs `userdel -r bun` before the existing `useradd` line.
 
-Final command: `["sh", "-c", "umask 0002 && exec bun --no-env-file writer/server.ts"]`. Bun has no permission flags. The Deno command granted unrestricted network, file, environment, subprocess and FFI access, so the process had no effective sandbox to lose. The container and the non-root user remain the boundary.
+Final command: `["sh", "-c", "umask 0002 && exec bun --no-install --no-env-file writer/server.ts"]`. Bun has no permission flags. The Deno command granted unrestricted network, file, environment, subprocess and FFI access, so the process had no effective sandbox to lose. The container and the non-root user remain the boundary.
 
 Copy `package.json` because `podman exec heartreverie bun run introspect:hooks` needs it. Remove `DENO_DIR` and `/deno-dir`. The `LABEL` description says Bun instead of Deno.
 
@@ -40,7 +40,7 @@ Copy `package.json` because `podman exec heartreverie bun run introspect:hooks` 
 
 ### Scripts
 
-- `serve.sh`: check for `bun`; fail with `run "bun install" first` when `node_modules` is missing; keep `umask 0002`; end with `exec bun --no-env-file writer/server.ts`. The variables it exports do not change.
+- `serve.sh`: check for `bun`; fail with `run "bun install" first` when `node_modules` is missing; keep `umask 0002`; end with `exec bun --no-install --no-env-file writer/server.ts`. The variables it exports do not change.
 - `podman-build-run.sh`: before `podman run`, execute `bun install --frozen-lockfile` in `$PLUGINS_DIR`, so that the bind mount contains the plugin packages.
 
 ### deno.json

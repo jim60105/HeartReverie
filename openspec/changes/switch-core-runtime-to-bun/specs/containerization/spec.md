@@ -79,7 +79,7 @@ The final image MUST contain every file the application needs: `writer/`, `reade
 
 ### Requirement: Container entrypoint and start command
 
-The `download` stage MUST fetch the `dumb-init` static binary for the target architecture (mapping at least `amd64` → `x86_64` and `arm64` → `aarch64`) with SHA256 checksum verification, and the `final` stage MUST COPY it in because the Bun base image is not required to provide `curl`. The container `ENTRYPOINT` MUST be `["dumb-init", "--"]` and the `CMD` MUST be the `sh -c` shim `["sh", "-c", "umask 0002 && exec bun --no-env-file writer/server.ts"]`.
+The `download` stage MUST fetch the `dumb-init` static binary for the target architecture (mapping at least `amd64` → `x86_64` and `arm64` → `aarch64`) with SHA256 checksum verification, and the `final` stage MUST COPY it in because the Bun base image is not required to provide `curl`. The container `ENTRYPOINT` MUST be `["dumb-init", "--"]` and the `CMD` MUST be the `sh -c` shim `["sh", "-c", "umask 0002 && exec bun --no-install --no-env-file writer/server.ts"]`.
 
 
 #### Scenario: dumb-init is the container ENTRYPOINT
@@ -90,7 +90,7 @@ The `download` stage MUST fetch the `dumb-init` static binary for the target arc
 #### Scenario: CMD is the umask + bun shell shim
 
 - **WHEN** the final-stage `CMD` instruction is examined
-- **THEN** it SHALL be a JSON-array of exactly three elements: `"sh"`, `"-c"`, and a single shell command string that contains `umask 0002`, the `exec` builtin, `bun --no-env-file`, and the `writer/server.ts` entry path
+- **THEN** it SHALL be a JSON-array of exactly three elements: `"sh"`, `"-c"`, and a single shell command string that contains `umask 0002`, the `exec` builtin, `bun --no-install --no-env-file`, and the `writer/server.ts` entry path
 
 #### Scenario: Container runs dumb-init as PID 1
 
