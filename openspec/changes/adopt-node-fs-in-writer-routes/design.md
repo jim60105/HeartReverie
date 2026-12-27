@@ -40,7 +40,7 @@ The helpers `isNotFound` and `isAlreadyExists` already exist in `writer/lib/erro
 
 **Goals:** in production code, `Deno.` remains only in `writer/app.ts` and `writer/server.ts`, and `scripts/introspect-hooks.ts` still imports `@std/dotenv/load`; tests pass on Deno.
 
-**Non-Goals:** the HTTP server, WebSocket upgrade and static file serving; test files beyond the stubs listed below; CLI arguments and output of the scripts.
+**Non-Goals:** the HTTP server, WebSocket upgrade and static file serving; porting test files, beyond the stubs and new tests listed below; CLI arguments and output of the scripts, except the usage text of `coverage.ts`.
 
 ## Decisions
 
