@@ -236,12 +236,16 @@ export async function performLlmFetch(args: {
     if (apiKey) {
       headers["Authorization"] = `Bearer ${apiKey}`;
     }
-    apiResponse = await fetch(apiUrl, {
+    // `timeout` is specific to Bun, which otherwise ends a request after five
+    // minutes of silence. A slow model may need longer; `signal` still aborts.
+    const init: RequestInit & { readonly timeout: false } = {
       method: "POST",
       headers,
       body: JSON.stringify(requestBody),
       signal,
-    });
+      timeout: false,
+    };
+    apiResponse = await fetch(apiUrl, init);
   } catch (err: unknown) {
     const latencyMs = Math.round(performance.now() - llmStartTime);
     if (signal?.aborted === true) {
