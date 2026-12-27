@@ -5,30 +5,27 @@
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 
+import fs from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { dirname, fromFileUrl, join } from "@std/path";
+import { makeTempDir, runScript, test } from "../../tests/_support/harness.ts";
 
-const scriptPath = join(dirname(fromFileUrl(import.meta.url)), "..", "coverage.ts");
+const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "coverage.ts");
 
 /** Run the script with the permission flags its `deno.json` task uses. */
-async function run(flags: string[], ...args: string[]) {
-  const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
-    args: ["run", "--no-prompt", ...flags, scriptPath, ...args],
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-  return { code, stdout: text(stdout), stderr: text(stderr) };
+function run(flags: string[], ...args: string[]) {
+  return runScript(scriptPath, { args, denoFlags: ["--no-prompt", ...flags] });
 }
 
-Deno.test("coverage CLI merges reports, prints the total and applies the threshold", async () => {
-  const tmp = await Deno.makeTempDir();
+test("coverage CLI merges reports, prints the total and applies the threshold", async () => {
+  const tmp = await makeTempDir();
   try {
     const backend = join(tmp, "backend.lcov");
     const frontend = join(tmp, "frontend.lcov");
     const merged = join(tmp, "merged.lcov");
-    await Deno.writeTextFile(backend, "SF:a.ts\nDA:1,1\nDA:2,1\nend_of_record"); // no final newline
-    await Deno.writeTextFile(frontend, "SF:b.ts\nDA:1,3\nDA:2,0\nend_of_record\n");
+    await fs.writeFile(backend, "SF:a.ts\nDA:1,1\nDA:2,1\nend_of_record"); // no final newline
+    await fs.writeFile(frontend, "SF:b.ts\nDA:1,3\nDA:2,0\nend_of_record\n");
     const read = ["--allow-read"];
 
     const merge = await run(
@@ -40,7 +37,7 @@ Deno.test("coverage CLI merges reports, prints the total and applies the thresho
     );
     assertEquals(merge.code, 0, merge.stderr);
     assertEquals(
-      await Deno.readTextFile(merged),
+      await fs.readFile(merged, "utf8"),
       "SF:a.ts\nDA:1,1\nDA:2,1\nend_of_record\nSF:b.ts\nDA:1,3\nDA:2,0\nend_of_record\n",
     );
 
@@ -53,6 +50,6 @@ Deno.test("coverage CLI merges reports, prints the total and applies the thresho
     assertEquals((await run(read, "gate", merged, "high")).code, 2);
     assertEquals((await run(read)).code, 2);
   } finally {
-    await Deno.remove(tmp, { recursive: true });
+    await fs.rm(tmp, { recursive: true });
   }
 });

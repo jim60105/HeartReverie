@@ -5,42 +5,36 @@
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { assert, assertEquals } from "@std/assert";
-import { dirname, fromFileUrl, join } from "@std/path";
+import { runScript, test } from "../../tests/_support/harness.ts";
 
-const here = dirname(fromFileUrl(import.meta.url));
+const here = dirname(fileURLToPath(import.meta.url));
 const scriptPath = join(here, "..", "introspect-hooks.ts");
 
-Deno.test({
+test({
   name: "introspect-hooks CLI",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
     await t.step("exits 0 and emits valid JSON shape, no passphrase leak", async () => {
       const sentinel = "passphrase-sentinel-9f3a";
-      const cmd = new Deno.Command(Deno.execPath(), {
-        args: [
-          "run",
-          "--allow-read",
-          "--allow-write",
-          "--allow-env",
-          "--allow-net",
-          "--allow-run",
-          scriptPath,
-        ],
+      const { code, stdout, stderr } = await runScript(scriptPath, {
         env: {
           PASSPHRASE: sentinel,
           PLUGIN_DIR: "",
           LOG_LEVEL: "error",
         },
-        clearEnv: false,
-        stdout: "piped",
-        stderr: "piped",
+        denoFlags: [
+          "--allow-read",
+          "--allow-write",
+          "--allow-env",
+          "--allow-net",
+          "--allow-run",
+        ],
       });
-      const out = await cmd.output();
-      const stdout = new TextDecoder().decode(out.stdout);
-      const stderr = new TextDecoder().decode(out.stderr);
-      assertEquals(out.code, 0, `non-zero exit; stderr=${stderr}`);
+      assertEquals(code, 0, `non-zero exit; stderr=${stderr}`);
 
       const json = JSON.parse(stdout);
       for (

@@ -14,13 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createLogger } from "../../../writer/lib/logger.ts";
 import { register } from "../../../plugins/user-message/handler.ts";
 
 const testLogger = createLogger("plugin", { baseData: { plugin: "user-message" } });
 
-Deno.test("user-message handler", async (t) => {
+test("user-message handler", async (t) => {
   await t.step("sets preContent with user_message tags", async () => {
     const hd = new HookDispatcher();
     register({ hooks: hd, logger: testLogger });

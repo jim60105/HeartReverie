@@ -13,8 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import { Hono } from "@hono/hono";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { registerRoutes } from "../../../plugins/reading-progress/backend.ts";
 
 // ---------------------------------------------------------------------------
@@ -41,7 +43,7 @@ const noopLogger = {
 };
 
 async function createTestContext() {
-  const tempDir = await Deno.makeTempDir();
+  const tempDir = await makeTempDir();
   const app = new Hono();
 
   await registerRoutes({
@@ -104,7 +106,7 @@ function importLocal(app: Hono, body: unknown) {
 // 3.2 — PUT validation tests
 // ---------------------------------------------------------------------------
 
-Deno.test("PUT validation", async (t) => {
+test("PUT validation", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -196,7 +198,7 @@ Deno.test("PUT validation", async (t) => {
       assertEquals(res.status, 400);
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -204,7 +206,7 @@ Deno.test("PUT validation", async (t) => {
 // 3.3 — PUT success tests
 // ---------------------------------------------------------------------------
 
-Deno.test("PUT success", async (t) => {
+test("PUT success", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -238,7 +240,7 @@ Deno.test("PUT success", async (t) => {
       assertEquals(json.revision, 2);
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -246,7 +248,7 @@ Deno.test("PUT success", async (t) => {
 // 3.4 — ifMatchRevision conflict detection
 // ---------------------------------------------------------------------------
 
-Deno.test("ifMatchRevision conflict detection", async (t) => {
+test("ifMatchRevision conflict detection", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -280,7 +282,7 @@ Deno.test("ifMatchRevision conflict detection", async (t) => {
       assertEquals(json.serverRevision, json.revision);
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -288,7 +290,7 @@ Deno.test("ifMatchRevision conflict detection", async (t) => {
 // 3.5 — Concurrent PUT (CRITICAL)
 // ---------------------------------------------------------------------------
 
-Deno.test("concurrent PUTs produce unique sequential revisions", async () => {
+test("concurrent PUTs produce unique sequential revisions", async () => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -321,7 +323,7 @@ Deno.test("concurrent PUTs produce unique sequential revisions", async () => {
     const final = await getRes.json();
     assertEquals(final.revision, N);
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -329,7 +331,7 @@ Deno.test("concurrent PUTs produce unique sequential revisions", async () => {
 // 3.6 — GET / DELETE / list
 // ---------------------------------------------------------------------------
 
-Deno.test("GET, DELETE, and list operations", async (t) => {
+test("GET, DELETE, and list operations", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -388,7 +390,7 @@ Deno.test("GET, DELETE, and list operations", async (t) => {
       assertEquals(json.length, 3);
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -396,7 +398,7 @@ Deno.test("GET, DELETE, and list operations", async (t) => {
 // 3.7 — Import-local
 // ---------------------------------------------------------------------------
 
-Deno.test("import-local", async (t) => {
+test("import-local", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   const importEntries = [
@@ -466,6 +468,6 @@ Deno.test("import-local", async (t) => {
       assertEquals(json.written, 2); // conflict entry overwritten + new entry
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });

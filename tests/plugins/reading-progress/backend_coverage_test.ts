@@ -13,10 +13,12 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assert, assertEquals } from "@std/assert";
 import { Hono } from "@hono/hono";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { register, registerRoutes } from "../../../plugins/reading-progress/backend.ts";
-import { join } from "@std/path";
 
 // ---------------------------------------------------------------------------
 // Helpers (mirror main test file)
@@ -42,7 +44,7 @@ const noopLogger = {
 };
 
 async function createTestContext() {
-  const tempDir = await Deno.makeTempDir();
+  const tempDir = await makeTempDir();
   const app = new Hono();
 
   await registerRoutes({
@@ -98,7 +100,7 @@ function importLocal(app: Hono, body: unknown) {
 // register() — no-op export
 // ---------------------------------------------------------------------------
 
-Deno.test("register() is a no-op that does not throw", () => {
+test("register() is a no-op that does not throw", () => {
   register();
 });
 
@@ -106,7 +108,7 @@ Deno.test("register() is a no-op that does not throw", () => {
 // PUT — additional validation edge cases
 // ---------------------------------------------------------------------------
 
-Deno.test("PUT additional validation", async (t) => {
+test("PUT additional validation", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -257,7 +259,7 @@ Deno.test("PUT additional validation", async (t) => {
       assertEquals(res.status, 200);
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -265,7 +267,7 @@ Deno.test("PUT additional validation", async (t) => {
 // PUT — conflict response shape
 // ---------------------------------------------------------------------------
 
-Deno.test("PUT conflict response contains all required fields", async (t) => {
+test("PUT conflict response contains all required fields", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -298,7 +300,7 @@ Deno.test("PUT conflict response contains all required fields", async (t) => {
       },
     );
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -306,7 +308,7 @@ Deno.test("PUT conflict response contains all required fields", async (t) => {
 // Concurrent PUTs to the SAME (series,story) — mutex serialization
 // ---------------------------------------------------------------------------
 
-Deno.test("concurrent PUTs are serialized by mutex (no lost updates)", async () => {
+test("concurrent PUTs are serialized by mutex (no lost updates)", async () => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -338,7 +340,7 @@ Deno.test("concurrent PUTs are serialized by mutex (no lost updates)", async () 
     const final = await getRes.json();
     assertEquals(final.revision, N);
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -346,7 +348,7 @@ Deno.test("concurrent PUTs are serialized by mutex (no lost updates)", async () 
 // DELETE — additional cases
 // ---------------------------------------------------------------------------
 
-Deno.test("DELETE additional cases", async (t) => {
+test("DELETE additional cases", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -371,7 +373,7 @@ Deno.test("DELETE additional cases", async (t) => {
       assertEquals(json.error, "not_found");
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -379,7 +381,7 @@ Deno.test("DELETE additional cases", async (t) => {
 // GET — additional cases
 // ---------------------------------------------------------------------------
 
-Deno.test("GET additional cases", async (t) => {
+test("GET additional cases", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -397,7 +399,7 @@ Deno.test("GET additional cases", async (t) => {
       assertEquals(json.error, "invalid_identity");
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -405,7 +407,7 @@ Deno.test("GET additional cases", async (t) => {
 // GET list — empty directory
 // ---------------------------------------------------------------------------
 
-Deno.test("list returns empty array when no progress exists", async () => {
+test("list returns empty array when no progress exists", async () => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -415,7 +417,7 @@ Deno.test("list returns empty array when no progress exists", async () => {
     assert(Array.isArray(json));
     assertEquals(json.length, 0);
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -423,7 +425,7 @@ Deno.test("list returns empty array when no progress exists", async () => {
 // GET list — skips corrupt JSON files
 // ---------------------------------------------------------------------------
 
-Deno.test("list skips corrupt JSON files and returns valid entries", async (t) => {
+test("list skips corrupt JSON files and returns valid entries", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -432,8 +434,8 @@ Deno.test("list skips corrupt JSON files and returns valid entries", async (t) =
 
     // Create a corrupt JSON file in the progress directory
     const corruptDir = join(tempDir, "_plugins", "reading-progress", "progress", "corrupt-series");
-    await Deno.mkdir(corruptDir, { recursive: true });
-    await Deno.writeTextFile(join(corruptDir, "bad.json"), "not valid json {{{");
+    await fs.mkdir(corruptDir, { recursive: true });
+    await fs.writeFile(join(corruptDir, "bad.json"), "not valid json {{{");
 
     await t.step("list includes valid entry and skips corrupt file", async () => {
       const res = await listProgress(app);
@@ -444,7 +446,7 @@ Deno.test("list skips corrupt JSON files and returns valid entries", async (t) =
       assertEquals(json[0].series, "valid-series");
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -452,7 +454,7 @@ Deno.test("list skips corrupt JSON files and returns valid entries", async (t) =
 // GET list — skips non-directory and non-json entries
 // ---------------------------------------------------------------------------
 
-Deno.test("list skips non-directory files in baseDir and non-json files in series dirs", async (t) => {
+test("list skips non-directory files in baseDir and non-json files in series dirs", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -462,11 +464,11 @@ Deno.test("list skips non-directory files in baseDir and non-json files in serie
     const progressDir = join(tempDir, "_plugins", "reading-progress", "progress");
 
     // Create a regular file in baseDir (should be skipped as it's not a directory)
-    await Deno.writeTextFile(join(progressDir, "stray-file.txt"), "stray");
+    await fs.writeFile(join(progressDir, "stray-file.txt"), "stray");
 
     // Create a non-json file inside a series directory
     const seriesDir = join(progressDir, "good");
-    await Deno.writeTextFile(join(seriesDir, "notes.txt"), "some notes");
+    await fs.writeFile(join(seriesDir, "notes.txt"), "some notes");
 
     await t.step("only returns json entries from series subdirectories", async () => {
       const res = await listProgress(app);
@@ -477,7 +479,7 @@ Deno.test("list skips non-directory files in baseDir and non-json files in serie
       assertEquals(json[0].series, "good");
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -485,7 +487,7 @@ Deno.test("list skips non-directory files in baseDir and non-json files in serie
 // import-local — mixed valid/invalid entries
 // ---------------------------------------------------------------------------
 
-Deno.test("import-local mixed entries", async (t) => {
+test("import-local mixed entries", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -547,7 +549,7 @@ Deno.test("import-local mixed entries", async (t) => {
       assertEquals(json.skipped, 2);
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -555,7 +557,7 @@ Deno.test("import-local mixed entries", async (t) => {
 // import-local — validation edge cases
 // ---------------------------------------------------------------------------
 
-Deno.test("import-local validation edge cases", async (t) => {
+test("import-local validation edge cases", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -610,7 +612,7 @@ Deno.test("import-local validation edge cases", async (t) => {
       assertEquals(json.skipped, 0);
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -618,7 +620,7 @@ Deno.test("import-local validation edge cases", async (t) => {
 // import-local — dryRun conflict detection
 // ---------------------------------------------------------------------------
 
-Deno.test("import-local dryRun reports conflicts without writing", async (t) => {
+test("import-local dryRun reports conflicts without writing", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -649,7 +651,7 @@ Deno.test("import-local dryRun reports conflicts without writing", async (t) => 
       assertEquals(json.revision, 1);
     });
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -657,7 +659,7 @@ Deno.test("import-local dryRun reports conflicts without writing", async (t) => 
 // import-local — dryRun skip identical entries
 // ---------------------------------------------------------------------------
 
-Deno.test("import-local dryRun skips identical entries", async () => {
+test("import-local dryRun skips identical entries", async () => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -675,7 +677,7 @@ Deno.test("import-local dryRun skips identical entries", async () => {
     assertEquals(json.wouldWrite, 0);
     assertEquals(json.conflicts, 0);
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -683,7 +685,7 @@ Deno.test("import-local dryRun skips identical entries", async () => {
 // PUT — selectionAnchor stored as null when omitted
 // ---------------------------------------------------------------------------
 
-Deno.test("PUT stores selectionAnchor as null when not provided", async () => {
+test("PUT stores selectionAnchor as null when not provided", async () => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -692,7 +694,7 @@ Deno.test("PUT stores selectionAnchor as null when not provided", async () => {
     const json = await res.json();
     assertEquals(json.selectionAnchor, null);
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -700,16 +702,16 @@ Deno.test("PUT stores selectionAnchor as null when not provided", async () => {
 // PUT — revision recovery from file after mutex map is cold
 // ---------------------------------------------------------------------------
 
-Deno.test("revision reconciles from file when mutex record is cold", async () => {
+test("revision reconciles from file when mutex record is cold", async () => {
   // Simulate: create a new app context pointing to same tempDir where
   // a progress file already exists with a higher revision.
-  const tempDir = await Deno.makeTempDir();
+  const tempDir = await makeTempDir();
 
   try {
     // Pre-seed a progress file with revision 10
     const progressDir = join(tempDir, "_plugins", "reading-progress", "progress", "recon");
-    await Deno.mkdir(progressDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(progressDir, { recursive: true });
+    await fs.writeFile(
       join(progressDir, "s1.json"),
       JSON.stringify({
         series: "recon",
@@ -740,7 +742,7 @@ Deno.test("revision reconciles from file when mutex record is cold", async () =>
     const json = await res.json();
     assertEquals(json.revision, 11);
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -748,7 +750,7 @@ Deno.test("revision reconciles from file when mutex record is cold", async () =>
 // PUT — URL-encoded series/story names
 // ---------------------------------------------------------------------------
 
-Deno.test("PUT and GET with URL-encoded names containing spaces", async () => {
+test("PUT and GET with URL-encoded names containing spaces", async () => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -761,7 +763,7 @@ Deno.test("PUT and GET with URL-encoded names containing spaces", async () => {
     assertEquals(json.series, "my series");
     assertEquals(json.story, "my story");
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });
 
@@ -769,7 +771,7 @@ Deno.test("PUT and GET with URL-encoded names containing spaces", async () => {
 // PUT — reserved names cover more variants
 // ---------------------------------------------------------------------------
 
-Deno.test("PUT rejects all reserved name variants", async (t) => {
+test("PUT rejects all reserved name variants", async (t) => {
   const { app, tempDir } = await createTestContext();
 
   try {
@@ -787,6 +789,6 @@ Deno.test("PUT rejects all reserved name variants", async (t) => {
       });
     }
   } finally {
-    await Deno.remove(tempDir, { recursive: true });
+    await fs.rm(tempDir, { recursive: true });
   }
 });

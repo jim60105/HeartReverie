@@ -13,17 +13,19 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals } from "@std/assert";
 import { parse as parseToml } from "@std/toml";
+import { test } from "../_support/harness.ts";
 
-Deno.test("default.toml palette matches theme.css custom properties", async () => {
+test("default.toml palette matches theme.css custom properties", async () => {
   // Parse the TOML file
-  const tomlContent = await Deno.readTextFile("themes/default.toml");
+  const tomlContent = await fs.readFile("themes/default.toml", "utf8");
   const parsed = parseToml(tomlContent) as Record<string, unknown>;
   const palette = parsed.palette as Record<string, string>;
 
   // Parse the CSS file — extract all custom properties from :root
-  const cssContent = await Deno.readTextFile("reader-src/src/styles/theme.css");
+  const cssContent = await fs.readFile("reader-src/src/styles/theme.css", "utf8");
   const cssProps = new Map<string, string>();
   // Multi-line aware: match property declarations that may span lines
   const propRegex = /--([\w-]+)\s*:\s*([\s\S]+?)\s*;/g;
