@@ -56,6 +56,7 @@ interface StepFailure {
  * Runs `fn` with a context whose steps are queued, so an unawaited step still
  * runs in order and still counts. Deno stays the stricter runner: it rejects
  * unawaited steps, and steps started on an outer context from inside a step.
+ * Awaiting such an outer step here waits for itself until the test times out.
  */
 async function runBody(path: string, name: string, fn: TestFn, failures: StepFailure[]) {
   let queue: Promise<unknown> = Promise.resolve();

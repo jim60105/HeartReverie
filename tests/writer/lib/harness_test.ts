@@ -43,6 +43,7 @@ async function runFixture(dir: string, body: string) {
   const { status, stdout, stderr } = spawnSync(process.execPath, args, {
     cwd: dir,
     encoding: "utf8",
+    timeout: 30_000,
     env: { ...process.env, ...ownCoverage(dir) },
   });
   return { status, output: stdout + stderr };
@@ -78,6 +79,21 @@ test("fixture", async (t) => {
     assert.equal(await fs.readFile(marker, "utf8"), "false", "step() reports the failure");
     assert.match(output, /broken step/);
     assert.match(output, /broken on purpose/);
+  });
+});
+
+// The checks are in a step: a harness that lost errors of the test body would
+// lose a failed check in this body as well.
+test("a test whose body throws fails without any step", async (t) => {
+  await t.step("the runner reports the error", async () => {
+    await withTempDir(async (dir) => {
+      const { status, output } = await runFixture(
+        dir,
+        `test("fixture", () => { throw new Error("plain failure"); });\n`,
+      );
+      assert.notEqual(status, 0, output);
+      assert.match(output, /plain failure/);
+    });
   });
 });
 
