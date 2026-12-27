@@ -72,6 +72,31 @@ jobs:
       - name: Run tests
         run: deno task test
 
+  bun:
+    name: Bun
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bun run typecheck
+
+      - name: Build frontend
+        run: bun run build:reader
+
+      - name: Run tests with the coverage gate
+        run: bun run test:coverage
+
   coverage:
     name: Test Coverage
     runs-on: ubuntu-latest
