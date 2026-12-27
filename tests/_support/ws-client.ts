@@ -49,20 +49,17 @@ export async function readMessage(ws: WebSocket, timeoutMs = 2000): Promise<Mess
   if (inbox.waiter) throw new Error("Another readMessage() is still waiting");
   const unread = inbox.messages.shift();
   if (unread) return unread;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await new Promise<Message>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error("Timeout waiting for message")), timeoutMs);
-      inbox.waiter = (message) => {
-        // Cleared here, not after the await: the next message may come first.
-        inbox.waiter = null;
-        resolve(message);
-      };
-    });
-  } finally {
-    clearTimeout(timer);
-    inbox.waiter = null;
-  }
+  return await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      inbox.waiter = null;
+      reject(new Error("Timeout waiting for message"));
+    }, timeoutMs);
+    inbox.waiter = (message) => {
+      clearTimeout(timer);
+      inbox.waiter = null;
+      resolve(message);
+    };
+  });
 }
 
 /** Reads messages until one has the expected type, skipping at most `attempts - 1`. */
