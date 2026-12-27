@@ -141,5 +141,5 @@ Simulated failures throw `Object.assign(new Error("denied"), { code: "EACCES" })
 
 - [A `Dirent` method used as a property] → grep in task 2.3, plus the directory-listing tests.
 - [Partial writes] → `FileHandle.appendFile` writes the whole buffer; `FileHandle.write` may not, so do not use it.
-- [Directory listing order] `Deno.readDir` returns raw filesystem order. `fs.readdir` returns the same order on Deno 2.9.0 and Bun 1.4.4 but sorts by name on Deno 2.9.10, the version in the current base image. Plugin discovery there becomes alphabetical, which decides ties between equal hook or fragment priorities. No specification defines a discovery order, so no code sorts explicitly.
+- [Directory listing order] `Deno.readDir` returns raw filesystem order. `fs.readdir` returns the same order on Deno 2.9.0 and Bun 1.4.4 but sorts by name on Deno 2.9.10, the version in the current base image. Plugin discovery there becomes alphabetical, which decides ties between equal hook or fragment priorities, collisions between plugin variables of the same name, and the order in which plugin stylesheets load. The order of `lore_tags`, and of lore passages with equal priority and filename, follows the listing too. No specification defines a discovery order, so no code sorts explicitly.
 - [Rollback] → revert the single commit range; no data format changes.
