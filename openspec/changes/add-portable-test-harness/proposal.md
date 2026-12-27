@@ -19,7 +19,7 @@ None.
 
 ### Modified Capabilities
 
-- `test-infrastructure`: add the requirement that a failing step fails its test without skipping later steps.
+- `test-infrastructure`: add the requirements that a failing step fails its test without skipping later steps, and that the script helper returns the result of its child process.
 - `deno-migration`: remove the requirement that all tests use `Deno.test()`.
 
 ## Impact
