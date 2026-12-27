@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -46,12 +48,12 @@ async function makeRequest(
   return { status: res.status, body: parsed, headers: Object.fromEntries(res.headers) };
 }
 
-Deno.test({
+test({
   name: "GET /api/auth/verify",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("PASSPHRASE", "test-pass");
+    process.env.PASSPHRASE = "test-pass";
 
     const app = createApp({
       config: {

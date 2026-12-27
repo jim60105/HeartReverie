@@ -14,9 +14,18 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals, assertExists } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
+import {
+  authenticate,
+  openWs,
+  readMessage,
+  readUntilType,
+  waitForClose,
+} from "../../_support/ws-client.ts";
 import { createApp } from "../../../writer/app.ts";
 import { serveHttp } from "../../../writer/runtime/http.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
@@ -24,61 +33,6 @@ import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { getLiveWsConnectionCount } from "../../../writer/routes/ws.ts";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
-
-/** Read one WebSocket message with a timeout. */
-function readMessage(ws: WebSocket, timeoutMs = 2000): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timeout waiting for message")), timeoutMs);
-    const handler = (e: MessageEvent) => {
-      clearTimeout(timer);
-      ws.removeEventListener("message", handler);
-      resolve(JSON.parse(e.data as string));
-    };
-    ws.addEventListener("message", handler);
-  });
-}
-
-async function readUntilType(
-  ws: WebSocket,
-  expectedType: string,
-  attempts = 6,
-  timeoutMs = 2500,
-): Promise<Record<string, unknown>> {
-  for (let i = 0; i < attempts; i++) {
-    const msg = await readMessage(ws, timeoutMs);
-    if (msg.type === expectedType) return msg;
-  }
-  throw new Error(`Did not receive ${expectedType}`);
-}
-
-/** Wait for a WebSocket close event. */
-function waitForClose(ws: WebSocket, timeoutMs = 2000): Promise<CloseEvent> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timeout waiting for close")), timeoutMs);
-    const handler = (e: CloseEvent) => {
-      clearTimeout(timer);
-      ws.removeEventListener("close", handler);
-      resolve(e);
-    };
-    ws.addEventListener("close", handler);
-  });
-}
-
-/** Open a WebSocket to the given server and wait for the connection to open. */
-function openWs(port: number): Promise<WebSocket> {
-  const ws = new WebSocket(`ws://localhost:${port}/api/ws`);
-  return new Promise((resolve, reject) => {
-    ws.onopen = () => resolve(ws);
-    ws.onerror = (e) => reject(e);
-  });
-}
-
-/** Authenticate a WebSocket connection and assert auth:ok. */
-async function authenticate(ws: WebSocket): Promise<void> {
-  ws.send(JSON.stringify({ type: "auth", passphrase: "test-pass" }));
-  const msg = await readMessage(ws);
-  assertEquals(msg.type, "auth:ok");
-}
 
 /** Build a minimal app instance for WebSocket-focused tests. */
 function makeWsApp(tmpDir: string) {
@@ -125,14 +79,14 @@ function makeWsApp(tmpDir: string) {
   } as AppDeps);
 }
 
-Deno.test({
+test({
   name: "ws routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "ws-test-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
-    Deno.env.set("LLM_API_KEY", "test-key-for-validation");
+    const tmpDir = await makeTempDir({ prefix: "ws-test-" });
+    process.env.PASSPHRASE = "test-pass";
+    process.env.LLM_API_KEY = "test-key-for-validation";
 
     const safePath = createSafePath(tmpDir);
     const app = createApp({
@@ -264,7 +218,7 @@ Deno.test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        await Deno.mkdir(join(tmpDir, "sub-series", "sub-story"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "sub-series", "sub-story"), { recursive: true });
         ws.send(JSON.stringify({ type: "subscribe", series: "sub-series", story: "sub-story" }));
 
         // No error should come back; verify by sending another message that we can read
@@ -311,9 +265,9 @@ Deno.test({
           await authenticate(ws);
 
           const storyDir = join(tmpDir, "sub-watch", "story");
-          await Deno.mkdir(storyDir, { recursive: true });
-          await Deno.writeTextFile(join(storyDir, "001.md"), "Initial content");
-          await Deno.writeTextFile(
+          await fs.mkdir(storyDir, { recursive: true });
+          await fs.writeFile(join(storyDir, "001.md"), "Initial content");
+          await fs.writeFile(
             join(storyDir, "001-state-diff.yaml"),
             "entries:\n  - category: mood\n    item: tone\n    before: calm\n    after: tense\n",
           );
@@ -329,7 +283,10 @@ Deno.test({
             true,
           );
 
-          await Deno.writeTextFile(join(storyDir, "001.md"), "Changed content");
+          // Replace the file in one step: a poll during a plain rewrite would push
+          // the truncated content first.
+          await fs.writeFile(join(storyDir, "001.md.tmp"), "Changed content");
+          await fs.rename(join(storyDir, "001.md.tmp"), join(storyDir, "001.md"));
           const updatedContent = await readUntilType(ws, "chapters:content", 5, 2500);
           assertEquals(updatedContent.content, "Changed content");
 
@@ -430,7 +387,7 @@ Deno.test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        await Deno.mkdir(join(tmpDir, "resend-s", "resend-n"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "resend-s", "resend-n"), { recursive: true });
         ws.send(JSON.stringify({
           type: "chat:resend",
           id: "req-4",
@@ -450,11 +407,11 @@ Deno.test({
         const ws = await openWs(port);
         await authenticate(ws);
         const dir = join(tmpDir, "resend-s", "vanish");
-        await Deno.mkdir(dir, { recursive: true });
-        await Deno.writeTextFile(join(dir, "001.md"), "short-lived");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "short-lived");
         const realRm = fs.rm;
         const rmStub = stub(fs, "rm", async (path, options) => {
-          if (String(path).endsWith("001.md")) await Deno.remove(String(path));
+          if (String(path).endsWith("001.md")) await realRm(path);
           return await realRm(path, options);
         });
         try {
@@ -529,13 +486,13 @@ Deno.test({
         await authenticate(ws);
 
         const storyDir = join(tmpDir, "resend-cleanup", "story");
-        await Deno.mkdir(storyDir, { recursive: true });
-        await Deno.writeTextFile(join(storyDir, "001.md"), "Chapter 1");
-        await Deno.writeTextFile(join(storyDir, "002.md"), "Chapter 2");
-        await Deno.writeTextFile(join(storyDir, "001-state.yaml"), "state: keep");
-        await Deno.writeTextFile(join(storyDir, "002-state.yaml"), "state: remove");
-        await Deno.writeTextFile(join(storyDir, "002-state-diff.yaml"), "diff: remove");
-        await Deno.writeTextFile(join(storyDir, "current-status.yaml"), "status: remove");
+        await fs.mkdir(storyDir, { recursive: true });
+        await fs.writeFile(join(storyDir, "001.md"), "Chapter 1");
+        await fs.writeFile(join(storyDir, "002.md"), "Chapter 2");
+        await fs.writeFile(join(storyDir, "001-state.yaml"), "state: keep");
+        await fs.writeFile(join(storyDir, "002-state.yaml"), "state: remove");
+        await fs.writeFile(join(storyDir, "002-state-diff.yaml"), "diff: remove");
+        await fs.writeFile(join(storyDir, "current-status.yaml"), "status: remove");
 
         ws.send(JSON.stringify({
           type: "chat:resend",
@@ -549,7 +506,7 @@ Deno.test({
         assertEquals(msg.id, "req-5-cleanup");
 
         const entries: string[] = [];
-        for await (const entry of Deno.readDir(storyDir)) {
+        for (const entry of await fs.readdir(storyDir, { withFileTypes: true })) {
           entries.push(entry.name);
         }
         entries.sort();
@@ -625,7 +582,7 @@ Deno.test({
             return originalFetch(url as string, init);
           }) as typeof fetch;
           try {
-            await Deno.mkdir(join(tmpDir, "abort-fetch-series", "abort-fetch-story"), {
+            await fs.mkdir(join(tmpDir, "abort-fetch-series", "abort-fetch-story"), {
               recursive: true,
             });
             const ws = await openWs(port);
@@ -722,21 +679,21 @@ Deno.test({
       });
     } finally {
       await server.shutdown();
-      await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
+      await fs.rm(tmpDir, { recursive: true }).catch(() => {});
     }
   },
 });
 
-Deno.test({
+test({
   name: "ws auth-deadline (Finding 3)",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "ws-deadline-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
-    Deno.env.set("LLM_API_KEY", "test-key-for-validation");
+    const tmpDir = await makeTempDir({ prefix: "ws-deadline-" });
+    process.env.PASSPHRASE = "test-pass";
+    process.env.LLM_API_KEY = "test-key-for-validation";
     // Short deadline so the test is fast; pre-auth messages must not extend it.
-    Deno.env.set("WS_AUTH_DEADLINE_MS", "600");
+    process.env.WS_AUTH_DEADLINE_MS = "600";
 
     const app = makeWsApp(tmpDir);
     const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
@@ -751,24 +708,24 @@ Deno.test({
       const closeEvt = await waitForClose(ws, 3000);
       assertEquals(closeEvt.code, 4002);
     } finally {
-      Deno.env.delete("WS_AUTH_DEADLINE_MS");
+      delete process.env.WS_AUTH_DEADLINE_MS;
       await server.shutdown();
-      await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
+      await fs.rm(tmpDir, { recursive: true }).catch(() => {});
     }
   },
 });
 
-Deno.test({
+test({
   name: "ws concurrent-connection cap (Finding 3)",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "ws-cap-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
-    Deno.env.set("LLM_API_KEY", "test-key-for-validation");
-    Deno.env.set("MAX_WS_CONNECTIONS", "2");
+    const tmpDir = await makeTempDir({ prefix: "ws-cap-" });
+    process.env.PASSPHRASE = "test-pass";
+    process.env.LLM_API_KEY = "test-key-for-validation";
+    process.env.MAX_WS_CONNECTIONS = "2";
     // Generous auth deadline so it doesn't interfere with the cap assertions.
-    Deno.env.set("WS_AUTH_DEADLINE_MS", "10000");
+    process.env.WS_AUTH_DEADLINE_MS = "10000";
 
     const app = makeWsApp(tmpDir);
     const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
@@ -803,23 +760,23 @@ Deno.test({
       await new Promise((r) => setTimeout(r, 150));
       assertEquals(getLiveWsConnectionCount(), 0);
     } finally {
-      Deno.env.delete("MAX_WS_CONNECTIONS");
-      Deno.env.delete("WS_AUTH_DEADLINE_MS");
+      delete process.env.MAX_WS_CONNECTIONS;
+      delete process.env.WS_AUTH_DEADLINE_MS;
       await server.shutdown();
-      await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
+      await fs.rm(tmpDir, { recursive: true }).catch(() => {});
     }
   },
 });
 
-Deno.test({
+test({
   name: "ws live-count released on abnormal pre-auth closes (Finding 3)",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "ws-leak-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
-    Deno.env.set("LLM_API_KEY", "test-key-for-validation");
-    Deno.env.set("WS_AUTH_DEADLINE_MS", "10000");
+    const tmpDir = await makeTempDir({ prefix: "ws-leak-" });
+    process.env.PASSPHRASE = "test-pass";
+    process.env.LLM_API_KEY = "test-key-for-validation";
+    process.env.WS_AUTH_DEADLINE_MS = "10000";
 
     const app = makeWsApp(tmpDir);
     const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
@@ -845,9 +802,9 @@ Deno.test({
       await new Promise((r) => setTimeout(r, 150));
       assertEquals(getLiveWsConnectionCount(), 0);
     } finally {
-      Deno.env.delete("WS_AUTH_DEADLINE_MS");
+      delete process.env.WS_AUTH_DEADLINE_MS;
       await server.shutdown();
-      await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
+      await fs.rm(tmpDir, { recursive: true }).catch(() => {});
     }
   },
 });

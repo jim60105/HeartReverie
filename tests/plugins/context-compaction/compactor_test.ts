@@ -14,12 +14,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { compactContext } from "../../../plugins/context-compaction/compactor.ts";
 import type { CompactionConfig } from "../../../plugins/context-compaction/config.ts";
 
 const DEFAULT_CONFIG: CompactionConfig = { recentChapters: 3, enabled: true };
 
-Deno.test("compactContext", async (t) => {
+test("compactContext", async (t) => {
   await t.step("all three tiers present", () => {
     const previousContext = [
       "ch1 stripped",

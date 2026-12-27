@@ -13,8 +13,12 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
+import { authenticate, openWs, readUntilType } from "../../_support/ws-client.ts";
 import { createApp } from "../../../writer/app.ts";
 import { serveHttp } from "../../../writer/runtime/http.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
@@ -27,46 +31,6 @@ import type {
 } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 
-/** Read one WebSocket message with a timeout. */
-function readMessage(ws: WebSocket, timeoutMs = 2000): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timeout waiting for message")), timeoutMs);
-    const handler = (e: MessageEvent) => {
-      clearTimeout(timer);
-      ws.removeEventListener("message", handler);
-      resolve(JSON.parse(e.data as string));
-    };
-    ws.addEventListener("message", handler);
-  });
-}
-
-async function readUntilType(
-  ws: WebSocket,
-  expectedType: string,
-  attempts = 6,
-  timeoutMs = 2500,
-): Promise<Record<string, unknown>> {
-  for (let i = 0; i < attempts; i++) {
-    const msg = await readMessage(ws, timeoutMs);
-    if (msg.type === expectedType) return msg;
-  }
-  throw new Error(`Did not receive ${expectedType}`);
-}
-
-function openWs(port: number): Promise<WebSocket> {
-  const ws = new WebSocket(`ws://localhost:${port}/api/ws`);
-  return new Promise((resolve, reject) => {
-    ws.onopen = () => resolve(ws);
-    ws.onerror = (e) => reject(e);
-  });
-}
-
-async function authenticate(ws: WebSocket): Promise<void> {
-  ws.send(JSON.stringify({ type: "auth", passphrase: "test-pass" }));
-  const msg = await readMessage(ws);
-  assertEquals(msg.type, "auth:ok");
-}
-
 // The structured Vento payload `buildPromptFromStory` returns; `executeChat`
 // converts a non-null `ventoError` into `ChatError("vento", …, 422, ventoError)`.
 const VENTO_ERROR = {
@@ -77,14 +41,14 @@ const VENTO_ERROR = {
   title: "Missing User Message",
 };
 
-Deno.test({
+test({
   name: "ws chat:error carries structured ventoError for a template error",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "ws-vento-err-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
-    Deno.env.set("LLM_API_KEY", "test-key-for-validation");
+    const tmpDir = await makeTempDir({ prefix: "ws-vento-err-" });
+    process.env.PASSPHRASE = "test-pass";
+    process.env.LLM_API_KEY = "test-key-for-validation";
 
     const safePath = createSafePath(tmpDir);
     const app = createApp({
@@ -133,7 +97,7 @@ Deno.test({
     const { port } = server;
 
     try {
-      await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+      await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
 
       await t.step("chat:send vento error → chat:error with ventoError payload", async () => {
         const ws = await openWs(port);
@@ -175,7 +139,7 @@ Deno.test({
       });
     } finally {
       await server.shutdown();
-      await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
+      await fs.rm(tmpDir, { recursive: true }).catch(() => {});
     }
   },
 });

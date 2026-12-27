@@ -14,9 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { extractChapterSummary } from "../../../plugins/context-compaction/extractor.ts";
 
-Deno.test("extractChapterSummary", async (t) => {
+test("extractChapterSummary", async (t) => {
   await t.step("extracts summary from valid tag", () => {
     const raw = `故事內容...\n<chapter_summary>\n第 1 章：事件摘要\n</chapter_summary>`;
     assertEquals(extractChapterSummary(raw), "第 1 章：事件摘要");

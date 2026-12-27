@@ -13,23 +13,25 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assert, assertEquals } from "@std/assert";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createLogger } from "../../../writer/lib/logger.ts";
 import { register } from "../../../plugins/context-compaction/handler.ts";
 
 const testLogger = createLogger("plugin", { baseData: { plugin: "context-compaction" } });
 
-Deno.test("context-compaction prompt-assembly hook", async (t) => {
+test("context-compaction prompt-assembly hook", async (t) => {
   await t.step("modifies previousContext via compaction", async () => {
     const hd = new HookDispatcher();
     register({ hooks: hd, logger: testLogger });
 
     // Create a temp playground structure
-    const tmpDir = await Deno.makeTempDir({ prefix: "hook-test-" });
+    const tmpDir = await makeTempDir({ prefix: "hook-test-" });
     const seriesDir = `${tmpDir}/test-series`;
     const storyDir = `${seriesDir}/test-story`;
-    await Deno.mkdir(storyDir, { recursive: true });
+    await fs.mkdir(storyDir, { recursive: true });
 
     const previousContext = [
       "ch1 stripped",
@@ -62,16 +64,16 @@ Deno.test("context-compaction prompt-assembly hook", async (t) => {
     assert((modified[0] as string).includes("第 1 章：摘要 A"));
     assert((modified[0] as string).includes("第 2 章：摘要 B"));
 
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   });
 
   await t.step("passes rawChapters correctly", async () => {
     const hd = new HookDispatcher();
     register({ hooks: hd, logger: testLogger });
 
-    const tmpDir = await Deno.makeTempDir({ prefix: "hook-test-raw-" });
+    const tmpDir = await makeTempDir({ prefix: "hook-test-raw-" });
     const storyDir = `${tmpDir}/series/story`;
-    await Deno.mkdir(storyDir, { recursive: true });
+    await fs.mkdir(storyDir, { recursive: true });
 
     const rawChapters = ["ch1 raw", "ch2 raw"];
     const previousContext = ["ch1 stripped", "ch2 stripped"];
@@ -90,20 +92,20 @@ Deno.test("context-compaction prompt-assembly hook", async (t) => {
     assertEquals((context.previousContext as string[]).length, 2);
     assertEquals((context.previousContext as string[])[0], "ch1 stripped");
 
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   });
 
   await t.step("does nothing when disabled", async () => {
     const hd = new HookDispatcher();
     register({ hooks: hd, logger: testLogger });
 
-    const tmpDir = await Deno.makeTempDir({ prefix: "hook-test-disabled-" });
+    const tmpDir = await makeTempDir({ prefix: "hook-test-disabled-" });
     const seriesDir = `${tmpDir}/disabled-series`;
     const storyDir = `${seriesDir}/disabled-story`;
-    await Deno.mkdir(storyDir, { recursive: true });
+    await fs.mkdir(storyDir, { recursive: true });
 
     // Write disabled config
-    await Deno.writeTextFile(
+    await fs.writeFile(
       `${storyDir}/compaction-config.yaml`,
       "enabled: false\n",
     );
@@ -137,7 +139,7 @@ Deno.test("context-compaction prompt-assembly hook", async (t) => {
     assertEquals((context.previousContext as string[]).length, 5);
     assertEquals((context.previousContext as string[])[0], "ch1");
 
-    await Deno.remove(tmpDir, { recursive: true });
+    await fs.rm(tmpDir, { recursive: true });
   });
 
   await t.step("does nothing with empty previousContext", async () => {

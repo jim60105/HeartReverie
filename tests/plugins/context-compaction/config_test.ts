@@ -13,21 +13,23 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals } from "@std/assert";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { DEFAULTS, loadCompactionConfig } from "../../../plugins/context-compaction/config.ts";
-import { join } from "@std/path";
 
 async function writePluginSettings(
   playgroundDir: string,
   contents: string,
 ): Promise<void> {
   const dir = join(playgroundDir, "_plugins", "context-compaction");
-  await Deno.mkdir(dir, { recursive: true });
-  await Deno.writeTextFile(join(dir, "config.json"), contents);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(join(dir, "config.json"), contents);
 }
 
-Deno.test("loadCompactionConfig", async (t) => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "compaction-config-test-" });
+test("loadCompactionConfig", async (t) => {
+  const tmpDir = await makeTempDir({ prefix: "compaction-config-test-" });
 
   await t.step("returns defaults when no config exists", async () => {
     const storyDir = join(tmpDir, "no-exist-series", "no-exist-story");
@@ -38,8 +40,8 @@ Deno.test("loadCompactionConfig", async (t) => {
 
   await t.step("reads series-level config", async () => {
     const seriesDir = join(tmpDir, "test-series");
-    await Deno.mkdir(seriesDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(seriesDir, { recursive: true });
+    await fs.writeFile(
       join(seriesDir, "compaction-config.yaml"),
       "recentChapters: 5\nenabled: true\n",
     );
@@ -53,12 +55,12 @@ Deno.test("loadCompactionConfig", async (t) => {
   await t.step("story-level overrides series-level", async () => {
     const seriesDir = join(tmpDir, "override-series");
     const storyDir = join(seriesDir, "override-story");
-    await Deno.mkdir(storyDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(storyDir, { recursive: true });
+    await fs.writeFile(
       join(seriesDir, "compaction-config.yaml"),
       "recentChapters: 5\nenabled: true\n",
     );
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(storyDir, "compaction-config.yaml"),
       "recentChapters: 10\nenabled: false\n",
     );
@@ -70,8 +72,8 @@ Deno.test("loadCompactionConfig", async (t) => {
 
   await t.step("invalid recentChapters falls back to default", async () => {
     const seriesDir = join(tmpDir, "invalid-series");
-    await Deno.mkdir(seriesDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(seriesDir, { recursive: true });
+    await fs.writeFile(
       join(seriesDir, "compaction-config.yaml"),
       "recentChapters: -1\n",
     );
@@ -83,8 +85,8 @@ Deno.test("loadCompactionConfig", async (t) => {
 
   await t.step("disabled flag respected", async () => {
     const seriesDir = join(tmpDir, "disabled-series");
-    await Deno.mkdir(seriesDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(seriesDir, { recursive: true });
+    await fs.writeFile(
       join(seriesDir, "compaction-config.yaml"),
       "enabled: false\n",
     );
@@ -96,11 +98,11 @@ Deno.test("loadCompactionConfig", async (t) => {
   });
 
   // Cleanup
-  await Deno.remove(tmpDir, { recursive: true });
+  await fs.rm(tmpDir, { recursive: true });
 });
 
-Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
-  const tmpDir = await Deno.makeTempDir({ prefix: "compaction-settings-test-" });
+test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
+  const tmpDir = await makeTempDir({ prefix: "compaction-settings-test-" });
 
   await t.step("plugin settings apply when no YAML exists", async () => {
     await writePluginSettings(tmpDir, JSON.stringify({ recentChapters: 5, enabled: true }));
@@ -108,15 +110,15 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     const config = await loadCompactionConfig(storyDir, "ui-only-series", tmpDir);
     assertEquals(config.recentChapters, 5);
     assertEquals(config.enabled, true);
-    await Deno.remove(join(tmpDir, "_plugins"), { recursive: true });
+    await fs.rm(join(tmpDir, "_plugins"), { recursive: true });
   });
 
   await t.step("story YAML overrides plugin settings", async () => {
     await writePluginSettings(tmpDir, JSON.stringify({ recentChapters: 7, enabled: true }));
     const seriesDir = join(tmpDir, "story-overrides-ui");
     const storyDir = join(seriesDir, "the-story");
-    await Deno.mkdir(storyDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(storyDir, { recursive: true });
+    await fs.writeFile(
       join(storyDir, "compaction-config.yaml"),
       "recentChapters: 2\n",
     );
@@ -124,14 +126,14 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     assertEquals(config.recentChapters, 2); // story wins
     // story YAML didn't specify `enabled` → plugin-settings value (true) wins, defaults match anyway
     assertEquals(config.enabled, true);
-    await Deno.remove(join(tmpDir, "_plugins"), { recursive: true });
+    await fs.rm(join(tmpDir, "_plugins"), { recursive: true });
   });
 
   await t.step("series YAML overrides plugin settings (no story YAML)", async () => {
     await writePluginSettings(tmpDir, JSON.stringify({ recentChapters: 7, enabled: true }));
     const seriesDir = join(tmpDir, "series-overrides-ui");
-    await Deno.mkdir(seriesDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(seriesDir, { recursive: true });
+    await fs.writeFile(
       join(seriesDir, "compaction-config.yaml"),
       "recentChapters: 4\n",
     );
@@ -139,7 +141,7 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     const config = await loadCompactionConfig(storyDir, "series-overrides-ui", tmpDir);
     assertEquals(config.recentChapters, 4);
     assertEquals(config.enabled, true);
-    await Deno.remove(join(tmpDir, "_plugins"), { recursive: true });
+    await fs.rm(join(tmpDir, "_plugins"), { recursive: true });
   });
 
   await t.step("plugin settings fill in fields YAML omits", async () => {
@@ -148,15 +150,15 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     await writePluginSettings(tmpDir, JSON.stringify({ recentChapters: 999, enabled: false }));
     const seriesDir = join(tmpDir, "yaml-omits-fields");
     const storyDir = join(seriesDir, "the-story");
-    await Deno.mkdir(storyDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(storyDir, { recursive: true });
+    await fs.writeFile(
       join(storyDir, "compaction-config.yaml"),
       "recentChapters: 5\n",
     );
     const config = await loadCompactionConfig(storyDir, "yaml-omits-fields", tmpDir);
     assertEquals(config.recentChapters, 5); // from YAML
     assertEquals(config.enabled, false); // from plugin settings (YAML didn't set it)
-    await Deno.remove(join(tmpDir, "_plugins"), { recursive: true });
+    await fs.rm(join(tmpDir, "_plugins"), { recursive: true });
   });
 
   await t.step("story YAML present → series YAML completely ignored", async () => {
@@ -164,12 +166,12 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     // the effective `enabled` MUST NOT come from series YAML (it must fall through to plugin settings or default).
     const seriesDir = join(tmpDir, "xor-series");
     const storyDir = join(seriesDir, "xor-story");
-    await Deno.mkdir(storyDir, { recursive: true });
-    await Deno.writeTextFile(
+    await fs.mkdir(storyDir, { recursive: true });
+    await fs.writeFile(
       join(seriesDir, "compaction-config.yaml"),
       "enabled: false\nrecentChapters: 99\n",
     );
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(storyDir, "compaction-config.yaml"),
       "recentChapters: 5\n",
     );
@@ -184,7 +186,7 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     const config = await loadCompactionConfig(storyDir, "ui-disable-series", tmpDir);
     assertEquals(config.enabled, false);
     assertEquals(config.recentChapters, 3); // default
-    await Deno.remove(join(tmpDir, "_plugins"), { recursive: true });
+    await fs.rm(join(tmpDir, "_plugins"), { recursive: true });
   });
 
   await t.step("malformed JSON in plugin settings → empty layer + warn", async () => {
@@ -197,7 +199,7 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     assertEquals(config.recentChapters, 3);
     assertEquals(config.enabled, true);
     assertEquals(warned, 1);
-    await Deno.remove(join(tmpDir, "_plugins"), { recursive: true });
+    await fs.rm(join(tmpDir, "_plugins"), { recursive: true });
   });
 
   await t.step("out-of-range recentChapters in config.json sanitised at read time", async () => {
@@ -206,7 +208,7 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     const config = await loadCompactionConfig(storyDir, "sanitise-series", tmpDir);
     assertEquals(config.recentChapters, 3); // dropped → default
     assertEquals(config.enabled, true);
-    await Deno.remove(join(tmpDir, "_plugins"), { recursive: true });
+    await fs.rm(join(tmpDir, "_plugins"), { recursive: true });
   });
 
   await t.step("fractional recentChapters in config.json sanitised at read time", async () => {
@@ -215,7 +217,7 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     const config = await loadCompactionConfig(storyDir, "frac-series", tmpDir);
     assertEquals(config.recentChapters, 3); // dropped (non-integer) → default
     assertEquals(config.enabled, true);
-    await Deno.remove(join(tmpDir, "_plugins"), { recursive: true });
+    await fs.rm(join(tmpDir, "_plugins"), { recursive: true });
   });
 
   await t.step("missing settings file is silent (no warn)", async () => {
@@ -230,12 +232,12 @@ Deno.test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
   });
 
   // Cleanup
-  await Deno.remove(tmpDir, { recursive: true });
+  await fs.rm(tmpDir, { recursive: true });
 });
 
-Deno.test("settingsSchema defaults match DEFAULTS constant", async () => {
+test("settingsSchema defaults match DEFAULTS constant", async () => {
   const manifestUrl = new URL("../../../plugins/context-compaction/plugin.json", import.meta.url);
-  const manifest = JSON.parse(await Deno.readTextFile(manifestUrl)) as {
+  const manifest = JSON.parse(await fs.readFile(manifestUrl, "utf8")) as {
     settingsSchema: {
       properties: { recentChapters: { default: unknown }; enabled: { default: unknown } };
     };

@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert as assertTrue, assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, makeTempDirSync, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -37,50 +40,50 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
   hookDispatcher: HookDispatcher;
   cleanup: () => Promise<void>;
 }> {
-  const tmpDir = await Deno.makeTempDir({ prefix: "plugin-insert-test-" });
+  const tmpDir = await makeTempDir({ prefix: "plugin-insert-test-" });
   const pluginsRoot = join(tmpDir, "plugins");
   const playgroundDir = join(tmpDir, "play");
-  await Deno.mkdir(pluginsRoot, { recursive: true });
-  await Deno.mkdir(playgroundDir, { recursive: true });
+  await fs.mkdir(pluginsRoot, { recursive: true });
+  await fs.mkdir(playgroundDir, { recursive: true });
 
   const storyDir = join(playgroundDir, "s1", "n1");
-  await Deno.mkdir(storyDir, { recursive: true });
+  await fs.mkdir(storyDir, { recursive: true });
 
   if (opts.multipleChapters) {
     for (const [name, content] of Object.entries(opts.multipleChapters)) {
-      await Deno.writeTextFile(join(storyDir, name), content);
+      await fs.writeFile(join(storyDir, name), content);
     }
   } else if (opts.chapterContent !== null) {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(storyDir, "001.md"),
       opts.chapterContent ?? "甲。\n\n乙。\n\n丙。\n\n丁。\n",
     );
   }
 
   const pluginDir = join(pluginsRoot, "tester");
-  await Deno.mkdir(join(pluginDir, "prompts"), { recursive: true });
+  await fs.mkdir(join(pluginDir, "prompts"), { recursive: true });
   const manifest: Record<string, unknown> = {
     name: "tester",
     displayName: "tester",
     version: "1.0.0",
   };
   if (opts.stripTags) manifest.promptStripTags = opts.stripTags;
-  await Deno.writeTextFile(
+  await fs.writeFile(
     join(pluginDir, "plugin.json"),
     JSON.stringify(manifest),
   );
-  await Deno.writeTextFile(
+  await fs.writeFile(
     join(pluginDir, "prompts", "design.md"),
     opts.promptContent ??
       '{{ message "user" }}\nParagraphs:\n{{ numbered_paragraphs }}\n{{ /message }}',
   );
 
   const previousEnv: Record<string, string | undefined> = {
-    PASSPHRASE: Deno.env.get("PASSPHRASE"),
-    LLM_API_KEY: Deno.env.get("LLM_API_KEY"),
+    PASSPHRASE: process.env.PASSPHRASE,
+    LLM_API_KEY: process.env.LLM_API_KEY,
   };
-  Deno.env.set("PASSPHRASE", "test-pass");
-  Deno.env.set("LLM_API_KEY", "test-key");
+  process.env.PASSPHRASE = "test-pass";
+  process.env.LLM_API_KEY = "test-key";
 
   const safePath = createSafePath(playgroundDir);
   const config: AppConfig = {
@@ -107,7 +110,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
     },
   } as unknown as AppConfig;
 
-  await Deno.writeTextFile(
+  await fs.writeFile(
     join(tmpDir, "system.md"),
     '{{ message "user" }}\nSystem.\n{{ /message }}',
   );
@@ -117,7 +120,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
     pluginsRoot,
     undefined,
     hookDispatcher,
-    Deno.makeTempDirSync(),
+    makeTempDirSync(),
   );
   await pluginManager.init();
 
@@ -150,11 +153,11 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 
   const cleanup = async () => {
     try {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     } catch { /* best-effort */ }
     for (const [k, v] of Object.entries(previousEnv)) {
-      if (v === undefined) Deno.env.delete(k);
-      else Deno.env.set(k, v);
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
     }
   };
 
@@ -218,7 +221,7 @@ const baseReq = {
   promptFile: "prompts/design.md",
 };
 
-Deno.test({
+test({
   name: "plugin-action insert-into-chapter",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -228,11 +231,11 @@ Deno.test({
     await t.step("insert + append → invalid-insert-combo", async () => {
       const { app, storyDir, cleanup } = await makeScenario();
       try {
-        const before = await Deno.readTextFile(join(storyDir, "001.md"));
+        const before = await fs.readFile(join(storyDir, "001.md"), "utf8");
         const res = await callRoute(app, { ...baseReq, insert: true, append: true });
         assertEquals(res.status, 400);
         assertEquals((res.body as { type: string }).type, "plugin-action:invalid-insert-combo");
-        assertEquals(await Deno.readTextFile(join(storyDir, "001.md")), before);
+        assertEquals(await fs.readFile(join(storyDir, "001.md"), "utf8"), before);
       } finally {
         await cleanup();
       }
@@ -298,12 +301,12 @@ Deno.test({
     await t.step("non-JSON response → invalid-insert-payload, chapter unchanged", async () => {
       const { app, storyDir, cleanup } = await makeScenario();
       try {
-        const before = await Deno.readTextFile(join(storyDir, "001.md"));
+        const before = await fs.readFile(join(storyDir, "001.md"), "utf8");
         mockLLMFetch("對不起，我無法完成此任務。");
         const res = await callRoute(app, { ...baseReq, insert: true });
         assertEquals(res.status, 422);
         assertEquals((res.body as { type: string }).type, "plugin-action:invalid-insert-payload");
-        assertEquals(await Deno.readTextFile(join(storyDir, "001.md")), before);
+        assertEquals(await fs.readFile(join(storyDir, "001.md"), "utf8"), before);
       } finally {
         globalThis.fetch = originalFetch;
         await cleanup();
@@ -318,7 +321,7 @@ Deno.test({
         );
         const res = await callRoute(app, { ...baseReq, insert: true });
         assertEquals(res.status, 200);
-        const ch = await Deno.readTextFile(join(storyDir, "001.md"));
+        const ch = await fs.readFile(join(storyDir, "001.md"), "utf8");
         assertTrue(ch.includes("甲。\n\nX\n\n乙。"), ch);
       } finally {
         globalThis.fetch = originalFetch;
@@ -344,7 +347,7 @@ Deno.test({
     await t.step("out-of-range index aborts whole run, chapter byte-identical", async () => {
       const { app, storyDir, cleanup } = await makeScenario();
       try {
-        const before = await Deno.readTextFile(join(storyDir, "001.md"));
+        const before = await fs.readFile(join(storyDir, "001.md"), "utf8");
         mockLLMFetch(
           '{"insertions":[{"insertAfterParagraph":1,"text":"A"},{"insertAfterParagraph":9,"text":"B"}]}',
         );
@@ -354,7 +357,7 @@ Deno.test({
           (res.body as { type: string }).type,
           "plugin-action:insert-paragraph-out-of-range",
         );
-        assertEquals(await Deno.readTextFile(join(storyDir, "001.md")), before);
+        assertEquals(await fs.readFile(join(storyDir, "001.md"), "utf8"), before);
       } finally {
         globalThis.fetch = originalFetch;
         await cleanup();
@@ -389,7 +392,7 @@ Deno.test({
         assertEquals(body.chapterUpdated, true);
         assertEquals(body.chapterReplaced, false);
         assertEquals(body.appendedTag, null);
-        const ch = await Deno.readTextFile(join(storyDir, "001.md"));
+        const ch = await fs.readFile(join(storyDir, "001.md"), "utf8");
         assertTrue(ch.includes("乙。\n\nIMG1\n\n丙。"), ch);
         assertTrue(ch.includes("丙。\n\nIMG2\n\n丁。"), ch);
         // post-response fired with full chapter
@@ -410,7 +413,7 @@ Deno.test({
         mockLLMFetch('{"insertions":[{"insertAfterParagraph":0,"text":"TOP"}]}');
         const res = await callRoute(app, { ...baseReq, insert: true });
         assertEquals(res.status, 200);
-        const ch = await Deno.readTextFile(join(storyDir, "001.md"));
+        const ch = await fs.readFile(join(storyDir, "001.md"), "utf8");
         assertTrue(ch.startsWith("TOP\n\n甲。"), ch);
       } finally {
         globalThis.fetch = originalFetch;
@@ -428,7 +431,7 @@ Deno.test({
           fired = true;
           return Promise.resolve();
         });
-        const before = await Deno.readTextFile(join(storyDir, "001.md"));
+        const before = await fs.readFile(join(storyDir, "001.md"), "utf8");
         mockLLMFetch('{"insertions":[]}');
         const res = await callRoute(app, { ...baseReq, insert: true });
         assertEquals(res.status, 200);
@@ -440,7 +443,7 @@ Deno.test({
         assertEquals(body.chapterInserted, false);
         assertEquals(body.insertedCount, 0);
         assertEquals(body.chapterUpdated, false);
-        assertEquals(await Deno.readTextFile(join(storyDir, "001.md")), before);
+        assertEquals(await fs.readFile(join(storyDir, "001.md"), "utf8"), before);
         assertEquals(fired, false);
       } finally {
         globalThis.fetch = originalFetch;
@@ -460,7 +463,7 @@ Deno.test({
         mockLLMFetch('{"insertions":[{"insertAfterParagraph":1,"text":"NEW"}]}');
         const res = await callRoute(app, { ...baseReq, insert: true });
         assertEquals(res.status, 200);
-        const ch = await Deno.readTextFile(join(storyDir, "001.md"));
+        const ch = await fs.readFile(join(storyDir, "001.md"), "utf8");
         assertTrue(ch.includes("第一段。\n\nNEW"), ch);
         // Original image block preserved.
         assertTrue(ch.includes("<image>### x ###</image>"), ch);
@@ -525,7 +528,7 @@ Deno.test({
           assertEquals(sawPlugin, "tester");
           assertTrue((sawRaw ?? "").startsWith("["), "handler saw the raw flat array");
           assertTrue((sawNumbered ?? "").length > 0, "handler saw numbered_paragraphs");
-          const ch = await Deno.readTextFile(join(storyDir, "001.md"));
+          const ch = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertTrue(ch.includes("【甲圖】"), ch);
           assertTrue(ch.includes("【乙圖】"), ch);
         } finally {
@@ -544,7 +547,7 @@ Deno.test({
           mockLLMFetch('{"insertions":[{"insertAfterParagraph":1,"text":"RAW"}]}');
           const res = await callRoute(app, { ...baseReq, insert: true });
           assertEquals(res.status, 200);
-          const ch = await Deno.readTextFile(join(storyDir, "001.md"));
+          const ch = await fs.readFile(join(storyDir, "001.md"), "utf8");
           assertTrue(ch.includes("甲。\n\nRAW\n\n乙。"), ch);
         } finally {
           globalThis.fetch = originalFetch;
@@ -566,13 +569,13 @@ Deno.test({
           hookDispatcher.register("insert-transform", () => {
             throw new Error("transform boom");
           });
-          const before = await Deno.readTextFile(join(storyDir, "001.md"));
+          const before = await fs.readFile(join(storyDir, "001.md"), "utf8");
           mockLLMFetch('[{"insertAfterParagraph":1,"title":"x"}]');
           const res = await callRoute(app, { ...baseReq, insert: true });
           // A thrown handler surfaces as a 500 (unexpected error); the key
           // guarantees are: chapter untouched + no post-response.
           assertTrue(res.status >= 400, `expected error status, got ${res.status}`);
-          assertEquals(await Deno.readTextFile(join(storyDir, "001.md")), before);
+          assertEquals(await fs.readFile(join(storyDir, "001.md"), "utf8"), before);
           assertEquals(postFired, false);
         } finally {
           globalThis.fetch = originalFetch;
@@ -590,7 +593,7 @@ Deno.test({
           // a real plugin; here we simulate "handler declined" by not setting
           // envelope. The raw response is the plugin's flat array, which is
           // NOT a valid engine envelope → 422, chapter unchanged.
-          const before = await Deno.readTextFile(join(storyDir, "001.md"));
+          const before = await fs.readFile(join(storyDir, "001.md"), "utf8");
           mockLLMFetch('[{"insertAfterParagraph":1,"title":"x"}]');
           const res = await callRoute(app, { ...baseReq, insert: true });
           assertEquals(res.status, 422);
@@ -598,7 +601,7 @@ Deno.test({
             (res.body as { type: string }).type,
             "plugin-action:invalid-insert-payload",
           );
-          assertEquals(await Deno.readTextFile(join(storyDir, "001.md")), before);
+          assertEquals(await fs.readFile(join(storyDir, "001.md"), "utf8"), before);
         } finally {
           globalThis.fetch = originalFetch;
           await cleanup();

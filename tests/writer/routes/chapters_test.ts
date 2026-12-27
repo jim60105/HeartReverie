@@ -14,9 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -49,19 +51,19 @@ async function makeRequest(
   return { status: res.status, body: parsed, headers: Object.fromEntries(res.headers) };
 }
 
-Deno.test({
+test({
   name: "chapter routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "chapters-test-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "chapters-test-" });
+    process.env.PASSPHRASE = "test-pass";
 
     // Create test story with chapters
     const storyDir = join(tmpDir, "series1", "story1");
-    await Deno.mkdir(storyDir, { recursive: true });
-    await Deno.writeTextFile(join(storyDir, "001.md"), "Chapter 1 content");
-    await Deno.writeTextFile(join(storyDir, "002.md"), "Chapter 2 content");
+    await fs.mkdir(storyDir, { recursive: true });
+    await fs.writeFile(join(storyDir, "001.md"), "Chapter 1 content");
+    await fs.writeFile(join(storyDir, "002.md"), "Chapter 2 content");
 
     const safePath = createSafePath(tmpDir);
     const app = createApp({
@@ -105,7 +107,7 @@ Deno.test({
       });
 
       await t.step("GET /api/stories/:series/:name/chapters/:number reads a chapter", async () => {
-        await Deno.writeTextFile(
+        await fs.writeFile(
           join(storyDir, "001-state-diff.yaml"),
           "entries:\n  - category: location\n    item: city\n    before: old\n    after: new\n",
         );
@@ -136,8 +138,8 @@ Deno.test({
         "GET /api/stories/:series/:name/chapters?include=content returns batch data",
         async () => {
           // Re-create chapter 2 (deleted in prior step)
-          await Deno.writeTextFile(join(storyDir, "002.md"), "Chapter 2 restored");
-          await Deno.writeTextFile(
+          await fs.writeFile(join(storyDir, "002.md"), "Chapter 2 restored");
+          await fs.writeFile(
             join(storyDir, "002-state-diff.yaml"),
             "entries:\n  - category: test\n    item: demo\n    before: old\n    after: new\n",
           );
@@ -189,13 +191,13 @@ Deno.test({
 
       await t.step("DELETE /chapters/last removes deleted chapter state artifacts", async () => {
         const cleanupDir = join(tmpDir, "cleanup-series", "cleanup-story");
-        await Deno.mkdir(cleanupDir, { recursive: true });
-        await Deno.writeTextFile(join(cleanupDir, "001.md"), "Chapter 1");
-        await Deno.writeTextFile(join(cleanupDir, "002.md"), "Chapter 2");
-        await Deno.writeTextFile(join(cleanupDir, "001-state.yaml"), "state: keep");
-        await Deno.writeTextFile(join(cleanupDir, "002-state.yaml"), "state: remove");
-        await Deno.writeTextFile(join(cleanupDir, "002-state-diff.yaml"), "diff: remove");
-        await Deno.writeTextFile(join(cleanupDir, "current-status.yaml"), "status: remove");
+        await fs.mkdir(cleanupDir, { recursive: true });
+        await fs.writeFile(join(cleanupDir, "001.md"), "Chapter 1");
+        await fs.writeFile(join(cleanupDir, "002.md"), "Chapter 2");
+        await fs.writeFile(join(cleanupDir, "001-state.yaml"), "state: keep");
+        await fs.writeFile(join(cleanupDir, "002-state.yaml"), "state: remove");
+        await fs.writeFile(join(cleanupDir, "002-state-diff.yaml"), "diff: remove");
+        await fs.writeFile(join(cleanupDir, "current-status.yaml"), "status: remove");
 
         const res = await makeRequest(
           app,
@@ -206,7 +208,7 @@ Deno.test({
         assertEquals(res.body.deleted, 2);
 
         const entries: string[] = [];
-        for await (const entry of Deno.readDir(cleanupDir)) {
+        for (const entry of await fs.readdir(cleanupDir, { withFileTypes: true })) {
           entries.push(entry.name);
         }
         entries.sort();
@@ -218,18 +220,18 @@ Deno.test({
         assertEquals(entries.includes("current-status.yaml"), false);
       });
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });
 
-Deno.test({
+test({
   name: "chapter routes – additional coverage",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "chapters-test2-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "chapters-test2-" });
+    process.env.PASSPHRASE = "test-pass";
 
     const safePath = createSafePath(tmpDir);
     const app = createApp({
@@ -270,19 +272,19 @@ Deno.test({
         assertEquals(res.body.message, "Story initialized");
 
         // 001.md must exist and be empty
-        const content = await Deno.readTextFile(join(tmpDir, "newseries", "newstory", "001.md"));
+        const content = await fs.readFile(join(tmpDir, "newseries", "newstory", "001.md"), "utf8");
         assertEquals(content, "");
       });
 
       await t.step("POST init creates a group-writable 001.md whatever the umask", async () => {
-        const previous = Deno.umask(0o022);
+        const previous = process.umask(0o022);
         try {
           const res = await makeRequest(app, "POST", "/api/stories/modeseries/story/init");
           assertEquals(res.status, 201);
-          const stat = await Deno.stat(join(tmpDir, "modeseries", "story", "001.md"));
-          assertEquals(stat.mode! & 0o777, 0o664);
+          const stat = await fs.stat(join(tmpDir, "modeseries", "story", "001.md"));
+          assertEquals(stat.mode & 0o777, 0o664);
         } finally {
-          Deno.umask(previous);
+          process.umask(previous);
         }
       });
 
@@ -311,7 +313,7 @@ Deno.test({
           // newseries/newstory was created by init step with only 001.md (empty file)
           // Create a fresh empty directory
           const emptyStory = join(tmpDir, "emptyseries", "emptystory");
-          await Deno.mkdir(emptyStory, { recursive: true });
+          await fs.mkdir(emptyStory, { recursive: true });
           const res = await makeRequest(
             app,
             "GET",
@@ -342,11 +344,11 @@ Deno.test({
 
       await t.step("DELETE last chapter returns 404 when it vanishes before removal", async () => {
         const dir = join(tmpDir, "vanish", "story");
-        await Deno.mkdir(dir, { recursive: true });
-        await Deno.writeTextFile(join(dir, "001.md"), "short-lived");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "short-lived");
         const realRm = fs.rm;
         const rmStub = stub(fs, "rm", async (path, options) => {
-          if (String(path).endsWith("001.md")) await Deno.remove(String(path));
+          if (String(path).endsWith("001.md")) await realRm(path);
           return await realRm(path, options);
         });
         try {
@@ -359,8 +361,8 @@ Deno.test({
 
       await t.step("DELETE when only one chapter succeeds", async () => {
         const oneChapDir = join(tmpDir, "s4", "n4");
-        await Deno.mkdir(oneChapDir, { recursive: true });
-        await Deno.writeTextFile(join(oneChapDir, "001.md"), "Only chapter");
+        await fs.mkdir(oneChapDir, { recursive: true });
+        await fs.writeFile(join(oneChapDir, "001.md"), "Only chapter");
 
         const res = await makeRequest(app, "DELETE", "/api/stories/s4/n4/chapters/last");
         assertEquals(res.status, 200);
@@ -368,7 +370,7 @@ Deno.test({
 
         // Verify file removed
         const entries = [];
-        for await (const entry of Deno.readDir(oneChapDir)) {
+        for (const entry of await fs.readdir(oneChapDir, { withFileTypes: true })) {
           entries.push(entry.name);
         }
         const mdFiles = entries.filter((f) => /^\d+\.md$/.test(f));
@@ -380,9 +382,9 @@ Deno.test({
           "../../../writer/lib/generation-registry.ts"
         );
         const guardDir = join(tmpDir, "del-guard", "story");
-        await Deno.mkdir(guardDir, { recursive: true });
-        await Deno.writeTextFile(join(guardDir, "001.md"), "ch1");
-        await Deno.writeTextFile(join(guardDir, "002.md"), "ch2");
+        await fs.mkdir(guardDir, { recursive: true });
+        await fs.writeFile(join(guardDir, "001.md"), "ch1");
+        await fs.writeFile(join(guardDir, "002.md"), "ch2");
         markGenerationActive("del-guard", "story");
         try {
           const res = await makeRequest(
@@ -394,7 +396,7 @@ Deno.test({
 
           // No file may be removed while a generation is active.
           const left: string[] = [];
-          for await (const entry of Deno.readDir(guardDir)) {
+          for (const entry of await fs.readdir(guardDir, { withFileTypes: true })) {
             if (/^\d+\.md$/.test(entry.name)) left.push(entry.name);
           }
           left.sort();
@@ -408,9 +410,9 @@ Deno.test({
         "DELETE last chapter prunes only the deleted chapter's usage record",
         async () => {
           const usageDir = join(tmpDir, "del-usage", "story");
-          await Deno.mkdir(usageDir, { recursive: true });
-          await Deno.writeTextFile(join(usageDir, "001.md"), "ch1");
-          await Deno.writeTextFile(join(usageDir, "002.md"), "ch2");
+          await fs.mkdir(usageDir, { recursive: true });
+          await fs.writeFile(join(usageDir, "001.md"), "ch1");
+          await fs.writeFile(join(usageDir, "002.md"), "ch2");
           const records = [
             {
               chapter: 1,
@@ -429,7 +431,7 @@ Deno.test({
               timestamp: "2026-01-02T00:00:00.000Z",
             },
           ];
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(usageDir, "_usage.json"),
             `${JSON.stringify(records, null, 2)}\n`,
           );
@@ -442,7 +444,7 @@ Deno.test({
           assertEquals(res.status, 200);
           assertEquals(res.body.deleted, 2);
 
-          const pruned = JSON.parse(await Deno.readTextFile(join(usageDir, "_usage.json")));
+          const pruned = JSON.parse(await fs.readFile(join(usageDir, "_usage.json"), "utf8"));
           assertEquals(pruned.length, 1);
           assertEquals(pruned[0].chapter, 1);
         },
@@ -452,8 +454,8 @@ Deno.test({
 
       await t.step("PUT chapter happy path updates file and returns content", async () => {
         const editDir = join(tmpDir, "edit", "story");
-        await Deno.mkdir(editDir, { recursive: true });
-        await Deno.writeTextFile(join(editDir, "001.md"), "original");
+        await fs.mkdir(editDir, { recursive: true });
+        await fs.writeFile(join(editDir, "001.md"), "original");
 
         const res = await makeRequest(
           app,
@@ -464,7 +466,7 @@ Deno.test({
         assertEquals(res.status, 200);
         assertEquals(res.body.number, 1);
         assertEquals(res.body.content, "rewritten");
-        const onDisk = await Deno.readTextFile(join(editDir, "001.md"));
+        const onDisk = await fs.readFile(join(editDir, "001.md"), "utf8");
         assertEquals(onDisk, "rewritten");
       });
 
@@ -472,17 +474,17 @@ Deno.test({
         "PUT chapter invalidates state cache artifacts from edited chapter onward",
         async () => {
           const editDir = join(tmpDir, "edit-cache", "story");
-          await Deno.mkdir(editDir, { recursive: true });
-          await Deno.writeTextFile(join(editDir, "001.md"), "ch1");
-          await Deno.writeTextFile(join(editDir, "002.md"), "ch2");
-          await Deno.writeTextFile(join(editDir, "003.md"), "ch3");
-          await Deno.writeTextFile(join(editDir, "001-state.yaml"), "state: keep");
-          await Deno.writeTextFile(join(editDir, "001-state-diff.yaml"), "diff: keep");
-          await Deno.writeTextFile(join(editDir, "002-state.yaml"), "state: remove");
-          await Deno.writeTextFile(join(editDir, "002-state-diff.yaml"), "diff: remove");
-          await Deno.writeTextFile(join(editDir, "003-state.yaml"), "state: remove");
-          await Deno.writeTextFile(join(editDir, "003-state-diff.yaml"), "diff: remove");
-          await Deno.writeTextFile(join(editDir, "current-status.yaml"), "status: remove");
+          await fs.mkdir(editDir, { recursive: true });
+          await fs.writeFile(join(editDir, "001.md"), "ch1");
+          await fs.writeFile(join(editDir, "002.md"), "ch2");
+          await fs.writeFile(join(editDir, "003.md"), "ch3");
+          await fs.writeFile(join(editDir, "001-state.yaml"), "state: keep");
+          await fs.writeFile(join(editDir, "001-state-diff.yaml"), "diff: keep");
+          await fs.writeFile(join(editDir, "002-state.yaml"), "state: remove");
+          await fs.writeFile(join(editDir, "002-state-diff.yaml"), "diff: remove");
+          await fs.writeFile(join(editDir, "003-state.yaml"), "state: remove");
+          await fs.writeFile(join(editDir, "003-state-diff.yaml"), "diff: remove");
+          await fs.writeFile(join(editDir, "current-status.yaml"), "status: remove");
 
           const res = await makeRequest(
             app,
@@ -494,11 +496,11 @@ Deno.test({
           assertEquals(res.body.number, 2);
           assertEquals(res.body.content, "chapter 2 edited");
 
-          const chapter2 = await Deno.readTextFile(join(editDir, "002.md"));
+          const chapter2 = await fs.readFile(join(editDir, "002.md"), "utf8");
           assertEquals(chapter2, "chapter 2 edited");
 
           const entries: string[] = [];
-          for await (const entry of Deno.readDir(editDir)) {
+          for (const entry of await fs.readdir(editDir, { withFileTypes: true })) {
             entries.push(entry.name);
           }
           entries.sort();
@@ -514,7 +516,7 @@ Deno.test({
 
       await t.step("PUT chapter returns 404 for non-existent chapter", async () => {
         const editDir = join(tmpDir, "edit2", "story2");
-        await Deno.mkdir(editDir, { recursive: true });
+        await fs.mkdir(editDir, { recursive: true });
         const res = await makeRequest(
           app,
           "PUT",
@@ -543,8 +545,8 @@ Deno.test({
 
       await t.step("PUT chapter returns 400 for non-string content", async () => {
         const editDir = join(tmpDir, "edit3", "story3");
-        await Deno.mkdir(editDir, { recursive: true });
-        await Deno.writeTextFile(join(editDir, "001.md"), "x");
+        await fs.mkdir(editDir, { recursive: true });
+        await fs.writeFile(join(editDir, "001.md"), "x");
         const res = await makeRequest(
           app,
           "PUT",
@@ -583,8 +585,8 @@ Deno.test({
           "../../../writer/lib/generation-registry.ts"
         );
         const editDir = join(tmpDir, "edit4", "story4");
-        await Deno.mkdir(editDir, { recursive: true });
-        await Deno.writeTextFile(join(editDir, "001.md"), "x");
+        await fs.mkdir(editDir, { recursive: true });
+        await fs.writeFile(join(editDir, "001.md"), "x");
         markGenerationActive("edit4", "story4");
         try {
           const res = await makeRequest(
@@ -606,10 +608,10 @@ Deno.test({
             "../../../writer/lib/generation-registry.ts"
           );
           const editDir = join(tmpDir, "toctou", "story");
-          await Deno.mkdir(editDir, { recursive: true });
+          await fs.mkdir(editDir, { recursive: true });
           // Seed with the original content; the race winner (a generation)
           // would stream into this same file.
-          await Deno.writeTextFile(join(editDir, "001.md"), "ORIGINAL");
+          await fs.writeFile(join(editDir, "001.md"), "ORIGINAL");
 
           // Build a PUT whose JSON body arrives only after the test releases
           // it, so the handler parks on `await c.req.json()` AFTER passing its
@@ -663,7 +665,7 @@ Deno.test({
             // stay untouched. Before the fix this returned 200 and overwrote
             // the file while the lock was held — silent data loss.
             assertEquals(status, 409);
-            const onDisk = await Deno.readTextFile(join(editDir, "001.md"));
+            const onDisk = await fs.readFile(join(editDir, "001.md"), "utf8");
             assertEquals(onDisk, "ORIGINAL");
           } finally {
             clearGenerationActive("toctou", "story");
@@ -675,8 +677,8 @@ Deno.test({
         "PUT-while-PUT: concurrent edits to the same story serialize (second gets 409)",
         async () => {
           const editDir = join(tmpDir, "concedit", "story");
-          await Deno.mkdir(editDir, { recursive: true });
-          await Deno.writeTextFile(join(editDir, "001.md"), "ORIGINAL");
+          await fs.mkdir(editDir, { recursive: true });
+          await fs.writeFile(join(editDir, "001.md"), "ORIGINAL");
 
           // First PUT parks on a slow body after acquiring the lock; the
           // second PUT (normal body) must see the lock held and return 409.
@@ -727,7 +729,7 @@ Deno.test({
           assertEquals(firstRes.status, 200);
           assertEquals(second.status, 409);
           // The first edit wins; the second never wrote.
-          assertEquals(await Deno.readTextFile(join(editDir, "001.md")), "FIRST");
+          assertEquals(await fs.readFile(join(editDir, "001.md"), "utf8"), "FIRST");
         },
       );
 
@@ -735,10 +737,10 @@ Deno.test({
         "PUT releases the lock on an early 404 return inside the locked block",
         async () => {
           const editDir = join(tmpDir, "lockrelease", "story");
-          await Deno.mkdir(editDir, { recursive: true });
-          await Deno.writeTextFile(join(editDir, "001.md"), "ORIGINAL");
+          await fs.mkdir(editDir, { recursive: true });
+          await fs.writeFile(join(editDir, "001.md"), "ORIGINAL");
 
-          // PUT a non-existent chapter (5): acquires the lock, then `Deno.stat`
+          // PUT a non-existent chapter (5): acquires the lock, then `fs.stat`
           // throws NotFound → 404 returned from inside the try. The `finally`
           // MUST release the lock so a subsequent valid edit can proceed.
           const missing = await makeRequest(
@@ -757,7 +759,7 @@ Deno.test({
             { content: "EDITED" },
           );
           assertEquals(ok.status, 200);
-          assertEquals(await Deno.readTextFile(join(editDir, "001.md")), "EDITED");
+          assertEquals(await fs.readFile(join(editDir, "001.md"), "utf8"), "EDITED");
         },
       );
 
@@ -767,10 +769,10 @@ Deno.test({
         "DELETE after happy path removes newer chapters in descending order",
         async () => {
           const dir = join(tmpDir, "rw", "story");
-          await Deno.mkdir(dir, { recursive: true });
+          await fs.mkdir(dir, { recursive: true });
           for (const n of [1, 2, 3, 4, 5]) {
             const padded = String(n).padStart(3, "0");
-            await Deno.writeTextFile(join(dir, `${padded}.md`), `ch${n}`);
+            await fs.writeFile(join(dir, `${padded}.md`), `ch${n}`);
           }
           const res = await makeRequest(
             app,
@@ -781,7 +783,7 @@ Deno.test({
           assertEquals(res.body.deleted, [3, 4, 5]);
 
           const left: string[] = [];
-          for await (const e of Deno.readDir(dir)) {
+          for (const e of await fs.readdir(dir, { withFileTypes: true })) {
             if (/^\d+\.md$/.test(e.name)) left.push(e.name);
           }
           left.sort();
@@ -793,20 +795,20 @@ Deno.test({
         "DELETE after removes rewound chapter state artifacts and current status",
         async () => {
           const dir = join(tmpDir, "rw-state", "story");
-          await Deno.mkdir(dir, { recursive: true });
+          await fs.mkdir(dir, { recursive: true });
           for (const n of [1, 2, 3, 4]) {
             const padded = String(n).padStart(3, "0");
-            await Deno.writeTextFile(join(dir, `${padded}.md`), `ch${n}`);
+            await fs.writeFile(join(dir, `${padded}.md`), `ch${n}`);
           }
-          await Deno.writeTextFile(join(dir, "001-state.yaml"), "state: keep");
-          await Deno.writeTextFile(join(dir, "001-state-diff.yaml"), "diff: keep");
-          await Deno.writeTextFile(join(dir, "002-state.yaml"), "state: keep");
-          await Deno.writeTextFile(join(dir, "002-state-diff.yaml"), "diff: keep");
-          await Deno.writeTextFile(join(dir, "003-state.yaml"), "state: remove");
-          await Deno.writeTextFile(join(dir, "003-state-diff.yaml"), "diff: remove");
-          await Deno.writeTextFile(join(dir, "004-state.yaml"), "state: remove");
-          await Deno.writeTextFile(join(dir, "004-state-diff.yaml"), "diff: remove");
-          await Deno.writeTextFile(join(dir, "current-status.yaml"), "status: remove");
+          await fs.writeFile(join(dir, "001-state.yaml"), "state: keep");
+          await fs.writeFile(join(dir, "001-state-diff.yaml"), "diff: keep");
+          await fs.writeFile(join(dir, "002-state.yaml"), "state: keep");
+          await fs.writeFile(join(dir, "002-state-diff.yaml"), "diff: keep");
+          await fs.writeFile(join(dir, "003-state.yaml"), "state: remove");
+          await fs.writeFile(join(dir, "003-state-diff.yaml"), "diff: remove");
+          await fs.writeFile(join(dir, "004-state.yaml"), "state: remove");
+          await fs.writeFile(join(dir, "004-state-diff.yaml"), "diff: remove");
+          await fs.writeFile(join(dir, "current-status.yaml"), "status: remove");
 
           const res = await makeRequest(
             app,
@@ -817,7 +819,7 @@ Deno.test({
           assertEquals(res.body.deleted, [3, 4]);
 
           const entries: string[] = [];
-          for await (const entry of Deno.readDir(dir)) {
+          for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
             entries.push(entry.name);
           }
           entries.sort();
@@ -835,9 +837,9 @@ Deno.test({
 
       await t.step("DELETE after 0 clears all chapters", async () => {
         const dir = join(tmpDir, "rw2", "story");
-        await Deno.mkdir(dir, { recursive: true });
-        await Deno.writeTextFile(join(dir, "001.md"), "a");
-        await Deno.writeTextFile(join(dir, "002.md"), "b");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "a");
+        await fs.writeFile(join(dir, "002.md"), "b");
 
         const res = await makeRequest(
           app,
@@ -850,8 +852,8 @@ Deno.test({
 
       await t.step("DELETE after no-op when nothing to delete", async () => {
         const dir = join(tmpDir, "rw3", "story");
-        await Deno.mkdir(dir, { recursive: true });
-        await Deno.writeTextFile(join(dir, "001.md"), "a");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "a");
         const res = await makeRequest(
           app,
           "DELETE",
@@ -881,8 +883,8 @@ Deno.test({
           "../../../writer/lib/generation-registry.ts"
         );
         const dir = join(tmpDir, "rw4", "story");
-        await Deno.mkdir(dir, { recursive: true });
-        await Deno.writeTextFile(join(dir, "001.md"), "a");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "a");
         markGenerationActive("rw4", "story");
         try {
           const res = await makeRequest(
@@ -905,7 +907,7 @@ Deno.test({
         assertEquals(res.status, 404);
       });
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

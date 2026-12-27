@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -86,14 +89,14 @@ const okBody = (
   content,
 });
 
-Deno.test({
+test({
   name: "lore routes — additional coverage",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "lore-cov-" });
-    const previousPassphrase = Deno.env.get("PASSPHRASE");
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "lore-cov-" });
+    const previousPassphrase = process.env.PASSPHRASE;
+    process.env.PASSPHRASE = "test-pass";
     const app = buildApp(tmpDir);
 
     try {
@@ -218,8 +221,9 @@ Deno.test({
             okBody({ tags: ["lore"] }, "story-level note"),
           );
           assertEquals(res.status, 201);
-          const onDisk = await Deno.readTextFile(
+          const onDisk = await fs.readFile(
             join(tmpDir, "seriesA", "storyA", "_lore", "note.md"),
+            "utf8",
           );
           assertEquals(onDisk.includes("story-level note"), true);
         },
@@ -239,8 +243,8 @@ Deno.test({
       await t.step(
         "GET /api/lore/tags when playground dir missing → 200 []",
         async () => {
-          const ghost = await Deno.makeTempDir({ prefix: "lore-cov-ghost-" });
-          await Deno.remove(ghost, { recursive: true });
+          const ghost = await makeTempDir({ prefix: "lore-cov-ghost-" });
+          await fs.rm(ghost, { recursive: true });
           const ghostApp = buildApp(ghost);
           const res = await makeRequest(ghostApp, "GET", "/api/lore/tags");
           assertEquals(res.status, 200);
@@ -255,24 +259,24 @@ Deno.test({
         async () => {
           // Set up a series with dotted siblings to exercise filter branches
           const series = "agg-series";
-          await Deno.mkdir(join(tmpDir, series, "_lore"), { recursive: true });
-          await Deno.writeTextFile(
+          await fs.mkdir(join(tmpDir, series, "_lore"), { recursive: true });
+          await fs.writeFile(
             join(tmpDir, series, "_lore", "s.md"),
             "---\ntags: [seriestag]\n---\nbody",
           );
           // dotted story (skipped)
-          await Deno.mkdir(join(tmpDir, series, ".hidden"), {
+          await fs.mkdir(join(tmpDir, series, ".hidden"), {
             recursive: true,
           });
           // underscore story (skipped)
-          await Deno.mkdir(join(tmpDir, series, "_archive"), {
+          await fs.mkdir(join(tmpDir, series, "_archive"), {
             recursive: true,
           });
           // real story
-          await Deno.mkdir(join(tmpDir, series, "real-story", "_lore"), {
+          await fs.mkdir(join(tmpDir, series, "real-story", "_lore"), {
             recursive: true,
           });
-          await Deno.writeTextFile(
+          await fs.writeFile(
             join(tmpDir, series, "real-story", "_lore", "p.md"),
             "---\ntags: [storytag]\n---\nbody",
           );
@@ -309,8 +313,8 @@ Deno.test({
         "GET passage with malformed YAML frontmatter → 200",
         async () => {
           // Write a passage with broken YAML directly (parseFrontmatter is lenient)
-          await Deno.mkdir(join(tmpDir, "_lore"), { recursive: true });
-          await Deno.writeTextFile(
+          await fs.mkdir(join(tmpDir, "_lore"), { recursive: true });
+          await fs.writeFile(
             join(tmpDir, "_lore", "broken.md"),
             "---\ntags: [unterminated\n---\nbody after broken yaml",
           );
@@ -403,8 +407,8 @@ Deno.test({
 
       await t.step("GET passage when path is a directory → 500", async () => {
         const dir = join(tmpDir, "_lore");
-        await Deno.mkdir(dir, { recursive: true });
-        await Deno.mkdir(join(dir, "locked.md"));
+        await fs.mkdir(dir, { recursive: true });
+        await fs.mkdir(join(dir, "locked.md"));
         const res = await makeRequest(
           app,
           "GET",
@@ -418,8 +422,8 @@ Deno.test({
         "PUT passage when target path is a directory → 500",
         async () => {
           const dir = join(tmpDir, "_lore");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.mkdir(join(dir, "wp.md"));
+          await fs.mkdir(dir, { recursive: true });
+          await fs.mkdir(join(dir, "wp.md"));
           const res = await makeRequest(
             app,
             "PUT",
@@ -435,10 +439,10 @@ Deno.test({
         "DELETE passage when path is a non-empty directory → 500",
         async () => {
           const dir = join(tmpDir, "_lore");
-          await Deno.mkdir(dir, { recursive: true });
+          await fs.mkdir(dir, { recursive: true });
           const path = join(dir, "delme.md");
-          await Deno.mkdir(path);
-          await Deno.writeTextFile(join(path, "child"), "x");
+          await fs.mkdir(path);
+          await fs.writeFile(join(path, "child"), "x");
           const res = await makeRequest(
             app,
             "DELETE",
@@ -450,17 +454,17 @@ Deno.test({
       );
     } finally {
       if (previousPassphrase === undefined) {
-        Deno.env.delete("PASSPHRASE");
+        delete process.env.PASSPHRASE;
       } else {
-        Deno.env.set("PASSPHRASE", previousPassphrase);
+        process.env.PASSPHRASE = previousPassphrase;
       }
       // Best-effort: ensure no chmod 000/555 dirs remain that would block cleanup
       try {
-        for await (const entry of Deno.readDir(tmpDir)) {
-          await Deno.chmod(join(tmpDir, entry.name), 0o755).catch(() => {});
+        for (const entry of await fs.readdir(tmpDir, { withFileTypes: true })) {
+          await fs.chmod(join(tmpDir, entry.name), 0o755).catch(() => {});
         }
       } catch { /* ignore */ }
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

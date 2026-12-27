@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals, assertMatch } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -49,14 +52,14 @@ async function makeRequest(
   return { status: res.status, body: parsed, headers: Object.fromEntries(res.headers) };
 }
 
-Deno.test({
+test({
   name: "chat routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "chat-test-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
-    Deno.env.set("LLM_API_KEY", "test-key-for-validation");
+    const tmpDir = await makeTempDir({ prefix: "chat-test-" });
+    process.env.PASSPHRASE = "test-pass";
+    process.env.LLM_API_KEY = "test-key-for-validation";
 
     const safePath = createSafePath(tmpDir);
     const app = createApp({
@@ -99,7 +102,7 @@ Deno.test({
 
     try {
       await t.step("returns 400 for empty message", async () => {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(
           app,
           "POST",
@@ -121,7 +124,7 @@ Deno.test({
       });
 
       await t.step("proceeds without LLM_API_KEY (no Authorization header)", async () => {
-        const origKey = Deno.env.get("LLM_API_KEY");
+        const origKey = process.env.LLM_API_KEY;
         const originalFetch = globalThis.fetch;
         let capturedHeaders: Record<string, string> | undefined;
         globalThis.fetch = async (url: string | URL | Request, opts?: RequestInit) => {
@@ -147,7 +150,7 @@ Deno.test({
           return originalFetch(url, opts);
         };
         try {
-          Deno.env.delete("LLM_API_KEY");
+          delete process.env.LLM_API_KEY;
           const res = await makeRequest(
             app,
             "POST",
@@ -161,14 +164,14 @@ Deno.test({
             "Authorization header must be omitted when LLM_API_KEY is unset",
           );
 
-          Deno.env.set("LLM_API_KEY", "");
+          process.env.LLM_API_KEY = "";
           await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hello" });
           assert(
             !("Authorization" in (capturedHeaders ?? {})),
             "Authorization header must be omitted when LLM_API_KEY is empty",
           );
 
-          Deno.env.set("LLM_API_KEY", "test-key");
+          process.env.LLM_API_KEY = "test-key";
           await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hello" });
           assertEquals(capturedHeaders?.Authorization, "Bearer test-key");
 
@@ -190,18 +193,18 @@ Deno.test({
           assertMatch(String(errRes.body.detail), /Invalid API key/);
         } finally {
           globalThis.fetch = originalFetch;
-          if (origKey === undefined) Deno.env.delete("LLM_API_KEY");
-          else Deno.env.set("LLM_API_KEY", origKey);
+          if (origKey === undefined) delete process.env.LLM_API_KEY;
+          else process.env.LLM_API_KEY = origKey;
         }
       });
     } finally {
-      Deno.env.delete("LLM_API_KEY");
-      await Deno.remove(tmpDir, { recursive: true });
+      delete process.env.LLM_API_KEY;
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });
 
-Deno.test({
+test({
   name: "chat routes – extended coverage",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -311,9 +314,9 @@ Deno.test({
     }
 
     await t.step("returns 400 when message exceeds max length", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-maxlen-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-maxlen-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       try {
         const app = createApp(makeDeps({ _tmpDir: tmpDir }));
         const longMessage = "a".repeat(100_001);
@@ -323,15 +326,15 @@ Deno.test({
         assertEquals(res.status, 400);
         assertMatch(res.body.detail, /exceeds maximum length/);
       } finally {
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("returns 422 when buildPromptFromStory returns ventoError", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-vento-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-vento-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       try {
         const app = createApp(makeDeps({
           _tmpDir: tmpDir,
@@ -342,23 +345,23 @@ Deno.test({
             chapters: [],
           }),
         }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hello" });
         assertEquals(res.status, 422);
         assertEquals(res.body.type, "vento-error");
         assertEquals(res.body.message, "bad template");
       } finally {
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "returns 422 with multi-message:no-user-message variant when template emits no user role",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-no-user-" });
-        Deno.env.set("PASSPHRASE", "test-pass");
-        Deno.env.set("LLM_API_KEY", "test-key");
+        const tmpDir = await makeTempDir({ prefix: "chat-no-user-" });
+        process.env.PASSPHRASE = "test-pass";
+        process.env.LLM_API_KEY = "test-key";
         try {
           const app = createApp(makeDeps({
             _tmpDir: tmpDir,
@@ -379,15 +382,15 @@ Deno.test({
               chapters: [],
             }),
           }));
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
             message: "Hello",
           });
           assertEquals(res.status, 422);
           assertEquals(res.body.type, "multi-message:no-user-message");
         } finally {
-          Deno.env.delete("LLM_API_KEY");
-          await Deno.remove(tmpDir, { recursive: true });
+          delete process.env.LLM_API_KEY;
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
@@ -395,9 +398,9 @@ Deno.test({
     await t.step(
       "returns 422 with multi-message:empty-message variant when template emits whitespace-only message",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-empty-msg-" });
-        Deno.env.set("PASSPHRASE", "test-pass");
-        Deno.env.set("LLM_API_KEY", "test-key");
+        const tmpDir = await makeTempDir({ prefix: "chat-empty-msg-" });
+        process.env.PASSPHRASE = "test-pass";
+        process.env.LLM_API_KEY = "test-key";
         try {
           const app = createApp(makeDeps({
             _tmpDir: tmpDir,
@@ -418,23 +421,23 @@ Deno.test({
               chapters: [],
             }),
           }));
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
             message: "Hello",
           });
           assertEquals(res.status, 422);
           assertEquals(res.body.type, "multi-message:empty-message");
         } finally {
-          Deno.env.delete("LLM_API_KEY");
-          await Deno.remove(tmpDir, { recursive: true });
+          delete process.env.LLM_API_KEY;
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
     await t.step("returns 500 when buildPromptFromStory throws", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-throw-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-throw-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       try {
         const app = createApp(makeDeps({
           _tmpDir: tmpDir,
@@ -442,56 +445,56 @@ Deno.test({
             throw new Error("prompt build failed");
           },
         }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hello" });
         assertEquals(res.status, 500);
         assertMatch(res.body.detail, /Failed to process/);
       } finally {
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("returns error status when LLM API returns non-200", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-apierr-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-apierr-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       mockLLMFetchError(429, "rate limited");
       try {
         const app = createApp(makeDeps({ _tmpDir: tmpDir }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hello" });
         assertEquals(res.status, 429);
         assertMatch(res.body.detail, /AI service request failed/);
       } finally {
         globalThis.fetch = originalFetch;
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("returns 502 when AI response has no content (only [DONE])", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-empty-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-empty-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       mockLLMFetch(["data: [DONE]\n\n"]);
       try {
         const app = createApp(makeDeps({ _tmpDir: tmpDir }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hello" });
         assertEquals(res.status, 502);
         assertMatch(res.body.detail, /No content/);
       } finally {
         globalThis.fetch = originalFetch;
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("successful SSE streaming writes file and returns chapter + content", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-sse-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-sse-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       mockLLMFetch([
         'data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n',
         'data: {"choices":[{"delta":{"content":"world"}}]}\n\n',
@@ -499,7 +502,7 @@ Deno.test({
       ]);
       try {
         const app = createApp(makeDeps({ _tmpDir: tmpDir }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hi" });
         assertEquals(res.status, 200);
         assertEquals(res.body.chapter, 1);
@@ -507,20 +510,20 @@ Deno.test({
         assertMatch(res.body.content, /<user_message>/);
 
         // Verify file was written
-        const written = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const written = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertMatch(written, /<user_message>\nHi\n<\/user_message>/);
         assertMatch(written, /Hello world/);
       } finally {
         globalThis.fetch = originalFetch;
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("reuses last empty chapter file instead of creating next", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-reuse-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-reuse-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       mockLLMFetch([
         'data: {"choices":[{"delta":{"content":"Response"}}]}\n\n',
         "data: [DONE]\n\n",
@@ -538,7 +541,7 @@ Deno.test({
             ],
           }),
         }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
           message: "Continue",
         });
@@ -547,19 +550,19 @@ Deno.test({
         assertEquals(res.body.chapter, 2);
 
         // File should be 002.md
-        const written = await Deno.readTextFile(join(tmpDir, "s1", "n1", "002.md"));
+        const written = await fs.readFile(join(tmpDir, "s1", "n1", "002.md"), "utf8");
         assertMatch(written, /Response/);
       } finally {
         globalThis.fetch = originalFetch;
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("creates next chapter when last chapter has content", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-next-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-next-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       mockLLMFetch([
         'data: {"choices":[{"delta":{"content":"New chapter"}}]}\n\n',
         "data: [DONE]\n\n",
@@ -577,21 +580,21 @@ Deno.test({
             ],
           }),
         }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "More" });
         assertEquals(res.status, 200);
         assertEquals(res.body.chapter, 3);
       } finally {
         globalThis.fetch = originalFetch;
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("post-response hook is dispatched after successful chat", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-hook-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-hook-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       mockLLMFetch([
         'data: {"choices":[{"delta":{"content":"hook test"}}]}\n\n',
         "data: [DONE]\n\n",
@@ -605,7 +608,7 @@ Deno.test({
       });
       try {
         const app = createApp(makeDeps({ _tmpDir: tmpDir, hookDispatcher }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
           message: "Test hook",
         });
@@ -616,15 +619,15 @@ Deno.test({
         assertEquals(hookContext!.name, "n1");
       } finally {
         globalThis.fetch = originalFetch;
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("handles malformed JSON in SSE stream gracefully", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-malform-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-malform-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       mockLLMFetch([
         "data: {bad json}\n\n",
         'data: {"choices":[{"delta":{"content":"OK"}}]}\n\n',
@@ -632,7 +635,7 @@ Deno.test({
       ]);
       try {
         const app = createApp(makeDeps({ _tmpDir: tmpDir }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
           message: "Malformed test",
         });
@@ -640,15 +643,15 @@ Deno.test({
         assertMatch(res.body.content, /OK/);
       } finally {
         globalThis.fetch = originalFetch;
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("stream error mid-generation keeps partial file on disk", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-stream-err-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-stream-err-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
 
       // Mock fetch to return a stream that errors partway through
       globalThis.fetch = async (url: string | URL | Request, _opts?: RequestInit) => {
@@ -676,30 +679,30 @@ Deno.test({
 
       try {
         const app = createApp(makeDeps({ _tmpDir: tmpDir }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Stream error" });
         // The partial file should exist on disk with at least user_message block
-        const written = await Deno.readTextFile(join(tmpDir, "s1", "n1", "001.md"));
+        const written = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");
         assertMatch(written, /<user_message>/);
         // If partial data was flushed before error, it's there too
         // Either way the file exists and was not cleaned up
       } finally {
         globalThis.fetch = originalFetch;
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step(
       "error response surfaces upstream body — 502 includes upstream detail",
       async () => {
-        const tmpDir = await Deno.makeTempDir({ prefix: "chat-sanitize-" });
-        Deno.env.set("PASSPHRASE", "test-pass");
-        Deno.env.set("LLM_API_KEY", "test-key");
+        const tmpDir = await makeTempDir({ prefix: "chat-sanitize-" });
+        process.env.PASSPHRASE = "test-pass";
+        process.env.LLM_API_KEY = "test-key";
         mockLLMFetchError(502, "<html>Internal gateway error with secrets</html>");
         try {
           const app = createApp(makeDeps({ _tmpDir: tmpDir }));
-          await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
             message: "Hello",
           });
@@ -715,16 +718,16 @@ Deno.test({
           assertEquals(res.body.title, "AI Service Error");
         } finally {
           globalThis.fetch = originalFetch;
-          Deno.env.delete("LLM_API_KEY");
-          await Deno.remove(tmpDir, { recursive: true });
+          delete process.env.LLM_API_KEY;
+          await fs.rm(tmpDir, { recursive: true });
         }
       },
     );
 
     await t.step("post-response hook receives userBlock and aiContent in content", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-hook-content-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-hook-content-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       mockLLMFetch([
         'data: {"choices":[{"delta":{"content":"AI reply"}}]}\n\n',
         "data: [DONE]\n\n",
@@ -736,25 +739,25 @@ Deno.test({
       });
       try {
         const app = createApp(makeDeps({ _tmpDir: tmpDir, hookDispatcher }));
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "User msg" });
         // Content should contain both user block and AI content
         assertMatch(hookContent!, /<user_message>\nUser msg\n<\/user_message>/);
         assertMatch(hookContent!, /AI reply/);
       } finally {
         globalThis.fetch = originalFetch;
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
 
     await t.step("no chapter file created on ventoError", async () => {
-      const tmpDir = await Deno.makeTempDir({ prefix: "chat-nofile-" });
-      Deno.env.set("PASSPHRASE", "test-pass");
-      Deno.env.set("LLM_API_KEY", "test-key");
+      const tmpDir = await makeTempDir({ prefix: "chat-nofile-" });
+      process.env.PASSPHRASE = "test-pass";
+      process.env.LLM_API_KEY = "test-key";
       try {
         const storyDir = join(tmpDir, "s1", "n1");
-        await Deno.mkdir(storyDir, { recursive: true });
+        await fs.mkdir(storyDir, { recursive: true });
         const app = createApp(makeDeps({
           _tmpDir: tmpDir,
           buildPromptFromStory: async () => ({
@@ -769,14 +772,14 @@ Deno.test({
 
         // Verify no .md files were created
         const entries = [];
-        for await (const entry of Deno.readDir(storyDir)) {
+        for (const entry of await fs.readdir(storyDir, { withFileTypes: true })) {
           entries.push(entry.name);
         }
         const mdFiles = entries.filter((f) => /^\d+\.md$/.test(f));
         assertEquals(mdFiles.length, 0);
       } finally {
-        Deno.env.delete("LLM_API_KEY");
-        await Deno.remove(tmpDir, { recursive: true });
+        delete process.env.LLM_API_KEY;
+        await fs.rm(tmpDir, { recursive: true });
       }
     });
   },

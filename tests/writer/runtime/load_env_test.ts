@@ -13,35 +13,20 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
+import { makeTempDir, runScript, test } from "../../_support/harness.ts";
 
 const LOADER = new URL("../../../writer/runtime/load-env.ts", import.meta.url).href;
 
-interface ChildResult {
-  readonly code: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
 /** Import the loader in a child process whose working directory is `cwd`. */
-function runChild(cwd: string, env: Record<string, string>): Promise<ChildResult> {
-  return new Promise((resolve) => {
-    execFile(
-      process.execPath,
-      ["run", "-A", "child.ts"],
-      { cwd, env: { ...process.env, ...env } },
-      (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
-    );
-  });
+function runChild(cwd: string, env: Record<string, string>) {
+  return runScript(join(cwd, "child.ts"), { cwd, env });
 }
 
 async function withChildDir(fn: (dir: string) => Promise<void>): Promise<void> {
-  const dir = await fs.mkdtemp(join(tmpdir(), "load-env-"));
+  const dir = await makeTempDir({ prefix: "load-env-" });
   try {
     await fs.writeFile(
       join(dir, "child.ts"),
@@ -57,7 +42,7 @@ console.log(JSON.stringify(Object.fromEntries(own)));
   }
 }
 
-Deno.test("load-env: .env supplies only variables that are not already defined", async () => {
+test("load-env: .env supplies only variables that are not already defined", async () => {
   await withChildDir(async (dir) => {
     await fs.writeFile(
       join(dir, ".env"),
@@ -77,7 +62,7 @@ Deno.test("load-env: .env supplies only variables that are not already defined",
   });
 });
 
-Deno.test("load-env: a byte-order mark does not hide the first variable", async () => {
+test("load-env: a byte-order mark does not hide the first variable", async () => {
   await withChildDir(async (dir) => {
     await fs.writeFile(join(dir, ".env"), "\uFEFFHRTEST_FIRST=1\r\nHRTEST_SECOND=2\r\n");
     const { code, stdout, stderr } = await runChild(dir, {});
@@ -86,7 +71,7 @@ Deno.test("load-env: a byte-order mark does not hide the first variable", async 
   });
 });
 
-Deno.test("load-env: a missing .env is ignored, an unreadable one is not", async () => {
+test("load-env: a missing .env is ignored, an unreadable one is not", async () => {
   await withChildDir(async (dir) => {
     const missing = await runChild(dir, {});
     assertEquals(missing.code, 0, missing.stderr);

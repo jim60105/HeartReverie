@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -87,29 +89,29 @@ function createTestApp(): Hono {
   } as AppDeps);
 }
 
-Deno.test({
+test({
   name: "GET /api/llm-defaults requires auth",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    Deno.env.set("PASSPHRASE", PASSPHRASE);
+    process.env.PASSPHRASE = PASSPHRASE;
     try {
       const app = createTestApp();
       const res = await app.fetch(new Request("http://localhost/api/llm-defaults"));
       assertEquals(res.status, 401);
       await res.body?.cancel();
     } finally {
-      Deno.env.delete("PASSPHRASE");
+      delete process.env.PASSPHRASE;
     }
   },
 });
 
-Deno.test({
+test({
   name: "GET /api/llm-defaults returns whitelisted defaults with no-store cache header",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    Deno.env.set("PASSPHRASE", PASSPHRASE);
+    process.env.PASSPHRASE = PASSPHRASE;
     try {
       const app = createTestApp();
       const res = await app.fetch(
@@ -138,18 +140,18 @@ Deno.test({
       assert(!("LLM_REASONING_OMIT" in body));
       assert(!("reasoningOmit" in body));
     } finally {
-      Deno.env.delete("PASSPHRASE");
+      delete process.env.PASSPHRASE;
     }
   },
 });
 
-Deno.test({
+test({
   name:
     "GET /api/llm-defaults: maxCompletionTokens is null when env LLM_MAX_COMPLETION_TOKENS is unset",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    Deno.env.set("PASSPHRASE", PASSPHRASE);
+    process.env.PASSPHRASE = PASSPHRASE;
     try {
       const nullDefaults: LlmConfig = { ...llmDefaults, maxCompletionTokens: null };
       const app = createApp({
@@ -209,7 +211,7 @@ Deno.test({
       assert("maxCompletionTokens" in body);
       assertEquals(body.maxCompletionTokens, null);
     } finally {
-      Deno.env.delete("PASSPHRASE");
+      delete process.env.PASSPHRASE;
     }
   },
 });

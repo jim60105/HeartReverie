@@ -13,26 +13,28 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
 import { Hono } from "@hono/hono";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { registerImageRoutes } from "../../../writer/routes/images.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
 
 async function setupTmpStory(): Promise<
   { root: string; series: string; story: string; storyDir: string; cleanup: () => Promise<void> }
 > {
-  const root = await Deno.makeTempDir();
+  const root = await makeTempDir();
   const series = "series-A";
   const story = "story-1";
   const storyDir = join(root, series, story);
-  await Deno.mkdir(join(storyDir, "_images"), { recursive: true });
+  await fs.mkdir(join(storyDir, "_images"), { recursive: true });
   return {
     root,
     series,
     story,
     storyDir,
-    cleanup: () => Deno.remove(root, { recursive: true }),
+    cleanup: () => fs.rm(root, { recursive: true }),
   };
 }
 
@@ -42,11 +44,11 @@ function createApp(root: string): Hono {
   return app;
 }
 
-Deno.test("images: GET image returns webp content with correct headers", async () => {
+test("images: GET image returns webp content with correct headers", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
     const bytes = new Uint8Array([0x52, 0x49, 0x46, 0x46]); // "RIFF" header
-    await Deno.writeFile(join(storyDir, "_images", "abc.webp"), bytes);
+    await fs.writeFile(join(storyDir, "_images", "abc.webp"), bytes);
     const app = createApp(root);
     const res = await app.fetch(
       new Request(`http://localhost/api/stories/${series}/${story}/images/abc.webp`),
@@ -61,7 +63,7 @@ Deno.test("images: GET image returns webp content with correct headers", async (
   }
 });
 
-Deno.test("images: GET image resolves correct content-type for known extensions", async () => {
+test("images: GET image resolves correct content-type for known extensions", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
     const cases: Array<[string, string]> = [
@@ -73,7 +75,7 @@ Deno.test("images: GET image resolves correct content-type for known extensions"
       ["f.avif", "image/avif"],
     ];
     for (const [name] of cases) {
-      await Deno.writeFile(join(storyDir, "_images", name), new Uint8Array([1, 2, 3]));
+      await fs.writeFile(join(storyDir, "_images", name), new Uint8Array([1, 2, 3]));
     }
     const app = createApp(root);
     for (const [name, ct] of cases) {
@@ -88,10 +90,10 @@ Deno.test("images: GET image resolves correct content-type for known extensions"
   }
 });
 
-Deno.test("images: GET image with unknown extension uses application/octet-stream", async () => {
+test("images: GET image with unknown extension uses application/octet-stream", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
-    await Deno.writeFile(join(storyDir, "_images", "weird.xyz"), new Uint8Array([0]));
+    await fs.writeFile(join(storyDir, "_images", "weird.xyz"), new Uint8Array([0]));
     const app = createApp(root);
     const res = await app.fetch(
       new Request(`http://localhost/api/stories/${series}/${story}/images/weird.xyz`),
@@ -103,10 +105,10 @@ Deno.test("images: GET image with unknown extension uses application/octet-strea
   }
 });
 
-Deno.test("images: GET image with no extension uses application/octet-stream", async () => {
+test("images: GET image with no extension uses application/octet-stream", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
-    await Deno.writeFile(join(storyDir, "_images", "noext"), new Uint8Array([0]));
+    await fs.writeFile(join(storyDir, "_images", "noext"), new Uint8Array([0]));
     const app = createApp(root);
     const res = await app.fetch(
       new Request(`http://localhost/api/stories/${series}/${story}/images/noext`),
@@ -118,7 +120,7 @@ Deno.test("images: GET image with no extension uses application/octet-stream", a
   }
 });
 
-Deno.test("images: GET image with invalid filename returns 400", async () => {
+test("images: GET image with invalid filename returns 400", async () => {
   const { root, series, story, cleanup } = await setupTmpStory();
   try {
     const app = createApp(root);
@@ -135,7 +137,7 @@ Deno.test("images: GET image with invalid filename returns 400", async () => {
   }
 });
 
-Deno.test("images: GET image with traversal attempt is rejected", async () => {
+test("images: GET image with traversal attempt is rejected", async () => {
   const { root, series, story, cleanup } = await setupTmpStory();
   try {
     const app = createApp(root);
@@ -150,7 +152,7 @@ Deno.test("images: GET image with traversal attempt is rejected", async () => {
   }
 });
 
-Deno.test("images: GET image returns 404 when file missing", async () => {
+test("images: GET image returns 404 when file missing", async () => {
   const { root, series, story, cleanup } = await setupTmpStory();
   try {
     const app = createApp(root);
@@ -166,7 +168,7 @@ Deno.test("images: GET image returns 404 when file missing", async () => {
   }
 });
 
-Deno.test("images: GET image returns 400 when safePath rejects", async () => {
+test("images: GET image returns 400 when safePath rejects", async () => {
   const { root, cleanup } = await setupTmpStory();
   try {
     const app = createApp(root);
@@ -180,7 +182,7 @@ Deno.test("images: GET image returns 400 when safePath rejects", async () => {
   }
 });
 
-Deno.test("images: GET image-metadata returns empty list when file missing", async () => {
+test("images: GET image-metadata returns empty list when file missing", async () => {
   const { root, series, story, cleanup } = await setupTmpStory();
   try {
     const app = createApp(root);
@@ -195,7 +197,7 @@ Deno.test("images: GET image-metadata returns empty list when file missing", asy
   }
 });
 
-Deno.test("images: GET image-metadata returns full list when no chapter filter", async () => {
+test("images: GET image-metadata returns full list when no chapter filter", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
     const data = {
@@ -205,7 +207,7 @@ Deno.test("images: GET image-metadata returns full list when no chapter filter",
         { filename: "c.webp", chapter: 2 },
       ],
     };
-    await Deno.writeTextFile(join(storyDir, "_images", "_metadata.json"), JSON.stringify(data));
+    await fs.writeFile(join(storyDir, "_images", "_metadata.json"), JSON.stringify(data));
     const app = createApp(root);
     const res = await app.fetch(
       new Request(`http://localhost/api/stories/${series}/${story}/image-metadata`),
@@ -218,7 +220,7 @@ Deno.test("images: GET image-metadata returns full list when no chapter filter",
   }
 });
 
-Deno.test("images: GET image-metadata filters by chapter when query param given", async () => {
+test("images: GET image-metadata filters by chapter when query param given", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
     const data = {
@@ -228,7 +230,7 @@ Deno.test("images: GET image-metadata filters by chapter when query param given"
         { filename: "c.webp", chapter: 2 },
       ],
     };
-    await Deno.writeTextFile(join(storyDir, "_images", "_metadata.json"), JSON.stringify(data));
+    await fs.writeFile(join(storyDir, "_images", "_metadata.json"), JSON.stringify(data));
     const app = createApp(root);
     const res = await app.fetch(
       new Request(`http://localhost/api/stories/${series}/${story}/image-metadata?chapter=2`),
@@ -243,7 +245,7 @@ Deno.test("images: GET image-metadata filters by chapter when query param given"
   }
 });
 
-Deno.test("images: GET image-metadata ignores non-numeric chapter param", async () => {
+test("images: GET image-metadata ignores non-numeric chapter param", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
     const data = {
@@ -252,7 +254,7 @@ Deno.test("images: GET image-metadata ignores non-numeric chapter param", async 
         { filename: "b.webp", chapter: 2 },
       ],
     };
-    await Deno.writeTextFile(join(storyDir, "_images", "_metadata.json"), JSON.stringify(data));
+    await fs.writeFile(join(storyDir, "_images", "_metadata.json"), JSON.stringify(data));
     const app = createApp(root);
     const res = await app.fetch(
       new Request(`http://localhost/api/stories/${series}/${story}/image-metadata?chapter=abc`),
@@ -266,10 +268,10 @@ Deno.test("images: GET image-metadata ignores non-numeric chapter param", async 
   }
 });
 
-Deno.test("images: GET image-metadata returns empty when images key absent", async () => {
+test("images: GET image-metadata returns empty when images key absent", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
-    await Deno.writeTextFile(join(storyDir, "_images", "_metadata.json"), JSON.stringify({}));
+    await fs.writeFile(join(storyDir, "_images", "_metadata.json"), JSON.stringify({}));
     const app = createApp(root);
     const res = await app.fetch(
       new Request(`http://localhost/api/stories/${series}/${story}/image-metadata`),
@@ -282,10 +284,10 @@ Deno.test("images: GET image-metadata returns empty when images key absent", asy
   }
 });
 
-Deno.test("images: GET image-metadata returns 500 on malformed JSON", async () => {
+test("images: GET image-metadata returns 500 on malformed JSON", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
-    await Deno.writeTextFile(join(storyDir, "_images", "_metadata.json"), "{not json");
+    await fs.writeFile(join(storyDir, "_images", "_metadata.json"), "{not json");
     const app = createApp(root);
     const res = await app.fetch(
       new Request(`http://localhost/api/stories/${series}/${story}/image-metadata`),
@@ -298,7 +300,7 @@ Deno.test("images: GET image-metadata returns 500 on malformed JSON", async () =
   }
 });
 
-Deno.test("images: GET image-metadata returns 400 when safePath rejects", async () => {
+test("images: GET image-metadata returns 400 when safePath rejects", async () => {
   const { root, cleanup } = await setupTmpStory();
   try {
     const app = createApp(root);
@@ -315,10 +317,10 @@ Deno.test("images: GET image-metadata returns 400 when safePath rejects", async 
 // metadata shapes — the route trusts `data.images || []` without validating
 // the shape. If the route is ever hardened, these tests will fail and force
 // a deliberate decision about the new contract.
-Deno.test("images: GET image-metadata returns the raw object when 'images' key is a non-array object (no chapter filter)", async () => {
+test("images: GET image-metadata returns the raw object when 'images' key is a non-array object (no chapter filter)", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(storyDir, "_images", "_metadata.json"),
       JSON.stringify({ images: { not: "an array" } }),
     );
@@ -334,10 +336,10 @@ Deno.test("images: GET image-metadata returns the raw object when 'images' key i
   }
 });
 
-Deno.test("images: GET image-metadata returns 500 when 'images' is non-array AND chapter filter is supplied (filter throws)", async () => {
+test("images: GET image-metadata returns 500 when 'images' is non-array AND chapter filter is supplied (filter throws)", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(storyDir, "_images", "_metadata.json"),
       JSON.stringify({ images: { not: "an array" } }),
     );
@@ -356,10 +358,10 @@ Deno.test("images: GET image-metadata returns 500 when 'images' is non-array AND
   }
 });
 
-Deno.test("images: GET image-metadata coerces a string 'images' value the same way", async () => {
+test("images: GET image-metadata coerces a string 'images' value the same way", async () => {
   const { root, series, story, storyDir, cleanup } = await setupTmpStory();
   try {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(storyDir, "_images", "_metadata.json"),
       JSON.stringify({ images: "oops-a-string" }),
     );

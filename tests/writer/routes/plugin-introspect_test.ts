@@ -13,19 +13,21 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 
-Deno.test({
+test({
   name: "plugin-introspect route",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    Deno.env.set("PASSPHRASE", "test-pass");
+    process.env.PASSPHRASE = "test-pass";
 
     const hookDispatcher = new HookDispatcher();
     hookDispatcher.register("post-response", async () => {}, 100, "demo-plugin");

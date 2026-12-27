@@ -14,9 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -49,18 +51,18 @@ async function makeRequest(
   return { status: res.status, body: parsed, headers: Object.fromEntries(res.headers) };
 }
 
-Deno.test({
+test({
   name: "prompt routes",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "prompt-test-" });
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "prompt-test-" });
+    process.env.PASSPHRASE = "test-pass";
 
     const safePath = createSafePath(tmpDir);
 
     // Write a system.md template for GET /api/template
-    await Deno.writeTextFile(join(tmpDir, "system.md"), "You are a storyteller.");
+    await fs.writeFile(join(tmpDir, "system.md"), "You are a storyteller.");
 
     const promptFile = join(tmpDir, "_prompts", "custom.md");
 
@@ -112,15 +114,15 @@ Deno.test({
       });
 
       await t.step("GET /api/template returns custom file with source custom", async () => {
-        await Deno.mkdir(join(tmpDir, "_prompts"), { recursive: true });
-        await Deno.writeTextFile(promptFile, "Custom template content");
+        await fs.mkdir(join(tmpDir, "_prompts"), { recursive: true });
+        await fs.writeFile(promptFile, "Custom template content");
         try {
           const res = await makeRequest(app, "GET", "/api/template");
           assertEquals(res.status, 200);
           assertEquals(res.body.content, "Custom template content");
           assertEquals(res.body.source, "custom");
         } finally {
-          await Deno.remove(promptFile);
+          await fs.rm(promptFile);
         }
       });
 
@@ -196,7 +198,7 @@ Deno.test({
         });
         assertEquals(res.status, 200);
         assertEquals(res.body.ok, true);
-        const written = await Deno.readTextFile(putFile);
+        const written = await fs.readFile(putFile, "utf8");
         assertEquals(written, "Hello {{ user_input }}");
       });
 
@@ -259,14 +261,14 @@ Deno.test({
         });
         assertEquals(res.status, 200);
         assertEquals(res.body.ok, true);
-        const written = await Deno.readTextFile(nestedFile);
+        const written = await fs.readFile(nestedFile, "utf8");
         assertEquals(written, "nested template");
       });
 
       await t.step("DELETE /api/template removes file and returns ok", async () => {
         const delFile = join(tmpDir, "del-test", "system.md");
-        await Deno.mkdir(join(tmpDir, "del-test"), { recursive: true });
-        await Deno.writeTextFile(delFile, "to be deleted");
+        await fs.mkdir(join(tmpDir, "del-test"), { recursive: true });
+        await fs.writeFile(delFile, "to be deleted");
         const appDel = createApp({
           config: {
             READER_DIR: "/nonexistent-reader",
@@ -302,7 +304,7 @@ Deno.test({
         assertEquals(res.body.ok, true);
         let exists = true;
         try {
-          await Deno.stat(delFile);
+          await fs.stat(delFile);
         } catch {
           exists = false;
         }
@@ -349,19 +351,19 @@ Deno.test({
       await t.step(
         "PUT /api/template leaves the file group-writable whatever the umask",
         async () => {
-          await Deno.remove(promptFile).catch(() => {});
-          const mode = async () => (await Deno.stat(promptFile)).mode! & 0o777;
-          const previous = Deno.umask(0o022);
+          await fs.rm(promptFile).catch(() => {});
+          const mode = async () => (await fs.stat(promptFile)).mode & 0o777;
+          const previous = process.umask(0o022);
           try {
             const save = () => makeRequest(app, "PUT", "/api/template", { content: "plain text" });
             assertEquals((await save()).status, 200);
             assertEquals(await mode(), 0o664, "new file");
-            await Deno.chmod(promptFile, 0o600);
+            await fs.chmod(promptFile, 0o600);
             assertEquals((await save()).status, 200);
             assertEquals(await mode(), 0o664, "existing file");
           } finally {
-            Deno.umask(previous);
-            await Deno.remove(promptFile).catch(() => {});
+            process.umask(previous);
+            await fs.rm(promptFile).catch(() => {});
           }
         },
       );
@@ -382,20 +384,20 @@ Deno.test({
       });
 
       await t.step("POST preview-prompt renders when no template file exists", async () => {
-        await Deno.remove(promptFile).catch(() => {});
-        await Deno.rename(join(tmpDir, "system.md"), join(tmpDir, "system.md.away"));
+        await fs.rm(promptFile).catch(() => {});
+        await fs.rename(join(tmpDir, "system.md"), join(tmpDir, "system.md.away"));
         try {
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/preview-prompt", {
             message: "Hello world",
           });
           assertEquals(res.status, 200);
         } finally {
-          await Deno.rename(join(tmpDir, "system.md.away"), join(tmpDir, "system.md"));
+          await fs.rename(join(tmpDir, "system.md.away"), join(tmpDir, "system.md"));
         }
       });
 
       await t.step("POST preview-prompt returns rendered prompt", async () => {
-        await Deno.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(
           app,
           "POST",
@@ -454,7 +456,7 @@ Deno.test({
           verifyPassphrase,
         } as AppDeps);
 
-        await Deno.mkdir(join(tmpDir, "s2", "n2"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "s2", "n2"), { recursive: true });
         const res = await makeRequest(
           appCapture,
           "POST",
@@ -585,7 +587,7 @@ Deno.test({
         assertEquals(res.status, 400);
       });
     } finally {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

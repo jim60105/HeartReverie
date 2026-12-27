@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assert as assertTrue, assertEquals, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, makeTempDirSync, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -37,17 +40,17 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
   pluginDir: string;
   cleanup: () => Promise<void>;
 }> {
-  const tmpDir = await Deno.makeTempDir({ prefix: "plugin-action-test-" });
+  const tmpDir = await makeTempDir({ prefix: "plugin-action-test-" });
   const pluginsRoot = join(tmpDir, "plugins");
   const playgroundDir = join(tmpDir, "play");
-  await Deno.mkdir(pluginsRoot, { recursive: true });
-  await Deno.mkdir(playgroundDir, { recursive: true });
+  await fs.mkdir(pluginsRoot, { recursive: true });
+  await fs.mkdir(playgroundDir, { recursive: true });
 
   // Pre-create story dir + chapter (when requested).
   const storyDir = join(playgroundDir, "s1", "n1");
-  await Deno.mkdir(storyDir, { recursive: true });
+  await fs.mkdir(storyDir, { recursive: true });
   if (opts.chapterContent !== null) {
-    await Deno.writeTextFile(
+    await fs.writeFile(
       join(storyDir, "001.md"),
       opts.chapterContent ?? "Existing chapter content.\n",
     );
@@ -55,7 +58,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 
   // Build a real plugin directory.
   const pluginDir = join(pluginsRoot, "tester");
-  await Deno.mkdir(join(pluginDir, "prompts"), { recursive: true });
+  await fs.mkdir(join(pluginDir, "prompts"), { recursive: true });
   const manifest: Record<string, unknown> = {
     name: "tester",
     displayName: "tester",
@@ -64,21 +67,21 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
   if (opts.actionButtons !== undefined) {
     manifest.actionButtons = opts.actionButtons;
   }
-  await Deno.writeTextFile(join(pluginDir, "plugin.json"), JSON.stringify(manifest));
-  await Deno.writeTextFile(
+  await fs.writeFile(join(pluginDir, "plugin.json"), JSON.stringify(manifest));
+  await fs.writeFile(
     join(pluginDir, "prompts", "summary.md"),
     opts.promptContent ?? '{{ message "user" }}\nSummarise.\n{{ /message }}',
   );
   if (opts.extraPluginFiles) {
     for (const [rel, content] of Object.entries(opts.extraPluginFiles)) {
       const fullPath = join(pluginDir, rel);
-      await Deno.mkdir(join(fullPath, ".."), { recursive: true });
-      await Deno.writeTextFile(fullPath, content);
+      await fs.mkdir(join(fullPath, ".."), { recursive: true });
+      await fs.writeFile(fullPath, content);
     }
   }
 
-  Deno.env.set("PASSPHRASE", "test-pass");
-  Deno.env.set("LLM_API_KEY", "test-key");
+  process.env.PASSPHRASE = "test-pass";
+  process.env.LLM_API_KEY = "test-key";
 
   const safePath = createSafePath(playgroundDir);
   const config: AppConfig = {
@@ -107,7 +110,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 
   // Provide a system.md so renderSystemPrompt has a fallback (we override
   // per-call, but the existence check is still cheap).
-  await Deno.writeTextFile(
+  await fs.writeFile(
     join(tmpDir, "system.md"),
     '{{ message "user" }}\nSystem.\n{{ /message }}',
   );
@@ -117,7 +120,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
     pluginsRoot,
     undefined,
     hookDispatcher,
-    Deno.makeTempDirSync(),
+    makeTempDirSync(),
   );
   await pluginManager.init();
 
@@ -150,7 +153,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 
   const cleanup = async () => {
     try {
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     } catch {
       // best-effort
     }
@@ -207,7 +210,7 @@ async function callRoute(
   return { status: res.status, body: parsed };
 }
 
-Deno.test({
+test({
   name: "plugin-action route",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -227,7 +230,7 @@ Deno.test({
         const body = res.body as { content: string; chapterUpdated: boolean; appendedTag: string };
         assertEquals(body.chapterUpdated, true);
         assertEquals(body.appendedTag, "UpdateVariable");
-        const chapter = await Deno.readTextFile(join(tmpDir, "play", "s1", "n1", "001.md"));
+        const chapter = await fs.readFile(join(tmpDir, "play", "s1", "n1", "001.md"), "utf8");
         assertStringIncludes(chapter, "<UpdateVariable>\nSTATE_PATCH\n</UpdateVariable>");
         // Verify exactly ONE wrapper layer present.
         const matches = chapter.match(/<UpdateVariable>/g) ?? [];
@@ -257,7 +260,7 @@ Deno.test({
         assertEquals(body.chapterUpdated, false);
         assertEquals(body.appendedTag, null);
         assertEquals(body.content, "RESPONSE");
-        const chapter = await Deno.readTextFile(join(tmpDir, "play", "s1", "n1", "001.md"));
+        const chapter = await fs.readFile(join(tmpDir, "play", "s1", "n1", "001.md"), "utf8");
         assertEquals(chapter, "ORIGINAL\n");
       } finally {
         globalThis.fetch = originalFetch;
@@ -302,16 +305,16 @@ Deno.test({
 
     await t.step("symlink escape is rejected via realPath", async () => {
       const { app, pluginDir, cleanup } = await makeScenario();
+      const outsideDir = await makeTempDir({ prefix: "outside-" });
       try {
         // Create a target file outside the plugin dir, then symlink it inside.
-        const outside = await Deno.makeTempFile({ prefix: "outside-", suffix: ".md" });
-        await Deno.writeTextFile(outside, "evil");
+        const outside = join(outsideDir, "evil.md");
+        await fs.writeFile(outside, "evil");
         const linkPath = join(pluginDir, "prompts", "evil.md");
         try {
-          await Deno.symlink(outside, linkPath);
+          await fs.symlink(outside, linkPath);
         } catch {
           // Symlinks may not be supported on this platform; mark test as skipped.
-          await Deno.remove(outside);
           return;
         }
         const res = await callRoute(app, "tester", {
@@ -323,8 +326,8 @@ Deno.test({
         assertEquals(res.status, 400);
         const body = res.body as { type: string };
         assertEquals(body.type, "plugin-action:invalid-prompt-path");
-        await Deno.remove(outside);
       } finally {
+        await fs.rm(outsideDir, { recursive: true });
         await cleanup();
       }
     });
@@ -396,7 +399,7 @@ Deno.test({
         const body = res.body as { chapterUpdated: boolean; appendedTag: string | null };
         assertEquals(body.chapterUpdated, true);
         assertEquals(body.appendedTag, null);
-        const chapter = await Deno.readTextFile(join(tmpDir, "play", "s1", "n1", "001.md"));
+        const chapter = await fs.readFile(join(tmpDir, "play", "s1", "n1", "001.md"), "utf8");
         // Verbatim append: no wrapper element added, both <image> blocks intact.
         assertEquals(
           chapter,
@@ -577,7 +580,7 @@ Deno.test({
           appendTag: "UpdateVariable",
         });
         assertEquals(res.status, 200);
-        const chapter = await Deno.readTextFile(join(tmpDir, "play", "s1", "n1", "001.md"));
+        const chapter = await fs.readFile(join(tmpDir, "play", "s1", "n1", "001.md"), "utf8");
         const matches = chapter.match(/<UpdateVariable>/g) ?? [];
         assertEquals(matches.length, 1, "Outer wrapper should be normalised to a single layer");
       } finally {
@@ -601,7 +604,7 @@ Deno.test({
           appendTag: "UpdateVariable",
         });
         assertEquals(res.status, 200);
-        const chapter = await Deno.readTextFile(join(tmpDir, "play", "s1", "n1", "001.md"));
+        const chapter = await fs.readFile(join(tmpDir, "play", "s1", "n1", "001.md"), "utf8");
         const matches = chapter.match(/<UpdateVariable>/g) ?? [];
         assertEquals(matches.length, 2);
       } finally {

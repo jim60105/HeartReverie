@@ -13,8 +13,11 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
 import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
@@ -78,14 +81,14 @@ function buildApp(playgroundDir: string): Hono {
   } as AppDeps);
 }
 
-Deno.test({
+test({
   name: "chapter routes — additional coverage",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const tmpDir = await Deno.makeTempDir({ prefix: "chapters-cov-" });
-    const previousPassphrase = Deno.env.get("PASSPHRASE");
-    Deno.env.set("PASSPHRASE", "test-pass");
+    const tmpDir = await makeTempDir({ prefix: "chapters-cov-" });
+    const previousPassphrase = process.env.PASSPHRASE;
+    process.env.PASSPHRASE = "test-pass";
     const app = buildApp(tmpDir);
 
     try {
@@ -95,7 +98,7 @@ Deno.test({
         "DELETE last → 404 when story dir exists but is empty",
         async () => {
           const dir = join(tmpDir, "empty-s", "empty-n");
-          await Deno.mkdir(dir, { recursive: true });
+          await fs.mkdir(dir, { recursive: true });
           const res = await makeRequest(
             app,
             "DELETE",
@@ -112,9 +115,9 @@ Deno.test({
         "GET chapters?include=content tolerates malformed state-diff.yaml",
         async () => {
           const dir = join(tmpDir, "yaml-bad-s", "story");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.writeTextFile(join(dir, "001.md"), "ch1");
-          await Deno.writeTextFile(
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(join(dir, "001.md"), "ch1");
+          await fs.writeFile(
             join(dir, "001-state-diff.yaml"),
             "::: not valid yaml :::\n  -- bad",
           );
@@ -136,9 +139,9 @@ Deno.test({
         "GET chapters?include=content tolerates state-diff.yaml without entries[]",
         async () => {
           const dir = join(tmpDir, "yaml-noent-s", "story");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.writeTextFile(join(dir, "001.md"), "ch1");
-          await Deno.writeTextFile(
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(join(dir, "001.md"), "ch1");
+          await fs.writeFile(
             join(dir, "001-state-diff.yaml"),
             "wrong_key: 1\n",
           );
@@ -159,9 +162,9 @@ Deno.test({
         "GET single chapter tolerates malformed state-diff.yaml",
         async () => {
           const dir = join(tmpDir, "yaml-bad-single", "story");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.writeTextFile(join(dir, "001.md"), "single-ch");
-          await Deno.writeTextFile(
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(join(dir, "001.md"), "single-ch");
+          await fs.writeFile(
             join(dir, "001-state-diff.yaml"),
             ":: invalid yaml ::",
           );
@@ -180,9 +183,9 @@ Deno.test({
         "GET single chapter ignores state-diff missing entries field",
         async () => {
           const dir = join(tmpDir, "yaml-noent-single", "story");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.writeTextFile(join(dir, "001.md"), "ch");
-          await Deno.writeTextFile(
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(join(dir, "001.md"), "ch");
+          await fs.writeFile(
             join(dir, "001-state-diff.yaml"),
             "foo: bar\n",
           );
@@ -202,11 +205,11 @@ Deno.test({
         "PUT chapter skips non-file entries during state cache invalidation",
         async () => {
           const dir = join(tmpDir, "put-subdir", "story");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.writeTextFile(join(dir, "001.md"), "before");
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(join(dir, "001.md"), "before");
           // Subdirectory whose name matches the state-yaml regex but is NOT a file
-          await Deno.mkdir(join(dir, "002-state.yaml"), { recursive: true });
-          await Deno.writeTextFile(join(dir, "002-state.yaml", "keep"), "k");
+          await fs.mkdir(join(dir, "002-state.yaml"), { recursive: true });
+          await fs.writeFile(join(dir, "002-state.yaml", "keep"), "k");
 
           const res = await makeRequest(
             app,
@@ -217,8 +220,8 @@ Deno.test({
           assertEquals(res.status, 200);
           assertEquals(res.body.content, "after");
           // The directory must still exist (was skipped, not removed)
-          const stat = await Deno.stat(join(dir, "002-state.yaml"));
-          assertEquals(stat.isDirectory, true);
+          const stat = await fs.stat(join(dir, "002-state.yaml"));
+          assertEquals(stat.isDirectory(), true);
         },
       );
 
@@ -228,12 +231,12 @@ Deno.test({
         "DELETE /chapters/after skips non-file entries during cleanup",
         async () => {
           const dir = join(tmpDir, "after-subdir", "story");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.writeTextFile(join(dir, "001.md"), "a");
-          await Deno.writeTextFile(join(dir, "002.md"), "b");
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(join(dir, "001.md"), "a");
+          await fs.writeFile(join(dir, "002.md"), "b");
           // Make a directory whose name parses as a state file but should be skipped
-          await Deno.mkdir(join(dir, "003-state.yaml"), { recursive: true });
-          await Deno.writeTextFile(join(dir, "003-state.yaml", "k"), "k");
+          await fs.mkdir(join(dir, "003-state.yaml"), { recursive: true });
+          await fs.writeFile(join(dir, "003-state.yaml", "k"), "k");
 
           const res = await makeRequest(
             app,
@@ -242,8 +245,8 @@ Deno.test({
           );
           assertEquals(res.status, 200);
           assertEquals(res.body.deleted, [2]);
-          const stat = await Deno.stat(join(dir, "003-state.yaml"));
-          assertEquals(stat.isDirectory, true);
+          const stat = await fs.stat(join(dir, "003-state.yaml"));
+          assertEquals(stat.isDirectory(), true);
         },
       );
 
@@ -256,8 +259,8 @@ Deno.test({
             "../../../writer/lib/generation-registry.ts"
           );
           const dir = join(tmpDir, "lock-s", "lock-n");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.writeTextFile(join(dir, "001.md"), "x");
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(join(dir, "001.md"), "x");
           markGenerationActive("lock-s", "lock-n");
           try {
             const res = await makeRequest(
@@ -292,8 +295,8 @@ Deno.test({
         "GET chapters?include=content with chapter path as directory → 500",
         async () => {
           const dir = join(tmpDir, "dir-s", "dir-n");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.mkdir(join(dir, "001.md"));
+          await fs.mkdir(dir, { recursive: true });
+          await fs.mkdir(join(dir, "001.md"));
           const res = await makeRequest(
             app,
             "GET",
@@ -306,9 +309,9 @@ Deno.test({
 
       await t.step("GET chapter when file is a directory → 500", async () => {
         const dir = join(tmpDir, "rdfail", "rdfail");
-        await Deno.mkdir(dir, { recursive: true });
+        await fs.mkdir(dir, { recursive: true });
         // Create 001.md as a directory so readTextFile fails with non-NotFound
-        await Deno.mkdir(join(dir, "001.md"));
+        await fs.mkdir(join(dir, "001.md"));
         const res = await makeRequest(
           app,
           "GET",
@@ -322,9 +325,9 @@ Deno.test({
         "DELETE last chapter on non-empty directory → 500",
         async () => {
           const dir = join(tmpDir, "del500", "del500");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.mkdir(join(dir, "001.md"));
-          await Deno.writeTextFile(join(dir, "001.md", "child"), "x");
+          await fs.mkdir(dir, { recursive: true });
+          await fs.mkdir(join(dir, "001.md"));
+          await fs.writeFile(join(dir, "001.md", "child"), "x");
           const res = await makeRequest(
             app,
             "DELETE",
@@ -337,8 +340,8 @@ Deno.test({
 
       await t.step("PUT chapter over directory path → 500", async () => {
         const dir = join(tmpDir, "put500", "put500");
-        await Deno.mkdir(dir, { recursive: true });
-        await Deno.mkdir(join(dir, "001.md"));
+        await fs.mkdir(dir, { recursive: true });
+        await fs.mkdir(join(dir, "001.md"));
         const res = await makeRequest(
           app,
           "PUT",
@@ -353,10 +356,10 @@ Deno.test({
         "DELETE rewind on non-empty directory chapter → 500",
         async () => {
           const dir = join(tmpDir, "rw500", "rw500");
-          await Deno.mkdir(dir, { recursive: true });
-          await Deno.writeTextFile(join(dir, "001.md"), "a");
-          await Deno.mkdir(join(dir, "002.md"));
-          await Deno.writeTextFile(join(dir, "002.md", "child"), "b");
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(join(dir, "001.md"), "a");
+          await fs.mkdir(join(dir, "002.md"));
+          await fs.writeFile(join(dir, "002.md", "child"), "b");
           const res = await makeRequest(
             app,
             "DELETE",
@@ -371,8 +374,8 @@ Deno.test({
         "POST init when dirPath collides with regular file → 500",
         async () => {
           // Pre-create the destination as a file so mkdir fails
-          await Deno.mkdir(join(tmpDir, "init500"), { recursive: true });
-          await Deno.writeTextFile(
+          await fs.mkdir(join(tmpDir, "init500"), { recursive: true });
+          await fs.writeFile(
             join(tmpDir, "init500", "init500"),
             "blocking-file",
           );
@@ -389,8 +392,8 @@ Deno.test({
       await t.step(
         "PUT chapter when stat fails (parent path is a file) → 500",
         async () => {
-          await Deno.mkdir(join(tmpDir, "stat500"), { recursive: true });
-          await Deno.writeTextFile(join(tmpDir, "stat500", "stat500"), "x");
+          await fs.mkdir(join(tmpDir, "stat500"), { recursive: true });
+          await fs.writeFile(join(tmpDir, "stat500", "stat500"), "x");
           const res = await makeRequest(
             app,
             "PUT",
@@ -406,7 +409,7 @@ Deno.test({
         "DELETE rewind when stat fails (series path is a file) → 500",
         async () => {
           const series = "rwstat";
-          await Deno.writeTextFile(join(tmpDir, series), "not a directory");
+          await fs.writeFile(join(tmpDir, series), "not a directory");
           const res = await makeRequest(
             app,
             "DELETE",
@@ -418,21 +421,21 @@ Deno.test({
       );
     } finally {
       if (previousPassphrase === undefined) {
-        Deno.env.delete("PASSPHRASE");
+        delete process.env.PASSPHRASE;
       } else {
-        Deno.env.set("PASSPHRASE", previousPassphrase);
+        process.env.PASSPHRASE = previousPassphrase;
       }
       // Best-effort: restore perms before recursive removal
       const fixPerms = async (p: string): Promise<void> => {
         try {
-          await Deno.chmod(p, 0o755);
-          for await (const e of Deno.readDir(p)) {
+          await fs.chmod(p, 0o755);
+          for (const e of await fs.readdir(p, { withFileTypes: true })) {
             await fixPerms(join(p, e.name));
           }
         } catch { /* not a dir or already removed */ }
       };
       await fixPerms(tmpDir);
-      await Deno.remove(tmpDir, { recursive: true });
+      await fs.rm(tmpDir, { recursive: true });
     }
   },
 });

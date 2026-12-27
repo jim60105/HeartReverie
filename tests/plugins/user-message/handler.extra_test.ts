@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
+import { test } from "../../_support/harness.ts";
 import type { HookHandler, HookStage, PluginHooks } from "../../../writer/types.ts";
 import { createLogger } from "../../../writer/lib/logger.ts";
 import { register } from "../../../plugins/user-message/handler.ts";
@@ -48,7 +49,7 @@ function makeRecordingHooks(): {
   return { hooks, registered };
 }
 
-Deno.test("user-message handler — additional coverage", async (t) => {
+test("user-message handler — additional coverage", async (t) => {
   await t.step(
     "registers exactly one pre-write handler at priority 100",
     () => {

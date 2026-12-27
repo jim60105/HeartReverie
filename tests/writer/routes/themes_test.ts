@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assert, assertEquals } from "@std/assert";
+import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { loadThemes } from "../../../writer/lib/themes.ts";
@@ -23,7 +25,7 @@ import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/type
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 
 async function createTestApp(): Promise<Hono> {
-  const tmpDir = await Deno.makeTempDir();
+  const tmpDir = await makeTempDir();
   const defaultToml = `
 id = "default"
 label = "Default Theme"
@@ -43,8 +45,8 @@ colorScheme = "light"
 panel-bg = "#fff"
 text-main = "#333"
 `;
-  await Deno.writeTextFile(`${tmpDir}/default.toml`, defaultToml);
-  await Deno.writeTextFile(`${tmpDir}/light.toml`, lightToml);
+  await fs.writeFile(`${tmpDir}/default.toml`, defaultToml);
+  await fs.writeFile(`${tmpDir}/light.toml`, lightToml);
   await loadThemes(tmpDir);
 
   return createApp({
@@ -78,7 +80,7 @@ text-main = "#333"
   } as AppDeps);
 }
 
-Deno.test({
+test({
   name: "themes route: GET /api/themes returns list without auth",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -94,7 +96,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "themes route: GET /api/themes/:id returns full payload with -- prefixed keys",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -112,7 +114,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "themes route: GET /api/themes/:id returns 404 for unknown id",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -126,7 +128,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "themes route: GET /api/themes is accessible without X-Passphrase",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -138,7 +140,7 @@ Deno.test({
   },
 });
 
-Deno.test({
+test({
   name: "themes route: GET /api/themes/:id is accessible without X-Passphrase",
   sanitizeOps: false,
   sanitizeResources: false,
