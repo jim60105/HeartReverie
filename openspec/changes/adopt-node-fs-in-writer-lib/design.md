@@ -90,6 +90,7 @@ Import style is fixed: `import fs from "node:fs/promises"`, `import process from
 | `Deno.FsFile`, `Deno.FileInfo`, `Deno.DirEntry` | `FileHandle` from `node:fs/promises`; `Stats`, `Dirent` from `node:fs` |
 | `err instanceof Deno.errors.NotFound` | `isNotFound(err)` |
 | `err instanceof Deno.errors.AlreadyExists` | `isAlreadyExists(err)` |
+| `Deno.env.set("K", v)` / `Deno.env.delete("K")` / `Deno.build.os` | `process.env.K = v` / `delete process.env.K` / `process.platform` (`"windows"` becomes `"win32"`) |
 | `Deno.env.get("K")` / `Deno.cwd()` / `Deno.exit(n)` / `Deno.args` | `process.env.K` / `process.cwd()` / `process.exit(n)` / `process.argv.slice(2)` |
 | `@std/path` `SEPARATOR`, `fromFileUrl` | `sep` from `node:path`, `fileURLToPath` from `node:url`; other helpers keep their names in `node:path` |
 
@@ -99,7 +100,7 @@ Two traps deserve a grep after the edit. `entry.isFile` without parentheses is a
 
 - `openChapterForStream` returns `{ file: FileHandle | null; preContent: string }`. Its `continue-last-chapter` branch opens without `O_CREAT`, so a deleted chapter still yields `ChatError("no-chapter", ..., 400)`.
 - `chat-stream.ts` writes with `file.appendFile(...)` and awaits `file.close()` at the existing close site.
-- `resetFileSink` becomes `async` and returns `Promise<void>`. The logger reset helper that calls it (`writer/lib/logger.ts:289-290`) awaits both calls and becomes `async`; its callers in tests add `await`.
+- `resetFileSink` stays synchronous. `_resetLogger()` calls it, and more than 80 test call sites call that without `await`. It detaches the handle from the state first, then runs `void handle.close().catch((err) => console.error("[logger] failed to close log file", err))`. `closeFileSink` awaits its close.
 - `rotate` awaits `state.file.close()` before renaming.
 
 ### Terminal, colour and constant-time comparison
