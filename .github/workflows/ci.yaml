@@ -52,6 +52,9 @@ jobs:
       - name: Type check
         run: bun run typecheck
 
+      - name: Check Vento helpers
+        run: bun run check:vento-helpers
+
       - name: Build frontend
         run: bun run build:reader
 
