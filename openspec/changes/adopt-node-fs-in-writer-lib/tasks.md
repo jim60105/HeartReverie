@@ -11,11 +11,11 @@ Use the mapping table, file list and symbols in `design.md`. Run commands from t
 
 - [ ] 2.1 Convert the logging files (`logger.ts`, `logger-console.ts`, `logger-file-sink.ts`) and their four stubbed tests plus `llm_logger_test.ts`. Verify with `deno test -A tests/writer/lib/logger_test.ts tests/writer/lib/llm_logger_test.ts`.
 - [ ] 2.2 Convert the chapter streaming files (`chat-chapter-io.ts`, `chat-chapter-finalize.ts`, `chat-stream.ts`, `chat-stream-and-persist.ts`, `chat-shared.ts`, `chat-llm-fetch.ts`). Verify with `deno test -A tests/writer/lib/chat_*_test.ts`.
-- [ ] 2.3 Convert the remaining files in the design list and the `story-config` and `usage` stubs. Verify that both commands print nothing:
+- [ ] 2.3 Convert the remaining files in the design list and the `story-config` and `usage` stubs, and change the three route conditions named in design. Verify that both commands print nothing:
 
   ```sh
   git grep -nE '\bDeno\.|@std/path|@std/crypto' -- writer/lib
-  git grep -nE '\.(isFile|isDirectory|isSymbolicLink)\b[^(]|\.isSymlink' -- writer/lib
+  git grep -nE '\.(isFile|isDirectory|isSymbolicLink)\b([^(]|$)|\.isSymlink' -- writer/lib
   ```
 
 ## 3. Integration

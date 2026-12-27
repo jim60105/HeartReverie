@@ -43,7 +43,7 @@ Files in scope, with the number of matching lines each:
 
 **Goals:** no `Deno.` reference and no `@std/path` or `@std/crypto` import remains in `writer/lib/`; tests pass on Deno.
 
-**Non-Goals:** `writer/routes/`, `writer/app.ts`, `writer/server.ts`, `plugins/`, `scripts/`, test files beyond the stubs listed below, `@std/yaml` and `@std/toml` (they install from the JSR npm registry and stay), and any Bun file.
+**Non-Goals:** `writer/routes/` (except the three conditions under "Library errors reaching routes"), `writer/app.ts`, `writer/server.ts`, `plugins/`, `scripts/`, test files beyond the stubs listed below, `@std/yaml` and `@std/toml` (they install from the JSR npm registry and stay), and any Bun file.
 
 ## Decisions
 
@@ -96,16 +96,31 @@ Import style is fixed: `import fs from "node:fs/promises"`, `import process from
 
 Two traps deserve a grep after the edit. `entry.isFile` without parentheses is a function and always truthy, so a missed call silently changes directory filtering. A `FileHandle` whose `close()` is not awaited can be garbage collected while open, which Bun reports as an error.
 
+### Library errors reaching routes
+
+Library calls now reject with Node errors, which are not instances of `Deno.errors.*`. Three route `catch` blocks classify an error that a library call can throw, so their condition becomes `isNotFound(err)` in this change. Without it a 404 (or the default-template fallback) would turn into a 500:
+
+- `writer/routes/chapters.ts`, `DELETE .../chapters/last`, around `deleteLastChapter`
+- `writer/routes/ws-chat.ts`, the resend path, around `deleteLastChapter`
+- `writer/routes/prompt.ts`, `preview-prompt`, around `readTemplate`
+
+Every other `Deno.errors` check in `writer/routes/` guards a direct `Deno.*` call and stays for the next change.
+
+### File modes
+
+`Deno.writeTextFile(p, s, { mode })` sets the mode with `chmod`, regardless of the umask. `fs.writeFile` passes the mode to `open`, so the umask filters it, on Deno and on Bun. The writes that stage a temporary file and rename it over the target (`path-safety.ts`, `story-chapter-io.ts`, `usage.ts`) therefore call `fs.chmod(tmpPath, 0o664)` before the rename. `story-config.ts` already sets the mode after its rename. `open` and `mkdir` were umask-filtered before and stay so.
+
 ### File handles
 
 - `openChapterForStream` returns `{ file: FileHandle | null; preContent: string }`. Its `continue-last-chapter` branch opens without `O_CREAT`, so a deleted chapter still yields `ChatError("no-chapter", ..., 400)`.
-- `chat-stream.ts` writes with `file.appendFile(...)` and awaits `file.close()` at the existing close site.
+- `chat-stream.ts` writes with `file.appendFile(...)` and awaits `file.close()` at the existing close site. A failed close is logged there, so it cannot replace the stream's own result or error.
+- `initLogger` closes a handle it opened when a later step of the same setup fails.
 - `resetFileSink` stays synchronous. `_resetLogger()` calls it, and more than 80 test call sites call that without `await`. It detaches the handle from the state first, then runs `void handle.close().catch((err) => console.error("[logger] failed to close log file", err))`. `closeFileSink` awaits its close.
 - `rotate` awaits `state.file.close()` before renaming.
 
 ### Terminal, colour and constant-time comparison
 
-`shouldUseAnsiColors` returns `false` when `process.env.NO_COLOR` is a non-empty string, otherwise `process.stdout.isTTY === true` or `process.stderr.isTTY === true`. `middleware.ts` imports `timingSafeEqual` from `node:crypto`. That version throws on unequal lengths; the existing code already pads to equal length first, so keep that code as it is.
+`shouldUseAnsiColors` returns `false` when `process.env.NO_COLOR` is a non-empty string, otherwise whether the requested stream's `isTTY` is `true`. `middleware.ts` imports `timingSafeEqual` from `node:crypto`. That version throws on unequal lengths; the existing code already pads to equal length first, so keep that code as it is.
 
 ### Lint positions
 
@@ -120,10 +135,11 @@ Change these to patch `fs` (or `process.stdout` / `process.stderr` through `Obje
 - `tests/writer/lib/story-config_test.ts:312,326,342,364`
 - `tests/writer/lib/usage_test.ts:219`
 
-Simulated failures throw `Object.assign(new Error("denied"), { code: "EACCES" })`. Route tests that patch `Deno` for library calls (`tests/writer/routes/story-config_test.ts:232,248,266,285`) change here too, because `story-config.ts` is a library file. Route tests that patch calls made by route files stay for the next change.
+Simulated failures throw `Object.assign(new Error("denied"), { code: "EACCES" })`. Route tests that patch `Deno` for library calls (`tests/writer/routes/story-config_test.ts:266,285`) change here too, because `story-config.ts` is a library file. Route tests that patch calls made by route files stay for the next change, including `tests/writer/routes/story-config_test.ts:232,248`, which patch the route's own `Deno.stat`.
 
 ## Risks / Trade-offs
 
 - [A `Dirent` method used as a property] → grep in task 2.3, plus the directory-listing tests.
 - [Partial writes] → `FileHandle.appendFile` writes the whole buffer; `FileHandle.write` may not, so do not use it.
+- [Directory listing order] `Deno.readDir` returns raw filesystem order. `fs.readdir` returns the same order on Deno 2.9.0 and Bun 1.4.4 but sorts by name on Deno 2.9.10, the version in the current base image. Plugin discovery there becomes alphabetical, which decides ties between equal hook or fragment priorities. No specification defines a discovery order, so no code sorts explicitly.
 - [Rollback] → revert the single commit range; no data format changes.
