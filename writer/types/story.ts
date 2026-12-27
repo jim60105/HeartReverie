@@ -165,7 +165,7 @@ export interface TemplateEngine {
     options?: RenderOptions,
   ) => Promise<RenderResult>;
   validateTemplate: (templateStr: string) => string[];
-  ventoEnv: import("ventojs/core/environment").Environment;
+  ventoEnv: import("ventojs/core/environment.js").Environment;
 }
 
 /**

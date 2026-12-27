@@ -27,6 +27,7 @@ import { createStoryEngine } from "./lib/story.ts";
 import { loadThemes } from "./lib/themes.ts";
 import { createApp, initPluginRoutes, registerSpaFallback } from "./app.ts";
 import { serveHttp } from "./runtime/http.ts";
+import { installLegacySpecifiers } from "./runtime/legacy-specifiers.ts";
 
 // ── Initialize logger first ────────────────────────────────────
 await initLogger();
@@ -56,6 +57,7 @@ const pluginManager = new PluginManager(
   hookDispatcher,
   config.PLAYGROUND_DIR,
 );
+installLegacySpecifiers(config.ROOT_DIR);
 await pluginManager.init();
 
 // ── Theme system ────────────────────────────────────────────────

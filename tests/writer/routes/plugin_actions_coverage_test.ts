@@ -166,7 +166,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<Scenario> {
 const originalFetch = globalThis.fetch;
 
 function mockLLMSuccess(content: string): void {
-  globalThis.fetch = async (
+  globalThis.fetch = (async (
     url: string | URL | Request,
     opts?: RequestInit,
   ) => {
@@ -192,11 +192,11 @@ function mockLLMSuccess(content: string): void {
       );
     }
     return originalFetch(url, opts);
-  };
+  }) as typeof fetch;
 }
 
 function mockLLMStatus(status: number, body = "broken"): void {
-  globalThis.fetch = async (
+  globalThis.fetch = (async (
     url: string | URL | Request,
     opts?: RequestInit,
   ) => {
@@ -204,11 +204,11 @@ function mockLLMStatus(status: number, body = "broken"): void {
       return new Response(body, { status });
     }
     return originalFetch(url, opts);
-  };
+  }) as typeof fetch;
 }
 
 function mockLLMHangThenAbort(): void {
-  globalThis.fetch = (url: string | URL | Request, opts?: RequestInit) => {
+  globalThis.fetch = ((url: string | URL | Request, opts?: RequestInit) => {
     if (typeof url === "string" && url.includes("chat/completions")) {
       const sig = opts?.signal as AbortSignal | undefined;
       return new Promise<Response>((_resolve, reject) => {
@@ -218,7 +218,7 @@ function mockLLMHangThenAbort(): void {
       });
     }
     return originalFetch(url as string, opts);
-  };
+  }) as typeof fetch;
 }
 
 async function callRoute(
@@ -485,7 +485,7 @@ test({
         const origFetch = globalThis.fetch;
         let authSeen = false;
         let sawFetch = false;
-        globalThis.fetch = async (
+        globalThis.fetch = (async (
           url: string | URL | Request,
           opts?: RequestInit,
         ) => {
@@ -508,7 +508,7 @@ test({
             );
           }
           return origFetch(url, opts);
-        };
+        }) as typeof fetch;
         try {
           delete process.env.LLM_API_KEY;
           const res = await callRoute(app, "tester", {
@@ -532,7 +532,7 @@ test({
         const { app, cleanup } = await makeScenario();
         const origFetch = globalThis.fetch;
         let authSeen = false;
-        globalThis.fetch = async (
+        globalThis.fetch = (async (
           url: string | URL | Request,
           opts?: RequestInit,
         ) => {
@@ -554,7 +554,7 @@ test({
             );
           }
           return origFetch(url, opts);
-        };
+        }) as typeof fetch;
         process.env.LLM_API_KEY = "";
         try {
           const res = await callRoute(app, "tester", {

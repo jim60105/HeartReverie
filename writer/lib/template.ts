@@ -17,7 +17,7 @@ import fs from "node:fs/promises";
 import { errorMessage } from "./errors.ts";
 import { join } from "node:path";
 import vento from "ventojs";
-import type { Environment as VentoEnvironment } from "ventojs/core/environment";
+import type { Environment as VentoEnvironment } from "ventojs/core/environment.js";
 import type { ChatMessage, RenderOptions, RenderResult, TemplateEngine } from "../types.ts";
 import type { PluginManager } from "./plugin-manager.ts";
 import { PLAYGROUND_DIR, ROOT_DIR } from "./config.ts";

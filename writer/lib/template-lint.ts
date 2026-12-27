@@ -28,7 +28,7 @@ import { errorMessage } from "./errors.ts";
 import type {
   Environment as VentoEnvironment,
   Template as VentoTemplate,
-} from "ventojs/core/environment";
+} from "ventojs/core/environment.js";
 import { validateTemplate } from "./template.ts";
 import type { PluginManager } from "./plugin-manager.ts";
 import { createLogger } from "./logger.ts";

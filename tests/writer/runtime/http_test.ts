@@ -66,6 +66,20 @@ test({
       }
     });
 
+    await t.step("a handler may stay silent for longer than ten seconds", async () => {
+      const server = serveHttp(async () => {
+        // Bun's default limit of ten seconds only takes effect after twelve.
+        await new Promise((resolve) => setTimeout(resolve, 15_000));
+        return new Response("finished");
+      }, { port: 0 });
+      try {
+        const res = await fetch(`http://127.0.0.1:${server.port}/`);
+        assertEquals([res.status, await res.text()], [200, "finished"]);
+      } finally {
+        await server.shutdown();
+      }
+    });
+
     await t.step("shutdown() stops accepting connections", async () => {
       const listening = Promise.withResolvers<number>();
       const server = serveHttp(() => new Response("ok"), {

@@ -19,8 +19,7 @@ writer/                   # Backend server (Hono, TypeScript ESM, Deno)
   app.ts                  # Hono app setup: middleware, route registration, static serving
   server.ts               # Server entry: plain HTTP listener startup
   types.ts                # Shared TypeScript interfaces and types
-  vendor/
-    ventojs.d.ts          # Ambient type declarations for ventojs
+  runtime/                # The only modules that depend on the runtime: HTTP adapters for Deno and Bun, .env loading, jsr:/npm: plugin imports on Bun
   lib/                    # Backend libraries — many focused modules (see below)
     config.ts             # Environment variable loading and validation
     errors.ts             # RFC 9457 Problem Details helpers
@@ -145,7 +144,7 @@ plugins/                  # Built-in plugins (manifest-driven) + shared utils
   start-hints/            # First-round chapter opening guidance
   thinking/               # Fold <thinking>/<think> tags into collapsible details
   user-message/           # User message lifecycle: wrap, strip from context/display
-tests/                    # Backend tests (Deno)
+tests/                    # Backend tests (run on Deno and Bun)
   fixtures/               # Shared test fixtures (plugins, stories, themes)
   writer/
     lib/                  # Backend library tests (*_test.ts)
@@ -161,7 +160,7 @@ themes/                   # Built-in theme TOMLs (default, light, dark) + user-p
 .agents/                  # Copilot agent skills (e.g., heartreverie-create-plugin)
 .github/
   skills/                 # OpenSpec workflow skills (apply / propose / archive / verify / sync / explore / …)
-  workflows/              # ci.yaml (fmt-lint + test), release.yaml, docker-publish-latest.yaml, copilot-setup-steps.yaml
+  workflows/              # ci.yaml (fmt-lint, test, bun, coverage), release.yaml, docker-publish-latest.yaml, copilot-setup-steps.yaml
 assets/                   # Static assets (images)
 ```
 
@@ -299,6 +298,8 @@ deno task lint
 CI runs both via `deno fmt --check` and `deno lint` in the `fmt-lint` job (`.github/workflows/ci.yaml`) on every push to `master`, every pull request targeting `master`, and `workflow_dispatch`; either command exiting non-zero marks the build red on the PR's checks list.
 
 > **Note.** Branch-protection rulesets that would actually *block* merge on a red `fmt-lint` build are **recommended** but are **not** enabled on this repository today, and enabling them requires repo-admin action. They are deliberately out of scope for this change — the `fmt-lint` job ensures failures are *visible*, not that they are *unmergeable*.
+
+The backend also has to run on Bun 1.4.4, although the container still runs Deno. The `bun` job in CI runs `bun install --frozen-lockfile`, `bun run typecheck`, `bun run build:reader` and `bun run test:coverage`; run them locally as well. Dependency versions live in `package.json` (Bun, exact) and in the import map of `deno.json` (Deno): change both, then refresh both lockfiles with `bun install` and `deno install`. The two runtimes write different `node_modules/` layouts, so delete that directory when you switch between them.
 
 **Suppression hygiene.** Any **newly added** `// deno-lint-ignore <rule>` directive introduced by a change MUST carry a trailing `-- <reason>` comment explaining why the rule is being suppressed at that site (for example, `// deno-lint-ignore no-control-regex -- deliberate control-character sanitization`). This rule applies only to new suppressions added going forward; pre-existing untouched suppressions elsewhere in the tree are not retroactively in scope and need not be cleaned up as part of unrelated work.
 

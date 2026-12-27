@@ -15,11 +15,13 @@
 
 import fs from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { isNotFound } from "../../../writer/lib/errors.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+import { installLegacySpecifiers } from "../../../writer/runtime/legacy-specifiers.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 
 async function makePluginDirs(
@@ -351,6 +353,7 @@ test("real HeartReverie_Plugins manifests load cleanly (task 12.2)", async () =>
   const errorStub = stub(console, "error", () => {});
 
   try {
+    installLegacySpecifiers(fileURLToPath(new URL("../../..", import.meta.url)));
     const pm = new PluginManager(
       pluginsDir,
       undefined,
@@ -377,7 +380,8 @@ test("real HeartReverie_Plugins manifests load cleanly (task 12.2)", async () =>
     for (const name of schemaBearing) {
       assert(
         pm.hasSettingsSchema(name),
-        `manifest ${name} should load cleanly under the new schema gate`,
+        `manifest ${name} should load cleanly under the new schema gate; ` +
+          `if its packages are missing, run \`bun install\` in ${pluginsDir}`,
       );
     }
   } finally {

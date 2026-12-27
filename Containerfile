@@ -35,7 +35,7 @@ FROM docker.io/denoland/deno:debian AS deno-cache
 
 WORKDIR /app
 
-COPY deno.json deno.lock ./
+COPY deno.json deno.lock package.json .npmrc ./
 
 # Pre-cache all npm dependencies from import map
 RUN deno install --lock=deno.lock
@@ -55,7 +55,7 @@ WORKDIR /app
 
 COPY --from=deno-cache /deno-dir/ /deno-dir/
 
-COPY deno.json deno.lock ./
+COPY deno.json deno.lock package.json .npmrc ./
 COPY reader-src/ ./reader-src/
 
 ENV DENO_DIR=/deno-dir
@@ -91,7 +91,7 @@ COPY --link --chown=$UID:0 --chmod=775 LICENSE /licenses/LICENSE
 COPY --chown=$UID:0 --chmod=775 --from=deno-cache /deno-dir/ /deno-dir/
 
 # Copy application files
-COPY --link --chown=$UID:0 --chmod=775 deno.json deno.lock system.md /app/
+COPY --link --chown=$UID:0 --chmod=775 deno.json deno.lock package.json .npmrc system.md /app/
 COPY --link --chown=$UID:0 --chmod=775 writer/ /app/writer/
 COPY --link --chown=$UID:0 --chmod=775 --from=frontend-build /app/reader-dist/ /app/reader-dist/
 COPY --link --chown=$UID:0 --chmod=775 assets/ /app/assets/

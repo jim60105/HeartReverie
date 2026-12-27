@@ -8,19 +8,19 @@ TypeScript compiler configuration and shared type definitions for the writer bac
 
 ### Requirement: TypeScript compiler configuration
 
-The project SHALL enable strict mode in `deno.json` compilerOptions with `strict: true`, `noImplicitAny: true`, `strictNullChecks: true`, `noUncheckedIndexedAccess: true`, `noUnusedLocals: true`, `noUnusedParameters: true`. These settings SHALL apply to all TypeScript files under `writer/`.
+The project SHALL enable strict mode in the root `tsconfig.json` with `strict: true`, `noImplicitAny: true`, `strictNullChecks: true`, `noUncheckedIndexedAccess: true`, `noUnusedLocals: true`, `noUnusedParameters: true`. These settings SHALL apply to all TypeScript files under `writer/`.
 
 #### Scenario: Strict compiler options are enforced
-- **WHEN** a developer runs `deno check` on any file under `writer/`
-- **THEN** the TypeScript compiler SHALL use the strict settings defined in `deno.json` compilerOptions, and any violation of strict rules SHALL produce a compile-time error
+- **WHEN** a developer runs `bun run typecheck` on any file under `writer/`
+- **THEN** the TypeScript compiler SHALL use the strict settings defined in the root `tsconfig.json`, and any violation of strict rules SHALL produce a compile-time error
 
 #### Scenario: Unused variables are rejected
 - **WHEN** a TypeScript file under `writer/` contains an unused local variable or unused parameter
-- **THEN** `deno check` SHALL report a compile-time error for the unused binding
+- **THEN** `bun run typecheck` SHALL report a compile-time error for the unused binding
 
 #### Scenario: Unchecked indexed access prevented
 - **WHEN** code indexes an array or object without a subsequent null/undefined guard
-- **THEN** `deno check` SHALL report a type error because `noUncheckedIndexedAccess` causes indexed access to return `T | undefined`
+- **THEN** `bun run typecheck` SHALL report a type error because `noUncheckedIndexedAccess` causes indexed access to return `T | undefined`
 
 ### Requirement: Shared type definitions
 
@@ -51,7 +51,7 @@ A `writer/types.ts` file SHALL contain all shared interfaces and types used acro
 
 #### Scenario: AppDeps interface is importable
 - **WHEN** a route module imports `AppDeps` from `writer/types.ts`
-- **THEN** the imported interface SHALL provide type information for all dependency injection properties and `deno check` SHALL pass
+- **THEN** the imported interface SHALL provide type information for all dependency injection properties and `bun run typecheck` SHALL pass
 
 #### Scenario: HookStage restricts to valid stages
 - **WHEN** a developer attempts to use a string not in the `HookStage` union as a hook stage parameter
@@ -64,18 +64,6 @@ A `writer/types.ts` file SHALL contain all shared interfaces and types used acro
 #### Scenario: PluginManifest covers plugin.json schema
 - **WHEN** a plugin.json file is loaded and typed as `PluginManifest`
 - **THEN** all declared properties (`name`, `version`, `description`, `type`, `tags`, `backendModule`, `frontendModule`, `promptStripTags`, `displayStripTags`, `promptFragments`, `parameters`) SHALL be accessible with their correct types
-
-### Requirement: Explicit return types
-
-All exported functions SHALL have explicit return type annotations. Functions SHALL NOT rely on TypeScript return type inference for their public API surface.
-
-#### Scenario: Exported function has explicit return type
-- **WHEN** a developer inspects any exported function in the `writer/` directory
-- **THEN** the function declaration SHALL include an explicit return type annotation after the parameter list
-
-#### Scenario: deno check validates return types
-- **WHEN** `deno check` is run on the writer backend
-- **THEN** it SHALL verify that all exported functions have return types consistent with their implementations
 
 ### Requirement: Import path convention
 
@@ -124,7 +112,7 @@ The moved `readTemplate` function in `writer/lib/prompt-file.ts` SHALL retain it
 
 #### Scenario: Type check passes after the change
 
-- **WHEN** `deno check writer/server.ts` is run after the change
+- **WHEN** `bun run typecheck` is run after the change
 - **THEN** it SHALL exit 0 with the WeakMap-based tracking fully type-checked and no suppressed type errors
 
 ### Requirement: No implicit any
@@ -138,3 +126,15 @@ No `any` type SHALL appear in production source code under `writer/`. The `unkno
 #### Scenario: Unknown values are narrowed before use
 - **WHEN** a value is typed as `unknown`
 - **THEN** the code SHALL narrow its type via type guards, `instanceof` checks, or conditional checks before accessing properties or methods on it
+
+### Requirement: Functions declare explicit return types
+
+All exported functions SHALL have explicit return type annotations. Functions SHALL NOT rely on TypeScript return type inference for their public API surface.
+
+#### Scenario: Exported function has explicit return type
+- **WHEN** a developer inspects any exported function in the `writer/` directory
+- **THEN** the function declaration SHALL include an explicit return type annotation after the parameter list
+
+#### Scenario: Type check validates return types
+- **WHEN** `bun run typecheck` is run on the writer backend
+- **THEN** it SHALL verify that all exported functions have return types consistent with their implementations

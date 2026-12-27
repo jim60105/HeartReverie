@@ -13,13 +13,6 @@ The writer backend SHALL run on Deno 2.x with explicit permission flags (`--allo
 - **WHEN** the developer runs `deno run` with appropriate permissions
 - **THEN** the server starts and accepts plain HTTP connections
 
-### Requirement: Deno dependency management
-All dependencies SHALL be managed via `deno.json` import map using `jsr:` or `npm:` specifiers. No `package.json` or `node_modules` directory.
-
-#### Scenario: Clean dependency resolution
-- **WHEN** the developer clones the repository and runs `deno run`
-- **THEN** dependencies are resolved automatically without a separate install step
-
 ### Requirement: Hono web framework
 The HTTP framework SHALL be Hono (`jsr:@hono/hono`) with middleware for security headers, rate limiting, JSON body parsing, and static file serving.
 

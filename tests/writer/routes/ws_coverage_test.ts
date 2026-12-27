@@ -37,7 +37,7 @@ import type { AppConfig, AppDeps } from "../../../writer/types.ts";
 const originalFetch = globalThis.fetch;
 
 function mockLLMSuccess(content: string): void {
-  globalThis.fetch = async (
+  globalThis.fetch = (async (
     url: string | URL | Request,
     opts?: RequestInit,
   ) => {
@@ -63,11 +63,11 @@ function mockLLMSuccess(content: string): void {
       );
     }
     return originalFetch(url, opts);
-  };
+  }) as typeof fetch;
 }
 
 function mockLLMHangThenAbort(): void {
-  globalThis.fetch = (url: string | URL | Request, opts?: RequestInit) => {
+  globalThis.fetch = ((url: string | URL | Request, opts?: RequestInit) => {
     if (typeof url === "string" && url.includes("chat/completions")) {
       const sig = opts?.signal as AbortSignal | undefined;
       return new Promise<Response>((_resolve, reject) => {
@@ -77,7 +77,7 @@ function mockLLMHangThenAbort(): void {
       });
     }
     return originalFetch(url as string, opts);
-  };
+  }) as typeof fetch;
 }
 
 test({
@@ -531,7 +531,7 @@ test({
         "closing the socket mid-generation aborts the upstream chat fetch",
         async () => {
           let abortedReason: unknown = null;
-          globalThis.fetch = (
+          globalThis.fetch = ((
             url: string | URL | Request,
             opts?: RequestInit,
           ) => {
@@ -549,7 +549,7 @@ test({
               });
             }
             return originalFetch(url as string, opts);
-          };
+          }) as typeof fetch;
           const ws = await openWs(port);
           await authenticate(ws);
           try {

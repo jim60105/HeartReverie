@@ -2,7 +2,9 @@
 
 ## Purpose
 Defines the structure, tooling, and publishing pipeline of the HeartReverie documentation site (`HeartReverie/docs/`). The site is a self-contained docsify single-page app that runs locally via `npx docsify-cli serve docs` with zero install steps, and is published to GitHub Pages via a dedicated Actions workflow. All external assets are loaded from `cdn.jsdelivr.net` with exact-version pins and Subresource Integrity hashes; no build step, package manager, or runtime dependency is added to the repository.
+
 ## Requirements
+
 ### Requirement: docs/ SHALL be a self-contained docsify site
 
 The `HeartReverie/docs/` directory SHALL contain a runnable docsify site composed of, at minimum, the following files at its root: `index.html`, `.nojekyll`, `README.md`, `_sidebar.md`, `_navbar.md`, and `_coverpage.md`. The site SHALL be openable for local preview by running `npx docsify-cli serve docs` from inside the `HeartReverie/` directory without any prior install step.
@@ -121,18 +123,6 @@ Any visual asset referenced by `_coverpage.md`, `_navbar.md`, `_sidebar.md`, or 
 - **WHEN** a contributor runs `deno task fmt` at the repository root
 - **THEN** `docs/index.html` SHALL NOT be modified
 
-### Requirement: Docs tooling SHALL add zero runtime dependencies
-
-The change SHALL NOT add any entry to `deno.json`'s `imports` map, SHALL NOT introduce a `package.json` at any layer, and SHALL NOT add any build step that is required to view the documentation. The contributor-side `npx docsify-cli serve docs` invocation is explicitly opt-in and does not count as a required dependency.
-
-#### Scenario: No package.json is added
-- **WHEN** an auditor runs `find HeartReverie -name package.json -not -path '*/node_modules/*'` after the change is merged
-- **THEN** the output SHALL be identical to the same command's output before the change
-
-#### Scenario: No new entries in deno.json imports
-- **WHEN** an auditor diffs the `imports` block of `deno.json` before and after the change
-- **THEN** the diff SHALL be empty
-
 ### Requirement: docs/assets/screenshots/ SHALL host all UI screenshots
 
 文件站所有 UI 截圖 SHALL 儲存於 `HeartReverie/docs/assets/screenshots/` 之下；該目錄為新增子目錄，與既有 `docs/assets/heart.webp` 並列。封面與裝飾性圖片可繼續使用 `docs/assets/` 根目錄，UI 擷取畫面 SHALL NOT 放在 `docs/assets/` 根目錄或其他子路徑。
@@ -242,7 +232,6 @@ The change SHALL NOT add any entry to `deno.json`'s `imports` map, SHALL NOT int
 - **WHEN** 稽核者對任一截圖連結提取 `![...](assets/screenshots/...)` 中的 alt 部分
 - **THEN** 該 alt 文字 SHALL 為非空字串，字元數 SHALL ≤ 30，SHALL NOT 等於「截圖」「畫面」「圖片」之一，亦 SHALL NOT 以該三詞之一結尾
 
-
 ### Requirement: Sidebar SHALL group top-level sections by reader persona
 
 `docs/_sidebar.md` 的高階分組 SHALL 以讀者身份切分，依序為：`首頁`、`入門`、`自架站`、`作者`、`外掛開發者`、`參考`、`貢獻者`。Diátaxis 軸（Tutorial / How-to / Reference / Explanation）SHALL 僅作為各分組內部的次要分軸，SHALL NOT 出現於高階分組層。`docs/_sidebar.md` SHALL NOT 包含名為「使用指南」「Plugin 系統」「Prompt 模板」「典籍系統（Lore Codex）」「部署」「遷移指南」之高階分組。
@@ -344,3 +333,15 @@ The change SHALL NOT add any entry to `deno.json`'s `imports` map, SHALL NOT int
 
 - **WHEN** 讀者開啟站根 `docs/README.md`
 - **THEN** 該頁 SHALL 含一條 Markdown 連結，文字含「開始使用」字樣，目標 SHALL 為 `getting-started/overview.md`
+
+### Requirement: Documentation SHALL need no dependency or build step
+
+Documentation tooling SHALL NOT add any dependency to the root `package.json`, SHALL NOT add a manifest under `docs/`, and SHALL NOT add any build step that is required to view the documentation. The contributor-side `npx docsify-cli serve docs` invocation is explicitly opt-in and does not count as a required dependency.
+
+#### Scenario: No package.json is added
+- **WHEN** an auditor runs `find docs -name package.json`
+- **THEN** the output SHALL be empty
+
+#### Scenario: No documentation packages in the root manifest
+- **WHEN** an auditor searches the root `package.json` for `docsify`
+- **THEN** no match SHALL be found

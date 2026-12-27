@@ -16,7 +16,7 @@
 import fs from "node:fs/promises";
 import { errorMessage } from "./errors.ts";
 import { join } from "node:path";
-import type { Environment as VentoEnvironment } from "ventojs/core/environment";
+import type { Environment as VentoEnvironment } from "ventojs/core/environment.js";
 import { validateTemplate } from "./template.ts";
 import { createLogger } from "./logger.ts";
 import type { AppDeps, BuildPromptResult, ChatMessage } from "../types.ts";

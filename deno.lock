@@ -15,35 +15,66 @@
     "jsr:@std/toml@^1.0.6": "1.0.11",
     "jsr:@std/yaml@*": "1.0.12",
     "jsr:@std/yaml@^1.0.12": "1.0.12",
+    "npm:@codemirror/autocomplete@6.20.2": "6.20.2",
     "npm:@codemirror/autocomplete@^6.18.6": "6.20.2",
+    "npm:@codemirror/commands@6.10.3": "6.10.3",
     "npm:@codemirror/commands@^6.8.1": "6.10.3",
+    "npm:@codemirror/language@6.12.3": "6.12.3",
     "npm:@codemirror/language@^6.11.0": "6.12.3",
+    "npm:@codemirror/lint@6.9.6": "6.9.6",
     "npm:@codemirror/lint@^6.8.5": "6.9.6",
+    "npm:@codemirror/state@6.6.0": "6.6.0",
     "npm:@codemirror/state@^6.5.2": "6.6.0",
+    "npm:@codemirror/view@6.42.1": "6.42.1",
     "npm:@codemirror/view@^6.38.0": "6.42.1",
+    "npm:@jsr/std__assert@1.0.19": "1.0.19",
+    "npm:@jsr/std__testing@1.0.17": "1.0.17",
+    "npm:@jsr/std__toml@1.0.11": "1.0.11",
+    "npm:@jsr/std__yaml@1.0.12": "1.0.12",
+    "npm:@lezer/highlight@1.2.3": "1.2.3",
     "npm:@lezer/highlight@^1.2.3": "1.2.3",
     "npm:@tailwindcss/postcss@4": "4.2.2",
+    "npm:@tailwindcss/postcss@4.2.2": "4.2.2",
+    "npm:@types/bun@1.4.4": "1.4.4",
     "npm:@vitejs/plugin-vue@6": "6.0.6_vite@8.0.8_vue@3.5.32__typescript@6.0.2",
+    "npm:@vitejs/plugin-vue@6.0.6": "6.0.6_vite@8.0.8_vue@3.5.32__typescript@6.0.2",
     "npm:@vitest/coverage-v8@4": "4.1.4_vitest@4.1.4",
+    "npm:@vitest/coverage-v8@4.1.4": "4.1.4_vitest@4.1.4",
+    "npm:@vue/test-utils@2.4.6": "2.4.6",
     "npm:@vue/test-utils@^2.4.6": "2.4.6",
     "npm:@vueuse/core@12": "12.8.2",
+    "npm:@vueuse/core@12.8.2": "12.8.2",
     "npm:diff@7": "7.0.0",
+    "npm:diff@7.0.0": "7.0.0",
+    "npm:dompurify@3.4.0": "3.4.0",
     "npm:dompurify@^3.4.0": "3.4.0",
+    "npm:happy-dom@20.9.0": "20.9.0",
     "npm:happy-dom@^20.9.0": "20.9.0",
+    "npm:hono@4.12.14": "4.12.14",
     "npm:marked@18": "18.0.0",
+    "npm:marked@18.0.0": "18.0.0",
     "npm:parquetjs-lite@0.8": "0.8.7",
+    "npm:postcss@8.5.10": "8.5.10",
     "npm:postcss@^8.5.10": "8.5.10",
     "npm:sharp@*": "0.34.5",
     "npm:tailwindcss@4": "4.2.2",
+    "npm:tailwindcss@4.2.2": "4.2.2",
     "npm:typescript@6": "6.0.2",
+    "npm:typescript@6.0.2": "6.0.2",
+    "npm:ventojs@2.3.1": "2.3.1",
     "npm:ventojs@^2.3.1": "2.3.1",
     "npm:vite@8": "8.0.8",
+    "npm:vite@8.0.8": "8.0.8",
     "npm:vitest@*": "4.1.4_@vitest+coverage-v8@4.1.4_happy-dom@20.9.0_vite@8.0.8",
     "npm:vitest@3": "3.2.4_happy-dom@20.9.0",
     "npm:vitest@4": "4.1.4_@vitest+coverage-v8@4.1.4_happy-dom@20.9.0_vite@8.0.8",
+    "npm:vitest@4.1.4": "4.1.4_@vitest+coverage-v8@4.1.4_happy-dom@20.9.0_vite@8.0.8",
+    "npm:vue-router@5.0.4": "5.0.4_vue@3.5.32__typescript@6.0.2_typescript@6.0.2",
     "npm:vue-router@^5.0.4": "5.0.4_vue@3.5.32__typescript@6.0.2_typescript@6.0.2",
     "npm:vue-tsc@*": "3.2.6_typescript@6.0.2",
     "npm:vue-tsc@3": "3.2.6_typescript@6.0.2",
+    "npm:vue-tsc@3.2.6": "3.2.6_typescript@6.0.2",
+    "npm:vue@3.5.32": "3.5.32_typescript@6.0.2",
     "npm:vue@^3.5.32": "3.5.32_typescript@6.0.2"
   },
   "jsr": {
@@ -532,6 +563,73 @@
         "@jridgewell/sourcemap-codec"
       ]
     },
+    "@jsr/std__assert@1.0.19": {
+      "integrity": "sha512-pEj6RPkGbqlgRmyKwATp4cUs6+ijxtdrv3bq8v1d2I2CEcMEyPaO8cVKro61wGRDH4cNg8Zx6haztvK/9m7gkA==",
+      "dependencies": [
+        "@jsr/std__internal"
+      ],
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__assert/1.0.19.tgz"
+    },
+    "@jsr/std__async@1.5.1": {
+      "integrity": "sha512-L6CfoI0FsWWTdnR6tWej3mcRObhmz7dthGj577uLwbDXpA1jZQTnIOL2PRdqgzqHzz9Q6Y8xvfOcEUpDNp8Wkw==",
+      "dependencies": [
+        "@jsr/std__data-structures"
+      ],
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__async/1.5.1.tgz"
+    },
+    "@jsr/std__collections@1.4.0": {
+      "integrity": "sha512-Px3STXCAB/zjWh2xpV0C1vyTVlJe8IVmzktBP+9WZFAJ6ihE9jG4mz0+stRdFC8ksf5bHP2b/dc2qADD9jJTKg==",
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__collections/1.4.0.tgz"
+    },
+    "@jsr/std__data-structures@1.1.3": {
+      "integrity": "sha512-crPd/DvrElv0WDxCuDIlA4PDLvBgVbo+Ry3/XgOFKQTnWTNnpi/XC4znW6awQQZ0nbJLpWoo9AYc/+CxTYfUpQ==",
+      "dependencies": [
+        "@jsr/std__assert"
+      ],
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__data-structures/1.1.3.tgz"
+    },
+    "@jsr/std__fs@1.0.24": {
+      "integrity": "sha512-UunW2Rg++9sA74NJnYMGTsMVQgoFRAwPP02wRRohL0PQBNorbyxHiyCMRaxYQCtLepTLkC4nUyMtcwrGKqTR6g==",
+      "dependencies": [
+        "@jsr/std__internal",
+        "@jsr/std__path"
+      ],
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__fs/1.0.24.tgz"
+    },
+    "@jsr/std__internal@1.0.14": {
+      "integrity": "sha512-JT8b/t40WcR9q0GDwRZUooY7aXeXnFal8iidE/5TckdAFtvpVAsaJ71/Xgf1SfoChs41s6CZkuCYM8toaNgdvA==",
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__internal/1.0.14.tgz"
+    },
+    "@jsr/std__path@1.1.6": {
+      "integrity": "sha512-H1Cmg6z8jFyIsQbVV+vZB4eOx4k6Qg8lyUM6l7nZysj5MZumg89kb0M1bsPBTGQis3fw6mJFkJELo5+AK6oCFA==",
+      "dependencies": [
+        "@jsr/std__internal"
+      ],
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__path/1.1.6.tgz"
+    },
+    "@jsr/std__testing@1.0.17": {
+      "integrity": "sha512-szX1c5vuBvEo4LKLhaPCPZ4X7LO4nqGYwEhKnWwuPbqG0wnCRUY0IVZ4X191EZNgu+4qciYeQap1O4QCooulow==",
+      "dependencies": [
+        "@jsr/std__assert",
+        "@jsr/std__async",
+        "@jsr/std__data-structures",
+        "@jsr/std__fs",
+        "@jsr/std__internal",
+        "@jsr/std__path"
+      ],
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__testing/1.0.17.tgz"
+    },
+    "@jsr/std__toml@1.0.11": {
+      "integrity": "sha512-+LZAizoPAPwMDmRZr86/xPrbO8E0Oq0BJ70mr1fNMobJ/6X6v15Jk16ZClFGukWgzBMd8ggiMWnzp24+N3VNZg==",
+      "dependencies": [
+        "@jsr/std__collections"
+      ],
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__toml/1.0.11.tgz"
+    },
+    "@jsr/std__yaml@1.0.12": {
+      "integrity": "sha512-pz/BisWZWH16JvLJBwrNwUwfIsRnf9qniMrmI6Z3vIAcVRVFcA5+i4o6z6QqsMKqFzjlB66WZE+jSyujT/RvRg==",
+      "tarball": "https://npm.jsr.io/~/11/@jsr/std__yaml/1.0.12.tgz"
+    },
     "@lezer/common@1.5.2": {
       "integrity": "sha512-sxQE460fPZyU3sdc8lafxiPwJHBzZRy/udNFynGQky1SePYBdhkBl1kOagA9uT3pxR8K09bOrmTUqA9wb/PjSQ=="
     },
@@ -882,6 +980,12 @@
       "integrity": "sha512-9tTaPJLSiejZKx+Bmog4uSubteqTvFrVrURwkmHixBo0G4seD0zUxp98E1DzUBJxLQ3NPwXrGKDiVjwx/DpPsg==",
       "dependencies": [
         "tslib"
+      ]
+    },
+    "@types/bun@1.4.4": {
+      "integrity": "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ==",
+      "dependencies": [
+        "bun-types"
       ]
     },
     "@types/chai@5.2.3": {
@@ -1275,6 +1379,13 @@
         "balanced-match"
       ]
     },
+    "bun-types@1.4.4": {
+      "integrity": "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ==",
+      "dependencies": [
+        "@types/node",
+        "undici-types"
+      ]
+    },
     "cac@6.7.14": {
       "integrity": "sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ=="
     },
@@ -1496,6 +1607,9 @@
     },
     "has-flag@4.0.0": {
       "integrity": "sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ=="
+    },
+    "hono@4.12.14": {
+      "integrity": "sha512-am5zfg3yu6sqn5yjKBNqhnTX7Cv+m00ox+7jbaKkrLMRJ4rAdldd1xPd/JzbBWspqaQv6RSTrgFN95EsfhC+7w=="
     },
     "hookable@5.5.3": {
       "integrity": "sha512-Yc+BQe8SvoXH1643Qez1zqLRmbA5rCL+sSmk6TVos0LWVfNIB7PGncdlId77WzLGSIB5KaWgTaNTs2lNVEI6VQ=="
@@ -2287,6 +2401,41 @@
       "npm:vue-router@^5.0.4",
       "npm:vue-tsc@3",
       "npm:vue@^3.5.32"
-    ]
+    ],
+    "packageJson": {
+      "dependencies": [
+        "npm:@codemirror/autocomplete@6.20.2",
+        "npm:@codemirror/commands@6.10.3",
+        "npm:@codemirror/language@6.12.3",
+        "npm:@codemirror/lint@6.9.6",
+        "npm:@codemirror/state@6.6.0",
+        "npm:@codemirror/view@6.42.1",
+        "npm:@jsr/std__assert@1.0.19",
+        "npm:@jsr/std__testing@1.0.17",
+        "npm:@jsr/std__toml@1.0.11",
+        "npm:@jsr/std__yaml@1.0.12",
+        "npm:@lezer/highlight@1.2.3",
+        "npm:@tailwindcss/postcss@4.2.2",
+        "npm:@types/bun@1.4.4",
+        "npm:@vitejs/plugin-vue@6.0.6",
+        "npm:@vitest/coverage-v8@4.1.4",
+        "npm:@vue/test-utils@2.4.6",
+        "npm:@vueuse/core@12.8.2",
+        "npm:diff@7.0.0",
+        "npm:dompurify@3.4.0",
+        "npm:happy-dom@20.9.0",
+        "npm:hono@4.12.14",
+        "npm:marked@18.0.0",
+        "npm:postcss@8.5.10",
+        "npm:tailwindcss@4.2.2",
+        "npm:typescript@6.0.2",
+        "npm:ventojs@2.3.1",
+        "npm:vite@8.0.8",
+        "npm:vitest@4.1.4",
+        "npm:vue-router@5.0.4",
+        "npm:vue-tsc@3.2.6",
+        "npm:vue@3.5.32"
+      ]
+    }
   }
 }
