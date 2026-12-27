@@ -13,13 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// The only module that knows which HTTP runtime is in use. Everything else
-// imports the server, static files and WebSocket upgrade from here.
+// The rest of the backend imports the server, static files and the WebSocket
+// upgrade from here, so only this module names the adapter in use.
 
-import type { HttpRuntime } from "./types.ts";
-
-const { runtime }: { runtime: HttpRuntime } = "Bun" in globalThis
-  ? await import("./http-bun.ts")
-  : await import("./http-deno.ts");
-
-export const { serveHttp, serveStatic, upgradeWebSocket } = runtime;
+export { serveHttp, serveStatic, upgradeWebSocket } from "./http-bun.ts";

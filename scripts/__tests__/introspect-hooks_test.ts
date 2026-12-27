@@ -26,13 +26,6 @@ test({
           PLUGIN_DIR: "",
           LOG_LEVEL: "error",
         },
-        denoFlags: [
-          "--allow-read",
-          "--allow-write",
-          "--allow-env",
-          "--allow-net",
-          "--allow-run",
-        ],
       });
       assertEquals(code, 0, `non-zero exit; stderr=${stderr}`);
 

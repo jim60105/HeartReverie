@@ -23,9 +23,9 @@
  *
  * Backend imports (lint pipeline variable catalog, drift check) read from
  * this module; the frontend cannot import across the writer/reader-src
- * boundary at container build time (the `deno-cache` stage caches the
- * backend before `reader-src/` is copied), so the frontend keeps its own
- * literal mirror enforced by the drift script.
+ * boundary at container build time (the `frontend-build` stage does not
+ * contain `writer/`), so the frontend keeps its own literal mirror enforced
+ * by the drift script.
  */
 export const VENTO_HELPERS = [
   "empty",

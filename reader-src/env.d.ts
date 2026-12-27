@@ -12,7 +12,7 @@ declare module "*.vue" {
 
 // Minimal ambient declarations for Node builtins used by parity tests.
 // (The reader-src toolchain doesn't depend on @types/node; we only need
-// readFileSync + path/url helpers in test code that runs under Vitest/Deno.)
+// readFileSync + path/url helpers in test code that runs under Vitest.)
 declare module "node:fs" {
   export function readFileSync(path: string, encoding: string): string;
 }

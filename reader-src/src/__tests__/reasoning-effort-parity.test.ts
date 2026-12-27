@@ -1,7 +1,7 @@
 // Parity test: locks the frontend `REASONING_EFFORTS` tuple in
 // `reader-src/src/types/index.ts` against the backend tuple in
-// `writer/types/llm.ts`. The two toolchains (Vite/TS vs Deno) cannot share a
-// literal import (the backend file uses Deno-flavored imports that won't
+// `writer/types/llm.ts`. The two toolchains (Vite and Bun) cannot share a
+// literal import (the backend file is outside the Vite root and does not
 // resolve under Vite). Instead, we read the backend source from disk and
 // regex-extract the tuple at test time.
 import { describe, expect, it } from "vitest";

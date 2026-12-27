@@ -13,33 +13,20 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Lets plugin backends keep Deno's `jsr:` and `npm:` import specifiers on Bun,
-// which resolves neither `jsr:` nor `npm:` with a version. Both are mapped to
+// Lets plugin backends use `jsr:` and `npm:` import specifiers. Bun itself
+// resolves neither `jsr:` nor `npm:` with a version. Both are mapped to
 // installed packages: the version in the specifier is ignored, and nothing is
 // downloaded.
 
 import { dirname } from "node:path";
 import { errorMessage } from "../lib/errors.ts";
 
-interface PluginBuilder {
-  onResolve(
-    options: { filter: RegExp; namespace: string },
-    callback: (args: { readonly path: string; readonly importer: string }) => { path: string },
-  ): void;
-}
-
-// Declares only what this file uses, so it compiles without Bun's own types.
-declare const Bun: {
-  plugin(options: { name: string; setup(build: PluginBuilder): void }): void;
-  resolveSync(specifier: string, parent: string): string;
-};
-
 let installed = false;
 
 /** Finds the installed file for a specifier without its scheme. */
 function resolveInstalled(path: string, importer: string, coreRoot: string): string {
-  // "@std/yaml@^1.0.5/parse" becomes "@std/yaml/parse". Deno also accepts a
-  // slash after the scheme.
+  // "@std/yaml@^1.0.5/parse" becomes "@std/yaml/parse". A slash
+  // after the scheme is allowed, too.
   const packagePath = path.replace(/^\/?((?:@[^/]+\/)?[^/@]+)(?:@[^/]+)?/, "$1");
   try {
     return Bun.resolveSync(packagePath, dirname(importer));
@@ -51,11 +38,11 @@ function resolveInstalled(path: string, importer: string, coreRoot: string): str
 
 /**
  * Registers the resolver. `coreRoot` is the directory whose packages are used
- * when the importing plugin has no copy of its own. Does nothing on Deno, and
- * nothing when it is called again.
+ * when the importing plugin has no copy of its own. Does nothing when it is
+ * called again.
  */
 export function installLegacySpecifiers(coreRoot: string): void {
-  if (installed || !("Bun" in globalThis)) return;
+  if (installed) return;
   installed = true;
   Bun.plugin({
     name: "legacy-specifiers",

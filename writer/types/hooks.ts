@@ -91,7 +91,7 @@ export interface PreLlmFetchPayload {
  * values including `usage`). Every field is `readonly`. Both top-level
  * reassignment (`ctx.usage = null`, `ctx.content = "..."`, …) and
  * nested mutation (`ctx.usage.totalTokens = 0`, adding new keys) SHALL
- * throw `TypeError` under strict mode (Deno ESM modules are strict).
+ * throw `TypeError` under strict mode (ES modules are strict).
  * This generalises the field-scoped deep-freeze contract that
  * `pre-llm-fetch` already establishes for `messages` / `requestMetadata`.
  */

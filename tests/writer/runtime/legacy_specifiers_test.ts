@@ -56,13 +56,8 @@ async function installPackage(pluginDir: string, name: string, marker: string): 
   await fs.writeFile(join(dir, "index.js"), `export default ${JSON.stringify(marker)};\n`);
 }
 
-test("installLegacySpecifiers does nothing on Deno", { ignore: "Bun" in globalThis }, () => {
-  installLegacySpecifiers(CORE_ROOT);
-});
-
 test({
   name: "legacy import specifiers in plugin backends",
-  ignore: !("Bun" in globalThis),
   fn: async (t) => {
     installLegacySpecifiers(CORE_ROOT);
     installLegacySpecifiers(CORE_ROOT);

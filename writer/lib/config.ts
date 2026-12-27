@@ -151,7 +151,7 @@ function apiModeEnv(key: string, fallback: LlmApiMode): LlmApiMode {
  * `null` when `value` is a valid base URL.
  *
  * Rejected shapes: anything `new URL()` cannot parse, non-http(s) protocols,
- * credentials embedded as userinfo (Deno's `fetch` would turn them into an
+ * credentials embedded as userinfo (`fetch` would turn them into an
  * implicit Basic `Authorization` header), query strings and fragments, and
  * values whose path already names one of the transport endpoints
  * (`/responses`, `/chat/completions`). Echoes are redacted to

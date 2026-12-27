@@ -14,27 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { serveStatic, upgradeWebSocket, websocket } from "@hono/hono/bun";
-import type { HttpHandler, HttpRuntime, HttpServerHandle, HttpServerOptions } from "./types.ts";
+import type { HttpHandler, HttpServerHandle, HttpServerOptions } from "./types.ts";
 
-interface BunServer {
-  readonly port?: number;
-  requestIP(req: Request): { address: string } | null;
-  stop(closeActiveConnections: boolean): Promise<void>;
-}
+export { serveStatic, upgradeWebSocket };
 
-// Declares only what this file uses, so it compiles without Bun's own types.
-declare const Bun: {
-  serve(options: {
-    port: number;
-    hostname?: string;
-    idleTimeout: number;
-    development: boolean;
-    websocket: unknown;
-    fetch: (req: Request, server: BunServer) => Response | Promise<Response>;
-  }): BunServer;
-};
-
-function serveHttp(handler: HttpHandler, options: HttpServerOptions): HttpServerHandle {
+export function serveHttp(handler: HttpHandler, options: HttpServerOptions): HttpServerHandle {
   const server = Bun.serve({
     port: options.port,
     ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
@@ -55,5 +39,3 @@ function serveHttp(handler: HttpHandler, options: HttpServerOptions): HttpServer
   // Without `true`, Bun waits until every WebSocket client has disconnected.
   return { port, shutdown: () => server.stop(true) };
 }
-
-export const runtime: HttpRuntime = { serveHttp, serveStatic, upgradeWebSocket };

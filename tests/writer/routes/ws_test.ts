@@ -635,7 +635,7 @@ test({
         await authenticate(ws);
         ws.close();
         const closeEvt = await waitForClose(ws);
-        // 1000 = normal closure, 1005 = no status received (Deno WebSocket impl detail)
+        // 1000 = normal closure, 1005 = no status received (depends on the WebSocket implementation)
         assertEquals([1000, 1005].includes(closeEvt.code), true);
       });
 
