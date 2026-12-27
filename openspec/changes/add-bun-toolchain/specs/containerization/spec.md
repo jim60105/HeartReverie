@@ -1,0 +1,51 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Deno Dependency Caching
+
+The `deno-cache` stage MUST use `docker.io/denoland/deno:debian`, copy `deno.json`, `deno.lock`, `package.json` and `.npmrc`, and run `deno install --lock=deno.lock` to cache every declared package before any source is copied. It MUST then copy `writer/` and run `deno cache --lock=deno.lock writer/server.ts` for backend JSR packages, and subsequent stages SHALL consume the cache at `/deno-dir/`.
+
+
+#### Scenario: npm dependencies cached via deno install
+- **WHEN** the `deno-cache` stage `RUN` instructions are examined
+- **THEN** `deno install --lock=deno.lock` SHALL be used to cache all npm packages from the import map
+
+#### Scenario: Both backend and frontend deps cached
+- **WHEN** the `deno-cache` stage completes
+- **THEN** the Deno cache directory SHALL contain both backend JSR packages (e.g., `@hono/hono`) and frontend npm packages (e.g., `vue`, `vite`, `vitest`, `tailwindcss`, `ventojs`), resolved from the import map without copying individual source files
+
+#### Scenario: Layer separation for cache efficiency
+- **WHEN** the `deno-cache` stage `COPY` and `RUN` instructions are examined
+- **THEN** `deno install` SHALL run before `COPY writer/` so that backend source changes do not invalidate the npm dependency cache layer
+
+#### Scenario: Image uses the locked versions
+- **WHEN** the image is built from a checkout whose `deno.lock` matches its manifests
+- **THEN** the build SHALL leave `deno.lock` unchanged, and `/app/deno.lock` SHALL equal the file in the repository
+
+### Requirement: Application Files in Root Container
+
+The final image MUST contain every file the application needs: `writer/`, `reader-dist/`, `assets/`, `plugins/`, `system.md`, `deno.json`, `deno.lock`, `package.json`, `.npmrc`, and `LICENSE` at `/licenses/LICENSE`. All copied files MUST use `--link --chown=$UID:0 --chmod=775` for OpenShift compatibility, `plugins/state/rust/` SHALL be excluded, and `entrypoint.sh` SHALL NOT be present.
+
+
+#### Scenario: Frontend output at reader-dist
+- **WHEN** the final container image is inspected
+- **THEN** the built frontend files SHALL be at `/app/reader-dist/` (copied from the `frontend-build` stage)
+
+#### Scenario: No package.json in container
+- **WHEN** the final container image is inspected
+- **THEN** no application manifest other than the root `/app/package.json` SHALL be present, and no `node_modules` SHALL be present under `/app`
+
+#### Scenario: Rust source excluded from image
+- **WHEN** the container image is built
+- **THEN** `plugins/state/rust/` SHALL NOT be present in the image, but `plugins/state/state-patches` SHALL be present
+
+#### Scenario: No entrypoint.sh in image
+
+- **WHEN** the final container image is inspected
+- **THEN** there SHALL be no `/app/entrypoint.sh` file (the file does not exist in the source repository)
+
+#### Scenario: application files land at their destinations
+
+- **WHEN** the final image is inspected
+- **THEN** `writer/` SHALL be at `/app/writer/`, `reader-dist/` at `/app/reader-dist/`, `assets/` at `/app/assets/`, `plugins/` at `/app/plugins/`, `system.md` at `/app/system.md`, `deno.json` at `/app/deno.json`, `deno.lock` at `/app/deno.lock`, `package.json` at `/app/package.json`, `.npmrc` at `/app/.npmrc`, and `LICENSE` at `/licenses/LICENSE`
