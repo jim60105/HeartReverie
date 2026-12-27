@@ -1,7 +1,7 @@
 # coverage-quality-gate Specification
 
 ## Purpose
-Define requirements for the repository coverage quality gate: named deno.json tasks for backend, frontend, and aggregate coverage execution; a merged canonical `coverage.lcov` report; and a combined line-coverage threshold enforced locally and in CI.
+Define requirements for the repository coverage quality gate: named `package.json` scripts for backend, frontend, and aggregate coverage execution; a merged canonical `coverage.lcov` report; and a combined line-coverage threshold enforced locally and in CI.
 
 ## Requirements
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Vue 3 component hierarchy, Single File Component structure, composables for shared reactive state, Vite build integration with Deno, and migration of the vanilla JS frontend to a type-safe component-based architecture.
+Vue 3 component hierarchy, Single File Component structure, composables for shared reactive state, Vite build integration, and migration of the vanilla JS frontend to a type-safe component-based architecture.
 
 ## Requirements
 

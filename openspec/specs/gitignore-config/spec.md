@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Ensures the project has comprehensive `.gitignore` coverage — a root-level gitignore with standard Deno patterns and a nested Rust-specific gitignore for the state plugin.
+Ensures the project has comprehensive `.gitignore` coverage — a root-level gitignore with standard Bun patterns and a nested Rust-specific gitignore for the state plugin.
 
 ## Requirements
 

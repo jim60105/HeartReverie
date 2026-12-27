@@ -28,7 +28,11 @@ The root `Containerfile` MUST use a multi-stage build with exactly five stages: 
 
 #### Scenario: frontend-build stage builds reader-dist
 - **WHEN** the `frontend-build` stage is examined
-- **THEN** it SHALL copy `node_modules` from `deps` and `reader-src/` from the build context before running the build
+- **THEN** it SHALL copy `node_modules` from `deps`, and `package.json`, `scripts/vue-tsc.ts` and `reader-src/` from the build context, before running the build
+
+#### Scenario: A type error stops the image build
+- **WHEN** a `.vue` file under `reader-src/` contains a type error and the image is built
+- **THEN** the build SHALL fail in the `frontend-build` stage, although the base image contains no Node.js
 
 #### Scenario: final stage assembles the runtime image without TLS artifacts
 - **WHEN** the `final` stage is examined
@@ -129,6 +133,20 @@ The containerization MUST use two separate Containerfiles:
 - **WHEN** the repository's Containerfiles are examined
 - **THEN** the root `Containerfile` SHALL build only the Bun application, copying the pre-built Rust binary from the source tree with no Rust build stage, and `plugins/state/rust/Containerfile` SHALL be the only file that compiles `state-patches` and supports `--output` extraction
 
+### Requirement: Instruction Ordering in Final Stage
+
+The root Containerfile's `final` stage MUST follow this instruction order: user creation, directory creation, `COPY` instructions (dumb-init, license, runtime packages, app files — never `entrypoint.sh`), `WORKDIR`, `VOLUME`, `EXPOSE`, `USER`, `STOPSIGNAL`, `ENTRYPOINT` / `CMD`, `ARG VERSION` + `ARG RELEASE`, and `LABEL` very last.
+
+#### Scenario: COPY list does not include entrypoint
+
+- **WHEN** the root `Containerfile` final-stage `COPY` instructions are examined
+- **THEN** there SHALL be no `COPY entrypoint.sh …` instruction (the file does not exist in the repository)
+
+#### Scenario: Instruction order is preserved
+
+- **WHEN** the root `Containerfile` final-stage instructions are read top-to-bottom
+- **THEN** they SHALL appear in the order listed above, with `LABEL` last
+
 ### Requirement: BuildKit Cache Mounts
 
 All dependency installation steps (apt-get in Rust Containerfile, `bun install`) SHOULD use BuildKit `--mount=type=cache` to speed up rebuilds. Cache mount IDs MUST include `$TARGETARCH$TARGETVARIANT` to support multi-architecture builds.
@@ -156,7 +174,7 @@ The containerization capability's acceptance criteria SHALL reflect a plain-HTTP
 #### Scenario: remaining acceptance criteria stay in force
 
 - **WHEN** the acceptance criteria are reviewed
-- **THEN** `dumb-init` as PID 1, non-root UID 1001 with GID 0, `LABEL` last, exclusion of playground data, `.env`, `.certs/`, Rust source, and development-only files from the image, `handler.js` resolving the binary, a Bun-only quick start in the root README, and the plugin README's Containerfile workflow SHALL all remain required
+- **THEN** `dumb-init` as PID 1, non-root UID 1000 with GID 0, `LABEL` last, exclusion of playground data, `.env`, `.certs/`, Rust source, and development-only files from the image, `handler.js` resolving the binary, a Bun-only quick start in the root README, and the plugin README's Containerfile workflow SHALL all remain required
 
 ## REMOVED Requirements
 

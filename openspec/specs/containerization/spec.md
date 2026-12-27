@@ -1,10 +1,10 @@
 # Spec: containerization
 
-> Defines requirements for containerizing the application using a two-Containerfile architecture: a Deno-only root Containerfile and a separate Rust CLI builder.
+> Defines requirements for containerizing the application using a two-Containerfile architecture: a Bun-only root Containerfile and a separate Rust CLI builder.
 
 ## Purpose
 
-This specification covers the containerization strategy for the MD Story Tools application. It defines a two-Containerfile architecture that separates the Rust binary compilation from the Deno application build, enabling developers without the Rust toolchain to build and run the main application container. The design follows OCI best practices including non-root execution, proper signal handling, BuildKit cache optimization, and OpenShift compatibility.
+This specification covers the containerization strategy for the MD Story Tools application. It defines a two-Containerfile architecture that separates the Rust binary compilation from the Bun application build, enabling developers without the Rust toolchain to build and run the main application container. The design follows OCI best practices including non-root execution, proper signal handling, BuildKit cache optimization, and OpenShift compatibility.
 
 ## Requirements
 
@@ -360,10 +360,10 @@ The containerization capability's acceptance criteria SHALL reflect a plain-HTTP
 
 1. `podman build --output=. --target=binary -f plugins/state/rust/Containerfile plugins/state/rust/` produces a working static binary
 2. The binary at `plugins/state/state-patches` can be committed to git
-3. `podman build -t heartreverie:latest .` completes successfully (Deno-only, no Rust build)
-4. The built image starts and the Deno server listens on port 8080
+3. `podman build -t heartreverie:latest .` completes successfully (Bun-only, no Rust build)
+4. The built image starts and the server listens on port 8080
 5. The `state-patches` binary is executable and at `/app/plugins/state/state-patches` inside the container
-6. The container runs as non-root (UID 1001, GID 0)
+6. The container runs as non-root (UID 1000 by default, GID 0)
 7. `dumb-init` is PID 1 inside the running container
 8. `LABEL` is the last instruction in the root Containerfile
 9. The image does not contain playground data, `.env`, `.certs/`, Rust source code, or development-only files
