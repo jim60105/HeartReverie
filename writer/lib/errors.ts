@@ -25,7 +25,7 @@ export function errorCode(err: unknown): string | undefined {
 
 /**
  * Whether a filesystem call failed because the path does not exist. The name
- * check covers the Deno error classes, which routes still throw.
+ * check covers the Deno error classes, for callers that still use `Deno.*`.
  */
 export function isNotFound(err: unknown): boolean {
   return errorCode(err) === "ENOENT" || (err instanceof Error && err.name === "NotFound");

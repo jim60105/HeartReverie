@@ -29,7 +29,7 @@
  * contained in.
  */
 
-import { join, resolve } from "@std/path";
+import { join, resolve } from "node:path";
 import type { AppDeps } from "../types.ts";
 import { isPathContained } from "../lib/path-safety.ts";
 import type { TemplateKind } from "../lib/template-lint.ts";
@@ -42,7 +42,7 @@ const SEGMENT_RE = /^[^:\/\\\x00]+$/;
  * `plugin:` templatePath. The templatePath syntax uses `:` as separator and
  * resolves to filesystem paths, so segments must not contain `:`, path
  * separators, NUL, or `..`. Other Unicode characters (e.g. CJK series names
- * like `艾爾瑞亞`) are allowed — they round-trip through `Deno.readDir` and
+ * like `艾爾瑞亞`) are allowed — they round-trip through `fs.readdir` and
  * the existing playground tooling.
  */
 export function isValidSegment(s: string): boolean {

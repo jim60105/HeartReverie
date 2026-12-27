@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { isReservedDirectoryName, validateParams } from "../lib/middleware.ts";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
@@ -27,14 +28,11 @@ export function registerStoriesRoutes(app: Hono, deps: Pick<AppDeps, "safePath" 
   // GET /api/stories — list series
   app.get("/api/stories", async (c) => {
     try {
-      const entries = [];
-      for await (const entry of Deno.readDir(config.PLAYGROUND_DIR)) {
-        entries.push(entry);
-      }
+      const entries = await fs.readdir(config.PLAYGROUND_DIR, { withFileTypes: true });
       const dirs = entries
         .filter(
           (e) =>
-            e.isDirectory &&
+            e.isDirectory() &&
             !e.name.startsWith(".") &&
             !isReservedDirectoryName(e.name),
         )
@@ -55,16 +53,15 @@ export function registerStoriesRoutes(app: Hono, deps: Pick<AppDeps, "safePath" 
     }
 
     try {
-      const entries = [];
-      for await (const entry of Deno.readDir(dirPath)) {
-        entries.push(entry);
-      }
+      const entries = await fs.readdir(dirPath, { withFileTypes: true });
       const dirs = entries
-        .filter((e) => e.isDirectory && !e.name.startsWith(".") && !isReservedDirectoryName(e.name))
+        .filter((e) =>
+          e.isDirectory() && !e.name.startsWith(".") && !isReservedDirectoryName(e.name)
+        )
         .map((e) => e.name);
       return c.json(dirs);
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         return c.json(problemJson("Not Found", 404, "Series not found"), 404);
       }
       const message = errorMessage(err);

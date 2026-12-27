@@ -13,12 +13,14 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { errorMessage } from "../../writer/lib/errors.ts";
-import { dirname, fromFileUrl, join } from "@std/path";
 import type { DynamicVariableContext } from "../../writer/types.ts";
 
 const FRAGMENT_FILE = join(
-  dirname(fromFileUrl(import.meta.url)),
+  dirname(fileURLToPath(import.meta.url)),
   "think-before-reply.md",
 );
 
@@ -33,7 +35,7 @@ export async function getDynamicVariables(
   }
 
   try {
-    const content = await Deno.readTextFile(FRAGMENT_FILE);
+    const content = await fs.readFile(FRAGMENT_FILE, "utf8");
     return { think_before_reply: content };
   } catch (err: unknown) {
     const message = errorMessage(err);

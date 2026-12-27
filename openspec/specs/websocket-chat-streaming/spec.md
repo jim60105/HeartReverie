@@ -3,11 +3,12 @@
 ## Purpose
 
 Enables real-time bidirectional chat over WebSocket, with dual-write to disk and WebSocket for streaming LLM responses, while maintaining backward compatibility with the existing HTTP chat endpoint.
+
 ## Requirements
+
 ### Requirement: Chat send over WebSocket
 
 An authenticated client SHALL send `{ type: "chat:send", id: string, series: string, story: string, message: string }` to start a generation, with `id` correlating request and responses. The server SHALL process it identically to `POST /chat` and SHALL additionally forward each LLM delta as `{ type: "chat:delta", id, content }` and terminate with `{ type: "chat:done", id, usage: TokenUsageRecord | null }` or `{ type: "chat:error", id, detail }`.
-
 
 #### Scenario: `chat:done` includes usage when provider emits it
 - **GIVEN** a successful generation where the upstream LLM emits `usage: { prompt_tokens, completion_tokens, total_tokens }`
@@ -41,7 +42,6 @@ An authenticated client SHALL send `{ type: "chat:send", id: string, series: str
 
 An authenticated client SHALL send `{ type: "chat:resend", id: string, series: string, story: string, message: string }` to delete the last chapter and re-send a message. The server SHALL first consult `isGenerationActive(series, story)` and SHALL refuse to delete or chat while a generation is active. Otherwise it SHALL delete the last chapter through the shared `deleteLastChapter()` helper, then process the message identically to `chat:send`.
 
-
 #### Scenario: Resend deletes last chapter then streams
 - **WHEN** the client sends `{ type: "chat:resend", id: "msg-2", series: "s1", story: "n1", message: "改去便利商店" }` and no generation is active for `s1/n1`
 - **THEN** the server SHALL delete the last chapter file of story `n1` via the shared helper (pruning its usage record), then stream the new LLM response as `chat:delta` messages with `id: "msg-2"` under the same delta streaming and correlation rules as `chat:send`, and finalize with `chat:done`
@@ -55,7 +55,7 @@ An authenticated client SHALL send `{ type: "chat:resend", id: string, series: s
 - **THEN** the server SHALL send `{ type: "chat:error", id, detail: "Generation in progress for this story" }`, SHALL NOT delete any chapter, and SHALL NOT proceed with the chat
 
 #### Scenario: Resend deletion failure is logged, not swallowed
-- **WHEN** the shared deletion helper throws a filesystem error other than `Deno.errors.NotFound` during a `chat:resend`
+- **WHEN** the shared deletion helper throws a filesystem error other than `ENOENT` during a `chat:resend`
 - **THEN** the server SHALL log the failure server-side with context (the request `id`, `series`, `story`, and the error message) before emitting `{ type: "chat:error", id, detail: "Failed to delete last chapter" }`
 
 #### Scenario: Resend deletion reuses the shared helper
@@ -63,13 +63,12 @@ An authenticated client SHALL send `{ type: "chat:resend", id: string, series: s
 - **THEN** the server SHALL delete the highest-numbered chapter file through the same `deleteLastChapter()` helper used by `DELETE /api/stories/:series/:name/chapters/last`, which best-effort removes the chapter's state/diff sidecar artifacts and prunes its usage record from `_usage.json`, and SHALL NOT re-implement chapter listing, deletion, sidecar cleanup, or usage pruning inline
 
 #### Scenario: Resend on a missing story reports not found
-- **WHEN** the deletion throws `Deno.errors.NotFound` during a `chat:resend`
+- **WHEN** the deletion throws `ENOENT` during a `chat:resend`
 - **THEN** the server SHALL emit `{ type: "chat:error", id, detail: "Story not found" }` and SHALL NOT proceed with the chat
 
 ### Requirement: Dual-write file and WebSocket
 
 During WebSocket-initiated generation the server SHALL dual-write each upstream SSE chunk: first write the chunk content to the chapter file with the incremental `file.write()` pattern, then send it as a `chat:delta` message, both sequentially within the same async iteration. If the WebSocket is lost it SHALL keep writing to disk and silently skip WebSocket sends.
-
 
 #### Scenario: Each chunk written to file and WebSocket
 - **WHEN** the LLM streams a chunk "今天天氣很好"
@@ -104,7 +103,6 @@ The existing `POST /chat` HTTP endpoint SHALL remain functional. Clients that do
 ### Requirement: Chat abort over WebSocket
 
 An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `id` matches a previously sent `chat:send` or `chat:resend`, to abort an active generation. The server SHALL call `abort()` on the `AbortController` registered for that `id`. `executeChat()` SHALL detect the abort via `signal.aborted === true`, close the chapter file with the content written so far, and cause `{ type: "chat:aborted", id }` to be sent.
-
 
 #### Scenario: Abort active generation
 - **WHEN** the client sends `{ type: "chat:abort", id: "msg-1" }` while the server is streaming LLM output for `id: "msg-1"`
@@ -154,7 +152,6 @@ When a WebSocket connection closes while generations are in flight, the connecti
 ### Requirement: Chat continue over WebSocket
 
 An authenticated client SHALL send `{ type: "chat:continue", id: string, series: string, story: string }` to resume generation on the latest chapter without creating a new chapter file; `id` correlates all responses and no `message` field SHALL be accepted. The server SHALL dispatch to `executeContinue()` from `writer/lib/chat-shared.ts` with a fresh per-`id` `AbortController` whose `signal` it passes, streaming each delta as `chat:delta`.
-
 
 #### Scenario: Successful continue streaming over WebSocket
 
@@ -230,7 +227,6 @@ All response messages emitted by the server in response to `chat:continue` (`cha
 ### Requirement: Frontend WS chat request lifecycle preserves client-observable behavior under the shared wrapper
 
 When the `useChatApi` WebSocket wrappers for `chat:send`, `chat:resend`, and `chat:continue` are consolidated behind the shared `wsRequest` helper, every client-observable behavior SHALL be preserved exactly with byte-identical envelopes and correlation fields. Messages SHALL be correlated by `msg.id` (chat family) or `msg.correlationId` (plugin-action family), ignoring non-matching messages. The per-function zh-TW user-facing error strings SHALL be preserved verbatim.
-
 
 #### Scenario: Correlation guard ignores non-matching ids
 

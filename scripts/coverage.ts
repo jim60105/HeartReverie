@@ -13,6 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import process from "node:process";
+
 interface CoverageTotals {
   totalLines: number;
   coveredLines: number;
@@ -46,42 +49,38 @@ function parseLcov(content: string): CoverageTotals {
 function printUsage(): never {
   console.error(
     "Usage:\n" +
-      "  deno run --allow-read --allow-write scripts/coverage.ts merge <backend-lcov> <frontend-lcov> <output>\n" +
-      "  deno run --allow-read scripts/coverage.ts summary <lcov>\n" +
-      "  deno run --allow-read scripts/coverage.ts gate <lcov> <threshold>",
+      "  scripts/coverage.ts merge <backend-lcov> <frontend-lcov> <output>\n" +
+      "  scripts/coverage.ts summary <lcov>\n" +
+      "  scripts/coverage.ts gate <lcov> <threshold>",
   );
-  Deno.exit(2);
+  process.exit(2);
 }
 
 function getLineCoveragePercent(content: string): number {
   const totals = parseLcov(content);
   if (totals.totalLines === 0) {
     console.error("No DA entries found in LCOV report.");
-    Deno.exit(1);
+    process.exit(1);
   }
   return (totals.coveredLines / totals.totalLines) * 100;
 }
 
-if (Deno.args.length === 0) {
-  printUsage();
-}
-
-const [command, ...args] = Deno.args;
+const [command, ...args] = process.argv.slice(2);
 if (command === "merge") {
   if (args.length !== 3) {
     printUsage();
   }
   const [backendPath, frontendPath, outputPath] = args as [string, string, string];
   const [backendLcov, frontendLcov] = await Promise.all([
-    Deno.readTextFile(backendPath),
-    Deno.readTextFile(frontendPath),
+    fs.readFile(backendPath, "utf8"),
+    fs.readFile(frontendPath, "utf8"),
   ]);
-  await Deno.writeTextFile(
+  await fs.writeFile(
     outputPath,
     `${normalizeLcov(backendLcov)}${normalizeLcov(frontendLcov)}`,
   );
   console.log(`Merged LCOV report written to ${outputPath}`);
-  Deno.exit(0);
+  process.exit(0);
 }
 
 if (command === "summary") {
@@ -89,10 +88,10 @@ if (command === "summary") {
     printUsage();
   }
   const [lcovPath] = args as [string];
-  const lcov = await Deno.readTextFile(lcovPath);
+  const lcov = await fs.readFile(lcovPath, "utf8");
   const percent = getLineCoveragePercent(lcov);
   console.log(`Combined line coverage: ${percent.toFixed(2)}%`);
-  Deno.exit(0);
+  process.exit(0);
 }
 
 if (command === "gate") {
@@ -103,19 +102,19 @@ if (command === "gate") {
   const threshold = Number.parseFloat(thresholdRaw);
   if (!Number.isFinite(threshold)) {
     console.error(`Invalid threshold: ${thresholdRaw}`);
-    Deno.exit(2);
+    process.exit(2);
   }
-  const lcov = await Deno.readTextFile(lcovPath);
+  const lcov = await fs.readFile(lcovPath, "utf8");
   const percent = getLineCoveragePercent(lcov);
   console.log(
     `Combined line coverage: ${percent.toFixed(2)}% (threshold: > ${threshold.toFixed(2)}%)`,
   );
   if (percent <= threshold) {
     console.error("Coverage gate failed.");
-    Deno.exit(1);
+    process.exit(1);
   }
   console.log("Coverage gate passed.");
-  Deno.exit(0);
+  process.exit(0);
 }
 
 printUsage();

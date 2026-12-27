@@ -17,6 +17,7 @@
 // no LLM I/O), dumps the introspection payload to stdout as JSON, then exits.
 // Intended for CI usage (`deno task introspect:hooks`).
 
+import process from "node:process";
 import "@std/dotenv/load";
 
 import * as config from "../writer/lib/config.ts";
@@ -30,7 +31,7 @@ try {
   const hookDispatcher = new HookDispatcher();
   const pluginManager = new PluginManager(
     config.PLUGINS_DIR,
-    Deno.env.get("PLUGIN_DIR"),
+    process.env.PLUGIN_DIR,
     hookDispatcher,
     config.PLAYGROUND_DIR,
   );
@@ -40,7 +41,7 @@ try {
   // Guard: never log the passphrase or other env values to stdout.
   // The dump object contains only manifest metadata + hook registrations.
   console.log(JSON.stringify(dump, null, 2));
-  Deno.exit(0);
+  process.exit(0);
 } finally {
   await closeLogger();
 }

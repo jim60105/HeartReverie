@@ -1,6 +1,7 @@
-import { errorMessage } from "../../writer/lib/errors.ts";
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import { errorMessage, isNotFound } from "../../writer/lib/errors.ts";
 import type { PluginRouteContext } from "../../writer/types.ts";
-import { join } from "@std/path";
 
 // ---------------------------------------------------------------------------
 // Interfaces
@@ -177,16 +178,16 @@ function acquireMutex(
 
 async function atomicWrite(filePath: string, data: string): Promise<void> {
   const tmp = `${filePath}.${crypto.randomUUID()}.tmp`;
-  await Deno.writeTextFile(tmp, data);
-  await Deno.rename(tmp, filePath);
+  await fs.writeFile(tmp, data);
+  await fs.rename(tmp, filePath);
 }
 
 async function readJsonFile<T>(filePath: string): Promise<T | null> {
   try {
-    const text = await Deno.readTextFile(filePath);
+    const text = await fs.readFile(filePath, "utf8");
     return JSON.parse(text) as T;
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) return null;
+    if (isNotFound(err)) return null;
     throw err;
   }
 }
@@ -207,7 +208,7 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
   const { app, basePath, logger, config } = ctx;
   const baseDir = join(config.PLAYGROUND_DIR, "_plugins", "reading-progress", "progress");
 
-  await Deno.mkdir(baseDir, { recursive: true });
+  await fs.mkdir(baseDir, { recursive: true });
   logger.debug("reading-progress baseDir ready", { baseDir });
 
   const locks = new Map<string, MutexRecord>();
@@ -288,7 +289,7 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
         revision: nextRevision,
       };
 
-      await Deno.mkdir(join(baseDir, series), { recursive: true });
+      await fs.mkdir(join(baseDir, series), { recursive: true });
       await atomicWrite(filePath, JSON.stringify(entry, null, 2));
       acquired.record.revision = nextRevision;
 
@@ -350,11 +351,11 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
     }
 
     try {
-      await Deno.remove(progressPath(series, story));
+      await fs.rm(progressPath(series, story));
       logger.debug("DELETE progress", { series, story });
       return c.json({ ok: true });
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         return c.json({ error: "not_found" }, 404);
       }
       const message = errorMessage(err);
@@ -369,13 +370,13 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
   app.get(`${basePath}/progress`, async (c) => {
     const entries: StoredEntry[] = [];
     try {
-      for await (const seriesDir of Deno.readDir(baseDir)) {
-        if (!seriesDir.isDirectory) continue;
+      for (const seriesDir of await fs.readdir(baseDir, { withFileTypes: true })) {
+        if (!seriesDir.isDirectory()) continue;
         const seriesPath = join(baseDir, seriesDir.name);
-        for await (const file of Deno.readDir(seriesPath)) {
-          if (!file.isFile || !file.name.endsWith(".json")) continue;
+        for (const file of await fs.readdir(seriesPath, { withFileTypes: true })) {
+          if (!file.isFile() || !file.name.endsWith(".json")) continue;
           try {
-            const text = await Deno.readTextFile(join(seriesPath, file.name));
+            const text = await fs.readFile(join(seriesPath, file.name), "utf8");
             entries.push(JSON.parse(text) as StoredEntry);
           } catch (err: unknown) {
             const message = errorMessage(err);
@@ -388,7 +389,7 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
         }
       }
     } catch (err: unknown) {
-      if (!(err instanceof Deno.errors.NotFound)) {
+      if (!isNotFound(err)) {
         const message = errorMessage(err);
         logger.debug("List progress failed", { error: message });
         return c.json({ error: "internal_error" }, 500);
@@ -506,7 +507,7 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
           revision: nextRevision,
         };
 
-        await Deno.mkdir(join(baseDir, series), { recursive: true });
+        await fs.mkdir(join(baseDir, series), { recursive: true });
         await atomicWrite(filePath, JSON.stringify(entry, null, 2));
         acquired.record.revision = nextRevision;
         written.push(label);

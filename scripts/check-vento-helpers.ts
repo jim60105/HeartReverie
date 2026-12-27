@@ -6,6 +6,7 @@
 // non-zero if any of the three lists diverge so CI/pre-commit catches
 // upstream changes or mismatched mirrors.
 
+import process from "node:process";
 import vento from "ventojs";
 import { VENTO_HELPERS as BACKEND_HELPERS } from "../writer/lib/vento-helpers.ts";
 import { VENTO_HELPERS as FRONTEND_HELPERS } from "../reader-src/src/lib/template.ts";
@@ -42,6 +43,6 @@ if (fail) {
   if (frontendDiff.missing.length > 0) console.error("  frontend missing:", frontendDiff.missing);
   if (frontendDiff.extra.length > 0) console.error("  frontend extra:  ", frontendDiff.extra);
   if (mirrorDrift) console.error("  backend vs frontend mirror mismatch");
-  Deno.exit(1);
+  process.exit(1);
 }
 console.log(`VENTO_HELPERS in sync (${backend.length} entries):`, backend.join(", "));

@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import type { WSContext } from "@hono/hono/ws";
 import { errorMessage, isNotFound } from "../lib/errors.ts";
 import { isValidParam } from "../lib/middleware.ts";
@@ -225,7 +226,7 @@ export async function handleChatResend(
     // Distinguish a missing story directory ("Story not found") from an
     // existing-but-empty story ("No chapters to delete"); listChapterFiles
     // returns [] on NotFound, so stat first to preserve that distinction.
-    await Deno.stat(storyDir);
+    await fs.stat(storyDir);
     const result = await deleteLastChapter(storyDir);
     if (!result.ok) {
       conn.wsSend(ws, { type: "chat:error", id, detail: "No chapters to delete" });

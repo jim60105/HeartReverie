@@ -27,7 +27,7 @@ The server SHALL expose `GET /plugins/:plugin/:path{.+\.js}` to serve plugin `.j
 - **GIVEN** a plugin `acme` whose manifest declares only `frontendModule: "ui.js"`, **and** an additional file `dropped.js` physically exists inside the plugin directory
 - **WHEN** any client requests `GET /plugins/acme/dropped.js`
 - **THEN** the server SHALL respond `404` and SHALL NOT read the file from disk
-- **AND** the allowlist comparison SHALL occur before any filesystem access (no `Deno.stat` / `Deno.realPath` call for rejected requests)
+- **AND** the allowlist comparison SHALL occur before any filesystem access (no `stat` / `realpath` call for rejected requests)
 
 #### Scenario: Request with backslash is rejected outright
 
@@ -48,7 +48,7 @@ The server SHALL expose `GET /plugins/:plugin/:path{.+\.js}` to serve plugin `.j
 
 #### Scenario: Symlink escaping the plugin directory is rejected
 
-- **GIVEN** a declared asset path inside the plugin directory is a symlink whose `Deno.realPath()` resolves outside that directory
+- **GIVEN** a declared asset path inside the plugin directory is a symlink whose `realpath()` resolves outside that directory
 - **WHEN** a client requests that asset
 - **THEN** the server SHALL respond `404`
 - **AND** SHALL NOT serve content from the symlink target

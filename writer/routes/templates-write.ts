@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
 import { errorMessage, problemJson } from "../lib/errors.ts";
@@ -105,9 +106,9 @@ export function registerTemplateWriteRoutes(app: Hono, deps: AppDeps): void {
 
     try {
       // Ensure parent directory exists before realpath checks
-      await Deno.mkdir(parentDir(resolved.value.absolute), { recursive: true, mode: 0o775 });
+      await fs.mkdir(parentDir(resolved.value.absolute), { recursive: true, mode: 0o775 });
       // Ensure allowedBase exists too
-      await Deno.mkdir(resolved.value.allowedBase, { recursive: true, mode: 0o775 });
+      await fs.mkdir(resolved.value.allowedBase, { recursive: true, mode: 0o775 });
 
       const result = await withWriteMutex(resolved.value.absolute, async () => {
         return await atomicWriteWithBackup(

@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { join } from "@std/path";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
@@ -36,7 +37,7 @@ const CONTENT_TYPES: Record<string, string> = {
 export function registerImageRoutes(app: Hono, deps: Pick<AppDeps, "safePath">): void {
   const { safePath } = deps;
 
-  app.get("/api/stories/:series/:story/images/:filename", (c) => {
+  app.get("/api/stories/:series/:story/images/:filename", async (c) => {
     const { series, story, filename } = c.req.param();
 
     if (!FILENAME_RE.test(filename) || filename.includes("..")) {
@@ -51,7 +52,8 @@ export function registerImageRoutes(app: Hono, deps: Pick<AppDeps, "safePath">):
     const contentType = CONTENT_TYPES[ext] || "application/octet-stream";
 
     try {
-      const file = Deno.readFileSync(imagePath);
+      // readFile allocates a buffer of its own, so it is never a SharedArrayBuffer view.
+      const file = await fs.readFile(imagePath) as Uint8Array<ArrayBuffer>;
       return new Response(file, {
         headers: {
           "Content-Type": contentType,
@@ -77,7 +79,7 @@ export function registerImageRoutes(app: Hono, deps: Pick<AppDeps, "safePath">):
     const metadataPath = join(storyDir, "_images", "_metadata.json");
 
     try {
-      const content = await Deno.readTextFile(metadataPath);
+      const content = await fs.readFile(metadataPath, "utf8");
       const data = JSON.parse(content);
       let images = data.images || [];
 
@@ -90,7 +92,7 @@ export function registerImageRoutes(app: Hono, deps: Pick<AppDeps, "safePath">):
 
       return c.json({ images });
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) return c.json({ images: [] });
+      if (isNotFound(err)) return c.json({ images: [] });
       const message = errorMessage(err);
       log.error(`[GET /api/stories/:series/:name/image-metadata] ${message}`);
       return c.json(

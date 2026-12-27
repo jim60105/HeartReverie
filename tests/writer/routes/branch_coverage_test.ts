@@ -127,6 +127,28 @@ Deno.test({
         },
       );
 
+      await t.step("branched lore is group-writable whatever the umask", async () => {
+        const src = join(tmpDir, "mode", "src");
+        await Deno.mkdir(join(src, "_lore"), { recursive: true });
+        await Deno.writeTextFile(join(src, "001.md"), "ch1");
+        await Deno.writeTextFile(join(src, "_lore", "note.md"), "body");
+        await Deno.chmod(join(src, "_lore", "note.md"), 0o600);
+        const previous = Deno.umask(0o022);
+        try {
+          const res = await makeRequest(
+            app,
+            "POST",
+            "/api/stories/mode/src/branch",
+            { fromChapter: 1, newName: "mode-fork" },
+          );
+          assertEquals(res.status, 201);
+          const copy = await Deno.stat(join(tmpDir, "mode", "mode-fork", "_lore", "note.md"));
+          assertEquals(copy.mode! & 0o777, 0o664);
+        } finally {
+          Deno.umask(previous);
+        }
+      });
+
       // ── Symlinks in _lore are skipped (line 36) ──
 
       await t.step("branch skips symlink entries in _lore", async () => {

@@ -8,7 +8,6 @@ Files in scope, with the number of matching lines each:
 - `plugins/context-compaction/handler.ts` (1)
 - `plugins/reading-progress/backend.ts` (14)
 - `plugins/thinking/handler.ts` (2)
-- `scripts/__tests__/introspect-hooks_test.ts` (3)
 - `scripts/check-vento-helpers.ts` (1)
 - `scripts/coverage.ts` (14)
 - `scripts/introspect-hooks.ts` (2)
@@ -33,13 +32,15 @@ Files in scope, with the number of matching lines each:
 - `writer/routes/ws-chat.ts` (2)
 - `writer/routes/ws-subscribe.ts` (2)
 
-The helpers `isNotFound` and `isAlreadyExists` already exist in `writer/lib/errors.ts`.
+`scripts/__tests__/introspect-hooks_test.ts` also uses `Deno`, but it is a test file and belongs to `port-route-and-plugin-tests`.
+
+The helpers `isNotFound` and `isAlreadyExists` already exist in `writer/lib/errors.ts`. `chapters.ts` (delete last chapter), `ws-chat.ts` (resend) and `prompt.ts` (preview) already use `isNotFound` for errors thrown by library calls.
 
 ## Goals / Non-Goals
 
-**Goals:** `Deno.` remains only in `writer/app.ts`, `writer/server.ts` and the `@std/dotenv` import path of `scripts/introspect-hooks.ts`; tests pass on Deno.
+**Goals:** in production code, `Deno.` remains only in `writer/app.ts` and `writer/server.ts`, and `scripts/introspect-hooks.ts` still imports `@std/dotenv/load`; tests pass on Deno.
 
-**Non-Goals:** the HTTP server, WebSocket upgrade and static file serving; test files beyond the stubs listed below; CLI arguments and output of the scripts.
+**Non-Goals:** the HTTP server, WebSocket upgrade and static file serving; porting test files, beyond the stubs and new tests listed below; CLI arguments and output of the scripts, except the usage text of `coverage.ts`.
 
 ## Decisions
 
@@ -72,13 +73,26 @@ Import style is fixed: `import fs from "node:fs/promises"`, `import process from
 
 Two traps deserve a grep after the edit. `entry.isFile` without parentheses is a function and always truthy, so a missed call silently changes directory filtering. A `FileHandle` whose `close()` is not awaited can be garbage collected while open, which Bun reports as an error.
 
-Built-in plugins under `plugins/` import nothing from `writer/`. `plugins/reading-progress/backend.ts` therefore checks `(err as { code?: string }).code === "ENOENT"` in a local function named `isNotFound`.
+`context-compaction`, `reading-progress` and `thinking` already import `errorMessage` from `writer/lib/errors.ts`. The first two import `isNotFound` from the same module; no plugin defines its own copy.
+
+The comment on `isNotFound` says that routes still throw Deno errors. That stops being true here, so the comment changes; the name check itself stays until `switch-core-runtime-to-bun` removes it.
+
+### File modes
+
+`Deno.writeTextFile(p, s, { mode })` sets the mode with `chmod`, regardless of the umask, also on a file that already exists. `fs.writeFile` passes the mode to `open`, so the umask filters it and an existing file keeps its mode, on Deno and on Bun. Each write that carries a mode is therefore followed by `await fs.chmod(p, 0o664)`, as the library writes already are:
+
+- `branch.ts`, `copyDirRecursive`
+- `chapters.ts`, story init
+- `lore.ts`, passage create and update
+- `prompt.ts`, `PUT /api/template`
+
+These four write in place, without a staged file, as before. `mkdir` was umask-filtered before and stays so. `fs.copyFile` copies the mode of the source, as `Deno.copyFile` does. The new requirement in `container-file-permissions` records this behaviour.
 
 ### Route specifics
 
 - `images.ts`: `const file = await fs.readFile(imagePath)` and pass it to `new Response(file, ...)`. Headers stay the same.
 - `branch.ts`: `fs.mkdir(destDir, { recursive: false, mode: 0o775 })` with `isAlreadyExists(err)` for the 409 response.
-- `ws-auth.ts`: `timingSafeEqual` from `node:crypto`. It throws on unequal lengths; `verifyWsPassphrase` already pads to equal length first, so only the import changes.
+- `ws-auth.ts`: `timingSafeEqual` from `node:crypto`. It throws on unequal lengths; `verifyWsPassphrase` already pads to equal length first, so the comparison code stays as it is. The three environment reads follow the table.
 - `plugin-actions-validation.ts` and `templates-lore-enum.ts`: type annotations become `Stats` and `Dirent`.
 
 ### Scripts
@@ -88,9 +102,27 @@ Built-in plugins under `plugins/` import nothing from `writer/`. `plugins/readin
 ### Tests that patch Deno
 
 - `tests/writer/routes/prompt_test.ts:349`: `stub(fs, "rm", ...)`
-- `tests/writer/routes/stories_test.ts:155,170`: `stub(fs, "readdir", ...)`, returning a rejected promise or an array of `Dirent`-shaped objects
+- `tests/writer/routes/stories_test.ts:155,170`: `stub(fs, "readdir", ...)`
+- `tests/writer/routes/story-config_test.ts:232,248`: `stub(fs, "stat", ...)`
+
+Each stub returns a rejected promise, as the real function does.
+
+### New tests
+
+- Route writes under umask `0022`, on a new file and on an existing `0600` file, give mode `0664`.
+- A plugin asset that is a symlink to a file outside its directory returns 404 on the `_shared`, `.js` and CSS routes. Only the prompt-path route has such a test today.
+- `scripts/coverage.ts` runs as a subprocess: `merge`, `summary`, and `gate` with exit codes 0, 1 and 2.
+
+The asset tests also request a declared file inside the directory and expect 200, because these routes answer 404 for undeclared files too. The `coverage.ts` test uses the permission flags of the `deno.json` tasks.
+
+### Specifications left to later changes
+
+`websocket-connection` names `@std/crypto/timing-safe-equal`; `isolate-http-runtime-adapter` replaces that text. `container-file-permissions` and `containerization` describe runtime directories with `Deno.mkdir`; `switch-core-runtime-to-bun` replaces it. The behaviour they require does not change here.
 
 ## Risks / Trade-offs
 
-- [Symlink containment regresses] → the existing plugin asset, CSS and prompt-path tests cover `realpath`; they must pass unmodified.
+- [Symlink containment regresses] → the prompt-path test covers `realpath` and must pass unmodified; new tests cover the plugin asset routes.
+- [Listing order] `Deno.readDir` returns raw filesystem order. `fs.readdir` returns the same order on Deno 2.9.0 and Bun 1.4.4 but sorts by name on Deno 2.9.10, the version in the current base image. The order of `GET /api/stories`, `GET /api/stories/:series`, `GET /api/templates` and the reading-progress list follows it. No specification defines these orders, so no code sorts explicitly.
+- [Directories in place of files] `Deno.remove(p)` also deletes an empty directory; `fs.rm(p)` rejects. `DELETE` of a lore passage, a template or a progress entry whose path is an empty directory now answers 500 and leaves the directory. The application lists only files, so this needs a lore directory whose own name ends in `.md`, emptied before it is deleted by name.
+- [Prompt or lore file owned by another uid] The save answers 500 in both versions, because only the owner may `chmod`. `Deno.writeTextFile` had by then emptied the file; now it holds the new content.
 - [Rollback] → revert the commits.

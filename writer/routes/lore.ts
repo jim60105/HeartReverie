@@ -13,9 +13,10 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { dirname, join } from "@std/path";
+import fs from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { isReservedDirectoryName, isValidParam } from "../lib/middleware.ts";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { collectPassagesFromScope, filterByTag, parseFrontmatter } from "../lib/lore.ts";
 import { validateTemplate } from "../lib/template.ts";
 import { createLogger } from "../lib/logger.ts";
@@ -130,9 +131,9 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
 
       // All series scopes — scan playground for series dirs, then check _lore/
       try {
-        for await (const seriesEntry of Deno.readDir(playgroundDir)) {
+        for (const seriesEntry of await fs.readdir(playgroundDir, { withFileTypes: true })) {
           if (
-            seriesEntry.isDirectory && !seriesEntry.name.startsWith(".") &&
+            seriesEntry.isDirectory() && !seriesEntry.name.startsWith(".") &&
             !isReservedDirectoryName(seriesEntry.name)
           ) {
             // Series-level lore
@@ -145,11 +146,10 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
 
             // Story scopes within this series
             try {
-              for await (
-                const storyEntry of Deno.readDir(join(playgroundDir, seriesEntry.name))
-              ) {
+              const seriesDir = join(playgroundDir, seriesEntry.name);
+              for (const storyEntry of await fs.readdir(seriesDir, { withFileTypes: true })) {
                 if (
-                  storyEntry.isDirectory && !storyEntry.name.startsWith(".") &&
+                  storyEntry.isDirectory() && !storyEntry.name.startsWith(".") &&
                   !isReservedDirectoryName(storyEntry.name)
                 ) {
                   allPassages.push(
@@ -250,11 +250,11 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
     }
 
     try {
-      const raw = await Deno.readTextFile(filePath);
+      const raw = await fs.readFile(filePath, "utf8");
       const { frontmatter, content } = parseFrontmatter(raw);
       return c.json({ frontmatter, content });
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         return c.json(problemJson("Not Found", 404, "Passage not found"), 404);
       }
       const message = errorMessage(err);
@@ -338,12 +338,12 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
     const fileContent = serializePassage(validation.frontmatter, validation.content);
 
     try {
-      await Deno.mkdir(dirname(filePath), { recursive: true, mode: 0o775 });
+      await fs.mkdir(dirname(filePath), { recursive: true, mode: 0o775 });
       let isNew = false;
       try {
-        await Deno.stat(filePath);
+        await fs.stat(filePath);
       } catch (err: unknown) {
-        if (err instanceof Deno.errors.NotFound) {
+        if (isNotFound(err)) {
           isNew = true;
         } else {
           log.warn(`[lore] Stat failed for passage: ${errorMessage(err)}`);
@@ -353,7 +353,8 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
           );
         }
       }
-      await Deno.writeTextFile(filePath, fileContent, { mode: 0o664 });
+      await fs.writeFile(filePath, fileContent, { mode: 0o664 });
+      await fs.chmod(filePath, 0o664); // the umask filters the mode above
       log.info("Lore passage written", {
         op: "write",
         path: filePath,
@@ -412,11 +413,11 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
     }
 
     try {
-      await Deno.remove(filePath);
+      await fs.rm(filePath);
       log.info("Lore passage deleted", { op: "delete", path: filePath });
       return c.body(null, 204);
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         return c.json(problemJson("Not Found", 404, "Passage not found"), 404);
       }
       const message = errorMessage(err);

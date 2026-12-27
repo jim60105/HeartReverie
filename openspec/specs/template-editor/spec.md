@@ -287,7 +287,7 @@ The system SHALL provide `PUT /api/templates` accepting `{ templatePath, source 
 
 #### Scenario: Symlink target is rejected
 
-- **WHEN** `templatePath` resolves to a symlink (verified by `Deno.lstat`)
+- **WHEN** `templatePath` resolves to a symlink (verified by `lstat`)
 - **THEN** the response status is `400`
 - **AND** the symlink is not followed
 
@@ -562,7 +562,7 @@ The editor host `<div>` SHALL be `min(content-line-count, maxLines)` lines tall 
 
 - **WHEN** the caller `GET /api/templates/source?templatePath=plugin:thinking:./` (or `plugin:thinking:././`, or any all-`./` sequence)
 - **THEN** the response status is `400` with `detail: "Plugin path is empty"`
-- **AND** the resolver SHALL NOT call `Deno.readTextFile()` on the plugin directory itself
+- **AND** the resolver SHALL NOT call `readFile()` on the plugin directory itself
 
 #### Scenario: Plugin-fragment path with backslash leading marker rejected
 

@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { resolve, SEPARATOR } from "@std/path";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import fs from "node:fs/promises";
+import { resolve, sep } from "node:path";
+import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { resolveLoreVariables } from "../lib/lore.ts";
 import { createLogger } from "../lib/logger.ts";
 import type { Hono } from "@hono/hono";
@@ -117,22 +118,22 @@ export function registerPluginRoutes(
       return c.json(problemJson("Not Found", 404, "Not found"), 404);
     }
     const filePath = resolve(sharedDir, reqPath);
-    if (!filePath.startsWith(sharedDir + SEPARATOR)) {
+    if (!filePath.startsWith(sharedDir + sep)) {
       return c.json(problemJson("Not Found", 404, "Not found"), 404);
     }
     try {
       // Canonicalize to defeat symlink escapes
-      const realShared = await Deno.realPath(sharedDir);
-      const realFile = await Deno.realPath(filePath);
-      if (!realFile.startsWith(realShared + SEPARATOR)) {
+      const realShared = await fs.realpath(sharedDir);
+      const realFile = await fs.realpath(filePath);
+      if (!realFile.startsWith(realShared + sep)) {
         return c.json(problemJson("Not Found", 404, "Not found"), 404);
       }
-      const content = await Deno.readTextFile(realFile);
+      const content = await fs.readFile(realFile, "utf8");
       return new Response(content, {
         headers: { "Content-Type": "application/javascript" },
       });
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         return c.json(problemJson("Not Found", 404, "Not found"), 404);
       }
       const message = errorMessage(err);
@@ -187,22 +188,22 @@ export function registerPluginRoutes(
 
     const filePath = resolve(pluginDir, normReq);
     // Raw-path containment check (cheap, runs before any FS call).
-    if (!filePath.startsWith(pluginDir + SEPARATOR)) {
+    if (!filePath.startsWith(pluginDir + sep)) {
       return c.json(problemJson("Not Found", 404, "Not found"), 404);
     }
     try {
       // Symlink-safe canonicalization.
-      const realPluginDir = await Deno.realPath(pluginDir);
-      const realFile = await Deno.realPath(filePath);
-      if (!realFile.startsWith(realPluginDir + SEPARATOR)) {
+      const realPluginDir = await fs.realpath(pluginDir);
+      const realFile = await fs.realpath(filePath);
+      if (!realFile.startsWith(realPluginDir + sep)) {
         return c.json(problemJson("Not Found", 404, "Not found"), 404);
       }
-      const content = await Deno.readTextFile(realFile);
+      const content = await fs.readFile(realFile, "utf8");
       return new Response(content, {
         headers: { "Content-Type": "application/javascript" },
       });
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         return c.json(problemJson("Not Found", 404, "Not found"), 404);
       }
       const message = errorMessage(err);
@@ -226,7 +227,7 @@ export function registerPluginRoutes(
     for (const cssPath of styles) {
       const cssFilePath = resolve(pluginDir, cssPath);
       // Containment check against raw resolved path
-      if (!cssFilePath.startsWith(pluginDir + SEPARATOR)) {
+      if (!cssFilePath.startsWith(pluginDir + sep)) {
         log.warn("Plugin CSS escapes plugin directory — skipping", {
           plugin: plugin.name,
           cssPath,
@@ -237,17 +238,17 @@ export function registerPluginRoutes(
       app.get(`/plugins/${plugin.name}/${cssPath}`, async (c) => {
         try {
           // Symlink-safe canonicalization (consistent with _shared route)
-          const realPluginDir = await Deno.realPath(pluginDir);
-          const realFile = await Deno.realPath(cssFilePath);
-          if (!realFile.startsWith(realPluginDir + SEPARATOR)) {
+          const realPluginDir = await fs.realpath(pluginDir);
+          const realFile = await fs.realpath(cssFilePath);
+          if (!realFile.startsWith(realPluginDir + sep)) {
             return c.json(problemJson("Not Found", 404, "Not found"), 404);
           }
-          const content = await Deno.readTextFile(realFile);
+          const content = await fs.readFile(realFile, "utf8");
           return new Response(content, {
             headers: { "Content-Type": "text/css; charset=utf-8" },
           });
         } catch (err: unknown) {
-          if (err instanceof Deno.errors.NotFound) {
+          if (isNotFound(err)) {
             return c.json(problemJson("Not Found", 404, "Not found"), 404);
           }
           const message = errorMessage(err);
