@@ -11,7 +11,7 @@ Follow `design.md`. Run commands from the core repository root.
 ## 2. Acceptance
 
 - [x] 2.1 `git grep -niE '\bdeno\b' -- '*.md' docs .agents ':!openspec' ':!CHANGELOG.md'` lists only references to the Deno formatter and linter (commands, prerequisites, configuration, suppression comments), statements that the `Deno` global does not exist, and the plugin migration section with the link to it.
-- [ ] 2.2 Complete the agent review described under "Review" in `design.md` and record the result in the commit body. This is not a human review.
+- [x] 2.2 Complete the agent review described under "Review" in `design.md` and record the result in the commit body. This is not a human review.
 
 ## Workflow follow-up
 
