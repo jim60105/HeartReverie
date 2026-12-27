@@ -236,5 +236,6 @@ Add job `bun` to `.github/workflows/ci.yaml` with `actions/checkout@v6`, `oven-s
 ## Risks / Trade-offs
 
 - [Bun counts covered lines differently from Deno] → a trial measured 91.5% for the backend and 86.4% for the frontend, both above the gate. If the combined figure is still not above 85, stop and report the number. Do not lower the gate or exclude production files.
+- [`vue-tsc` checks nothing when Bun executes it] → a type error planted in a `.vue` file gave exit code 0 on Bun and 2 on Node. `bun x` runs `vue-tsc` on Node when Node is installed, as on the CI runner. The next change has to provide Node, or another check, in the image stage that builds the frontend.
 - [Two manifests drift] → they coexist only until the next change.
 - [`idleTimeout: 0` leaves dead HTTP connections to TCP] → same as the current Deno server; a reverse proxy may impose its own limit.

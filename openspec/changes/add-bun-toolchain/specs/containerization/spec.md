@@ -2,6 +2,48 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Root Containerfile — Deno-Only Multi-Stage Build
+
+The root `Containerfile` MUST use a multi-stage build with exactly four stages: `download` (Debian slim, installs `curl` and `ca-certificates`, obtains `dumb-init`), `deno-cache` (`docker.io/denoland/deno:debian`, caches npm then backend JSR dependencies), `frontend-build` (type-checks and builds `reader-src/` into `reader-dist` using only `deno run -A npm:` specifiers), and `final`, which MUST be the last stage. No stage SHALL use a `node:` base image or Node.js/npm tooling.
+
+
+#### Scenario: No Node.js image used in any stage
+- **WHEN** the root `Containerfile` is examined
+- **THEN** no stage SHALL use a `node:` base image — all stages SHALL use `debian:bookworm-slim` or `docker.io/denoland/deno:debian`
+
+#### Scenario: Frontend build uses Deno
+- **WHEN** the `frontend-build` stage executes
+- **THEN** it SHALL run `deno run -A npm:vue-tsc --noEmit` and `deno run -A npm:vite build` (NOT `npx vue-tsc` or `npx vite build`)
+
+#### Scenario: Four stages present
+- **WHEN** the root `Containerfile` stages are listed
+- **THEN** there SHALL be exactly four named stages: `download`, `deno-cache`, `frontend-build`, and `final`
+
+#### Scenario: openssl is not installed in the final stage
+
+- **WHEN** the root `Containerfile` final-stage `RUN` instructions are examined
+- **THEN** there SHALL be no `apt-get install` line that installs `openssl` and no `/certs` directory creation
+
+#### Scenario: download stage provisions dumb-init
+
+- **WHEN** the `download` stage is examined
+- **THEN** it SHALL use `docker.io/library/debian:bookworm-slim`, install `curl` and `ca-certificates` via BuildKit apt cache mounts, and download the `dumb-init` static binary with SHA256 checksum verification, because the `deno:debian` base image does not include `curl`
+
+#### Scenario: deno-cache stage caches dependencies
+
+- **WHEN** the `deno-cache` stage is examined
+- **THEN** it SHALL use `docker.io/denoland/deno:debian`, copy `deno.json`, `deno.lock`, `package.json` and `.npmrc`, run `deno install --lock=deno.lock`, then copy `writer/` and run `deno cache --lock=deno.lock writer/server.ts`
+
+#### Scenario: frontend-build stage builds reader-dist
+
+- **WHEN** the `frontend-build` stage is examined
+- **THEN** it SHALL use `docker.io/denoland/deno:debian`, copy cached dependencies from `deno-cache` at `/deno-dir/`, copy `deno.json`, `deno.lock`, `package.json`, `.npmrc`, and `reader-src/`, set `WORKDIR` to `reader-src/`, and run `deno run -A npm:vue-tsc@^2.2.8 --noEmit` then `deno run -A npm:vite@^6.3.2 build --outDir ../reader-dist`
+
+#### Scenario: final stage assembles the runtime image without TLS artifacts
+
+- **WHEN** the `final` stage is examined
+- **THEN** it SHALL use `docker.io/denoland/deno:debian`, copy the built frontend from `frontend-build`, install no `openssl`, create no `/certs` directory, and copy no `entrypoint.sh`
+
 ### Requirement: Deno Dependency Caching
 
 The `deno-cache` stage MUST use `docker.io/denoland/deno:debian`, copy `deno.json`, `deno.lock`, `package.json` and `.npmrc`, and run `deno install --lock=deno.lock` to cache every declared package before any source is copied. It MUST then copy `writer/` and run `deno cache --lock=deno.lock writer/server.ts` for backend JSR packages, and subsequent stages SHALL consume the cache at `/deno-dir/`.

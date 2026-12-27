@@ -24,6 +24,7 @@ The backend and its tests no longer depend on Deno outside `writer/runtime/http-
 
 - `server-runtime`: add requirements for slow responses, silent models and external plugin import specifiers.
 - `containerization`: the image contains `package.json` and `.npmrc`.
+- `vento-prompt-template`: the types of the template engine come from the `ventojs` package.
 - `backend-tests`, `typescript-type-system`, `typescript-security`: type checking runs through the package script.
 - `deno-migration`: remove the rule that forbids `package.json` and `node_modules`.
 - `docs-site`: scope the "no `package.json`" rule to documentation tooling.
