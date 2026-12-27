@@ -21,17 +21,31 @@
 
 ### PLUGIN_DIR 使用方式
 
-把外部外掛儲存庫（如 [HeartReverie_Plugins][hrp]）掛載至容器，再以 `PLUGIN_DIR` 指向掛載點：
+把外部外掛儲存庫（如 [HeartReverie_Plugins][hrp]）掛載至容器，再以 `PLUGIN_DIR` 指向掛載點。引擎不會替外掛下載套件，所以掛載前要先在外掛目錄安裝套件。以下指令透過 Bun 的容器映像安裝，主機上不需要有 Bun：
 
 ```bash
+git clone https://gitgud.io/jim60105/HeartReverie_Plugins.git
+
+podman run --rm \
+  -v ./HeartReverie_Plugins:/plugins:z -w /plugins \
+  docker.io/oven/bun:1.4.4-debian \
+  bun install --frozen-lockfile --production
+
 podman run -d --name heartreverie \
   -p 8080:8080 \
+  --userns=keep-id:uid=1000,gid=1000 \
   --env-file .env \
   -e PLUGIN_DIR=/app/external-plugins \
   -v ./playground:/app/playground:z \
   -v ./HeartReverie_Plugins:/app/external-plugins:z \
   ghcr.io/jim60105/heartreverie:latest
 ```
+
+`--userns=keep-id:uid=1000,gid=1000` 會把主機上的目前使用者對應到容器內執行服務的 UID 1000。以非 root 使用者執行 Podman 時，容器需要這項設定才能寫入掛載的 `playground/`。
+
+更新外掛儲存庫後，請重新執行安裝套件的指令，再重新啟動容器。未安裝套件時，`cost-tracker` 會載入失敗，`sd-webui-image-gen` 則無法轉換圖片格式。
+
+在 `linux/amd64` 主機上，也可以改用 `quay.io/jim60105/heartreverie_plugins:latest`。這份映像檔以核心映像檔為基礎，已內含 HeartReverie_Plugins 的外掛與套件，並設定好 `PLUGIN_DIR`，因此不需要掛載外掛目錄。
 
 外掛探索與載入順序、安全約束請見[外掛開發者 → 外部外掛][external-plugins]。
 

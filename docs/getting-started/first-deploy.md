@@ -73,12 +73,12 @@
 
     ![Writer 編輯器](../assets/screenshots/writer-editor.png)
 
-7. **可選：載入一個外掛展示擴充性**：把 [HeartReverie_Plugins][hrp] 儲存庫掛載至容器內並以 `PLUGIN_DIR` 環境變數指向該路徑，重啟容器即可載入額外外掛。詳見[自架站 → 安裝][installation] 的 `PLUGIN_DIR` 段落，與[外掛開發者 → 總覽][plugin-dev-overview] 的擴充點介紹。
+7. **可選：載入一個外掛展示擴充性**：在 [HeartReverie_Plugins][hrp] 儲存庫安裝套件後，把它掛載至容器內，並以 `PLUGIN_DIR` 環境變數指向該路徑，重新建立容器即可載入額外外掛。完整指令請見[自架站 → 環境變數與 PLUGIN_DIR][plugin-dir]，擴充點介紹請見[外掛開發者 → 總覽][plugin-dev-overview]。
 
 完成上述七步後，已具備閱讀、撰寫、AI 生成、外掛擴充四個面向的最小可用環境。
 
 [project]: https://github.com/jim60105/HeartReverie
 [openrouter]: https://openrouter.ai/
 [hrp]: https://gitgud.io/jim60105/HeartReverie_Plugins
-[installation]: ../self-host/installation.md
+[plugin-dir]: ../self-host/configuration.md
 [plugin-dev-overview]: ../plugin-dev/overview.md
