@@ -56,6 +56,8 @@ Deno remains a prerequisite for `bun run fmt` and `bun run lint` only. The pages
 
 The pages that mount or load `HeartReverie_Plugins` get an installation step. The container page runs `bun install` through the Bun image, so that its readers need neither Bun nor a matching host platform: `sharp` is a native package. It also names the published plugin image, which contains the packages.
 
+The command on that page also gets `--userns=keep-id:uid=1000,gid=1000`. Without it, rootless Podman does not let the container write to the mounted `playground/`, and the server exits at startup. The Deno image behaved the same. The same command in `README.md`, `docs/self-host/installation.md` and `docs/getting-started/first-deploy.md` is not part of this change.
+
 Pages under `docs/` stay in Traditional Chinese, with full-width punctuation. `AGENTS.md` and the skills stay in English.
 
 ### Plugin migration section
