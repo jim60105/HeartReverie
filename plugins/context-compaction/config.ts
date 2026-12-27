@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { errorMessage } from "../../writer/lib/errors.ts";
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import { errorMessage, isNotFound } from "../../writer/lib/errors.ts";
 import { parse as parseYaml } from "@std/yaml";
 
 /** Compaction configuration. */
@@ -101,9 +102,9 @@ async function loadPluginSettings(
   const settingsPath = join(playgroundDir, "_plugins", PLUGIN_NAME, PLUGIN_SETTINGS_FILENAME);
   let text: string;
   try {
-    text = await Deno.readTextFile(settingsPath);
+    text = await fs.readFile(settingsPath, "utf8");
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) {
+    if (isNotFound(err)) {
       return {};
     }
     onWarn?.("Failed to read context-compaction plugin settings file", {
@@ -150,7 +151,7 @@ async function tryReadYaml(
   path: string,
 ): Promise<Record<string, unknown> | null> {
   try {
-    const text = await Deno.readTextFile(path);
+    const text = await fs.readFile(path, "utf8");
     const parsed = parseYaml(text);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;

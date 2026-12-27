@@ -17,7 +17,7 @@ import type { PluginRegisterContext } from "../../writer/types.ts";
 import type { Logger } from "../../writer/lib/logger.ts";
 import { loadCompactionConfig } from "./config.ts";
 import { compactContext } from "./compactor.ts";
-import { dirname } from "@std/path";
+import { dirname } from "node:path";
 
 /**
  * Register the prompt-assembly hook for context compaction.
