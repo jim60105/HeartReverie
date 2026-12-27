@@ -13,18 +13,20 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import { isNotFound } from "./errors.ts";
 
 /** Read the custom prompt file; fall back to system.md only when the custom file does not exist. */
 export async function readTemplate(
   config: { PROMPT_FILE: string; ROOT_DIR: string },
 ): Promise<{ content: string; source: "custom" | "default" }> {
   try {
-    const content = await Deno.readTextFile(config.PROMPT_FILE);
+    const content = await fs.readFile(config.PROMPT_FILE, "utf8");
     return { content, source: "custom" };
   } catch (err: unknown) {
-    if (!(err instanceof Deno.errors.NotFound)) throw err;
-    const content = await Deno.readTextFile(join(config.ROOT_DIR, "system.md"));
+    if (!isNotFound(err)) throw err;
+    const content = await fs.readFile(join(config.ROOT_DIR, "system.md"), "utf8");
     return { content, source: "default" };
   }
 }

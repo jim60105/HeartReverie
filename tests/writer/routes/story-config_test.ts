@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { join } from "@std/path";
@@ -263,7 +264,7 @@ Deno.test({
       await t.step(
         "WHEN writeStoryLlmConfig throws generic error THEN PUT returns 500 internal error",
         async () => {
-          const writeStub = stub(Deno, "writeTextFile", () => {
+          const writeStub = stub(fs, "writeFile", () => {
             throw new Error("write failed");
           });
           try {
@@ -282,7 +283,7 @@ Deno.test({
         "WHEN readStoryLlmConfig throws generic error THEN GET returns 500 internal error",
         async () => {
           await Deno.writeTextFile(join(storyDir, "_config.json"), "{}");
-          const readStub = stub(Deno, "readTextFile", () => {
+          const readStub = stub(fs, "readFile", () => {
             throw new Error("read failed");
           });
           try {

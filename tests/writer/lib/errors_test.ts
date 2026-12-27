@@ -13,8 +13,59 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals } from "@std/assert";
-import { buildVentoError, problemJson } from "../../../writer/lib/errors.ts";
+import {
+  buildVentoError,
+  errorCode,
+  isAlreadyExists,
+  isNotFound,
+  problemJson,
+} from "../../../writer/lib/errors.ts";
+
+/** The error `op` rejects with; fails the test when it does not reject. */
+async function rejection(op: Promise<unknown>): Promise<unknown> {
+  try {
+    await op;
+  } catch (err: unknown) {
+    return err;
+  }
+  throw new Error("expected a rejection");
+}
+
+Deno.test("filesystem error classification", async (t) => {
+  await t.step("a missing file is not-found only", async () => {
+    const err = await rejection(fs.readFile("/nonexistent/file.txt", "utf8"));
+    assertEquals([errorCode(err), isNotFound(err), isAlreadyExists(err)], ["ENOENT", true, false]);
+  });
+
+  await t.step("an existing directory is already-exists only", async () => {
+    const dir = await Deno.makeTempDir();
+    try {
+      const err = await rejection(fs.mkdir(dir));
+      assertEquals([errorCode(err), isNotFound(err), isAlreadyExists(err)], [
+        "EEXIST",
+        false,
+        true,
+      ]);
+    } finally {
+      await Deno.remove(dir);
+    }
+  });
+
+  await t.step("errors thrown by Deno calls are classified too", () => {
+    assertEquals(isNotFound(new Deno.errors.NotFound("gone")), true);
+    assertEquals(isAlreadyExists(new Deno.errors.AlreadyExists("there")), true);
+  });
+
+  await t.step("anything else is neither", () => {
+    const denied = Object.assign(new Error("denied"), { code: "EACCES" });
+    for (const err of [denied, new Error("ENOENT"), { code: "ENOENT" }, "ENOENT", null]) {
+      assertEquals([isNotFound(err), isAlreadyExists(err)], [false, false]);
+    }
+    assertEquals(errorCode(new Error("plain")), undefined);
+  });
+});
 
 Deno.test("problemJson", async (t) => {
   await t.step("generates correct RFC 9457 structure", () => {

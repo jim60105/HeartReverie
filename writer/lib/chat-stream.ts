@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import type { FileHandle } from "node:fs/promises";
 import { errorMessage } from "./errors.ts";
 import type { LlmTransport } from "../types.ts";
 import type { HookDispatcher } from "./hooks.ts";
@@ -68,7 +69,7 @@ export type StreamConsumeResult = {
  */
 export async function consumeLlmStream(args: {
   apiResponse: Response & { body: ReadableStream<Uint8Array> };
-  file: Deno.FsFile | null;
+  file: FileHandle | null;
   encoder: TextEncoder;
   writeMode: WriteMode;
   /** Wire protocol of the response body; selects the stream frame parser. */
@@ -124,9 +125,8 @@ export async function consumeLlmStream(args: {
       await handlePayload(payload);
     };
 
-    const writeFile = (bytes: string): Promise<number> => {
-      if (!file) return Promise.resolve(0);
-      return file.write(encoder.encode(bytes));
+    const writeFile = async (bytes: string): Promise<void> => {
+      if (file) await file.appendFile(encoder.encode(bytes));
     };
     const notifyDelta = (bytes: string): void => {
       onDelta?.(bytes);
@@ -287,6 +287,9 @@ export async function consumeLlmStream(args: {
 
     return { aiContent, sawModelContent, aborted, reasoningLength, tokenUsage };
   } finally {
-    if (file) file.close();
+    // A failed close must not replace the stream's own result or error.
+    await file?.close().catch((err: unknown) => {
+      args.reqLog.warn("Failed to close chapter file", { error: errorMessage(err) });
+    });
   }
 }

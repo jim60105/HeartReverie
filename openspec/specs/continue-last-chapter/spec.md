@@ -97,7 +97,7 @@ The upstream request produced by `executeContinue()` SHALL contain a `messages` 
 
 - **GIVEN** two consecutive Continue invocations on the same chapter, with the chapter file mutated on disk between them
 - **WHEN** the second invocation runs
-- **THEN** the second invocation's prompt SHALL reflect the post-mutation bytes, AND the implementation SHALL have called `Deno.readTextFile(chapterPath)` (or an equivalent live-read API) at the start of the second invocation rather than reusing bytes loaded for the first
+- **THEN** the second invocation's prompt SHALL reflect the post-mutation bytes, AND the implementation SHALL have called `readFile(chapterPath)` (or an equivalent live-read API) at the start of the second invocation rather than reusing bytes loaded for the first
 
 #### Scenario: System template is unchanged
 
@@ -119,7 +119,7 @@ In `WriteMode { kind: "continue-last-chapter" }`, `streamLlmAndPersist()` SHALL 
 #### Scenario: Append mode, think framing and missing file
 
 - **WHEN** `streamLlmAndPersist()` runs in `continue-last-chapter` mode
-- **THEN** it SHALL open the chapter with `Deno.open(chapterPath, { write: true, append: true, mode: 0o664 })`, explicitly not `truncate: true` and not `create: true`, and surface `Deno.errors.NotFound` as `ChatError("no-chapter", …, 400)`
+- **THEN** it SHALL open the chapter with append access only, neither truncating nor creating the file, and surface `ENOENT` as `ChatError("no-chapter", …, 400)`
 - **AND** reasoning bytes SHALL be wrapped in `<think>\n…\n</think>\n\n` and written before the corresponding content delta
 - **AND** the `<user_message>…</user_message>` head written by the original `chat:send` SHALL remain on disk verbatim, with new bytes concatenated to the tail
 - **AND** this append-in-place behavior SHALL share the `<think_legacy>…</think_legacy>` framing convention used by the `"chat"` and `"plugin-action"` append flows and by the in-place `context-compaction` and `write-new-chapter` write modes
@@ -128,7 +128,7 @@ In `WriteMode { kind: "continue-last-chapter" }`, `streamLlmAndPersist()` SHALL 
 
 - **WHEN** a continue stream completes and all deltas are flushed
 - **THEN** `post-response` SHALL be dispatched with the same fields as the chat path (`correlationId`, `content`, `storyDir`, `series`, `name`, `rootDir`, `chapterNumber`, `chapterPath`) plus `source: "continue"`, mirroring the `append-to-existing-chapter` flow in `writer/routes/plugin-actions.ts`
-- **AND** `streamLlmAndPersist()` SHALL re-read the file with `Deno.readTextFile(chapterPath)` and assign the result to `chapterContentAfter`, which callers SHALL use for the HTTP response body instead of `content`
+- **AND** `streamLlmAndPersist()` SHALL re-read the file with `readFile(chapterPath)` and assign the result to `chapterContentAfter`, which callers SHALL use for the HTTP response body instead of `content`
 
 #### Scenario: Append preserves existing bytes
 

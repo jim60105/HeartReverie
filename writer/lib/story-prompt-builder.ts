@@ -29,7 +29,8 @@
  * needed.
  */
 
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import {
   ContinuePromptError,
   fileLog as log,
@@ -84,7 +85,7 @@ async function loadChaptersForPrompt(
 
   const chapters: ChapterEntry[] = [];
   for (const f of chapterFiles) {
-    const content = await Deno.readTextFile(join(storyDir, f));
+    const content = await fs.readFile(join(storyDir, f), "utf8");
     chapters.push({ number: parseInt(f, 10), content });
   }
 

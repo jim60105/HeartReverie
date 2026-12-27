@@ -285,17 +285,19 @@ Deno.test({
         assertEquals(ok.status, 200);
         assertEquals((ok.body.diagnostics as unknown[]).length, 0);
 
-        // nested message produces vento.message-nested at user-line 1
+        // nested message produces vento.message-nested inside the submitted source
         const nested = await makeRequest(app, "POST", "/api/templates/lint", {
           kind: "prompt-message-body",
           role: "user",
-          source: `{{ message "user" }}hi{{ /message }}`,
+          source: `intro\n{{ message "user" }}hi{{ /message }}`,
         });
         assertEquals(nested.status, 200);
         const ndiags = nested.body.diagnostics as Array<{ ruleId: string; line: number }>;
-        assert(ndiags.some((d) => d.ruleId === "vento.message-nested"));
-        // diagnostic must point to user-source line (>=1), not the synthetic wrapper line 0
-        assert(ndiags.every((d) => d.line >= 1));
+        // The line counts within the user's source, not the synthetic wrapper.
+        assertEquals(
+          ndiags.filter((d) => d.ruleId === "vento.message-nested").map((d) => d.line),
+          [2],
+        );
       });
 
       await t.step(

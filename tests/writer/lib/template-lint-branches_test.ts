@@ -168,10 +168,15 @@ Deno.test("buildVariableCatalog: resolveLoreVariables failure recorded as warnin
   assert(names.includes("series_name"));
 });
 
-Deno.test("positionFromError: line+column path", () => {
-  const pos = positionFromError({ line: 5, column: 7 }, "abc\ndef\n");
-  assertEquals(pos.line, 5);
-  assertEquals(pos.column, 7);
+Deno.test("positionFromError: template offset wins over an engine source location", () => {
+  const source = "a line of 20 chars..\n{{ message }}";
+  const err = Object.assign(new Error("nested"), { line: 116, column: 17, position: 21 });
+  assertEquals(positionFromError(err, source), { line: 2, column: 1 });
+});
+
+Deno.test("positionFromError: engine source location alone is ignored", () => {
+  const err = Object.assign(new Error("nested"), { line: 116, column: 17 });
+  assertEquals(positionFromError(err, "abc"), { line: 1, column: 1 });
 });
 
 Deno.test("positionFromError: offset fallback", () => {

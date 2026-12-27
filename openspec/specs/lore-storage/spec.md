@@ -3,7 +3,9 @@
 ## Purpose
 
 The lore storage system provides file-based storage structure for the Lore Codex, supporting passages organized by scope (global, series, story) with YAML frontmatter metadata and directory-based tagging.
+
 ## Requirements
+
 ### Requirement: Directory Structure Organization
 The system SHALL organize lore passages in a three-level scope hierarchy using `_lore/` subdirectories co-located with story data. Global lore resides at `playground/_lore/`, series lore at `playground/<series>/_lore/`, and story lore at `playground/<series>/<story>/_lore/`, each containing `.md` files as storage units.
 
@@ -119,13 +121,13 @@ The lore storage layer SHALL be reachable from the templates route through `lore
 #### Scenario: Unicode scope segments remain valid
 
 - **WHEN** a `<series>` or `<story>` segment contains other Unicode characters (e.g. CJK series names like `艾爾瑞亞`)
-- **THEN** the segment SHALL be permitted because it round-trips through `Deno.readDir` and the existing playground tooling
+- **THEN** the segment SHALL be permitted because it round-trips through `readdir` and the existing playground tooling
 - **AND** the denylist reserves the name `lost+found`; other Unicode characters (e.g. CJK series names like `艾爾瑞亞`) SHALL be permitted
 
 #### Scenario: Relative lore path is containment-checked
 
 - **WHEN** a `lore:` path provides `<rel>`
-- **THEN** `<rel>` SHALL be subject to `isPathContained` + `Deno.realPath` containment under the corresponding scope root
+- **THEN** `<rel>` SHALL be subject to `isPathContained` + `realpath` containment under the corresponding scope root
 - **AND** it SHALL reject `..` traversal
 
 #### Scenario: Known scope and safe path resolves
@@ -162,4 +164,3 @@ The variable catalog used to check `vento.unknown-variable` for `lore:` template
 - **GIVEN** the resolved lore tags include `character` and `scenario`
 - **WHEN** a lore passage source references `{{ lore_character }}`
 - **THEN** no `vento.unknown-variable` diagnostic is emitted for `lore_character`
-

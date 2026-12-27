@@ -29,6 +29,7 @@
  * withContext or a fresh plugin logger) for the current correlationId.
  */
 
+import process from "node:process";
 import { createLogger, type Logger } from "./logger.ts";
 import type { HandlerEntry } from "./hooks-topo.ts";
 import type { HookStage } from "../types.ts";
@@ -79,7 +80,7 @@ export function makeParallelView(
     },
     set(target, prop, value, receiver) {
       if (prop === "logger") return true; // no-op — per-handler logger is immutable
-      if (Deno.env.get("HOOK_DEBUG") === "1") {
+      if (process.env.HOOK_DEBUG === "1") {
         log.warn("Parallel handler violated readOnly contract", {
           plugin: entry.plugin,
           stage,

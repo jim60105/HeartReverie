@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { errorMessage } from "./errors.ts";
-import { join } from "@std/path";
+import { join } from "node:path";
 import vento from "ventojs";
 import type { Environment as VentoEnvironment } from "ventojs/core/environment";
 import type { ChatMessage, RenderOptions, RenderResult, TemplateEngine } from "../types.ts";
@@ -145,7 +146,7 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
     }
 
     const systemTemplate: string = templateOverride ||
-      (await Deno.readTextFile(systemTemplatePath));
+      (await fs.readFile(systemTemplatePath, "utf8"));
 
     // Resolve lore: raw passages + first-pass variables (snapshot for rendering context)
     const loreResolution = await resolveLoreVariables(PLAYGROUND_DIR, series, story);

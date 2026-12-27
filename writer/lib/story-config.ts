@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { errorMessage } from "./errors.ts";
-import { dirname, join } from "@std/path";
+import fs from "node:fs/promises";
+import { errorMessage, isNotFound } from "./errors.ts";
+import { dirname, join } from "node:path";
 import type { LlmConfig, StoryLlmConfigOverrides } from "../types.ts";
 import { REASONING_EFFORTS } from "../types.ts";
 
@@ -157,9 +158,9 @@ export async function readStoryLlmConfig(
   const filePath = join(storyDir, STORY_CONFIG_FILENAME);
   let raw: string;
   try {
-    raw = await Deno.readTextFile(filePath);
+    raw = await fs.readFile(filePath, "utf8");
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) return {};
+    if (isNotFound(err)) return {};
     throw err;
   }
   const trimmed = raw.trim();
@@ -188,12 +189,12 @@ export async function writeStoryLlmConfig(
   const overrides = validateStoryLlmConfig(input);
 
   try {
-    const stat = await Deno.stat(storyDir);
-    if (!stat.isDirectory) {
+    const stat = await fs.stat(storyDir);
+    if (!stat.isDirectory()) {
       throw new StoryConfigNotFoundError(`Story path is not a directory: ${storyDir}`);
     }
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) {
+    if (isNotFound(err)) {
       throw new StoryConfigNotFoundError(`Story directory not found: ${storyDir}`);
     }
     throw err;
@@ -202,18 +203,18 @@ export async function writeStoryLlmConfig(
   const filePath = join(storyDir, STORY_CONFIG_FILENAME);
   const tmpPath = join(dirname(filePath), `.${STORY_CONFIG_FILENAME}.${crypto.randomUUID()}.tmp`);
   const body = `${JSON.stringify(overrides, null, 2)}\n`;
-  await Deno.writeTextFile(tmpPath, body, { mode: 0o664 });
+  await fs.writeFile(tmpPath, body, { mode: 0o664 });
   try {
-    await Deno.rename(tmpPath, filePath);
+    await fs.rename(tmpPath, filePath);
   } catch (err) {
     try {
-      await Deno.remove(tmpPath);
+      await fs.rm(tmpPath);
     } catch { /* ignore */ }
     throw err;
   }
   // rename preserves tmp permissions; ensure final mode explicitly
   try {
-    await Deno.chmod(filePath, 0o664);
+    await fs.chmod(filePath, 0o664);
   } catch { /* not supported on all platforms */ }
   return overrides;
 }

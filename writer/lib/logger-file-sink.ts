@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import { errorMessage } from "./errors.ts";
 import type { LogEntry } from "./logger-types.ts";
 
@@ -66,7 +68,7 @@ export class ErrorThrottler {
  */
 export interface FileSinkState {
   path: string | null;
-  file: Deno.FsFile | null;
+  file: FileHandle | null;
   currentSize: number;
   writeQueue: Promise<void>;
   /**
@@ -106,19 +108,21 @@ export function enqueueWrite(
 async function rotate(state: FileSinkState): Promise<void> {
   if (!state.path || !state.file) return;
 
-  state.file.close();
+  const pathSnapshot = state.path;
+  // The handle stays in the state until it is closed, so entries logged in the
+  // meantime are still enqueued.
+  await state.file.close();
   state.file = null;
 
   // Shift existing backups: .MAX → delete, .(N-1) → .N, ..., current → .1
-  const pathSnapshot = state.path;
   for (let i = MAX_BACKUPS; i >= 1; i--) {
     const src = i === 1 ? pathSnapshot : `${pathSnapshot}.${i - 1}`;
     const dest = `${pathSnapshot}.${i}`;
     try {
       if (i === MAX_BACKUPS) {
-        await Deno.remove(dest).catch(() => {});
+        await fs.rm(dest).catch(() => {});
       }
-      await Deno.rename(src, dest);
+      await fs.rename(src, dest);
     } catch {
       // File may not exist — skip
     }
@@ -126,12 +130,7 @@ async function rotate(state: FileSinkState): Promise<void> {
 
   if (state.onReopenFailure) {
     try {
-      state.file = await Deno.open(pathSnapshot, {
-        write: true,
-        create: true,
-        append: true,
-        mode: 0o664,
-      });
+      state.file = await fs.open(pathSnapshot, "a", 0o664);
       state.currentSize = 0;
     } catch {
       state.onReopenFailure(pathSnapshot);
@@ -143,12 +142,7 @@ async function rotate(state: FileSinkState): Promise<void> {
   // catch so it surfaces via the shared throttler (preserving original
   // audit-sink behavior where rotate-reopen errors are routed through the
   // queue's error handler).
-  state.file = await Deno.open(pathSnapshot, {
-    write: true,
-    create: true,
-    append: true,
-    mode: 0o664,
-  });
+  state.file = await fs.open(pathSnapshot, "a", 0o664);
   state.currentSize = 0;
 }
 
@@ -168,7 +162,7 @@ async function writeEntry(
   if (!state.file) return; // rotate may have nulled it via onReopenFailure
 
   try {
-    await state.file.write(bytes);
+    await state.file.appendFile(bytes);
     state.currentSize += bytes.length;
     throttler.reportWriteSuccess();
   } catch (err: unknown) {
@@ -177,17 +171,21 @@ async function writeEntry(
 }
 
 /**
- * Synchronously close the sink's file handle and zero its state. Used by the
- * test reset helper. Does NOT wait for in-flight queued writes.
+ * Synchronously detach the sink's file handle and zero its state; the close
+ * itself finishes in the background. Used by the test reset helper. Does NOT
+ * wait for in-flight queued writes.
  */
 export function resetFileSink(state: FileSinkState): void {
-  if (state.file) {
-    state.file.close();
-    state.file = null;
-  }
+  const handle = state.file;
+  state.file = null;
   state.path = null;
   state.currentSize = 0;
   state.writeQueue = Promise.resolve();
+  if (handle) {
+    void handle.close().catch((err: unknown) =>
+      console.error("[logger] failed to close log file", err)
+    );
+  }
 }
 
 /**
@@ -196,8 +194,8 @@ export function resetFileSink(state: FileSinkState): void {
  */
 export async function closeFileSink(state: FileSinkState): Promise<void> {
   await state.writeQueue;
-  if (state.file) {
-    state.file.close();
-    state.file = null;
-  }
+  // Detach first so nothing is enqueued against a handle that is closing.
+  const handle = state.file;
+  state.file = null;
+  await handle?.close();
 }

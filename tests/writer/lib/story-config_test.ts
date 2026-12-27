@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { join } from "@std/path";
 import { stub } from "@std/testing/mock";
@@ -309,21 +310,18 @@ Deno.test("writeStoryLlmConfig rejects non-directory story path", async () => {
 });
 
 Deno.test("readStoryLlmConfig rethrows non-notfound file errors", async () => {
-  const readStub = stub(Deno, "readTextFile", () => {
-    throw new Deno.errors.PermissionDenied("denied");
+  const readStub = stub(fs, "readFile", () => {
+    throw Object.assign(new Error("denied"), { code: "EACCES" });
   });
   try {
-    await assertRejects(
-      () => readStoryLlmConfig("/irrelevant"),
-      Deno.errors.PermissionDenied,
-    );
+    await assertRejects(() => readStoryLlmConfig("/irrelevant"), Error, "denied");
   } finally {
     readStub.restore();
   }
 });
 
 Deno.test("writeStoryLlmConfig rethrows unexpected stat errors", async () => {
-  const statStub = stub(Deno, "stat", () => {
+  const statStub = stub(fs, "stat", () => {
     throw new Error("stat failed");
   });
   try {
@@ -339,7 +337,7 @@ Deno.test("writeStoryLlmConfig rethrows unexpected stat errors", async () => {
 
 Deno.test("writeStoryLlmConfig removes temp file when rename fails", async () => {
   const tmpDir = await Deno.makeTempDir({ prefix: "story-config-rename-" });
-  const renameStub = stub(Deno, "rename", () => {
+  const renameStub = stub(fs, "rename", () => {
     throw new Error("rename failed");
   });
   try {
@@ -361,7 +359,7 @@ Deno.test("writeStoryLlmConfig removes temp file when rename fails", async () =>
 
 Deno.test("writeStoryLlmConfig ignores chmod failures after rename", async () => {
   const tmpDir = await Deno.makeTempDir({ prefix: "story-config-chmod-" });
-  const chmodStub = stub(Deno, "chmod", () => {
+  const chmodStub = stub(fs, "chmod", () => {
     throw new Error("chmod unsupported");
   });
   try {

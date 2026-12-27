@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import type {
   HandlerEventSubscriber,
   HandlerEventSubscriptionOptions,
@@ -53,7 +54,7 @@ export function _resetThrottleWarnDedupForTesting(): void {
   _resetThrottleWarnDedupForTestingImpl();
 }
 
-export const HOOK_DEBUG = Deno.env.get("HOOK_DEBUG") === "1";
+export const HOOK_DEBUG = process.env.HOOK_DEBUG === "1";
 
 /** Per-stage handler info returned by `HookDispatcher.introspect()`. */
 export interface HandlerIntrospection {

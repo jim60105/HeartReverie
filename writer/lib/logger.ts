@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { dirname } from "@std/path";
+import fs from "node:fs/promises";
+import process from "node:process";
+import { dirname } from "node:path";
 import {
   LEVEL_ORDER,
   type LogCategory,
@@ -84,7 +86,7 @@ export async function initLogger(options?: {
   if (initialized) return;
 
   // Resolve log level
-  const envLevel = Deno.env.get("LOG_LEVEL")?.toLowerCase();
+  const envLevel = process.env.LOG_LEVEL?.toLowerCase();
   if (options?.level) {
     configuredLevel = options.level;
   } else if (envLevel && envLevel in LEVEL_ORDER) {
@@ -95,7 +97,7 @@ export async function initLogger(options?: {
   if (options?.filePath !== undefined) {
     auditSink.path = options.filePath || null;
   } else {
-    const envFile = Deno.env.get("LOG_FILE");
+    const envFile = process.env.LOG_FILE;
     if (envFile === "") {
       auditSink.path = null;
     } else if (envFile) {
@@ -107,22 +109,17 @@ export async function initLogger(options?: {
 
   if (auditSink.path) {
     try {
-      await Deno.mkdir(dirname(auditSink.path), {
+      await fs.mkdir(dirname(auditSink.path), {
         recursive: true,
         mode: 0o775,
       });
-      auditSink.file = await Deno.open(auditSink.path, {
-        write: true,
-        create: true,
-        append: true,
-        mode: 0o664,
-      });
+      auditSink.file = await fs.open(auditSink.path, "a", 0o664);
       const stat = await auditSink.file.stat();
       auditSink.currentSize = stat.size;
     } catch {
       // Cannot open audit log file — continue with console-only
+      await discardHandle(auditSink);
       auditSink.path = null;
-      auditSink.file = null;
     }
   }
 
@@ -130,7 +127,7 @@ export async function initLogger(options?: {
   if (options?.llmFilePath !== undefined) {
     llmSink.path = options.llmFilePath || null;
   } else {
-    const envLlmFile = Deno.env.get("LLM_LOG_FILE");
+    const envLlmFile = process.env.LLM_LOG_FILE;
     if (envLlmFile === "") {
       llmSink.path = null;
     } else if (envLlmFile) {
@@ -142,28 +139,32 @@ export async function initLogger(options?: {
 
   if (llmSink.path) {
     try {
-      await Deno.mkdir(dirname(llmSink.path), {
+      await fs.mkdir(dirname(llmSink.path), {
         recursive: true,
         mode: 0o775,
       });
-      llmSink.file = await Deno.open(llmSink.path, {
-        write: true,
-        create: true,
-        append: true,
-        mode: 0o664,
-      });
+      llmSink.file = await fs.open(llmSink.path, "a", 0o664);
       const stat = await llmSink.file.stat();
       llmSink.currentSize = stat.size;
     } catch {
       console.warn(
         `[logger] Failed to open LLM log file: ${llmSink.path} — LLM file logging disabled`,
       );
+      await discardHandle(llmSink);
       llmSink.path = null;
-      llmSink.file = null;
     }
   }
 
   initialized = true;
+}
+
+/** Close and detach a handle left over from a failed sink setup. */
+async function discardHandle(sink: FileSinkState): Promise<void> {
+  const handle = sink.file;
+  sink.file = null;
+  await handle?.close().catch((err: unknown) =>
+    console.error("[logger] failed to close log file", err)
+  );
 }
 
 /**

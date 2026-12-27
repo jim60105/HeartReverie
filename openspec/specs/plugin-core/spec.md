@@ -3,7 +3,9 @@
 ## Purpose
 
 Plugin manifest format, loader, registry, and lifecycle management for extending the story system with modular capabilities.
+
 ## Requirements
+
 ### Requirement: Plugin manifest format
 
 Each plugin SHALL have a `plugin.json` (or `plugin.yaml`) manifest file in its root directory containing a required `name` and `version` plus optional `description`, `type`, `prompts`, `frontend`, `frontendStyles`, `hooks`, `dependencies`, and `settingsSchema`, with omitted optional fields defaulting to empty values. The `hooks` array SHALL declare hook entries whose shape, validation rules, and parallel-dispatch constraints are specified by the scenarios below.
@@ -387,9 +389,9 @@ The server SHALL scan the built-in `plugins/` directory at startup, plus an exte
 #### Scenario: Loader implementation primitives
 
 - **WHEN** the loader's implementation is inspected
-- **THEN** file system operations SHALL use Deno native APIs (`Deno.readDir()`, `Deno.readTextFile()`)
-- **AND** path operations SHALL use `@std/path`
-- **AND** dynamic module loading SHALL use `import()`, which is compatible in both Node.js and Deno
+- **THEN** file system operations SHALL use `node:fs/promises` (`readdir()`, `readFile()`)
+- **AND** path operations SHALL use `node:path`
+- **AND** dynamic module loading SHALL use `import()`
 
 #### Scenario: Composable absorbs initPlugins and preserves structure
 
@@ -400,11 +402,11 @@ The server SHALL scan the built-in `plugins/` directory at startup, plus an exte
 
 #### Scenario: Built-in plugin discovery at startup
 - **WHEN** the server starts and the `plugins/` directory contains subdirectories with valid `plugin.json` manifests
-- **THEN** the server SHALL load each valid plugin using Deno file system APIs and register it in the plugin registry
+- **THEN** the server SHALL load each valid plugin using those file system APIs and register it in the plugin registry
 
 #### Scenario: External plugin path discovery
 - **WHEN** the `PLUGIN_DIR` environment variable is set to a directory path containing plugin subdirectories
-- **THEN** the server SHALL scan that directory using `Deno.readDir()` and load plugins from it in addition to built-in plugins
+- **THEN** the server SHALL scan that directory using `readdir()` and load plugins from it in addition to built-in plugins
 
 #### Scenario: Frontend plugin loading via composable
 - **WHEN** the Vue application initializes and calls `usePlugins()`
@@ -835,8 +837,6 @@ The plugin manifest schema SHALL accept an optional `frontendImports: readonly s
 - **GIVEN** a `plugin.json` with `frontendImports: ["good.js", "../escape.js", "bad.txt"]` and only `good.js` exists on disk
 - **WHEN** the loader parses the manifest
 - **THEN** the plugin SHALL load successfully, `validatedImports` SHALL equal `["good.js"]`, and two `log.warn` events SHALL be emitted (one per dropped entry)
-
-
 
 ### Requirement: Plugin manifest declares a human-readable displayName
 

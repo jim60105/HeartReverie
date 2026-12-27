@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import type { LogEntry, LogLevel } from "./logger-types.ts";
 
 const LEVEL_COLORS: Record<LogLevel, string> = {
@@ -26,12 +27,8 @@ const RESET = "\x1b[0m";
 const DIM = "\x1b[2m";
 
 export function shouldUseAnsiColors(stream: "stdout" | "stderr"): boolean {
-  if (Deno.noColor) return false;
-  try {
-    return stream === "stderr" ? Deno.stderr.isTerminal() : Deno.stdout.isTerminal();
-  } catch {
-    return false;
-  }
+  if (process.env.NO_COLOR) return false;
+  return process[stream].isTTY === true;
 }
 
 export function formatConsole(

@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { isAbsolute, join } from "@std/path";
+import fs from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
 import type { ValidationError } from "./schema-validator.ts";
 import type {
   ActionButtonDescriptor,
@@ -100,7 +101,7 @@ export class PluginManager {
    */
   async init(): Promise<void> {
     // Ensure _plugins config directory exists
-    await Deno.mkdir(join(this.#playgroundDir, "_plugins"), {
+    await fs.mkdir(join(this.#playgroundDir, "_plugins"), {
       recursive: true,
     });
 

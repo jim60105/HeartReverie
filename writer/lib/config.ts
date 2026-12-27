@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { join, resolve } from "@std/path";
+import process from "node:process";
+import { join, resolve } from "node:path";
 import type { LlmApiMode, LlmConfig, ReasoningEffort } from "../types.ts";
 import { LLM_API_MODES, REASONING_EFFORTS } from "../types.ts";
 import { createLogger } from "./logger.ts";
@@ -22,23 +23,23 @@ import type { Logger } from "./logger.ts";
 const log = createLogger("system");
 
 const ROOT_DIR: string = resolve(import.meta.dirname!, "../..");
-const PLAYGROUND_DIR: string = Deno.env.get("PLAYGROUND_DIR") || join(ROOT_DIR, "playground");
-const READER_DIR: string = Deno.env.get("READER_DIR") || join(ROOT_DIR, "reader-dist");
+const PLAYGROUND_DIR: string = process.env.PLAYGROUND_DIR || join(ROOT_DIR, "playground");
+const READER_DIR: string = process.env.READER_DIR || join(ROOT_DIR, "reader-dist");
 const PLUGINS_DIR: string = join(ROOT_DIR, "plugins");
-const PORT: number = parseInt(Deno.env.get("PORT") || "8080", 10);
+const PORT: number = parseInt(process.env.PORT || "8080", 10);
 /** OpenAI-SDK-style base URL used when `LLM_API_BASE_URL` is unset or empty. */
 const DEFAULT_LLM_API_BASE_URL = "https://openrouter.ai/api/v1";
-const LLM_API_BASE_URL: string = (Deno.env.get("LLM_API_BASE_URL") ?? "").trim() ||
+const LLM_API_BASE_URL: string = (process.env.LLM_API_BASE_URL ?? "").trim() ||
   DEFAULT_LLM_API_BASE_URL;
 const LLM_CONFIG_ERRORS: readonly string[] = collectLlmEndpointErrors(
-  Deno.env.get("LLM_API_URL"),
+  process.env.LLM_API_URL,
   LLM_API_BASE_URL,
 );
-const LLM_MODEL: string = Deno.env.get("LLM_MODEL") || "deepseek/deepseek-v4-pro";
+const LLM_MODEL: string = process.env.LLM_MODEL || "deepseek/deepseek-v4-pro";
 
 /** Parse a numeric env var with a fallback default. */
 function numEnv(key: string, fallback: number): number {
-  const raw = Deno.env.get(key);
+  const raw = process.env[key];
   if (raw === undefined) return fallback;
   const parsed = parseFloat(raw);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -55,7 +56,7 @@ function numEnv(key: string, fallback: number): number {
  * provider decide").
  */
 function posIntOrNullEnv(key: string): number | null {
-  const raw = Deno.env.get(key);
+  const raw = process.env[key];
   if (raw === undefined) return null;
   const trimmed = raw.trim();
   if (trimmed === "") return null;
@@ -92,7 +93,7 @@ const FALSE_TOKENS = new Set(["false", "0", "no", "off"]);
  * the variable and the unrecognized value.
  */
 function boolEnv(key: string, fallback: boolean): boolean {
-  const raw = Deno.env.get(key);
+  const raw = process.env[key];
   if (raw === undefined) return fallback;
   const normalized = raw.trim().toLowerCase();
   if (normalized === "") return fallback;
@@ -111,7 +112,7 @@ function boolEnv(key: string, fallback: boolean): boolean {
  * (case-sensitive). Invalid values fall back to `fallback` and emit a warn log.
  */
 function effortEnv(key: string, fallback: ReasoningEffort): ReasoningEffort {
-  const raw = Deno.env.get(key);
+  const raw = process.env[key];
   if (raw === undefined || raw === "") return fallback;
   if ((REASONING_EFFORTS as readonly string[]).includes(raw)) {
     return raw as ReasoningEffort;
@@ -131,7 +132,7 @@ function effortEnv(key: string, fallback: ReasoningEffort): ReasoningEffort {
  * variable and value.
  */
 function apiModeEnv(key: string, fallback: LlmApiMode): LlmApiMode {
-  const raw = Deno.env.get(key);
+  const raw = process.env[key];
   if (raw === undefined) return fallback;
   const trimmed = raw.trim();
   if (trimmed === "") return fallback;
@@ -228,13 +229,13 @@ const LLM_REASONING_EFFORT: ReasoningEffort = effortEnv("LLM_REASONING_EFFORT", 
 const LLM_REASONING_OMIT: boolean = boolEnv("LLM_REASONING_OMIT", false);
 const LLM_MAX_COMPLETION_TOKENS: number | null = posIntOrNullEnv("LLM_MAX_COMPLETION_TOKENS");
 const THEME_DIR: string = (() => {
-  const raw = Deno.env.get("THEME_DIR");
+  const raw = process.env.THEME_DIR;
   if (!raw) return "./themes/";
   return raw;
 })();
-const LOG_LEVEL: string = Deno.env.get("LOG_LEVEL") || "info";
-const LOG_FILE: string | undefined = Deno.env.get("LOG_FILE");
-const LLM_LOG_FILE: string | undefined = Deno.env.get("LLM_LOG_FILE");
+const LOG_LEVEL: string = process.env.LOG_LEVEL || "info";
+const LOG_FILE: string | undefined = process.env.LOG_FILE;
+const LLM_LOG_FILE: string | undefined = process.env.LLM_LOG_FILE;
 /**
  * Defaults for per-story LLM overrides, assembled from the flat `LLM_*` env
  * vars above. Per-story `_config.json` values are merged on top of this via
@@ -256,7 +257,7 @@ const llmDefaults: LlmConfig = {
 };
 
 const PROMPT_FILE: string = (() => {
-  const raw = Deno.env.get("PROMPT_FILE");
+  const raw = process.env.PROMPT_FILE;
   if (!raw) return join(PLAYGROUND_DIR, "_prompts", "system.md");
   // Resolve relative paths against ROOT_DIR
   return raw.startsWith("/") ? raw : resolve(ROOT_DIR, raw);

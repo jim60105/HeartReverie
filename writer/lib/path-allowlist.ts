@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { dirname, isAbsolute, resolve, SEPARATOR } from "@std/path";
+import fs from "node:fs/promises";
+import { dirname, isAbsolute, resolve, sep } from "node:path";
 import { isPathContained } from "./path-safety.ts";
 
 /**
@@ -92,7 +93,7 @@ export async function validatePathValue(
   // Resolve realpath of nearest existing ancestor.
   let realParent: string;
   try {
-    realParent = await Deno.realPath(abs);
+    realParent = await fs.realpath(abs);
   } catch {
     let cur = abs;
     let resolved: string | null = null;
@@ -100,7 +101,7 @@ export async function validatePathValue(
       const parent = dirname(cur);
       if (parent === cur) break;
       try {
-        resolved = await Deno.realPath(parent);
+        resolved = await fs.realpath(parent);
         break;
       } catch {
         cur = parent;
@@ -119,7 +120,7 @@ export async function validatePathValue(
   for (const root of absoluteRoots) {
     let absRoot: string;
     try {
-      absRoot = await Deno.realPath(root);
+      absRoot = await fs.realpath(root);
     } catch {
       // Root does not exist on disk: do a lexical containment check fallback.
       absRoot = root;
@@ -145,7 +146,7 @@ export function resolveDisplayRoots(
 ): string[] {
   return displays.map((d) => {
     let trimmed = d;
-    if (trimmed.endsWith("/") || trimmed.endsWith(SEPARATOR)) {
+    if (trimmed.endsWith("/") || trimmed.endsWith(sep)) {
       trimmed = trimmed.slice(0, -1);
     }
     return resolveDisplayRoot(projectRoot, trimmed);

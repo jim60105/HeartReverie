@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
+import process from "node:process";
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { join } from "@std/path";
@@ -24,6 +26,36 @@ import {
   initLogger,
 } from "../../../writer/lib/logger.ts";
 import type { LogEntry } from "../../../writer/lib/logger.ts";
+import { shouldUseAnsiColors } from "../../../writer/lib/logger-console.ts";
+
+/** Force `isTTY` on a standard stream; returns a function that restores it. */
+function forceTty(stream: "stdout" | "stderr", value: boolean): () => void {
+  const target = process[stream];
+  const original = Object.getOwnPropertyDescriptor(target, "isTTY");
+  Object.defineProperty(target, "isTTY", { value, configurable: true });
+  return () => {
+    if (original) Object.defineProperty(target, "isTTY", original);
+    else Reflect.deleteProperty(target, "isTTY");
+  };
+}
+
+Deno.test("shouldUseAnsiColors follows the requested stream and NO_COLOR", () => {
+  const noColor = process.env.NO_COLOR;
+  delete process.env.NO_COLOR;
+  const restoreOut = forceTty("stdout", true);
+  const restoreErr = forceTty("stderr", false);
+  try {
+    assertEquals(shouldUseAnsiColors("stdout"), true);
+    assertEquals(shouldUseAnsiColors("stderr"), false);
+    process.env.NO_COLOR = "1";
+    assertEquals(shouldUseAnsiColors("stdout"), false);
+  } finally {
+    restoreErr();
+    restoreOut();
+    if (noColor === undefined) delete process.env.NO_COLOR;
+    else process.env.NO_COLOR = noColor;
+  }
+});
 
 Deno.test("Logger", async (t) => {
   await t.step("level filtering", async (t) => {
@@ -145,7 +177,7 @@ Deno.test("Logger", async (t) => {
 
     await t.step("omits ANSI escapes when stdout is not a TTY", async () => {
       _resetLogger();
-      const ttyStub = stub(Deno.stdout, "isTerminal", () => false);
+      const restoreTty = forceTty("stdout", false);
       const logStub = stub(console, "log", () => {});
       try {
         await initLogger({ level: "info", filePath: null, llmFilePath: null });
@@ -157,14 +189,14 @@ Deno.test("Logger", async (t) => {
         assertEquals(output.includes("\x1b["), false);
       } finally {
         logStub.restore();
-        ttyStub.restore();
+        restoreTty();
         _resetLogger();
       }
     });
 
     await t.step("omits ANSI escapes for warn/error when stderr is not a TTY", async () => {
       _resetLogger();
-      const ttyStub = stub(Deno.stderr, "isTerminal", () => false);
+      const restoreTty = forceTty("stderr", false);
       const warnStub = stub(console, "warn", () => {});
       try {
         await initLogger({ level: "info", filePath: null, llmFilePath: null });
@@ -176,7 +208,7 @@ Deno.test("Logger", async (t) => {
         assertEquals(output.includes("\x1b["), false);
       } finally {
         warnStub.restore();
-        ttyStub.restore();
+        restoreTty();
         _resetLogger();
       }
     });
@@ -451,7 +483,7 @@ Deno.test("Logger", async (t) => {
 
   await t.step("initLogger continues when audit file open fails", async () => {
     _resetLogger();
-    const openStub = stub(Deno, "open", () => {
+    const openStub = stub(fs, "open", () => {
       throw new Error("open failed");
     });
     const logStub = stub(console, "log", () => {});
@@ -468,12 +500,12 @@ Deno.test("Logger", async (t) => {
 
   await t.step("initLogger disables LLM file logging when llm file open fails", async () => {
     _resetLogger();
-    const realOpen = Deno.open;
-    const openStub = stub(Deno, "open", (path: string | URL, options?: Deno.OpenOptions) => {
+    const realOpen = fs.open;
+    const openStub = stub(fs, "open", (path, flags, mode) => {
       if (String(path).endsWith("llm-unopenable.jsonl")) {
         throw new Error("open failed");
       }
-      return realOpen(path, options);
+      return realOpen(path, flags, mode);
     });
     const warnStub = stub(console, "warn", () => {});
     try {
@@ -488,6 +520,41 @@ Deno.test("Logger", async (t) => {
       openStub.restore();
       warnStub.restore();
       _resetLogger();
+    }
+  });
+
+  await t.step("initLogger closes the audit handle when a later setup step fails", async () => {
+    _resetLogger();
+    const tmpDir = await Deno.makeTempDir();
+    const realOpen = fs.open;
+    let closed = 0;
+    const openStub = stub(fs, "open", async (path, flags, mode) => {
+      const handle = await realOpen(path, flags, mode);
+      const realClose = handle.close.bind(handle);
+      stub(handle, "stat", () => {
+        throw new Error("stat failed");
+      });
+      handle.close = async () => {
+        closed++;
+        await realClose();
+      };
+      return handle;
+    });
+    const logStub = stub(console, "log", () => {});
+    try {
+      await initLogger({
+        level: "info",
+        filePath: join(tmpDir, "audit.jsonl"),
+        llmFilePath: null,
+      });
+      assertEquals(closed, 1);
+      createLogger("system").info("console still works");
+      assertEquals(logStub.calls.length, 1);
+    } finally {
+      openStub.restore();
+      logStub.restore();
+      _resetLogger();
+      await Deno.remove(tmpDir, { recursive: true });
     }
   });
 

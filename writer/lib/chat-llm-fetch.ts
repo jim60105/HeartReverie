@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import process from "node:process";
 import { errorMessage } from "./errors.ts";
 import type { ChatMessage, LlmConfig, PreLlmFetchPayload } from "../types.ts";
 import type { HookDispatcher } from "./hooks.ts";
@@ -227,7 +228,7 @@ export async function performLlmFetch(args: {
     args;
   let apiResponse: Response;
   try {
-    const apiKey = Deno.env.get("LLM_API_KEY");
+    const apiKey = process.env.LLM_API_KEY;
     const headers: Record<string, string> = {
       ...LLM_APP_ATTRIBUTION_HEADERS,
       "Content-Type": "application/json",

@@ -15,7 +15,7 @@
 
 import { dirname } from "@std/path";
 import { validateParams } from "../lib/middleware.ts";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { validateTemplate } from "../lib/template.ts";
 import { createLogger } from "../lib/logger.ts";
 import type { Hono } from "@hono/hono";
@@ -143,7 +143,7 @@ export function registerPromptRoutes(
               templateOverride = tpl.content;
             }
           } catch (err: unknown) {
-            if (!(err instanceof Deno.errors.NotFound)) {
+            if (!isNotFound(err)) {
               log.error(`[prompt] Template read failed: ${errorMessage(err)}`);
               return c.json(
                 problemJson("Internal Server Error", 500, "Failed to read prompt template"),

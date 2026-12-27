@@ -10,7 +10,7 @@ When the container runs with an arbitrary UID (as OpenShift does), the effective
 
 ### Requirement: Runtime directory creation permissions
 
-Every `Deno.mkdir()` call in the backend that creates directories at runtime MUST include the options `{ recursive: true, mode: 0o775 }` so that created directories are owner-rwx, group-rwx, and other-rx. This ensures directories are group-writable for OpenShift arbitrary UID compatibility.
+Every `mkdir()` call in the backend that creates directories at runtime MUST include the options `{ recursive: true, mode: 0o775 }` so that created directories are owner-rwx, group-rwx, and other-rx. This ensures directories are group-writable for OpenShift arbitrary UID compatibility.
 
 Affected files:
 - `writer/lib/chat-shared.ts`
@@ -19,46 +19,20 @@ Affected files:
 - `writer/routes/prompt.ts`
 
 #### Scenario: mkdir in chat-shared uses mode 0o775
-- **WHEN** `writer/lib/chat-shared.ts` calls `Deno.mkdir()` to create a chapter directory
+- **WHEN** `writer/lib/chat-shared.ts` calls `mkdir()` to create a chapter directory
 - **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
 
 #### Scenario: mkdir in chapters route uses mode 0o775
-- **WHEN** `writer/routes/chapters.ts` calls `Deno.mkdir()` to ensure a chapter directory exists
+- **WHEN** `writer/routes/chapters.ts` calls `mkdir()` to ensure a chapter directory exists
 - **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
 
 #### Scenario: mkdir in lore route uses mode 0o775
-- **WHEN** `writer/routes/lore.ts` calls `Deno.mkdir()` to create a lore directory
+- **WHEN** `writer/routes/lore.ts` calls `mkdir()` to create a lore directory
 - **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
 
 #### Scenario: mkdir in prompt route uses mode 0o775
-- **WHEN** `writer/routes/prompt.ts` calls `Deno.mkdir()` to create a prompt directory
+- **WHEN** `writer/routes/prompt.ts` calls `mkdir()` to create a prompt directory
 - **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
-
-### Requirement: Runtime file creation permissions
-
-Every `Deno.writeTextFile()` and `Deno.open()` call with `{ create: true }` in the backend MUST include `{ mode: 0o664 }` in its options so that created files are owner-rw, group-rw, and other-r. This ensures files are group-readable and group-writable for OpenShift arbitrary UID compatibility.
-
-Affected files:
-- `writer/lib/chat-shared.ts`
-- `writer/routes/chapters.ts`
-- `writer/routes/lore.ts`
-- `writer/routes/prompt.ts`
-
-#### Scenario: Deno.open in chat-shared uses mode 0o664
-- **WHEN** `writer/lib/chat-shared.ts` calls `Deno.open()` with `{ create: true }` to create a chapter file
-- **THEN** the call MUST include `mode: 0o664` in its options
-
-#### Scenario: writeTextFile in chapters route uses mode 0o664
-- **WHEN** `writer/routes/chapters.ts` calls `Deno.writeTextFile()` to save chapter content
-- **THEN** the call MUST include `{ mode: 0o664 }` in its options
-
-#### Scenario: writeTextFile in lore route uses mode 0o664
-- **WHEN** `writer/routes/lore.ts` calls `Deno.writeTextFile()` to save a lore passage
-- **THEN** the call MUST include `{ mode: 0o664 }` in its options
-
-#### Scenario: writeTextFile in prompt route uses mode 0o664
-- **WHEN** `writer/routes/prompt.ts` calls `Deno.writeTextFile()` to save a prompt template
-- **THEN** the call MUST include `{ mode: 0o664 }` in its options
 
 ### Requirement: Process umask is set at startup
 
@@ -92,3 +66,37 @@ The container `CMD` and `scripts/serve.sh` MUST set `umask 0002` at process star
 
 - **WHEN** the repository root is examined
 - **THEN** there SHALL be no file at `entrypoint.sh` (`ls entrypoint.sh` returns "No such file or directory")
+
+### Requirement: Created files are group-writable
+
+Every backend call that creates a chapter, lore passage or prompt file MUST request mode `0o664`, so that created files are owner-rw, group-rw, and other-r. This ensures files are group-readable and group-writable for OpenShift arbitrary UID compatibility.
+
+Affected files:
+- `writer/lib/chat-chapter-io.ts`
+- `writer/routes/chapters.ts`
+- `writer/routes/lore.ts`
+- `writer/routes/prompt.ts`
+
+#### Scenario: Streamed chapter file requests mode 0o664
+- **WHEN** `writer/lib/chat-chapter-io.ts` opens a new chapter file for streaming
+- **THEN** the call MUST request mode `0o664`
+
+#### Scenario: File write in chapters route uses mode 0o664
+- **WHEN** `writer/routes/chapters.ts` creates a chapter file
+- **THEN** the call MUST request mode `0o664`
+
+#### Scenario: File write in lore route uses mode 0o664
+- **WHEN** `writer/routes/lore.ts` saves a lore passage
+- **THEN** the call MUST request mode `0o664`
+
+#### Scenario: File write in prompt route uses mode 0o664
+- **WHEN** `writer/routes/prompt.ts` saves a prompt template
+- **THEN** the call MUST request mode `0o664`
+
+### Requirement: Staged library writes ignore the umask
+
+Library writes that stage a temporary file and rename it over the target SHALL give the result mode `0o664` regardless of the process umask.
+
+#### Scenario: Staged write is independent of the umask
+- **WHEN** a chapter is edited or a template is saved through a staged write while the process umask is `0022`
+- **THEN** the resulting file has mode `0664`

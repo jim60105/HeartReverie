@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import {
@@ -216,7 +217,7 @@ Deno.test({
     await t.step("copyUsage swallows destination write errors", async () => {
       const src = await Deno.makeTempDir({ prefix: "usage-copy-error-src-" });
       const dst = await Deno.makeTempDir({ prefix: "usage-copy-error-dst-" });
-      const writeStub = stub(Deno, "writeTextFile", () => {
+      const writeStub = stub(fs, "writeFile", () => {
         throw new Error("write denied");
       });
       try {

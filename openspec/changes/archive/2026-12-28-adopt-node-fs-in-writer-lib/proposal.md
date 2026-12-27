@@ -26,7 +26,7 @@ The backend is moving from Deno to Bun. `writer/lib/` calls `Deno.*` directly, a
 
 ## Impact
 
-`writer/lib/*.ts` and the tests that stub `Deno` members for it. No dependency is added.
+`writer/lib/*.ts`, three `catch` conditions in `writer/routes/` that classify errors thrown by the library, and the tests that stub `Deno` members for it. No dependency is added.
 
 ## Batch:
 

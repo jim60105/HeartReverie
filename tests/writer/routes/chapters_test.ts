@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals } from "@std/assert";
+import { stub } from "@std/testing/mock";
 import { join } from "@std/path";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
@@ -324,6 +326,23 @@ Deno.test({
       await t.step("DELETE last chapter returns 404 for nonexistent story", async () => {
         const res = await makeRequest(app, "DELETE", "/api/stories/no/such/chapters/last");
         assertEquals(res.status, 404);
+      });
+
+      await t.step("DELETE last chapter returns 404 when it vanishes before removal", async () => {
+        const dir = join(tmpDir, "vanish", "story");
+        await Deno.mkdir(dir, { recursive: true });
+        await Deno.writeTextFile(join(dir, "001.md"), "short-lived");
+        const realRm = fs.rm;
+        const rmStub = stub(fs, "rm", async (path, options) => {
+          if (String(path).endsWith("001.md")) await Deno.remove(String(path));
+          return await realRm(path, options);
+        });
+        try {
+          const res = await makeRequest(app, "DELETE", "/api/stories/vanish/story/chapters/last");
+          assertEquals(res.status, 404);
+        } finally {
+          rmStub.restore();
+        }
       });
 
       await t.step("DELETE when only one chapter succeeds", async () => {

@@ -15,7 +15,7 @@
 
 import { join } from "@std/path";
 import { validateParams } from "../lib/middleware.ts";
-import { errorMessage, problemJson } from "../lib/errors.ts";
+import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import { atomicWriteChapter, listChapterFiles, readStateDiff } from "../lib/story.ts";
 import { deleteLastChapter } from "../lib/story-chapter-io.ts";
@@ -145,7 +145,7 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
         }
         return c.json({ deleted: result.deleted });
       } catch (err: unknown) {
-        if (err instanceof Deno.errors.NotFound) {
+        if (isNotFound(err)) {
           return c.json(problemJson("Not Found", 404, "Story not found"), 404);
         }
         const message = errorMessage(err);

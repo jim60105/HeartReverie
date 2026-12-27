@@ -18,7 +18,8 @@
  * manifest. Split out of `plugin-validators.ts` for SRP.
  */
 
-import { isAbsolute, resolve, SEPARATOR } from "@std/path";
+import fs from "node:fs/promises";
+import { isAbsolute, resolve, sep } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { isPathContained } from "./path-safety.ts";
 import { createLogger } from "./logger.ts";
@@ -80,8 +81,8 @@ async function verifyStyleFileOnDisk(
   entry: string,
 ): Promise<boolean> {
   try {
-    const stat = await Deno.stat(resolvedPath);
-    if (!stat.isFile) {
+    const stat = await fs.stat(resolvedPath);
+    if (!stat.isFile()) {
       log.warn("Plugin frontendStyles entry is not a file — skipping", {
         plugin: manifestName,
         entry,
@@ -89,10 +90,10 @@ async function verifyStyleFileOnDisk(
       return false;
     }
     // Symlink-safe: verify real path is still within plugin directory.
-    const realFile = await Deno.realPath(resolvedPath);
-    const realPluginDir = await Deno.realPath(pluginDir);
+    const realFile = await fs.realpath(resolvedPath);
+    const realPluginDir = await fs.realpath(pluginDir);
     if (
-      !realFile.startsWith(realPluginDir + SEPARATOR) &&
+      !realFile.startsWith(realPluginDir + sep) &&
       realFile !== realPluginDir
     ) {
       log.warn(

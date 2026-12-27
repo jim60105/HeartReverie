@@ -43,8 +43,10 @@
  *   declare-vs-register verification.
  */
 
-import { join, resolve } from "@std/path";
-import { errorMessage } from "./errors.ts";
+import fs from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { join, resolve } from "node:path";
+import { errorMessage, isNotFound } from "./errors.ts";
 import { isPathContained } from "./path-safety.ts";
 import { createLogger } from "./logger.ts";
 import { HookDispatcher } from "./hooks.ts";
@@ -146,14 +148,14 @@ export class PluginLoader {
    * present and passes audit) `#settingsAudit`.
    */
   async scanDir(dir: string, source: string): Promise<void> {
-    let entries: Deno.DirEntry[];
+    let entries: Dirent[];
     try {
       entries = [];
-      for await (const entry of Deno.readDir(dir)) {
+      for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
         entries.push(entry);
       }
     } catch (err: unknown) {
-      if (err instanceof Deno.errors.NotFound) {
+      if (isNotFound(err)) {
         // Directory doesn't exist yet — that's fine
         return;
       }
@@ -165,7 +167,7 @@ export class PluginLoader {
     }
 
     for (const entry of entries) {
-      if (!entry.isDirectory || entry.name.startsWith(".")) continue;
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
 
       if (!isValidPluginName(entry.name)) {
         log.warn("Skipping plugin with invalid name", {

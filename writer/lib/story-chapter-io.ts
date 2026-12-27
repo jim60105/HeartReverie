@@ -34,10 +34,11 @@
  *   "what chapter number gets written next" rule.
  */
 
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { join } from "node:path";
 import { parse as parseYaml } from "@std/yaml";
 import { createLogger, type Logger } from "./logger.ts";
-import { errorMessage } from "./errors.ts";
+import { errorMessage, isNotFound } from "./errors.ts";
 import { pruneUsage } from "./usage.ts";
 import type { ChapterEntry, StateDiffPayload } from "../types.ts";
 
@@ -111,11 +112,11 @@ export function parseChapterForContinue(
 export async function listChapterFiles(dir: string): Promise<string[]> {
   const entries: string[] = [];
   try {
-    for await (const entry of Deno.readDir(dir)) {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
       entries.push(entry.name);
     }
   } catch (err: unknown) {
-    if (err instanceof Deno.errors.NotFound) return [];
+    if (isNotFound(err)) return [];
     throw err;
   }
   return entries
@@ -137,7 +138,7 @@ export async function listChapterFiles(dir: string): Promise<string[]> {
  *    three digits) and parses it as YAML.
  *  - Returns the parsed {@link StateDiffPayload} only when it carries an
  *    `entries` array; otherwise returns `undefined`.
- *  - An absent sidecar (`Deno.errors.NotFound`) is the expected silent case
+ *  - An absent sidecar (`ENOENT`) is the expected silent case
  *    and is never logged.
  *  - Any other failure (malformed YAML, permission denied, …) returns
  *    `undefined` and is logged once at warn level through the optional
@@ -157,8 +158,9 @@ export async function readStateDiff(
 ): Promise<StateDiffPayload | undefined> {
   const padded = String(chapterNum).padStart(3, "0");
   try {
-    const diffYaml = await Deno.readTextFile(
+    const diffYaml = await fs.readFile(
       join(dirPath, `${padded}-state-diff.yaml`),
+      "utf8",
     );
     const parsed = parseYaml(diffYaml) as StateDiffPayload;
     if (parsed?.entries && Array.isArray(parsed.entries)) {
@@ -169,7 +171,7 @@ export async function readStateDiff(
     // Absent diff sidecar is the expected silent case; surface any other
     // failure (malformed YAML, permission denied) so a corrupt state-diff is
     // not indistinguishable from "no diff".
-    if (!(err instanceof Deno.errors.NotFound)) {
+    if (!isNotFound(err)) {
       logger?.warn("Failed to read state-diff", {
         op: "read-state-diff",
         chapter: chapterNum,
@@ -222,15 +224,15 @@ export async function deleteLastChapter(dirPath: string): Promise<DeleteLastChap
   const lastFile = chapterFiles[chapterFiles.length - 1]!;
   const lastNum = parseInt(lastFile, 10);
   const deletePath = join(dirPath, lastFile);
-  await Deno.remove(deletePath);
+  await fs.rm(deletePath);
   log.info("Chapter deleted", { op: "delete", path: deletePath, chapter: lastNum });
 
   // Best-effort cleanup of state/diff artifacts for the deleted chapter.
   const paddedNum = String(lastNum).padStart(3, "0");
   await Promise.allSettled([
-    Deno.remove(join(dirPath, `${paddedNum}-state.yaml`)),
-    Deno.remove(join(dirPath, `${paddedNum}-state-diff.yaml`)),
-    Deno.remove(join(dirPath, "current-status.yaml")),
+    fs.rm(join(dirPath, `${paddedNum}-state.yaml`)),
+    fs.rm(join(dirPath, `${paddedNum}-state-diff.yaml`)),
+    fs.rm(join(dirPath, "current-status.yaml")),
   ]);
 
   // Keep usage records aligned with the remaining chapters.
@@ -260,13 +262,14 @@ export async function atomicWriteChapter(
   const finalPath = join(dirPath, chapterFile);
   let renamed = false;
   try {
-    await Deno.writeTextFile(tmpPath, content, { mode: 0o664 });
-    await Deno.rename(tmpPath, finalPath);
+    await fs.writeFile(tmpPath, content, { mode: 0o664 });
+    await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+    await fs.rename(tmpPath, finalPath);
     renamed = true;
   } finally {
     if (!renamed) {
       try {
-        await Deno.remove(tmpPath);
+        await fs.rm(tmpPath);
       } catch {
         // temp file may not exist; ignore
       }
@@ -287,7 +290,7 @@ export async function copyChapterFile(
   dstDir: string,
   chapterFile: string,
 ): Promise<void> {
-  const content = await Deno.readTextFile(join(srcDir, chapterFile));
+  const content = await fs.readFile(join(srcDir, chapterFile), "utf8");
   await atomicWriteChapter(dstDir, chapterFile, content);
 }
 

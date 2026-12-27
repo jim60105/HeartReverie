@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import {
@@ -21,6 +22,7 @@ import {
   executeContinue,
   streamLlmAndPersist,
 } from "../../../writer/lib/chat-shared.ts";
+import { stub } from "@std/testing/mock";
 import { ContinuePromptError } from "../../../writer/lib/story.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
@@ -286,7 +288,7 @@ Deno.test({
 
       // ───────────────────────────────────────────────────────────
       await t.step(
-        "Deno.errors.NotFound on chapter file → ChatError(no-chapter, 400)",
+        "missing chapter file → ChatError(no-chapter, 400)",
         async () => {
           const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_notfound_" });
           try {
@@ -327,6 +329,91 @@ Deno.test({
           }
         },
       );
+
+      // ───────────────────────────────────────────────────────────
+      await t.step(
+        "chapter deleted between snapshot and open → no-chapter, not recreated",
+        async () => {
+          const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_vanish_" });
+          const storyDir = await setupStory(tmpDir, "s1", "n1", "anything");
+          const chapter = join(storyDir, "001.md");
+          const restore = mockFetchFromChunks(["data: [DONE]\n\n"]);
+          const realOpen = fs.open;
+          const openStub = stub(fs, "open", async (path, flags, mode) => {
+            if (path === chapter) await Deno.remove(chapter);
+            return await realOpen(path, flags, mode);
+          });
+          try {
+            const err = await assertRejects(
+              () =>
+                streamLlmAndPersist({
+                  messages: [{ role: "user", content: "q" }],
+                  llmConfig: buildConfig(tmpDir).llmDefaults,
+                  series: "s1",
+                  name: "n1",
+                  storyDir,
+                  rootDir: "/nonexistent-root",
+                  writeMode: {
+                    kind: "continue-last-chapter",
+                    targetChapterNumber: 1,
+                    existingContent: "anything",
+                  },
+                  hookDispatcher: new HookDispatcher(),
+                  config: buildConfig(tmpDir),
+                }),
+              ChatError,
+            );
+            assertEquals([err.code, err.httpStatus], ["no-chapter", 400]);
+            assertEquals([...Deno.readDirSync(storyDir)], []);
+          } finally {
+            openStub.restore();
+            restore();
+            await Deno.remove(tmpDir, { recursive: true });
+          }
+        },
+      );
+
+      // ───────────────────────────────────────────────────────────
+      await t.step("a failing chapter close does not replace the stream result", async () => {
+        const tmpDir = await Deno.makeTempDir({ prefix: "hr_test_continue_close_" });
+        const storyDir = await setupStory(tmpDir, "s1", "n1", "before ");
+        const restore = mockFetchFromChunks([
+          'data: {"choices":[{"delta":{"content":"after"}}]}\n\n',
+          "data: [DONE]\n\n",
+        ]);
+        const realOpen = fs.open;
+        const openStub = stub(fs, "open", async (path, flags, mode) => {
+          const handle = await realOpen(path, flags, mode);
+          const realClose = handle.close.bind(handle);
+          handle.close = async () => {
+            await realClose();
+            throw new Error("close failed");
+          };
+          return handle;
+        });
+        try {
+          const result = await streamLlmAndPersist({
+            messages: [{ role: "user", content: "q" }],
+            llmConfig: buildConfig(tmpDir).llmDefaults,
+            series: "s1",
+            name: "n1",
+            storyDir,
+            rootDir: "/nonexistent-root",
+            writeMode: {
+              kind: "continue-last-chapter",
+              targetChapterNumber: 1,
+              existingContent: "before ",
+            },
+            hookDispatcher: new HookDispatcher(),
+            config: buildConfig(tmpDir),
+          });
+          assertEquals(result.chapterContentAfter, "before after");
+        } finally {
+          openStub.restore();
+          restore();
+          await Deno.remove(tmpDir, { recursive: true });
+        }
+      });
 
       // ───────────────────────────────────────────────────────────
       await t.step(

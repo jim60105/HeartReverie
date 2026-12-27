@@ -13,8 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { errorMessage } from "./errors.ts";
-import { join } from "@std/path";
+import fs from "node:fs/promises";
+import { errorMessage, isNotFound } from "./errors.ts";
+import { join } from "node:path";
 import { createLogger } from "./logger.ts";
 import type { TokenUsageRecord, UsageTotals } from "../types.ts";
 
@@ -96,9 +97,9 @@ export async function readUsage(storyDir: string): Promise<TokenUsageRecord[]> {
   const filePath = join(storyDir, USAGE_FILENAME);
   let raw: string;
   try {
-    raw = await Deno.readTextFile(filePath);
+    raw = await fs.readFile(filePath, "utf8");
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) return [];
+    if (isNotFound(err)) return [];
     const msg = errorMessage(err);
     log.warn("Failed to read _usage.json", { op: "read", path: filePath, error: msg });
     return [];
@@ -133,9 +134,9 @@ async function readForAppend(storyDir: string): Promise<TokenUsageRecord[]> {
   const filePath = join(storyDir, USAGE_FILENAME);
   let raw: string;
   try {
-    raw = await Deno.readTextFile(filePath);
+    raw = await fs.readFile(filePath, "utf8");
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) return [];
+    if (isNotFound(err)) return [];
     throw err;
   }
   const trimmed = raw.trim();
@@ -148,7 +149,7 @@ async function readForAppend(storyDir: string): Promise<TokenUsageRecord[]> {
     const msg = errorMessage(err);
     const backupPath = join(storyDir, USAGE_BACKUP_FILENAME);
     try {
-      await Deno.rename(filePath, backupPath);
+      await fs.rename(filePath, backupPath);
       log.warn("Backed up malformed _usage.json", { op: "backup", path: backupPath, error: msg });
     } catch (backupErr) {
       const bmsg = errorMessage(backupErr);
@@ -228,8 +229,9 @@ export async function appendUsage(storyDir: string, record: TokenUsageRecord): P
       const filePath = join(storyDir, USAGE_FILENAME);
       const body = `${JSON.stringify(records, null, 2)}\n`;
       const tmpPath = join(storyDir, `.${USAGE_FILENAME}.${crypto.randomUUID()}.tmp`);
-      await Deno.writeTextFile(tmpPath, body, { mode: 0o664 });
-      await Deno.rename(tmpPath, filePath);
+      await fs.writeFile(tmpPath, body, { mode: 0o664 });
+      await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+      await fs.rename(tmpPath, filePath);
     } catch (err) {
       const msg = errorMessage(err);
       log.warn("Failed to append usage record", { op: "write", storyDir, error: msg });
@@ -251,8 +253,9 @@ export async function pruneUsage(storyDir: string, keepThroughChapter: number): 
       const filePath = join(storyDir, USAGE_FILENAME);
       const body = `${JSON.stringify(kept, null, 2)}\n`;
       const tmpPath = join(storyDir, `.${USAGE_FILENAME}.${crypto.randomUUID()}.tmp`);
-      await Deno.writeTextFile(tmpPath, body, { mode: 0o664 });
-      await Deno.rename(tmpPath, filePath);
+      await fs.writeFile(tmpPath, body, { mode: 0o664 });
+      await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+      await fs.rename(tmpPath, filePath);
     } catch (err) {
       const msg = errorMessage(err);
       log.warn("Failed to prune usage records", { op: "write", storyDir, error: msg });
@@ -277,8 +280,9 @@ export async function copyUsage(
     const body = `${JSON.stringify(kept, null, 2)}\n`;
     await withStoryLock(destDir, async () => {
       const tmpPath = join(destDir, `.${USAGE_FILENAME}.${crypto.randomUUID()}.tmp`);
-      await Deno.writeTextFile(tmpPath, body, { mode: 0o664 });
-      await Deno.rename(tmpPath, filePath);
+      await fs.writeFile(tmpPath, body, { mode: 0o664 });
+      await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+      await fs.rename(tmpPath, filePath);
     });
   } catch (err) {
     const msg = errorMessage(err);
