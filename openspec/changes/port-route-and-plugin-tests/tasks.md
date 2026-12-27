@@ -10,5 +10,5 @@ Follow `design.md`. Run commands from the core repository root. Save the last su
 
 ## 2. Integration
 
-- [ ] 2.1 `git grep -nE '\bDeno\.' -- tests scripts/__tests__ ':!tests/_support'` lists only SSTI payload strings.
+- [ ] 2.1 `git grep -nE '\bDeno\.' -- tests scripts/__tests__ ':!tests/_support'` lists only SSTI payload strings, and `git grep -nE '@std/(path|fs)' -- tests scripts/__tests__` prints nothing.
 - [ ] 2.2 Run `deno task fmt:check && deno task lint && deno task test:coverage`. The backend run reports at least the saved N and M, and the gate passes at 85.

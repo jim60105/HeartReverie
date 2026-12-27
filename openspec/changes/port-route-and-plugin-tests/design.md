@@ -78,6 +78,7 @@ Apply the same rules as the library tests. `Deno.test` becomes `test`, `Deno.Tes
 | `Deno.FsFile`, `Deno.FileInfo`, `Deno.DirEntry` | `FileHandle` from `node:fs/promises`; `Stats`, `Dirent` from `node:fs` |
 | `err instanceof Deno.errors.NotFound` | `isNotFound(err)` |
 | `err instanceof Deno.errors.AlreadyExists` | `isAlreadyExists(err)` |
+| `Deno.env.set("K", v)` / `Deno.env.delete("K")` / `Deno.build.os` | `process.env.K = v` / `delete process.env.K` / `process.platform` (`"windows"` becomes `"win32"`) |
 | `Deno.env.get("K")` / `Deno.cwd()` / `Deno.exit(n)` / `Deno.args` | `process.env.K` / `process.cwd()` / `process.exit(n)` / `process.argv.slice(2)` |
 | `@std/path` `SEPARATOR`, `fromFileUrl` | `sep` from `node:path`, `fileURLToPath` from `node:url`; other helpers keep their names in `node:path` |
 
