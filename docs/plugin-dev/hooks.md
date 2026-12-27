@@ -23,7 +23,7 @@ HookDispatcher 提供以下生命週期階段，plugin 可在任意階段註冊�
 
 ### `post-response` Payload（deep-frozen）
 
-`post-response` 是 `executeChat()` 四個成功分支共用的終點，dispatch 之前 payload 已經透過遞迴 `Object.freeze` **深度凍結**（型別見 `writer/types.ts` 的 `PostResponsePayload`）。任何嘗試覆寫頂層欄位或巢狀屬性（包含 `usage`）在 Deno ESM strict mode 下會拋出 `TypeError`。
+`post-response` 是 `executeChat()` 四個成功分支共用的終點，dispatch 之前 payload 已經透過遞迴 `Object.freeze` **深度凍結**（型別見 `writer/types.ts` 的 `PostResponsePayload`）。任何嘗試覆寫頂層欄位或巢狀屬性（包含 `usage`）在 ESM strict mode 下會拋出 `TypeError`。
 
 | 欄位 | 型別 | 說明 |
 |------|------|------|

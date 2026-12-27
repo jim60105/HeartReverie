@@ -23,7 +23,7 @@
 
 ## 後端模組初始化
 
-具有 `backendModule` 的 plugin 會在探索完成後進行模組初始化。系統以 `import()` 動態載入模組（在 Deno 中使用 `file://` URL），並呼叫其匯出的 `register(context)` 函式。context 物件包含 `hooks`（HookDispatcher 實例）、`logger`（已綁定 plugin 名稱的 Logger 實例）和 `getSettings()`（讀取該 plugin 已合併預設值的設定），讓 plugin 向 HookDispatcher 註冊 hook 處理函式、讀取執行期設定並記錄結構化日誌。系統亦支援 `mod.default` 作為 `register` 匯出的備援（即 `const registerFn = mod.register || mod.default;`）。
+具有 `backendModule` 的 plugin 會在探索完成後進行模組初始化。系統以 `import()` 動態載入模組（使用 `file://` URL），並呼叫其匯出的 `register(context)` 函式。context 物件包含 `hooks`（HookDispatcher 實例）、`logger`（已綁定 plugin 名稱的 Logger 實例）和 `getSettings()`（讀取該 plugin 已合併預設值的設定），讓 plugin 向 HookDispatcher 註冊 hook 處理函式、讀取執行期設定並記錄結構化日誌。系統亦支援 `mod.default` 作為 `register` 匯出的備援（即 `const registerFn = mod.register || mod.default;`）。
 
 模組路徑必須通過路徑包含檢查——解析後的絕對路徑必須位於 plugin 目錄內部，否則跳過載入。
 
@@ -74,3 +74,154 @@ export async function getDynamicVariables({
 - 動態變數的優先順序低於核心變數與典籍變數（spread 在最前方）
 
 若 plugin 透過 `getDynamicVariables()` 提供變數，建議同時在 `plugin.json` 的 `parameters` 陣列中宣告該變數，使 API 端點 `GET /api/plugins/parameters` 能正確列出。
+
+## 後端外掛遷移至 Bun
+
+引擎的後端已從 Deno 改為在 Bun 1.4.4 上執行。Manifest 格式與 hook 的介面沒有變動，但具有 `backendModule` 的外掛需要依本節檢查，才能繼續使用。
+
+### 以 `node:` 模組取代 `Deno`
+
+`Deno` 全域物件已不存在。檔案操作請改用 `node:fs/promises`，路徑請改用 `node:path`，環境變數請改用 `process.env`。下表的 `fs` 代表 `node:fs/promises`：
+
+| 原本的寫法 | 改用 |
+|------------|------|
+| `Deno.readTextFile(path)` | `fs.readFile(path, "utf8")` |
+| `Deno.readTextFileSync(path)` | `node:fs` 的 `readFileSync(path, "utf8")` |
+| `Deno.readFile(path)` | `fs.readFile(path)` |
+| `Deno.writeTextFile(path, text)`、`Deno.writeFile(path, bytes)` | `fs.writeFile(path, data)`，並把 `{ append: true }` 改為 `{ flag: "a" }` |
+| `Deno.open(path, { read: true })` | `fs.open(path, "r")` |
+| `Deno.mkdir(path, options)` | `fs.mkdir(path, options)` |
+| `Deno.readDir(path)` | `await fs.readdir(path, { withFileTypes: true })` |
+| `Deno.stat(path)` | `fs.stat(path)` |
+| `Deno.realPath(path)` | `fs.realpath(path)` |
+| `Deno.rename(from, to)` | `fs.rename(from, to)` |
+| `Deno.remove(path, options)` | `fs.rm(path, options)`，刪除空目錄時用 `fs.rmdir(path)` |
+| `err instanceof Deno.errors.NotFound` | `err.code === "ENOENT"` |
+| `Deno.env.get(name)` | `process.env[name]` |
+| `Deno.cwd()` | `process.cwd()` |
+| `Deno.resolveDns(host, "A")` | `node:dns/promises` 的 `resolve4(host)` |
+
+`readdir()` 與 `stat()` 回傳的 `isFile`、`isDirectory` 在 `node:fs` 是方法，必須寫成 `entry.isFile()`。若沿用屬性寫法 `entry.isFile`，得到的是函式本身，條件判斷永遠成立，而且不會出現任何錯誤訊息。`isSymlink` 則改名為 `isSymbolicLink()`。
+
+### 檢查外掛是否相容
+
+伺服器正常啟動並不能證明外掛相容。外掛若在載入模組或執行 `register()` 時使用 `Deno`，會被略過，log 會出現 `Failed to load backend module`，其他外掛仍會載入。以下兩種情況在啟動時不會出現錯誤：
+
+- `Deno.*` 寫在 hook、路由或 `getDynamicVariables()` 裡，要等到該段程式碼執行時才會失敗。
+- `Deno.*` 寫在 `try` 區塊裡，而 `catch` 會改用預設值，因此外掛會一直使用預設值。
+
+請先在外掛目錄搜尋可能需要修改的位置，已改為方法呼叫的 `isFile()` 也會列出，確認後即可略過：
+
+```bash
+grep -rnE --exclude-dir=node_modules '\b(Deno|isFile|isDirectory|isSymlink)\b' .
+```
+
+全部改完後，再逐一觸發外掛的每個 hook 與路由，並檢查 log。
+
+### 安裝外掛使用的套件
+
+引擎不會替外掛下載套件，也不保證提供任何套件。外掛 import 的每個套件，都要列在外掛自己的 `package.json`，並以 `bun install` 安裝。各種 import 寫法的解析方式如下：
+
+| 寫法 | 解析方式 |
+|------|----------|
+| `jsr:@std/yaml@^1`、`npm:sharp` | 先從外掛所在位置尋找已安裝的套件，找不到時再找引擎自己的套件。寫法中的版本會被忽略 |
+| `@std/yaml`、`sharp`（不含前綴） | 只從外掛所在位置尋找已安裝的套件 |
+| `https://…` | 無法載入 |
+
+「從外掛所在位置尋找」是指從外掛檔案的目錄開始，逐層往上尋找 `node_modules/`。多個外掛放在同一個儲存庫時，可以共用上層目錄的一份 `package.json`。
+
+沒有安裝套件的外掛，有時會剛好使用到引擎自己的套件。例如引擎含有 `@std/yaml`，所以 `jsr:@std/yaml` 可以載入；引擎沒有 `@std/path`，所以 `jsr:@std/path` 會失敗。不含前綴的 `@std/yaml` 則會因外掛位置而有不同結果，放在容器的 `/app/external-plugins/` 時可以載入，因為上層的 `/app/node_modules/` 是引擎的套件，放在引擎目錄以外則會失敗。引擎的套件可能隨版本增減，請讓外掛安裝自己的套件。
+
+JSR 的套件（例如 `@std/yaml`）要透過 npm 相容的 registry 安裝，因此執行 `bun install` 的目錄還需要一份 `.npmrc`，內容見下方範例。含有原生程式的套件（例如 `sharp`）會依作業系統與處理器架構安裝不同的檔案，要給容器使用時，請在相同平台上安裝，或依[環境變數與 PLUGIN_DIR](../self-host/configuration.md) 的步驟透過 Bun 的容器映像安裝。
+
+### 完整範例
+
+以下外掛在每次回應寫入後呼叫 webhook。它從外掛目錄的 `webhook.yaml` 讀取網址，該檔案不存在時改用環境變數 `CHAPTER_WEBHOOK_URL`。請在 `PLUGIN_DIR` 之下建立 `chapter-webhook/` 目錄，並加入四個檔案：
+
+**plugin.json**
+
+```json
+{
+  "name": "chapter-webhook",
+  "displayName": "章節 Webhook",
+  "version": "1.0.0",
+  "description": "章節寫入後呼叫 webhook",
+  "type": "hook-only",
+  "backendModule": "./handler.js",
+  "hooks": [
+    { "stage": "post-response", "reads": ["series", "name", "chapterNumber"] }
+  ]
+}
+```
+
+**package.json**
+
+```json
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@std/yaml": "npm:@jsr/std__yaml@1.0.12"
+  }
+}
+```
+
+**.npmrc**
+
+```ini
+@jsr:registry=https://npm.jsr.io
+```
+
+**handler.js**
+
+```javascript
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import { parse } from "@std/yaml";
+
+async function readWebhookUrl() {
+  try {
+    const text = await fs.readFile(join(import.meta.dirname, "webhook.yaml"), "utf8");
+    return parse(text)?.url;
+  } catch (err) {
+    // 檔案不存在時改用環境變數，其他錯誤照常拋出
+    if (err.code === "ENOENT") return process.env.CHAPTER_WEBHOOK_URL;
+    throw err;
+  }
+}
+
+export async function register({ hooks, logger }) {
+  const url = await readWebhookUrl();
+  if (!url) logger.warn("未設定 webhook 網址");
+
+  hooks.register("post-response", async ({ series, name, chapterNumber }) => {
+    if (!url) return;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ series, name, chapterNumber }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    logger.info("已呼叫 webhook", { status: res.status });
+  }, 100);
+}
+```
+
+接著在 `chapter-webhook/` 目錄執行 `bun install`，再重新啟動伺服器。啟動 log 的 `Plugins loaded` 會列出 `chapter-webhook`。
+
+### 呼叫回應較慢的服務
+
+Bun 的 `fetch` 若連續約六分鐘沒有收到任何資料，會以 `TimeoutError` 中止請求，Deno 沒有這項限制。引擎對模型的請求已用 `timeout: false` 關閉它，但外掛自己發出的請求不受引擎的設定影響。若服務可能需要更久才開始回應（例如圖片生成），請關閉這項限制，並自行設定時間上限：
+
+```javascript
+const res = await fetch(url, {
+  timeout: false,                              // 關閉 Bun 內建的限制
+  signal: AbortSignal.timeout(15 * 60 * 1000), // 自訂上限：15 分鐘
+});
+```
+
+只設定較長的 `AbortSignal.timeout()` 並不足夠，因為 Bun 內建的限制仍會先中止請求。`timeout` 是 Bun 專屬的選項。
+
+### 路由取得的連線資訊
+
+外掛路由的 `c.env.remoteAddr` 現在只有 `hostname`，原本的連接埠、傳輸協定與 `c.env.completed` 都已移除。

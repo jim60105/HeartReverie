@@ -126,7 +126,7 @@ Then add type-appropriate optional fields per the patterns below.
 
 **Critical**: The `name` field must match the directory name exactly. The `displayName` field is the user-facing label (any non-empty Unicode string after trim); UI surfaces such as the reader sidebar and `/settings/plugins/<name>` heading render `displayName` rather than the slug.
 
-**`hooks` is mandatory for new plugins.** Enumerate every `hooks.register("<stage>", ...)` call in `register()` here. The loader compares manifest vs runtime registration on startup and **rolls back the plugin load with a `declaredOnly`/`registeredOnly` error** on mismatch. The check also powers the Hook Inspector page (`/settings/hook-inspector`) and the `deno task introspect:hooks` CLI. Use `reads`/`writes` to participate in conflict detection (C1: two plugins writing the same field; C2: read with no writer). Omitting `hooks` entirely puts the plugin in legacy mode (no validation) — only use this for unmaintained third-party plugins during migration.
+**`hooks` is mandatory for new plugins.** Enumerate every `hooks.register("<stage>", ...)` call in `register()` here. The loader compares manifest vs runtime registration on startup and **rolls back the plugin load with a `declaredOnly`/`registeredOnly` error** on mismatch. The check also powers the Hook Inspector page (`/settings/hook-inspector`) and the `bun run introspect:hooks` CLI. Use `reads`/`writes` to participate in conflict detection (C1: two plugins writing the same field; C2: read with no writer). Omitting `hooks` entirely puts the plugin in legacy mode (no validation) — only use this for unmaintained third-party plugins during migration.
 
 For all fields and detailed examples, read `references/manifest-schema.md`.
 
@@ -197,6 +197,14 @@ export function register({ hooks, logger }: PluginRegisterContext): void {
 ```
 
 For the active hook stages and their context parameters, read `references/hook-api.md`.
+
+**Runtime.** Backend modules run on Bun 1.4.4; the `Deno` global does not exist.
+
+- Use `node:fs/promises`, `node:path` and `process.env` for files, paths and environment variables.
+- The core neither downloads packages nor guarantees any. List every package that the plugin imports in a `package.json` in the plugin's directory or in one above it, and run `bun install` there. JSR packages also need an `.npmrc` with `@jsr:registry=https://npm.jsr.io` next to that `package.json`.
+- Bun's `fetch` ends a request that receives no data for about six minutes. For a slower service pass `timeout: false` together with your own `signal: AbortSignal.timeout(ms)`.
+
+For a complete example, and to migrate a plugin that was written for Deno, read [後端外掛遷移至 Bun](https://jim60105.github.io/HeartReverie/#/plugin-dev/discovery-and-loading?id=後端外掛遷移至-bun) in the documentation.
 
 Backend code style: ESM, **double quotes**, semicolons, `async/await`, JSDoc comments. Use `context.logger ?? logger` pattern in hook handlers for request-scoped logging.
 
@@ -514,4 +522,5 @@ Run these checks before considering the plugin complete:
 4. **Path safety**: All file paths resolve within `plugins/<name>/` (no `../` traversal)
 5. **system.md integration**: If prompt fragments use named variables, confirm `{{ variable_name }}` exists in `system.md`
 6. **`settingsSchema` validity** (if present): top-level must be `type: "object"` with a `properties` record; otherwise it is silently ignored at load time
-7. **Run tests**: `deno test --allow-read --allow-write --allow-env --allow-net` to verify nothing is broken
+7. **Run tests**: for a built-in plugin, run `bun install` once and then `bun test --no-env-file --isolate ./tests/plugins` in the core repository. It covers only the built-in plugins; run an external plugin's own tests in its repository
+8. **Start the server**: the `Plugins loaded` log entry must list the plugin. Then trigger every backend hook and route, because errors inside a handler do not appear at startup
