@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import fs from "node:fs/promises";
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { join } from "@std/path";
@@ -277,21 +278,49 @@ Deno.test("LLM Logger", async (t) => {
     }
   });
 
+  await t.step("rotation shifts numbered backups and drops the oldest", async () => {
+    _resetLogger();
+    const tmpDir = await Deno.makeTempDir();
+    const llmFile = join(tmpDir, "llm-shift.jsonl");
+    await Deno.writeFile(llmFile, new Uint8Array(10 * 1024 * 1024));
+    for (let i = 1; i <= 5; i++) await Deno.writeTextFile(`${llmFile}.${i}`, `backup ${i}`);
+    try {
+      await initLogger({ level: "info", filePath: null, llmFilePath: llmFile });
+      const llm = createLlmLogger();
+      llm.info("first after rotation");
+      llm.info("second after rotation");
+      await closeLogger();
+
+      const lines = (await Deno.readTextFile(llmFile)).trim().split("\n");
+      assertEquals(lines.map((l) => (JSON.parse(l) as LogEntry).message), [
+        "first after rotation",
+        "second after rotation",
+      ]);
+      assertEquals((await Deno.stat(`${llmFile}.1`)).size, 10 * 1024 * 1024);
+      for (let i = 2; i <= 5; i++) {
+        assertEquals(await Deno.readTextFile(`${llmFile}.${i}`), `backup ${i - 1}`);
+      }
+    } finally {
+      _resetLogger();
+      await Deno.remove(tmpDir, { recursive: true });
+    }
+  });
+
   await t.step("disables LLM file logging when reopen after rotation fails", async () => {
     _resetLogger();
     const tmpDir = await Deno.makeTempDir();
     const llmFile = join(tmpDir, "llm-reopen-fail.jsonl");
     const warnStub = stub(console, "warn", () => {});
-    const realOpen = Deno.open;
+    const realOpen = fs.open;
     let llmOpenCount = 0;
-    const openStub = stub(Deno, "open", (path: string | URL, options?: Deno.OpenOptions) => {
+    const openStub = stub(fs, "open", (path, flags, mode) => {
       if (String(path) === llmFile) {
         llmOpenCount++;
         if (llmOpenCount > 1) {
           throw new Error("reopen failed");
         }
       }
-      return realOpen(path, options);
+      return realOpen(path, flags, mode);
     });
     await Deno.writeFile(llmFile, new Uint8Array(10 * 1024 * 1024));
     try {
