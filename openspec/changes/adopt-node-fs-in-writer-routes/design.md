@@ -66,6 +66,7 @@ Import style is fixed: `import fs from "node:fs/promises"`, `import process from
 | `Deno.FsFile`, `Deno.FileInfo`, `Deno.DirEntry` | `FileHandle` from `node:fs/promises`; `Stats`, `Dirent` from `node:fs` |
 | `err instanceof Deno.errors.NotFound` | `isNotFound(err)` |
 | `err instanceof Deno.errors.AlreadyExists` | `isAlreadyExists(err)` |
+| `Deno.env.set("K", v)` / `Deno.env.delete("K")` / `Deno.build.os` | `process.env.K = v` / `delete process.env.K` / `process.platform` (`"windows"` becomes `"win32"`) |
 | `Deno.env.get("K")` / `Deno.cwd()` / `Deno.exit(n)` / `Deno.args` | `process.env.K` / `process.cwd()` / `process.exit(n)` / `process.argv.slice(2)` |
 | `@std/path` `SEPARATOR`, `fromFileUrl` | `sep` from `node:path`, `fileURLToPath` from `node:url`; other helpers keep their names in `node:path` |
 
@@ -77,7 +78,7 @@ Built-in plugins under `plugins/` import nothing from `writer/`. `plugins/readin
 
 - `images.ts`: `const file = await fs.readFile(imagePath)` and pass it to `new Response(file, ...)`. Headers stay the same.
 - `branch.ts`: `fs.mkdir(destDir, { recursive: false, mode: 0o775 })` with `isAlreadyExists(err)` for the 409 response.
-- `ws-auth.ts`: `timingSafeEqual` from `node:crypto`. If that function does not already guarantee equal lengths, use the padding pattern from `verifyPassphrase` in `writer/lib/middleware.ts`.
+- `ws-auth.ts`: `timingSafeEqual` from `node:crypto`. It throws on unequal lengths; `verifyWsPassphrase` already pads to equal length first, so only the import changes.
 - `plugin-actions-validation.ts` and `templates-lore-enum.ts`: type annotations become `Stats` and `Dirent`.
 
 ### Scripts
