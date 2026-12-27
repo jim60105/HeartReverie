@@ -31,6 +31,7 @@ export interface TestDefinition {
 }
 export function test(name: string, fn: TestFn): void;
 export function test(name: string, options: Omit<TestDefinition, "name" | "fn">, fn: TestFn): void;
+export function test(definition: Omit<TestDefinition, "fn">, fn: TestFn): void;
 export function test(definition: TestDefinition): void;
 
 export function makeTempDir(options?: { prefix?: string }): Promise<string>;
@@ -45,7 +46,7 @@ export function runScript(
 
 - On Deno, `test` forwards to `Deno.test` unchanged, so sanitizers, filtering and coverage work as they do now.
 - Without a `Deno` global, `test` registers with `bun:test`, loaded through a dynamic import whose specifier is built at run time so Deno never resolves it. Steps run in order. A failing step is recorded, `step` returns `false`, later steps still run, and the test then fails with an `AggregateError` whose message lists every failed step path. The sanitizer options are ignored. The timeout is 60 seconds.
-- Steps passed as an object (`t.step({ name, fn, ignore })`) are rewritten at the call site to the two-argument form; an ignored step becomes an ordinary `if`.
+- The file declares the parts of `Deno` it uses with a module-scoped `declare const Deno: { ... }`, so it also compiles without Deno's types. No test uses the object form of `t.step`, so the harness does not support it.
 - `runScript` spawns `process.execPath` with `node:child_process`. Arguments are `["run", "-A", "--config=<root>/deno.json", file]` on Deno and `["--no-env-file", file]` on Bun. The child inherits the parent environment plus `env`.
 
 ### Conversion rules
@@ -71,6 +72,7 @@ Use a throwaway codemod for the mechanical part and do not commit it. `Deno.test
 | `Deno.FsFile`, `Deno.FileInfo`, `Deno.DirEntry` | `FileHandle` from `node:fs/promises`; `Stats`, `Dirent` from `node:fs` |
 | `err instanceof Deno.errors.NotFound` | `isNotFound(err)` |
 | `err instanceof Deno.errors.AlreadyExists` | `isAlreadyExists(err)` |
+| `Deno.env.set("K", v)` / `Deno.env.delete("K")` / `Deno.build.os` | `process.env.K = v` / `delete process.env.K` / `process.platform` (`"windows"` becomes `"win32"`) |
 | `Deno.env.get("K")` / `Deno.cwd()` / `Deno.exit(n)` / `Deno.args` | `process.env.K` / `process.cwd()` / `process.exit(n)` / `process.argv.slice(2)` |
 | `@std/path` `SEPARATOR`, `fromFileUrl` | `sep` from `node:path`, `fileURLToPath` from `node:url`; other helpers keep their names in `node:path` |
 

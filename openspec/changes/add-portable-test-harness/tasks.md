@@ -5,7 +5,7 @@ Follow the contract and rules in `design.md`. Run commands from the core reposit
 ## 1. Harness
 
 - [ ] 1.1 Add `tests/_support/harness.ts` and `tests/writer/lib/harness_test.ts`. The test file covers a passing nested step, `runScript` returning a non-zero code with captured output, and environment passing. Verify with `deno test -A tests/writer/lib/harness_test.ts` and `bun test --no-env-file ./tests/writer/lib/harness_test.ts` (Bun 1.4.4).
-- [ ] 1.2 In the same test file, use `runScript` to run a fixture that registers a test with a failing first step and a second step that writes a marker file. Assert a non-zero exit and that the marker exists. The fixture lives in a temporary directory and is run through the runner of the current runtime (`deno test -A <file>` or `bun test <file>`), so nothing in the repository fails on purpose. Verify with the two commands from 1.1.
+- [ ] 1.2 In the same test file, write a fixture into a temporary directory that registers a test with a failing first step and a second step that writes a marker file. Run it with `node:child_process` and `process.execPath`: `["test", "-A", "--config=<root>/deno.json", file]` on Deno, `["test", "--no-env-file", file]` on Bun. `runScript` starts scripts, not test runners, so it is not used here. Assert a non-zero exit and that the marker exists. Nothing in the repository fails on purpose. Verify with the two commands from 1.1.
 
 ## 2. Conversion
 
@@ -14,5 +14,5 @@ Follow the contract and rules in `design.md`. Run commands from the core reposit
 
 ## 3. Integration
 
-- [ ] 3.1 `git grep -nE '\bDeno\.' -- tests/writer/lib tests/writer/vendor` lists only the SSTI payload strings. `deno task test:backend` reports at least the saved N and M.
+- [ ] 3.1 `git grep -nE '\bDeno\.' -- tests/writer/lib tests/writer/vendor` lists only the SSTI payload strings, and `git grep -nE '@std/(path|fs)' -- tests/writer/lib tests/writer/vendor` prints nothing. `deno task test:backend` reports at least the saved N and M.
 - [ ] 3.2 Run `deno task fmt:check && deno task lint && deno task test:coverage`. The gate passes at 85.
