@@ -144,7 +144,7 @@ plugins/                  # Built-in plugins (manifest-driven) + shared utils
   start-hints/            # First-round chapter opening guidance
   thinking/               # Fold <thinking>/<think> tags into collapsible details
   user-message/           # User message lifecycle: wrap, strip from context/display
-tests/                    # Backend tests (Deno)
+tests/                    # Backend tests (run on Deno and Bun)
   fixtures/               # Shared test fixtures (plugins, stories, themes)
   writer/
     lib/                  # Backend library tests (*_test.ts)
@@ -160,7 +160,7 @@ themes/                   # Built-in theme TOMLs (default, light, dark) + user-p
 .agents/                  # Copilot agent skills (e.g., heartreverie-create-plugin)
 .github/
   skills/                 # OpenSpec workflow skills (apply / propose / archive / verify / sync / explore / …)
-  workflows/              # ci.yaml (fmt-lint + test), release.yaml, docker-publish-latest.yaml, copilot-setup-steps.yaml
+  workflows/              # ci.yaml (fmt-lint, test, bun, coverage), release.yaml, docker-publish-latest.yaml, copilot-setup-steps.yaml
 assets/                   # Static assets (images)
 ```
 
