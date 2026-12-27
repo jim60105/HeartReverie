@@ -78,7 +78,7 @@ The server SHALL maintain a per-`(series, story)` in-process mutex (async lock) 
 
 ### Requirement: Atomic file writes
 
-All file writes SHALL use a unique temporary file name (`${file}.${randomUUID}.tmp`) followed by `Deno.rename` (POSIX atomic rename) to prevent corruption under concurrent access.
+All file writes SHALL use a unique temporary file name (`${file}.${randomUUID}.tmp`) followed by `rename` (POSIX atomic rename) to prevent corruption under concurrent access.
 
 #### Scenario: Concurrent writes do not corrupt file
 

@@ -2,7 +2,9 @@
 
 ## Purpose
 Defines how plugins contribute interactive action buttons to the reader UI — the `actionButtons` manifest field and its validation, the `GET /api/plugins` payload, the `PluginActionBar` component, the plugin run-prompt backend route and its write modes, and the bundled `polish` plugin.
+
 ## Requirements
+
 ### Requirement: Action button manifest field
 
 Plugins SHALL declare an optional `actionButtons` array in `plugin.json`. Each entry SHALL be an `ActionButtonDescriptor` with a required `id`, a required `label`, optional `icon` and `tooltip`, an optional finite `priority` (default 100, lower first), and an optional `visibleWhen` of `"last-chapter-backend"` or `"backend-only"` (default `"last-chapter-backend"`). The loader SHALL validate every entry and drop invalid or duplicate ones with a logged warning while the rest of the plugin loads.
@@ -79,13 +81,6 @@ When a button is clicked, the bar SHALL hold a `pendingKey` of the form `${plugi
 ### Requirement: Plugin run-prompt backend route
 
 The server SHALL expose an authenticated `POST /api/plugins/:pluginName/run-prompt` endpoint, gated by the passphrase middleware and a 30/min route limiter. The request SHALL select a write mode (`append`, `replace`, `insert`, or discard) and a plugin-relative `promptFile`. The route SHALL validate the request and prompt path, atomically acquire the per-story generation lock before any LLM call, and release it in a `finally` block whether the run succeeds, errors, or aborts.
-
-
-
-
-
-
-
 
 #### Scenario: Successful run with append
 - **WHEN** the action bar dispatches `runPluginPrompt("state-recompute.md", { append: true, appendTag: "UpdateVariable" })` for the `state` plugin against an existing story
@@ -179,7 +174,7 @@ The server SHALL expose an authenticated `POST /api/plugins/:pluginName/run-prom
 
 #### Scenario: Replace mode atomic swap visible to readers
 - **WHEN** a `replace: true` run completes successfully and a concurrent reader reads the chapter file at the same moment
-- **THEN** the reader SHALL observe either the full pre-replace content or the full post-replace content, never a partial overwrite, because `atomicWriteChapter` writes to a temp sibling and uses `Deno.rename` for the atomic swap
+- **THEN** the reader SHALL observe either the full pre-replace content or the full post-replace content, never a partial overwrite, because `atomicWriteChapter` writes to a temp sibling and uses `rename` for the atomic swap
 
 #### Scenario: Replace mode injects draft as Vento variable
 - **WHEN** a `replace: true` run is dispatched against a story whose last chapter content is `"原稿…"`
@@ -199,7 +194,7 @@ The server SHALL expose an authenticated `POST /api/plugins/:pluginName/run-prom
 
 #### Scenario: Symlink escape rejected via realPath
 - **WHEN** a plugin directory contains a symlink whose canonical target is outside the plugin directory and a request references the symlink as `promptFile`
-- **THEN** the route SHALL canonicalise both the plugin directory and the resolved prompt path through `Deno.realPath()` before the containment check and reject with HTTP 400 `plugin-action:invalid-prompt-path`
+- **THEN** the route SHALL canonicalise both the plugin directory and the resolved prompt path through `realpath()` before the containment check and reject with HTTP 400 `plugin-action:invalid-prompt-path`
 
 #### Scenario: Non-md prompt file rejected
 - **WHEN** a request sends `"promptFile": "plugin.json"`
@@ -285,7 +280,7 @@ The server SHALL expose an authenticated `POST /api/plugins/:pluginName/run-prom
 
 #### Scenario: prompt path resolution and template rendering follow the system pipeline
 - **WHEN** the route resolves and renders the plugin prompt file
-- **THEN** it SHALL resolve the path with `safePath`, canonicalise both the plugin directory and the resolved path via `Deno.realPath()`, apply `isPathContained` against the canonicalised plugin directory, and reject escapes with HTTP 400 `plugin-action:invalid-prompt-path`; non-`.md` prompts SHALL be rejected with HTTP 400 `plugin-action:non-md-prompt`, and a missing or non-regular file with HTTP 400 `plugin-action:prompt-file-not-found`
+- **THEN** it SHALL resolve the path with `safePath`, canonicalise both the plugin directory and the resolved path via `realpath()`, apply `isPathContained` against the canonicalised plugin directory, and reject escapes with HTTP 400 `plugin-action:invalid-prompt-path`; non-`.md` prompts SHALL be rejected with HTTP 400 `plugin-action:non-md-prompt`, and a missing or non-regular file with HTTP 400 `plugin-action:prompt-file-not-found`
 - **AND** rendering SHALL use the same Vento setup as `system.md` (dynamic variables, lore variables, and the `{{ message }}` tag) with `extraVariables` merged into the variable map
 - **AND** `extraVariables` keys colliding with reserved names (`previousContext`, `previous_context`, `user_input`, `userInput`, `status_data`, `isFirstRound`, `series_name`, `story_name`, `plugin_fragments`, `draft`, or any `lore_*`) SHALL be rejected with HTTP 400 `plugin-action:extra-variables-collision`, and non-scalar values with HTTP 400 `plugin-action:invalid-extra-variables`
 - **AND** `user_input` SHALL default to the empty string, and for `replace: true` the route SHALL load the highest-numbered chapter's content after locking and before rendering, scrub it with the combined `promptStripTags` regex from `pluginManager.getStripTagPatterns()` (the same scrub `chat-shared.ts` / `story.ts::stripPromptTags` apply to chapter history), and bind the result as `draft`; otherwise `draft` SHALL be the empty string and SHALL NOT be overridable
@@ -301,7 +296,7 @@ The server SHALL expose an authenticated `POST /api/plugins/:pluginName/run-prom
 
 #### Scenario: replace finalisation and preserved-prefix capture rules
 - **WHEN** a `replace: true` run completes
-- **THEN** the route SHALL trim the accumulated content (`trimEnd()`), prepend `preservedPrefix`, append a single `"\n"`, and call `atomicWriteChapter(storyDir, "<padded-target>.md", content)`, which writes to a `*.tmp-<uuid>` sibling then `Deno.rename`s into place and best-effort removes the temp file on any pre-rename error
+- **THEN** the route SHALL trim the accumulated content (`trimEnd()`), prepend `preservedPrefix`, append a single `"\n"`, and call `atomicWriteChapter(storyDir, "<padded-target>.md", content)`, which writes to a `*.tmp-<uuid>` sibling then `rename`s into place and best-effort removes the temp file on any pre-rename error
 - **AND** prefix capture SHALL be case-sensitive, anchored at byte 0 with no leading whitespace consumed, limited to one block, and SHALL include at most two immediately-following line breaks (tolerating a single `\n` or `\r\n`) without consuming prose blank lines or indentation
 - **AND** an unterminated or malformed `<user_message>` block, or no leading block, SHALL yield the empty prefix; the prefix SHALL NOT be exposed to the LLM and SHALL NOT be re-stripped, re-wrapped, or otherwise transformed before write-back
 - **AND** an `unterminated/malformed` block (one with no matching `</user_message>`) SHALL be treated exactly like a missing leading block, yielding the empty preserved prefix
@@ -496,7 +491,6 @@ The `action-button:click` context (`ActionButtonClickContext`) SHALL include a r
 
 The repository SHALL ship a bundled plugin at `plugins/polish/` with `plugin.json`, `polish-instruction.md`, `frontend.js`, and `README.md`. Its manifest SHALL declare `type: "full-stack"`, `frontendModule: "./frontend.js"`, one `action-button:click` hook, and one `actionButtons` entry with `id: "polish"`, a Traditional-Chinese label, and `visibleWhen: "last-chapter-backend"`. `polish_instruction` SHALL use the existing `extraVariables` channel as a non-reserved scalar key.
 
-
 #### Scenario: Polish plugin auto-discovered
 
 - **WHEN** the writer server boots with `plugins/polish/` present and a valid `plugin.json`
@@ -579,4 +573,3 @@ The repository SHALL ship a bundled plugin at `plugins/polish/` with `plugin.jso
 
 - **WHEN** a polish round finishes successfully (`runPluginPrompt(..., { replace: true })` resolves with `chapterReplaced: true`) while the editor is open on that chapter
 - **THEN** the `ChapterContent.vue` editor SHALL be force-closed (`isEditing` set to `false`, `editBuffer` cleared), the chapter SHALL be re-fetched so the polished content is visible immediately, and the user SHALL NOT be able to overwrite the polished file by re-saving the prior buffer
-

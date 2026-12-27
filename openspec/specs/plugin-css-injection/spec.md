@@ -10,7 +10,6 @@ Enable plugins to declare CSS stylesheets in their manifest that are automatical
 
 Plugins MAY declare a `frontendStyles` field in their `plugin.json` (or `plugin.yaml`) manifest: an array of relative `.css` paths within the plugin's root directory. The plugin loader SHALL validate every declared path, rejecting non-`.css` entries and anything that does not resolve inside the plugin directory after symlink-safe canonicalization, and SHALL log each invalid, missing, or out-of-bounds path with the plugin name without aborting plugin loading.
 
-
 #### Scenario: Plugin declares valid CSS files
 - **WHEN** a plugin's `plugin.json` contains `"frontendStyles": ["styles.css", "themes/dark.css"]` and both files exist within the plugin directory
 - **THEN** the loader SHALL record the canonicalized paths and expose them as loadable CSS assets for the plugin
@@ -41,8 +40,7 @@ Plugins MAY declare a `frontendStyles` field in their `plugin.json` (or `plugin.
 
 ### Requirement: CSS file serving
 
-The backend SHALL serve plugin CSS over HTTP at `/plugins/<name>/<path>` with `Content-Type: text/css`, where `<path>` is a relative CSS path declared in `frontendStyles`. On every request the handler SHALL re-validate containment via symlink-safe canonicalization (`Deno.realPath()`), matching the `_shared` route's security pattern. Non-`.css` files, unknown plugins, undeclared paths, and traversal attempts SHALL return HTTP 404.
-
+The backend SHALL serve plugin CSS over HTTP at `/plugins/<name>/<path>` with `Content-Type: text/css`, where `<path>` is a relative CSS path declared in `frontendStyles`. On every request the handler SHALL re-validate containment via symlink-safe canonicalization (`realpath()`), matching the `_shared` route's security pattern. Non-`.css` files, unknown plugins, undeclared paths, and traversal attempts SHALL return HTTP 404.
 
 #### Scenario: Request for a declared CSS file
 - **WHEN** a client issues `GET /plugins/status-panel/styles.css` and the plugin `status-panel` declares `styles.css` in `frontendStyles`
@@ -67,7 +65,6 @@ The backend SHALL serve plugin CSS over HTTP at `/plugins/<name>/<path>` with `C
 ### Requirement: Frontend CSS injection
 
 The `usePlugins()` composable SHALL inject a `<link rel="stylesheet">` into `document.head` for each CSS URL returned for a plugin. Each `<link>` SHALL be appended before the dynamic `import()` of that plugin's frontend module, but stylesheet loading SHALL NOT be awaited and SHALL NOT block JS module registration. Every injected `<link>` SHALL carry `data-plugin="<name>"`, and failed CSS loads SHALL be silently ignored without preventing other plugins or styles from loading.
-
 
 #### Scenario: CSS link injection for a plugin with styles
 - **WHEN** the composable processes a plugin whose `frontendStyles` response contains `/plugins/status-panel/styles.css`

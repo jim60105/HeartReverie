@@ -13,7 +13,7 @@ The server SHALL expose `PUT /api/stories/:series/:name/chapters/:number`, accep
 #### Scenario: Replace an existing chapter's content
 - **WHEN** a client sends `PUT /api/stories/alpha/tale/chapters/2` with body `{ "content": "new text" }` and `002.md` exists
 - **THEN** the server SHALL atomically replace `002.md` with `new text` and return HTTP 200 with `{ "number": 2, "content": "new text" }`; WebSocket subscribers of `alpha/tale` whose 1-second poller next ticks will observe the new on-disk state and the existing polling path will push a `chapters:content` message when the edit targets the last chapter
-- **AND** the atomic write SHALL use a temporary file in the same directory (e.g. `NNN.md.tmp-<uuid>`) renamed over the target with `Deno.rename`, the endpoint SHALL NOT broadcast a WebSocket message directly, and the request SHALL pass through the global 1 MiB body limit and the standard `X-Passphrase` authentication middleware
+- **AND** the atomic write SHALL use a temporary file in the same directory (e.g. `NNN.md.tmp-<uuid>`) renamed over the target with `rename`, the endpoint SHALL NOT broadcast a WebSocket message directly, and the request SHALL pass through the global 1 MiB body limit and the standard `X-Passphrase` authentication middleware
 - **AND** `:number` SHALL be zero-padded to three digits before lookup, so chapter 2 resolves to `002.md`
 
 #### Scenario: Edit a chapter that does not exist
@@ -96,7 +96,7 @@ The server SHALL expose `POST /api/stories/:series/:name/branch`, forking a stor
 #### Scenario: Branch creates a new story with chapters up to the branch point
 - **WHEN** a client sends `POST /api/stories/alpha/tale/branch` with body `{ "fromChapter": 2, "newName": "tale-alt" }` and `tale/` contains `001.md`..`004.md`
 - **THEN** the server SHALL create `playground/alpha/tale-alt/` containing exact copies of `001.md` and `002.md`, SHALL NOT copy `003.md` or `004.md`, and SHALL return HTTP 201 with `{ "series": "alpha", "name": "tale-alt", "copiedChapters": [1, 2] }`
-- **AND** each copied chapter SHALL be written atomically (temp file + `Deno.rename` in the destination directory), and `copiedChapters` SHALL be an array of copied chapter numbers
+- **AND** each copied chapter SHALL be written atomically (temp file + `rename` in the destination directory), and `copiedChapters` SHALL be an array of copied chapter numbers
 - **AND** the copied range SHALL be `001.md` through `NNN.md` inclusive where `N = fromChapter`, and the HTTP 201 body shape SHALL be `{ series, name, copiedChapters }`
 
 #### Scenario: Branch auto-generates a name when newName is omitted
@@ -130,7 +130,7 @@ The server SHALL expose `POST /api/stories/:series/:name/branch`, forking a stor
 #### Scenario: Branch skips image file that does not exist on disk
 - **WHEN** filtered metadata references `001-001.avif` but that file does not exist in `_images/`
 - **THEN** the branch operation SHALL skip that file silently and continue copying other referenced files
-- **AND** all image and config copy operations SHALL be best-effort: `Deno.errors.NotFound` SHALL be silently ignored, and other errors SHALL be logged at warn level without failing the branch
+- **AND** all image and config copy operations SHALL be best-effort: `ENOENT` SHALL be silently ignored, and other errors SHALL be logged at warn level without failing the branch
 - **AND** this best-effort treatment SHALL cover all `images/config` copy operations
 
 #### Scenario: Branch skips images when _images directory does not exist
@@ -144,7 +144,7 @@ The server SHALL expose `POST /api/stories/:series/:name/branch`, forking a stor
 #### Scenario: Branch fails when destination already exists
 - **WHEN** a client sends `POST /api/stories/alpha/tale/branch` with `newName: "existing"` and `playground/alpha/existing/` already exists
 - **THEN** the server SHALL return HTTP 409 and SHALL NOT modify the existing directory
-- **AND** the destination SHALL be created with `Deno.mkdir(..., { recursive: false })`
+- **AND** the destination SHALL be created with `mkdir(..., { recursive: false })`
 
 #### Scenario: Branch rejects reserved or invalid new names
 - **WHEN** the request body contains `newName` equal to `_hidden`, `.secret`, `..`, an empty string, or a name containing path separators
@@ -177,7 +177,7 @@ The server SHALL maintain a per-story active-generation registry as a `Map<strin
 #### Scenario: Atomic guarantee applies when a generation acquires the lock between the edit's check and its write
 - **WHEN** a reproducing (red) test demonstrates that a concurrent generation acquires the lock for `alpha/tale` between the edit route's early `isGenerationActive` check and its write, and the edit would otherwise proceed under that active lock
 - **THEN** the atomic acquire-with-`finally` requirement SHALL apply: the edit handler SHALL acquire the lock via `tryMarkGenerationActive` immediately before its mutation, return HTTP 409 without writing when acquisition fails, and release the lock in a `finally`
-- **AND** this closes the `TOCTOU` race, with the handler acquiring via `tryMarkGenerationActive(series, name)`, and the PUT mutation SHALL be `Deno.stat` + `atomicWriteChapter` + state-file cleanup
+- **AND** this closes the `TOCTOU` race, with the handler acquiring via `tryMarkGenerationActive(series, name)`, and the PUT mutation SHALL be `stat` + `atomicWriteChapter` + state-file cleanup
 
 #### Scenario: Race not reproducible — no behavior change required
 - **WHEN** neither the Hono test harness nor direct sequencing can demonstrate an interleaving where the edit write proceeds under an active generation lock
@@ -214,7 +214,7 @@ The server SHALL maintain a per-story active-generation registry as a `Map<strin
 - **AND** the lock SHALL be the same registry instance the chat path acquires via `runUnderGenerationLock`, so an edit cannot proceed while a generation streams into the same story and vice versa
 
 #### Scenario: Lock is released on the mutation's error path
-- **WHEN** a `PUT` or rewind handler acquires the lock and the mutation throws (e.g. `Deno.stat` fails or a write error occurs)
+- **WHEN** a `PUT` or rewind handler acquires the lock and the mutation throws (e.g. `stat` fails or a write error occurs)
 - **THEN** the handler's `finally` SHALL call `clearGenerationActive(series, name)` so the story is not left permanently locked
 
 #### Scenario: Branch does not consult the generation registry
