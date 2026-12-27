@@ -94,7 +94,7 @@ Some tests stub functions of the `node:fs/promises` default export, which conver
 
 Restore an unset environment variable with `delete process.env.K`; assigning `undefined` stores the string `"undefined"`.
 
-- `runScript` gets two options. `args` holds the script's arguments. `denoFlags` replaces `-A` on Deno and is ignored on Bun, so `introspect-hooks_test.ts` and `coverage_test.ts` still run their scripts with the permissions of the `deno.json` tasks.
+- `runScript` gets two options. `args` holds the script's arguments. `denoFlags` replaces `-A` on Deno and is ignored on Bun, so `introspect-hooks_test.ts` and `coverage_test.ts` still run their scripts with the permissions of the `deno.json` tasks. The flags must include an `--allow-*` flag, because Deno's `node:child_process` adds `-A` when there is none. A new harness test checks the restriction and goes away with the option.
 - `load_env_test.ts` uses `runScript` instead of `execFile`. On Bun the helper passes `--no-env-file`; otherwise Bun would load the test's `.env` file itself.
 - `lore_test.ts` contains `Deno.env.toObject()` inside two template payloads. Leave them.
 - `scripts/__tests__/` imports the harness as `../../tests/_support/harness.ts`.
@@ -104,9 +104,9 @@ Two fixture handlers under `tests/fixtures/plugins/` are loaded by the plugin ma
 
 ### Lost WebSocket messages
 
-The step "subscribe: polling pushes chapter count and content/stateDiff updates" in `ws_test.ts` failed in roughly one run out of four with "Timeout waiting for message". The cause was the test's client. `readMessage` attached its listener only while it waited. The server sends `chapters:updated` and `chapters:content` back to back. A probe showed them 2 ms apart in passing runs and 0.05 ms apart in a failing run, where the second one arrived before the next listener was attached. The server never repeats unchanged content, so the test then waited in vain.
+The step "subscribe: polling pushes chapter count and content/stateDiff updates" in `ws_test.ts` failed in 16 of 54 runs of that file on the base commit with "Timeout waiting for message". The cause was the test's client. `readMessage` attached its listener only while it waited. The server sends `chapters:updated` and `chapters:content` back to back. A probe showed them 2 ms apart in passing runs and 0.05 ms apart in a failing run, where the second one arrived before the next listener was attached. The server never repeats unchanged content, so the test then waited in vain.
 
-`tests/_support/ws-client.ts` replaces the clients of `ws_test.ts`, `ws_coverage_test.ts` and `ws_chat_error_test.ts`. It records every message and the close event from the moment the socket is created; `ws_coverage_test.ts` already did this for messages. The close event had the same race, because the server closes right after `auth:error`. Time limits are unchanged. Steps that expect silence now also fail on an unexpected message that arrived earlier.
+`tests/_support/ws-client.ts` replaces the clients of `ws_test.ts`, `ws_coverage_test.ts` and `ws_chat_error_test.ts`. It records every message and the close event from the moment the socket is created; `ws_coverage_test.ts` already did this for messages. The close event had the same race, because the server closes right after `auth:error`. Time limits are unchanged. Steps that expect no message at all now also fail on one that arrived before they started to wait.
 
 The same step also rewrote the chapter in place, so a poll could have read and pushed the truncated file. This was never observed. The step now writes a temporary file and renames it.
 
