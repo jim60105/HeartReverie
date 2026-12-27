@@ -13,6 +13,6 @@ Follow the contract in `design.md`. Run commands from the core repository root.
 
 ## 3. Integration
 
-- [ ] 3.1 `git grep -lE '\bDeno\.|hono/deno' -- writer` prints only `writer/runtime/http-deno.ts`.
+- [ ] 3.1 `git grep -lE '\bDeno\.|hono/deno' -- writer` prints only `writer/runtime/http-deno.ts`, and `git grep -nE '@std/(path|crypto|dotenv)' -- writer plugins scripts ':!scripts/__tests__'` prints nothing.
 - [ ] 3.2 Run `deno task fmt:check && deno task lint && deno task test:backend`. All pass, with no test removed or ignored.
 - [ ] 3.3 Run the workspace's mandatory container check: `scripts/podman-build-run.sh`, then `podman logs heartreverie 2>&1 | grep -iE "error|warn"` prints nothing new compared with the same command on the base commit. The registries used by the Containerfile must be reachable and trusted from the host; if a pull fails on TLS trust, stop and report it, do not disable verification. Then load the reader at `http://localhost:8080`, confirm the live chapter view connects over WebSocket, and confirm `podman stop heartreverie` ends within 5 seconds with the shutdown line in the log.

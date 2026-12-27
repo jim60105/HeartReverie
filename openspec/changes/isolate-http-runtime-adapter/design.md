@@ -5,11 +5,12 @@
 - `writer/server.ts:87-108` builds `Deno.ServeTcpOptions`, calls `Deno.serve`, and registers two signal listeners.
 - `writer/app.ts:20,216,230` imports `serveStatic` from `@hono/hono/deno` and computes roots relative to `Deno.cwd()`.
 - `writer/app.ts:83` reads `c.env?.remoteAddr?.hostname || "unknown"`. If a runtime does not supply `remoteAddr`, every client silently shares the `"unknown"` bucket.
+- `writer/app.ts:21` imports `join` and `relative` from `@std/path`; the SPA fallback at `:271-274` uses `Deno.readTextFile` and `Deno.errors.NotFound`.
 - `writer/routes/ws.ts:16` imports `upgradeWebSocket` from `@hono/hono/deno`.
 
 ## Goals / Non-Goals
 
-**Goals:** `Deno.` and `@hono/hono/deno` appear only in `writer/runtime/http-deno.ts`.
+**Goals:** `Deno.` and `@hono/hono/deno` appear only in `writer/runtime/http-deno.ts`, and no `@std/path`, `@std/crypto` or `@std/dotenv` import remains in `writer/`.
 
 **Non-Goals:** any Bun implementation (that is `add-bun-toolchain`), changes to routes, limits, timeouts or the WebSocket protocol.
 
@@ -17,25 +18,44 @@
 
 ### Adapter contract
 
+The code below was run on Deno and Bun against a small Hono app (client address, WebSocket echo, 11-second handler, shutdown), and passes `deno check` and `tsc`.
+
 `writer/runtime/types.ts`:
 
 ```ts
-export interface HttpEnv {
-  readonly remoteAddr: { readonly hostname: string };
-}
+import type { MiddlewareHandler } from "@hono/hono";
+import type { UpgradeWebSocket } from "@hono/hono/ws";
+export interface HttpEnv { readonly remoteAddr: { readonly hostname: string } }
 export type HttpHandler = (req: Request, env: HttpEnv) => Response | Promise<Response>;
-export interface HttpServerOptions {
-  readonly port: number;
-  readonly hostname?: string;
-  readonly onListen?: (addr: { readonly port: number }) => void;
-}
-export interface HttpServerHandle {
-  readonly port: number;
-  shutdown(): Promise<void>;
+export interface HttpServerOptions { readonly port: number; readonly hostname?: string; readonly onListen?: (addr: { readonly port: number }) => void }
+export interface HttpServerHandle { readonly port: number; shutdown(): Promise<void> }
+export interface HttpRuntime {
+  serveHttp(handler: HttpHandler, options: HttpServerOptions): HttpServerHandle;
+  serveStatic(options: { root?: string; path?: string }): MiddlewareHandler;
+  readonly upgradeWebSocket: UpgradeWebSocket;
 }
 ```
 
-`writer/runtime/http-deno.ts` exports `serveHttp(handler, options): HttpServerHandle`, and re-exports `serveStatic` and `upgradeWebSocket` from `@hono/hono/deno`. `serveHttp` calls `Deno.serve`, passes `{ remoteAddr: { hostname: info.remoteAddr.hostname } }` as the second handler argument, and returns the bound port, so `port: 0` works in tests. `writer/runtime/http.ts` re-exports all three from `./http-deno.ts`. Everything else imports from `./runtime/http.ts`.
+`writer/runtime/http-deno.ts`:
+
+```ts
+import { serveStatic, upgradeWebSocket } from "@hono/hono/deno";
+import type { HttpHandler, HttpRuntime, HttpServerHandle, HttpServerOptions } from "./types.ts";
+interface DenoServer { readonly addr: { readonly port: number }; shutdown(): Promise<void> }
+declare const Deno: { serve(options: { port: number; hostname?: string; onListen: (addr: { port: number }) => void }, handler: (req: Request, info: { remoteAddr: { hostname: string } }) => Response | Promise<Response>): DenoServer };
+function serveHttp(handler: HttpHandler, options: HttpServerOptions): HttpServerHandle {
+  const server = Deno.serve(
+    { port: options.port, ...(options.hostname === undefined ? {} : { hostname: options.hostname }), onListen: (addr) => options.onListen?.({ port: addr.port }) },
+    (req, info) => handler(req, { remoteAddr: { hostname: info.remoteAddr.hostname } }),
+  );
+  return { port: server.addr.port, shutdown: () => server.shutdown() };
+}
+export const runtime: HttpRuntime = { serveHttp, serveStatic, upgradeWebSocket };
+```
+
+The module-scoped `declare const Deno` lets this file compile without Deno's types later. `port: 0` returns the bound port, which the tests use. `writer/runtime/http.ts` contains `import { runtime } from "./http-deno.ts";` and `export const { serveHttp, serveStatic, upgradeWebSocket } = runtime;`. Everything else imports from `./runtime/http.ts`.
+
+In `app.ts`, take `join` and `relative` from `node:path`, and use `fs.readFile(indexPath, "utf8")` with `isNotFound(err)` in the SPA fallback; the 404 and 500 responses stay as they are.
 
 `server.ts` calls `serveHttp((req, env) => app.fetch(req, env), { port: config.PORT, hostname: "::", onListen })` with the existing log line. The rate limiter keeps its current expression; the typed `HttpEnv` makes a missing address a compile error in every adapter.
 
