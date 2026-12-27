@@ -191,3 +191,27 @@ process.exit(3);
     assert.match(result.stderr, /to stderr/);
   });
 });
+
+test("runScript limits the script to the permissions in denoFlags", {
+  ignore: !("Deno" in globalThis),
+}, async () => {
+  await withTempDir(async (dir) => {
+    const file = join(dir, "script.ts");
+    await fs.writeFile(
+      file,
+      `import fs from "node:fs";
+fs.readFileSync(import.meta.filename);
+console.log("read");
+fs.writeFileSync("out.txt", "");
+`,
+    );
+    const result = await runScript(file, {
+      cwd: dir,
+      env: ownCoverage(dir),
+      denoFlags: ["--no-prompt", "--allow-read"],
+    });
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout.trim(), "read");
+    assert.match(result.stderr, /--allow-write/);
+  });
+});

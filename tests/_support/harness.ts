@@ -147,7 +147,8 @@ export interface ScriptResult {
 /**
  * Runs a script with the current runtime. `env` is added to the inherited
  * environment. The script may be outside the repository and still import from it.
- * `denoFlags` replaces `-A` on Deno, to check the permissions of a task.
+ * `denoFlags` replaces `-A` on Deno, to check the permissions of a task. It must
+ * contain an `--allow-*` flag: without one, Deno's `spawn` adds `-A` by itself.
  */
 export function runScript(
   file: string,
