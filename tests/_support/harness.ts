@@ -19,13 +19,10 @@ export interface TestContext {
 
 export type TestFn = (t: TestContext) => void | Promise<void>;
 
-/** The sanitizer options only have an effect on Deno. */
 export interface TestDefinition {
   readonly name: string;
   readonly fn: TestFn;
   readonly ignore?: boolean;
-  readonly sanitizeOps?: boolean;
-  readonly sanitizeResources?: boolean;
 }
 
 interface TestFunction {

@@ -15,8 +15,6 @@ const scriptPath = join(here, "..", "introspect-hooks.ts");
 
 test({
   name: "introspect-hooks CLI",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     await t.step("exits 0 and emits valid JSON shape, no passphrase leak", async () => {
       const sentinel = "passphrase-sentinel-9f3a";

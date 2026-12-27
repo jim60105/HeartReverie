@@ -160,8 +160,6 @@ async function withInitLogger(llmLogPath: string, fn: () => Promise<void>): Prom
 
 test({
   name: "chat-shared: streaming cancellation correctness",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const previousKey = process.env.LLM_API_KEY;
     process.env.LLM_API_KEY = "k";

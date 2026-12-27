@@ -245,8 +245,6 @@ async function callRoute(
 
 test({
   name: "plugin-action route — extra coverage",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     await t.step(
       "empty promptFile string is rejected as invalid-prompt-path",

@@ -125,7 +125,7 @@ test("every call form registers a test and ignored tests do not run", async () =
       dir,
       `const ran = (name: string) => () => console.log("ran:" + name + ";");
 test("a", ran("name-fn"));
-test("b", { sanitizeOps: false, sanitizeResources: false }, ran("name-options-fn"));
+test("b", { ignore: false }, ran("name-options-fn"));
 test({ name: "c" }, ran("definition-fn"));
 test({ name: "d", fn: ran("definition") });
 test("e", { ignore: true }, ran("ignored-options"));

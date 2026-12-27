@@ -89,8 +89,6 @@ async function withSilencedConsole<T>(
 
 test({
   name: "debug-hooks routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     // (a) GET /api/_debug/hooks without X-Passphrase → 401
     await t.step("6.4a: returns 401 without X-Passphrase header", async () => {

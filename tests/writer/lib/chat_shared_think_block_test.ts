@@ -126,8 +126,6 @@ async function runChat(tmpDir: string, opts: RunOpts) {
 
 test({
   name: "reasoning think-block – chat-shared streaming",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.LLM_API_KEY = "test-key";
 

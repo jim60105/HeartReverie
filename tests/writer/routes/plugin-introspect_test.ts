@@ -24,8 +24,6 @@ import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 
 test({
   name: "plugin-introspect route",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.PASSPHRASE = "test-pass";
 

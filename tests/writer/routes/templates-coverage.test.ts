@@ -134,8 +134,6 @@ async function cleanup(...dirs: string[]) {
 
 test({
   name: "templates coverage — lore enumeration",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const { app, tmpDir, pluginsDir } = await buildApp();
     try {
@@ -220,8 +218,6 @@ test({
 
 test({
   name: "templates coverage — plugin fragment listing + source",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const { app, tmpDir, pluginsDir } = await buildApp({ withPlugin: true });
     try {
@@ -362,8 +358,6 @@ test({
 
 test({
   name: "templates coverage — parseTemplatePath edge cases via routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const { app, tmpDir, pluginsDir } = await buildApp();
     try {
@@ -478,8 +472,6 @@ test({
 
 test({
   name: "templates coverage — GET /api/templates/source system.md fallback",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     // Build app where PROMPT_FILE does not exist but ROOT_DIR/system.md does
     const tmpDir = await makeTempDir({ prefix: "tpl-cov-fallback-" });
@@ -552,8 +544,6 @@ test({
 
 test({
   name: "templates coverage — POST /api/templates/lint edge cases",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const { app, tmpDir, pluginsDir } = await buildApp();
     try {
@@ -745,8 +735,6 @@ test({
 
 test({
   name: "templates coverage — POST /api/templates/preview edge cases",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const { app, tmpDir, pluginsDir } = await buildApp();
     try {
@@ -891,8 +879,6 @@ test({
 
 test({
   name: "templates coverage — PUT /api/templates edge cases",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const { app, tmpDir, pluginsDir } = await buildApp();
     try {
@@ -997,8 +983,6 @@ test({
 
 test({
   name: "templates coverage — GET /api/templates/variables edge cases",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const { app, tmpDir, pluginsDir } = await buildApp();
     try {
@@ -1045,8 +1029,6 @@ test({
 
 test({
   name: "templates coverage — templateEngine unavailable",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     // Build an app with templateEngine=null to cover the "unavailable" branches
     const tmpDir = await makeTempDir({ prefix: "tpl-cov-noeng-" });
@@ -1120,8 +1102,6 @@ test({
 
 test({
   name: "templates coverage — GET /api/templates system.md with neither file",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     // Neither PROMPT_FILE nor ROOT_DIR/system.md exists → systemSize = 0
     const tmpDir = await makeTempDir({ prefix: "tpl-cov-nofile-" });

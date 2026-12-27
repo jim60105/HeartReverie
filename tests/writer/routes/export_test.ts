@@ -103,8 +103,6 @@ async function setupApp(
 
 test({
   name: "export routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     await t.step("default markdown export orders chapters and sets headers", async () => {
       const { app } = await setupApp({

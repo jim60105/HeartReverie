@@ -167,8 +167,6 @@ function makePromptResult(
 
 test({
   name: "POST /api/stories/:series/:name/chat/continue",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.PASSPHRASE = "test-pass";
     const previousKey = process.env.LLM_API_KEY;

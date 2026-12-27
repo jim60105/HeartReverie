@@ -91,8 +91,6 @@ const okBody = (
 
 test({
   name: "lore routes — additional coverage",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "lore-cov-" });
     const previousPassphrase = process.env.PASSPHRASE;

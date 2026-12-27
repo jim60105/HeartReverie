@@ -82,8 +82,6 @@ text-main = "#333"
 
 test({
   name: "themes route: GET /api/themes returns list without auth",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     const app = await createTestApp();
     const res = await app.fetch(new Request("http://localhost/api/themes"));
@@ -98,8 +96,6 @@ test({
 
 test({
   name: "themes route: GET /api/themes/:id returns full payload with -- prefixed keys",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     const app = await createTestApp();
     const res = await app.fetch(new Request("http://localhost/api/themes/default"));
@@ -116,8 +112,6 @@ test({
 
 test({
   name: "themes route: GET /api/themes/:id returns 404 for unknown id",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     const app = await createTestApp();
     const res = await app.fetch(new Request("http://localhost/api/themes/no-such-theme"));
@@ -130,8 +124,6 @@ test({
 
 test({
   name: "themes route: GET /api/themes is accessible without X-Passphrase",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     const app = await createTestApp();
     // No X-Passphrase header
@@ -142,8 +134,6 @@ test({
 
 test({
   name: "themes route: GET /api/themes/:id is accessible without X-Passphrase",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     const app = await createTestApp();
     const res = await app.fetch(new Request("http://localhost/api/themes/light"));

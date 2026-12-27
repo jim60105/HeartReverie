@@ -82,8 +82,6 @@ function mockLLMHangThenAbort(): void {
 
 test({
   name: "ws routes — extra coverage",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "ws-cov-" });
     const pluginsRoot = join(tmpDir, "plugins");

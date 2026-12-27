@@ -110,8 +110,6 @@ const buildPromptStub = () =>
 
 test({
   name: "chat-shared: OpenRouter app-attribution headers attached to upstream fetch",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const previousKey = process.env.LLM_API_KEY;
     process.env.LLM_API_KEY = "k";

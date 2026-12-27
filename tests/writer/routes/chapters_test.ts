@@ -53,8 +53,6 @@ async function makeRequest(
 
 test({
   name: "chapter routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "chapters-test-" });
     process.env.PASSPHRASE = "test-pass";
@@ -227,8 +225,6 @@ test({
 
 test({
   name: "chapter routes – additional coverage",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     const tmpDir = await makeTempDir({ prefix: "chapters-test2-" });
     process.env.PASSPHRASE = "test-pass";

@@ -56,8 +56,6 @@ async function makeRequest(
 
 test({
   name: "plugin routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.PASSPHRASE = "test-pass";
 
@@ -188,8 +186,6 @@ test({
 
 test({
   name: "plugin frontend module routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.PASSPHRASE = "test-pass";
 
@@ -554,8 +550,6 @@ test({
 
 test({
   name: "shared plugin utils routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.PASSPHRASE = "test-pass";
 
@@ -670,8 +664,6 @@ test({
 
 test({
   name: "parameters endpoint with lore discovery",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.PASSPHRASE = "test-pass";
 
@@ -780,8 +772,6 @@ test({
 
 test({
   name: "plugin frontendStyles routes",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.PASSPHRASE = "test-pass";
 
@@ -917,8 +907,6 @@ test({
 
 test({
   name: "plugin asset routes follow symlinks only inside their directory",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     process.env.PASSPHRASE = "test-pass";
 

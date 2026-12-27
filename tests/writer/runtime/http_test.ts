@@ -34,9 +34,6 @@ function tryConnect(port: number): Promise<string> {
 
 test({
   name: "HTTP runtime adapter",
-  // rateLimiter keeps a cleanup interval for the lifetime of the process.
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async (t) => {
     await t.step("rate limits are counted per connection peer address", async () => {
       const seen: string[] = [];

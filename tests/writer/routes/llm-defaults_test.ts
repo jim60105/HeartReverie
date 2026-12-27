@@ -91,8 +91,6 @@ function createTestApp(): Hono {
 
 test({
   name: "GET /api/llm-defaults requires auth",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     process.env.PASSPHRASE = PASSPHRASE;
     try {
@@ -108,8 +106,6 @@ test({
 
 test({
   name: "GET /api/llm-defaults returns whitelisted defaults with no-store cache header",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     process.env.PASSPHRASE = PASSPHRASE;
     try {
@@ -148,8 +144,6 @@ test({
 test({
   name:
     "GET /api/llm-defaults: maxCompletionTokens is null when env LLM_MAX_COMPLETION_TOKENS is unset",
-  sanitizeOps: false,
-  sanitizeResources: false,
   fn: async () => {
     process.env.PASSPHRASE = PASSPHRASE;
     try {
