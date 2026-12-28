@@ -16,7 +16,7 @@ Never read or write `playground/` or `.env` of the original checkout. Never run 
 
 ## 2. Quick start
 
-- [ ] 2.1 Change the quick start in `README.md`. Verify it with an image of your own: `podman build -t f1-run:latest .`, then run the block in a new directory under `$T` as a non-root user. Replace only the image with `f1-run:latest`, the name with `f1-run` and the port with `127.0.0.1:18942:8080`. `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-Passphrase: your-passphrase-here' http://127.0.0.1:18942/api/stories/s/n/init` prints `201`, and `playground/s/n/001.md` exists in that directory. Then run `podman rm -f f1-run`, and run the block without the `--userns` line in a second new directory under `$T`; `podman logs f1-run` shows `EACCES`. Remove the container and the image afterwards.
+- [x] 2.1 Change the quick start in `README.md`. Verify it with an image of your own: `podman build -t f1-run:latest .`, then run the block in a new directory under `$T` as a non-root user. Replace only the image with `f1-run:latest`, the name with `f1-run` and the port with `127.0.0.1:18942:8080`. `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-Passphrase: your-passphrase-here' http://127.0.0.1:18942/api/stories/s/n/init` prints `201`, and `playground/s/n/001.md` exists in that directory. Then run `podman rm -f f1-run`, and run the block without the `--userns` line in a second new directory under `$T`; `podman logs f1-run` shows `EACCES`. Remove the container and the image afterwards.
 
 ## 3. Acceptance
 
