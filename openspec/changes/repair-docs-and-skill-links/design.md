@@ -88,7 +88,7 @@ The sentence below it lists ten aspects but announces six, and one of them (`reg
 
 The image runs as UID 1000 with GID 0. Without `--userns`, a `playground/` that belongs to root or to another UID is not writable, and the server stops with `EACCES … mkdir '/app/playground/_plugins'`. Checked in rootless Podman: with `--user "$(id -u):0"` the server starts for directories of UID 0, 1000 and 1001, and new files belong to the user. The texts stay as short as before.
 
-These texts exist after `fix-local-run-commands`.
+These texts exist after `fix-local-run-commands`. The sentence in `README.md` is the one on its branch, which differs from its design.
 
 | File | Before | After |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ Add at the end of `## [Unreleased]`, after its present entries:
 
 ### Security
 
-- **Clients without the passphrase can no longer block the WebSocket.** Every plain request to `/api/ws` took one of the 256 connections for good, and silent connections held theirs for 30 seconds. Now only open connections count, and one that has not authenticated makes room for a new one. The server also refuses WebSocket messages above 1 MiB, so such clients cannot fill its memory.
+- **Clients without the passphrase can no longer block the WebSocket.** Every plain request to `/api/ws` took one of the 256 connections for good, and silent connections held theirs for 30 seconds. Now only open connections count, and one that has not authenticated makes room for a new one. The server also accepts WebSocket messages of at most 1 MiB, and disconnects clients that do not read its answers, so such connections need far less memory.
 ```
 
 ## Review
@@ -126,4 +126,5 @@ Human-reviewed: the Chinese sentences above and the changelog. The implementing 
 
 ## Risks / Trade-offs
 
+- [Rootless Docker maps `"$(id -u)"` to another host ID, so the directory can stay unwritable there] → untested, and no worse than today's advice.
 - [A fix of the batch changes before it is merged] → compare each changelog entry with the merged code before the commit.
