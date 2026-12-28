@@ -15,7 +15,7 @@
 
 import fs from "node:fs/promises";
 import { join } from "node:path";
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { assertSpyCalls, stub } from "@std/testing/mock";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { ensureSharedFileMode } from "../../../writer/lib/shared-file-mode.ts";
@@ -39,21 +39,28 @@ test("ensureSharedFileMode", async (t) => {
 
     await t.step("leaves a file that already has 0664 alone", async () => {
       const chmod = denied();
+      const warn = stub(console, "warn", () => {});
       try {
         await ensureSharedFileMode(path);
         assertSpyCalls(chmod, 0);
+        assertSpyCalls(warn, 0);
       } finally {
+        warn.restore();
         chmod.restore();
       }
     });
 
-    await t.step("does not throw when the mode cannot be changed", async () => {
+    await t.step("warns and does not throw when the mode cannot be changed", async () => {
       await fs.chmod(path, 0o666);
       const chmod = denied();
+      const warn = stub(console, "warn", () => {});
       try {
         await ensureSharedFileMode(path);
         assertSpyCalls(chmod, 1);
+        assertSpyCalls(warn, 1);
+        assertStringIncludes(String(warn.calls[0]?.args[0]), path);
       } finally {
+        warn.restore();
         chmod.restore();
       }
       assertEquals(await mode(), 0o666);
