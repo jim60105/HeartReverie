@@ -17,6 +17,7 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { assertEquals } from "@std/assert";
+import { stub } from "@std/testing/mock";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
@@ -331,37 +332,28 @@ test({
 
       // ── 500 catch-alls via deterministic filesystem errors ──
 
-      await t.step("GET passage when path is a directory → 500", async () => {
-        const dir = join(tmpDir, "_lore");
-        await fs.mkdir(dir, { recursive: true });
-        await fs.mkdir(join(dir, "locked.md"));
-        const res = await makeRequest(app, "GET", "/api/lore/global/locked.md");
-        assertEquals(res.status, 500);
-        assertEquals(res.body.detail, "Failed to read passage");
-      });
-
-      await t.step("PUT passage when target path is a directory → 500", async () => {
-        const dir = join(tmpDir, "_lore");
-        await fs.mkdir(dir, { recursive: true });
-        await fs.mkdir(join(dir, "wp.md"));
-        const res = await makeRequest(app, "PUT", "/api/lore/global/wp.md", {
-          frontmatter: {},
-          content: "x",
+      const diskError = () => Promise.reject(new Error("disk error"));
+      for (const [method, breakDisk, detail] of [
+        ["GET", () => stub(fs, "readFile", diskError), "Failed to read passage"],
+        ["PUT", () => stub(fs, "writeFile", diskError), "Failed to write passage"],
+        ["DELETE", () => stub(fs, "rm", diskError), "Failed to delete passage"],
+      ] as const) {
+        await t.step(`${method} passage when the disk fails → 500`, async () => {
+          const failing = breakDisk();
+          try {
+            const res = await makeRequest(
+              app,
+              method,
+              "/api/lore/global/broken.md",
+              method === "PUT" ? { frontmatter: {}, content: "x" } : undefined,
+            );
+            assertEquals(res.status, 500);
+            assertEquals(res.body.detail, detail);
+          } finally {
+            failing.restore();
+          }
         });
-        assertEquals(res.status, 500);
-        assertEquals(res.body.detail, "Failed to write passage");
-      });
-
-      await t.step("DELETE passage when path is a non-empty directory → 500", async () => {
-        const dir = join(tmpDir, "_lore");
-        await fs.mkdir(dir, { recursive: true });
-        const path = join(dir, "delme.md");
-        await fs.mkdir(path);
-        await fs.writeFile(join(path, "child"), "x");
-        const res = await makeRequest(app, "DELETE", "/api/lore/global/delme.md");
-        assertEquals(res.status, 500);
-        assertEquals(res.body.detail, "Failed to delete passage");
-      });
+      }
     } finally {
       if (previousPassphrase === undefined) {
         delete process.env.PASSPHRASE;

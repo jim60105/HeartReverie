@@ -9,7 +9,7 @@ Follow the code in `design.md`. Run commands from the repository root after `bun
 
 ## 2. Directories
 
-- [ ] 2.1 Add the step "a directory is not a passage" and see it fail. Then add `isDirectoryError`, change the three handlers in `writer/routes/lore.ts`, and replace the three steps in `lore_coverage_test.ts`. Verify that `lore_test.ts` and `lore_coverage_test.ts` pass.
+- [x] 2.1 Add the step "a directory is not a passage" and see it fail. Then add `isDirectoryError`, change the three handlers in `writer/routes/lore.ts`, and replace the three steps in `lore_coverage_test.ts`. Verify that `lore_test.ts` and `lore_coverage_test.ts` pass.
 
 ## 3. Acceptance
 

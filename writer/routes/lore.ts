@@ -16,7 +16,7 @@
 import fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isReservedDirectoryName, isValidParam } from "../lib/middleware.ts";
-import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
+import { errorMessage, isDirectoryError, isNotFound, problemJson } from "../lib/errors.ts";
 import { collectPassagesFromScope, filterByTag, parseFrontmatter } from "../lib/lore.ts";
 import { validateTemplate } from "../lib/template.ts";
 import { createLogger } from "../lib/logger.ts";
@@ -262,7 +262,7 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
       const { frontmatter, content } = parseFrontmatter(raw);
       return c.json({ frontmatter, content });
     } catch (err: unknown) {
-      if (isNotFound(err)) {
+      if (isNotFound(err) || isDirectoryError(err)) {
         return c.json(problemJson("Not Found", 404, "Passage not found"), 404);
       }
       const message = errorMessage(err);
@@ -374,6 +374,9 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
       });
       return c.json({ message: isNew ? "Passage created" : "Passage updated" }, isNew ? 201 : 200);
     } catch (err: unknown) {
+      if (isDirectoryError(err)) {
+        return c.json(problemJson("Conflict", 409, "A directory with this name exists"), 409);
+      }
       const message = errorMessage(err);
       log.error(`[PUT /api/lore/:scope/:path] ${message}`);
       return c.json(problemJson("Internal Server Error", 500, "Failed to write passage"), 500);
@@ -425,7 +428,7 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
       log.info("Lore passage deleted", { op: "delete", path: filePath });
       return c.body(null, 204);
     } catch (err: unknown) {
-      if (isNotFound(err)) {
+      if (isNotFound(err) || isDirectoryError(err)) {
         return c.json(problemJson("Not Found", 404, "Passage not found"), 404);
       }
       const message = errorMessage(err);

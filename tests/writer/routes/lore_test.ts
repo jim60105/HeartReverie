@@ -551,6 +551,21 @@ test({
         assertEquals(res.status, 404);
       });
 
+      await t.step("a directory is not a passage", async () => {
+        const url = "/api/lore/global/folder.md";
+        await makeRequest(app, "PUT", `${url}/inner.md`, passageBody());
+        for (const content of ["full", "empty"]) {
+          assertEquals((await makeRequest(app, "GET", url)).status, 404, `GET ${content}`);
+          assertEquals((await makeRequest(app, "DELETE", url)).status, 404, `DELETE ${content}`);
+          const saved = await makeRequest(app, "PUT", url, passageBody());
+          assertEquals(saved.status, 409, `PUT ${content}`);
+          assertEquals(saved.body.detail, "A directory with this name exists");
+          const inner = await makeRequest(app, "DELETE", `${url}/inner.md`);
+          assertEquals(inner.status, content === "full" ? 204 : 404);
+        }
+        assertEquals((await fs.stat(join(tmpDir, "_lore", "folder.md"))).isDirectory(), true);
+      });
+
       await t.step("PUT succeeds on a file whose mode cannot be changed", async () => {
         const path = join(tmpDir, "_lore", "foreign.md");
         await fs.writeFile(path, "old");
