@@ -6,85 +6,16 @@ Codifies the repository's formatting and linting conventions in `biome.json`, ex
 
 ## Requirements
 
-### Requirement: deno.json SHALL declare an explicit fmt configuration that codifies the existing code style
-
-The repository's `deno.json` SHALL contain a top-level `fmt` block that codifies the existing code style and mirrors the sibling `HeartReverie_Plugins` repo's scope. `fmt.include` SHALL be an extension-glob list of TypeScript, JavaScript, JSON, JSONC, YAML, YML, and CSS files; all Markdown files SHALL be excluded, along with generated, vendored, story-data, theme, Helm-template, and archived-change paths.
-
-#### Scenario: fmt block pins the code style and exact scope
-
-- **GIVEN** the repository's `deno.json`
-- **WHEN** its top-level `fmt` block is read
-- **THEN** it SHALL set `useTabs: false`, `indentWidth: 2`, `lineWidth: 100`, `singleQuote: false`, `semiColons: true`, and `proseWrap: "preserve"`
-- **AND** `fmt.include` SHALL be exactly `**/*.ts`, `**/*.tsx`, `**/*.js`, `**/*.jsx`, `**/*.json`, `**/*.jsonc`, `**/*.yaml`, `**/*.yml`, and `**/*.css`
-- **AND** `fmt.exclude` SHALL cover `**/*.md`, `**/node_modules/`, `**/vendor/`, `reader-dist/`, `coverage/`, `coverage.lcov`, `playground/`, `themes/`, `helm/heart-reverie/templates/` (Go template syntax is not parseable as YAML), and `openspec/changes/archive/`
-
-#### Scenario: deno fmt --check passes on a clean tree
-- **WHEN** a contributor runs `deno fmt` on a clean checkout and then runs `deno fmt --check`
-- **THEN** the command SHALL exit with code 0 and report no files needing changes
-
-#### Scenario: deno fmt does not touch Markdown files
-- **WHEN** `deno fmt` is invoked at the repository root
-- **THEN** no file with the `.md` extension SHALL be modified, including files in `docs/`, `themes/`, `plugins/`, `playground/`, `openspec/`, and the repository root (`README.md`, `CHANGELOG.md`, `AGENTS.md`, `system.md`)
-
-#### Scenario: deno fmt does not touch user story data
-- **WHEN** `deno fmt` is invoked at the repository root
-- **THEN** no file inside `playground/` SHALL be modified
-
-#### Scenario: deno fmt does not touch generated or vendored output
-- **WHEN** `deno fmt` is invoked at the repository root
-- **THEN** no file inside `reader-dist/`, `coverage/`, `**/node_modules/`, `**/vendor/`, `helm/heart-reverie/templates/`, or `openspec/changes/archive/` SHALL be modified
-
-#### Scenario: deno fmt covers the frontend bootstrap script and source-adjacent configs
-- **WHEN** `deno fmt --check` is invoked at the repository root and one of `reader-src/public/theme-boot.js`, `reader-src/tsconfig.json`, or a file under `.github/workflows/` contains formatting drift
-- **THEN** the command SHALL exit non-zero and identify the offending file
-
-#### Scenario: deno fmt does NOT enforce .vue SFC formatting
-- **WHEN** `deno fmt` is invoked at the repository root
-- **THEN** no file with the `.vue` extension SHALL be modified, because Deno's stable formatter does not handle Vue Single-File Components; `.vue` formatting is explicitly out of scope for this capability
-
-### Requirement: deno.json SHALL declare an explicit lint configuration scoped to source code
-
-The repository's `deno.json` SHALL contain a top-level `lint` block enabled with the `"recommended"` tag. Its `rules.exclude` array SHALL contain `"require-await"`, `"no-import-prefix"`, and `"no-unversioned-import"`, intentional project policy aligned with the sibling `HeartReverie_Plugins` repo. `lint.include` SHALL be exactly `**/*.ts`, `**/*.tsx`, `**/*.js`, and `**/*.jsx`; `lint.exclude` SHALL cover generated, vendored, story-data, theme, and archived-change paths.
-
-#### Scenario: deno lint runs successfully
-- **WHEN** a contributor runs `deno lint` at the repository root
-- **THEN** the command SHALL execute against the configured `lint.include` paths and SHALL exit with code 0
-- **AND** the `"recommended"` tag SHALL be enabled through `lint.rules.tags`
-
-#### Scenario: deno lint does not flag intentional async signatures
-- **WHEN** `deno lint` is invoked and source files contain `async` functions without `await` (e.g., route handlers, plugin hooks, mock fetch responses)
-- **THEN** the `require-await` rule SHALL NOT raise any diagnostic, because it is excluded in `lint.rules.exclude`
-
-#### Scenario: deno lint does not flag explicit-version jsr:/npm: imports
-- **WHEN** `deno lint` is invoked and source files contain direct `jsr:@scope/pkg@^x.y.z` or `npm:pkg@^x.y.z` import specifiers
-- **THEN** the `no-import-prefix` and `no-unversioned-import` rules SHALL NOT raise any diagnostic, because they are excluded in `lint.rules.exclude`
-
-#### Scenario: deno lint does not scan user story data or generated output
-- **WHEN** `deno lint` is invoked
-- **THEN** no file inside `playground/`, `themes/`, `reader-dist/`, `coverage/`, `**/node_modules/`, `**/vendor/`, or `openspec/changes/archive/` SHALL be scanned
-
-#### Scenario: deno lint does NOT cover .vue SFCs
-- **WHEN** `deno lint` is invoked at the repository root
-- **THEN** no `.vue` file SHALL be linted, because Deno's linter does not parse Vue Single-File Components; Vue type/behaviour coverage is delegated to `vue-tsc` (run via `bun run build:reader`) and Vitest
-
-### Requirement: deno.json SHALL expose fmt and lint as named tasks
-
-The `deno.json` `tasks` block SHALL define three tasks: `fmt` (runs `deno fmt`), `fmt:check` (runs `deno fmt --check`), and `lint` (runs `deno lint`). Contributors SHALL be able to invoke each via `deno task <name>` from the repository root.
-
-#### Scenario: Contributor formats the tree
-- **WHEN** a contributor runs `deno task fmt`
-- **THEN** the command SHALL execute `deno fmt` using the configuration from `deno.json` and SHALL exit with code 0 on success
-
-#### Scenario: Contributor lints the tree
-- **WHEN** a contributor runs `deno task lint`
-- **THEN** the command SHALL execute `deno lint` using the configuration from `deno.json` and SHALL exit with code 0 when no lint violations are present
-
 ### Requirement: CI SHALL run fmt and lint on every push and pull request
 
-The GitHub Actions CI workflow (`.github/workflows/ci.yaml`) SHALL include a job running `deno task fmt:check` then `deno task lint`, on the `test` job's triggers: push to `master`, pull requests targeting `master`, and `workflow_dispatch`. The job SHALL exit non-zero if either command fails, marking the pull request's checks list red. Branch-protection rulesets turning a red build into a hard merge block are RECOMMENDED but NOT part of this capability (repo-admin configuration).
+The GitHub Actions CI workflow (`.github/workflows/ci.yaml`) SHALL include a job running `bun run fmt:check` then `bun run lint`, on the `test` job's triggers: push to `master`, pull requests targeting `master`, and `workflow_dispatch`. The job SHALL exit non-zero if either command fails, marking the pull request's checks list red. Branch-protection rulesets turning a red build into a hard merge block are RECOMMENDED but NOT part of this capability (repo-admin configuration).
+
+#### Scenario: The job needs only Bun
+- **WHEN** the `fmt-lint` job runs
+- **THEN** it SHALL set up Bun and install the locked packages, and SHALL NOT set up Deno
 
 #### Scenario: CI marks the build red on a pull request with formatting drift
-- **WHEN** a pull request is opened that contains a file not formatted according to `deno.json`'s `fmt` configuration
+- **WHEN** a pull request is opened that contains a file not formatted according to `biome.json`
 - **THEN** the CI `fmt-lint` job SHALL exit non-zero and SHALL be reported as a failing check on the pull request
 
 #### Scenario: CI marks the build red on a pull request with lint violations
@@ -93,8 +24,60 @@ The GitHub Actions CI workflow (`.github/workflows/ci.yaml`) SHALL include a job
 
 ### Requirement: AGENTS.md SHALL document the fmt and lint contributor workflow
 
-The root `AGENTS.md` SHALL contain a `### Before finalizing a change` subsection, parallel in title and wording to the sibling `HeartReverie_Plugins` repo's AGENTS.md, instructing contributors (human and AI) to run `deno task fmt` and `deno task lint`. It SHALL note CI runs `deno fmt --check` and `deno lint` on every PR/push, that Markdown is excluded from the configured scope, and that every newly added `// deno-lint-ignore <rule>` directive MUST carry a trailing `-- <reason>` comment.
+The root `AGENTS.md` SHALL contain a `### Before finalizing a change` subsection, parallel in title and wording to the sibling `HeartReverie_Plugins` repo's AGENTS.md, instructing contributors (human and AI) to run `bun run fmt` and `bun run lint`. It SHALL note CI runs `bun run fmt:check` and `bun run lint` on every PR/push, that Markdown is excluded from the configured scope, and that every suppression MUST have the form `// biome-ignore lint/<group>/<rule>: <reason>`.
 
 #### Scenario: Contributor reads AGENTS.md before submitting a change
 - **WHEN** a contributor opens `AGENTS.md` at the repository root
-- **THEN** they SHALL find, under the `## Code Style` section, a `### Before finalizing a change` subsection that names both `deno task fmt` and `deno task lint` as required pre-commit steps for human and AI contributors, names the CI commands (`deno fmt --check`, `deno lint`), states that failures mark the build red (without claiming the build is a hard merge block) while branch-protection rulesets are recommended but out of scope, notes that Markdown is excluded from the configured scope, and states the suppression-hygiene rule that newly added `// deno-lint-ignore` directives must carry a `-- <reason>` comment without retroactively requiring pre-existing untouched suppressions to be cleaned up
+- **THEN** they SHALL find, under the `## Code Style` section, a `### Before finalizing a change` subsection that names both `bun run fmt` and `bun run lint` as required pre-commit steps for human and AI contributors, names the CI commands (`bun run fmt:check`, `bun run lint`), states that failures mark the build red (without claiming the build is a hard merge block) while branch-protection rulesets are recommended but out of scope, notes that Markdown is excluded from the configured scope, and states that a suppression has the form `// biome-ignore lint/<group>/<rule>: <reason>`
+
+### Requirement: biome.json SHALL declare an explicit formatter configuration
+
+The repository's `biome.json` SHALL set the formatter options explicitly and SHALL include TypeScript, JavaScript, JSON, JSONC, YAML, YML, and CSS files. Markdown and `.vue` files, files that Git ignores, hidden paths other than `.github/`, and vendored, theme, Helm-template, and archived-change paths SHALL stay outside its scope. The formatter options and lint rules SHALL match the sibling `HeartReverie_Plugins` repository.
+
+#### Scenario: Formatter options pin the code style
+- **WHEN** `biome.json` is read
+- **THEN** it SHALL set two-space indentation, line width 100, double quotes, and semicolons
+
+#### Scenario: Clean tree passes
+- **WHEN** a contributor runs `bun run fmt` on a clean checkout and then runs `bun run fmt:check`
+- **THEN** the second command SHALL exit with code 0
+
+#### Scenario: Formatting drift is reported
+- **WHEN** `bun run fmt:check` runs and a file such as `reader-src/tsconfig.json` or one under `.github/workflows/` has formatting drift
+- **THEN** the command SHALL exit non-zero and identify the file
+
+#### Scenario: Excluded paths are not modified
+- **WHEN** `bun run fmt` is invoked at the repository root
+- **THEN** no `.md` or `.vue` file and no file inside `.worktrees/`, `playground/`, `themes/`, `reader-dist/`, `coverage/`, `**/node_modules/`, `**/vendor/`, `helm/heart-reverie/templates/`, or `openspec/changes/archive/` SHALL be modified
+
+#### Scenario: Linked worktree does not disturb the check
+- **WHEN** a linked worktree under `.worktrees/` holds its own `biome.json` and `bun run fmt:check` runs at the repository root
+- **THEN** the command SHALL check only the files of the repository root
+
+### Requirement: biome.json SHALL declare an explicit lint configuration scoped to source code
+
+The repository's `biome.json` SHALL enable the recommended lint rules, list every rule the project disables, and limit linting to `.ts`, `.tsx`, `.js`, and `.jsx` files. The linter SHALL use the same path exclusions as the formatter. Lint errors SHALL fail the command; warnings SHALL NOT.
+
+#### Scenario: Clean tree passes
+- **WHEN** a contributor runs `bun run lint` on a clean checkout
+- **THEN** the command SHALL exit with code 0
+
+#### Scenario: Lint error fails the command
+- **WHEN** a source file violates an enabled rule of error severity
+- **THEN** `bun run lint` SHALL exit non-zero and identify the file and rule
+
+#### Scenario: Suppression carries a reason
+- **WHEN** a suppression comment has no reason
+- **THEN** `bun run lint` SHALL report it
+
+### Requirement: Package scripts SHALL expose fmt and lint
+
+The `package.json` scripts SHALL define `fmt` (writes formatting), `fmt:check` (reports drift without writing), and `lint`. Contributors SHALL be able to run each with `bun run <name>` from the repository root.
+
+#### Scenario: Contributor formats the tree
+- **WHEN** a contributor runs `bun run fmt`
+- **THEN** files in scope SHALL be rewritten in the configured style
+
+#### Scenario: Check does not write
+- **WHEN** a contributor runs `bun run fmt:check` on a tree with drift
+- **THEN** the command SHALL exit non-zero and SHALL NOT modify any file

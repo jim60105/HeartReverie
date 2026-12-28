@@ -115,14 +115,6 @@ Any visual asset referenced by `_coverpage.md`, `_navbar.md`, `_sidebar.md`, or 
 - **WHEN** an auditor greps the docs site for asset references that escape the web root
 - **THEN** `grep -REn '(src|href|background-image)[^>]*\.\./' HeartReverie/docs/` SHALL return zero matches for paths that escape `docs/` (any matches MUST resolve to a sibling subdirectory of `docs/`, not to a parent)
 
-### Requirement: deno.json SHALL keep docs/ out of fmt scope explicitly
-
-`HeartReverie/deno.json` `fmt.exclude` SHALL list `docs/index.html` (in addition to the existing `**/*.md` global exclusion, which already covers every other file under `docs/`).
-
-#### Scenario: deno fmt does not modify the docs site bootstrap
-- **WHEN** a contributor runs `deno task fmt` at the repository root
-- **THEN** `docs/index.html` SHALL NOT be modified
-
 ### Requirement: docs/assets/screenshots/ SHALL host all UI screenshots
 
 文件站所有 UI 截圖 SHALL 儲存於 `HeartReverie/docs/assets/screenshots/` 之下；該目錄為新增子目錄，與既有 `docs/assets/heart.webp` 並列。封面與裝飾性圖片可繼續使用 `docs/assets/` 根目錄，UI 擷取畫面 SHALL NOT 放在 `docs/assets/` 根目錄或其他子路徑。
@@ -345,3 +337,11 @@ Documentation tooling SHALL NOT add any dependency to the root `package.json`, S
 #### Scenario: No documentation packages in the root manifest
 - **WHEN** an auditor searches the root `package.json` for `docsify`
 - **THEN** no match SHALL be found
+
+### Requirement: Formatter SHALL keep docs/ out of scope
+
+The formatter configuration SHALL NOT include HTML or Markdown files, so that no file under `docs/` is reformatted.
+
+#### Scenario: Formatter does not modify the docs site bootstrap
+- **WHEN** a contributor runs `bun run fmt` at the repository root
+- **THEN** `docs/index.html` SHALL NOT be modified
