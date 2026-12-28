@@ -8,7 +8,7 @@ Use the code in `design.md` verbatim. Run commands from the repository root of t
 
 ## 2. Server
 
-- [ ] 2.1 Change `writer/routes/ws.ts` and `writer/routes/ws-connection.ts`. Verify that `grep -n liveConnections writer/routes/ws.ts` prints nothing. The step "a message above 1 MiB closes the connection" still fails.
+- [ ] 2.1 Change `writer/routes/ws.ts` and `writer/routes/ws-connection.ts`. Verify that `grep -n liveConnections writer/routes/ws.ts` prints nothing. The steps "a message above 1 MiB closes the connection" and "a client that does not read the answers is disconnected" still fail.
 - [ ] 2.2 Change `writer/runtime/http-bun.ts`. Verify that the command of 1.1 passes completely.
 
 ## 3. Acceptance

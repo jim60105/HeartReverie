@@ -6,6 +6,7 @@
 - A client that breaks off after the upgrade causes a close event, so its slot returns. 400 such handshakes showed this. POST and OPTIONS do not reach the callback.
 - A connection that does not authenticate is closed after 30 seconds. Measured with a cap of 3: three silent connections lock out a client that has the passphrase.
 - Bun buffers a message until it is complete. The default limit is 16 MiB, and the checks in `WsConnection.onMessage()` run after that. Measured: 40 connections with an unfinished message of 15 MiB each raised the resident memory from 53 MB to 687 MB. With the change it is 57 MB.
+- Bun also keeps up to 16 MiB of outgoing data for a client that does not read. Every malformed message before authentication and every ping causes an answer. Measured with 40 unauthenticated connections that never read: the memory rose to 749 MB with malformed JSON and to 839 MB with pings. The memory of a connection that the server closed at the deadline stayed in use for at least 15 more seconds, although its slot was free again. With the change it is 120 MB and 110 MB.
 - `WsConnection` is created per request. Before `onOpen` it holds no timer, no subscription and no reference from outside, so nothing remains after a request that is not upgraded.
 
 ## Goals / Non-Goals
@@ -24,7 +25,9 @@
 
 **The oldest unauthenticated connection makes room.** The frontend sends its passphrase right after the connection opens, so a connection without it is either a moment old or not a client. A refusal per address was rejected, because all clients share one address behind a reverse proxy.
 
-**1 MiB per message.** A chat message has at most 100,000 characters. In the longest JSON form (`\u0001`) this is 600,000 bytes.
+**1 MiB per message, and 1 MiB of unread outgoing data.** A chat message has at most 100,000 characters. In the longest JSON form (`\u0001`) this is 600,000 bytes. The largest message of the server is the text of one chapter, once per second. The limit for outgoing data applies before the next message, so one message above it still goes out.
+
+**Close instead of dropping.** Without `closeOnBackpressureLimit`, Bun drops messages silently at the limit, and a slow client would miss parts of a chapter. The frontend connects again after a close. In one case Bun 1.4.4 delays the close until the deadline: when the message handler catches an exception, as for malformed JSON. The memory stays within the limit there too, so the protocol for malformed JSON does not change.
 
 ### `writer/routes/ws.ts`
 
@@ -125,22 +128,28 @@ Add above `export function serveHttp`:
 
 ```ts
 /**
- * Largest WebSocket message in bytes. Bun buffers a message until it is
- * complete, before the route can check who sends it, and its default is 16 MiB.
- * A chat message has at most 100,000 characters, which is less than 1 MiB.
+ * Limit in bytes for one incoming WebSocket message, and for outgoing data that
+ * the client has not read yet. Bun allows 16 MiB for each by default, and a
+ * client needs no passphrase to use that up. A chat message has at most 100,000
+ * characters, which is less than 1 MiB.
  */
-const MAX_WS_MESSAGE_BYTES = 1024 * 1024;
+const MAX_WS_BYTES = 1024 * 1024;
 ```
 
 In the options of `Bun.serve()`, replace `websocket,` with:
 
 ```ts
-    websocket: { ...websocket, maxPayloadLength: MAX_WS_MESSAGE_BYTES },
+    websocket: {
+      ...websocket,
+      maxPayloadLength: MAX_WS_BYTES,
+      backpressureLimit: MAX_WS_BYTES,
+      closeOnBackpressureLimit: true,
+    },
 ```
 
 ### `tests/writer/routes/ws_test.ts`
 
-Append at the end of the file. All imports and helpers it uses exist there.
+Add `import { connect } from "node:net";` after the import of `node:fs/promises`, and append the test at the end of the file. The other imports and all helpers exist there.
 
 ```ts
 test({
@@ -213,6 +222,27 @@ test({
         assertEquals((await waitForClose(ws)).code, 1009);
         await closeAll(ws);
       });
+
+      await t.step("a client that does not read the answers is disconnected", async () => {
+        const key = "dGhlIHNhbXBsZSBub25jZQ==";
+        const socket = connect(port, "localhost");
+        socket.pause();
+        socket.on("error", () => {});
+        socket.write(
+          "GET /api/ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n" +
+            `Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${key}\r\n\r\n`,
+        );
+        await until(() => getLiveWsConnectionCount() === 1);
+        assertEquals(getLiveWsConnectionCount(), 1);
+        // Masked ping frames; the server answers each one with a pong of the same size.
+        const ping = Buffer.concat([Buffer.from([0x89, 0xfd, 0, 0, 0, 0]), Buffer.alloc(125)]);
+        for (let i = 0; i < 100 && getLiveWsConnectionCount() === 1; i++) {
+          socket.write(Buffer.alloc(1000 * ping.length, ping));
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        assertEquals(getLiveWsConnectionCount(), 0);
+        socket.destroy();
+      });
     } finally {
       delete process.env.MAX_WS_CONNECTIONS;
       await server.shutdown();
@@ -222,7 +252,7 @@ test({
 });
 ```
 
-On the code before the change, all four steps fail.
+On the code before the change, all five steps fail.
 
 ### Container check
 

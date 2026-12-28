@@ -30,11 +30,19 @@ The server SHALL accept WebSocket messages of up to 1 MiB (1,048,576 bytes). It 
 - **WHEN** an authenticated client sends a JSON message whose `message` field has 100,000 characters that JSON writes as `\u0001`
 - **THEN** the message SHALL reach the message handler
 
+### Requirement: Limit for unread outgoing data
+
+The server SHALL keep at most 1 MiB of outgoing WebSocket data per connection that the client has not read, except for a single message that is larger. When a client reaches this limit, the server SHALL send it nothing further and SHALL start to close the connection.
+
+#### Scenario: Client never reads
+- **WHEN** a client that has not authenticated sends pings without a pause and reads none of the answers
+- **THEN** the server SHALL close the connection and release its slot before the authentication deadline
+
 ## MODIFIED Requirements
 
 ### Requirement: Concurrent connection cap
 
-The server SHALL enforce a global cap on the number of open WebSocket connections. A connection SHALL count from the moment its WebSocket is open until its first close or error event, exactly once. A request to `/api/ws` that is not upgraded SHALL NOT count, whatever its method and headers. At the cap, the server SHALL close a new connection with code 1013 (Try Again Later) unless an unauthenticated connection makes room for it.
+The server SHALL enforce a global cap on the number of open WebSocket connections. A connection SHALL count from the moment its WebSocket is open until its first close or error event, or until the server closes it to make room, exactly once. A request to `/api/ws` that is not upgraded SHALL NOT count, whatever its method and headers. At the cap, the server SHALL close a new connection with code 1013 (Try Again Later) unless an unauthenticated connection makes room for it.
 
 #### Scenario: Concurrent-connection cap rejects excess upgrades
 - **WHEN** authenticated connections hold all slots and a new client opens a WebSocket
