@@ -4,7 +4,7 @@
 
 ### Requirement: Text utilities have plain function tests
 
-`escapeHtml()` and `reinjectPlaceholders()` SHALL have dedicated unit tests that run as plain functions, without a Vue component context or DOM environment, using Vitest `describe`/`it`/`expect`. Functions that extract or render a plugin's tags are tested in the repository of that plugin.
+`escapeHtml()` and `reinjectPlaceholders()` SHALL have dedicated unit tests that call them as plain functions and mount no Vue component, using Vitest `describe`/`it`/`expect`. Functions that extract or render a plugin's tags are tested in the repository of that plugin.
 
 #### Scenario: HTML escaping
 - **WHEN** `escapeHtml()` receives a string with `<`, `>`, `&`, `"` characters

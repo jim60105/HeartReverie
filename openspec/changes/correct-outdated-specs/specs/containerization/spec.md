@@ -67,7 +67,7 @@ The project's `AGENTS.md` MUST document the container build command, the contain
 
 ### Requirement: Containerization acceptance criteria
 
-The containerization capability's acceptance criteria SHALL reflect a plain-HTTP-only contract while retaining all existing criteria: no criterion SHALL require HTTPS, self-signed TLS certificates, or a `/certs` directory, and the built image SHALL listen on port `8080` (not `8443`).
+The containerization capability's acceptance criteria SHALL reflect a plain-HTTP-only contract: no criterion SHALL require HTTPS, self-signed TLS certificates, or a `/certs` directory, and the built image SHALL listen on port `8080` (not `8443`).
 
 #### Scenario: Built image listens on 8080
 
@@ -116,7 +116,7 @@ The containerization capability's acceptance criteria SHALL reflect a plain-HTTP
 
 ### Requirement: Root README quick start
 **Reason**: It asks for a mention of the removed binary and a Bun installation in a README that is a container-only quick start. The wording of a README is reviewed by people, not by a test.
-**Migration**: None. `docs-site` keeps the requirement that the README is a concise landing page.
+**Migration**: None.
 
 ### Requirement: Application files in the final image
 **Reason**: It excludes the Rust source and demands the binary of the removed `state` plugin, and it omits `themes/` and `scripts/`.
