@@ -62,8 +62,8 @@ The project's `AGENTS.md` MUST document the container build command, the contain
 
 #### Scenario: AGENTS.md documents plain-HTTP defaults
 
-- **WHEN** `AGENTS.md`'s container-run example is examined
-- **THEN** it SHALL reference port `8080` and `http://localhost:8080`, AND its volume-mount section SHALL only list `playground/` (no optional `/certs` mount)
+- **WHEN** `AGENTS.md` is examined
+- **THEN** its container-run example SHALL publish port `8080` and SHALL only mount `playground/` (no optional `/certs` mount), AND the file SHALL give `http://localhost:8080` as the local URL
 
 ### Requirement: Containerization acceptance criteria
 

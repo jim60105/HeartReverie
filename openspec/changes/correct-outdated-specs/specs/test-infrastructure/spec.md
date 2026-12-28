@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Test runner configuration
-The project SHALL include a test runner configuration that supports both backend (server-side) and frontend (pure-logic) test execution from a single command.
+The project SHALL include a test runner configuration that supports both backend (server-side) and frontend test execution from a single command.
 
 #### Scenario: Run all tests
 - **WHEN** the developer executes the test command
@@ -11,7 +11,7 @@ The project SHALL include a test runner configuration that supports both backend
 
 ### Requirement: Test file convention
 
-Tests of the backend, the built-in plugins and the themes SHALL reside under `tests/`, mirroring the source directory structure, with the `_test.ts` or `.test.ts` suffix. Tests of scripts SHALL reside in `scripts/__tests__/`. Frontend tests SHALL use the `.test.ts` suffix in the `__tests__/` directories under `reader-src/src/`.
+Tests of the backend, the backend modules of the built-in plugins, and the themes SHALL reside under `tests/`, mirroring the source directory structure, with the `_test.ts` or `.test.ts` suffix. Tests of scripts SHALL reside in `scripts/__tests__/`. Frontend tests, including those of the plugins' browser modules, SHALL use the `.test.ts` suffix in the `__tests__/` directories under `reader-src/src/`.
 
 #### Scenario: Test file discovery
 - **WHEN** the test runner scans the project
