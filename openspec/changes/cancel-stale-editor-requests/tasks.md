@@ -9,8 +9,8 @@ Follow the code in `design.md`. Run commands from the repository root after `bun
 
 ## 2. Acceptance
 
-- [ ] 2.1 `bun run typecheck && bun run build:reader && bun run test:coverage && bun run fmt:check && bun run lint` passes.
-- [ ] 2.2 Check in a container and a real browser:
+- [x] 2.1 `bun run typecheck && bun run build:reader && bun run test:coverage && bun run fmt:check && bun run lint` passes.
+- [x] 2.2 Check in a container and a real browser:
   1. `podman build -t f1-timers:latest .` and `mkdir -p "$T/pg"`.
   2. `podman run -d --name f1-timers --userns=keep-id:uid=1000,gid=1000 -p 127.0.0.1:18944:8080 -e PASSPHRASE=p -v "$T/pg:/app/playground:z" f1-timers:latest`
   3. With `export AGENT_BROWSER_SESSION=f1-timers`, open `http://127.0.0.1:18944/settings/plugins/context-compaction` in `agent-browser`, enter the passphrase `p`, and run `agent-browser eval "$(cat "$T/leave.js")"`. The result matches the expected one in `design.md`.
