@@ -30,4 +30,5 @@ Most source files change in formatting only. Open branches conflict, so land thi
 ## Batch:
 
 - depends-on: refresh-docs-for-bun
+- depends-on: stabilize-frontend-tests-on-bun
 - depends-on: replace-plugin-deno-fmt-lint-with-biome (repository `HeartReverie_Plugins`; the publish workflow can drop Deno only after the plugin scripts stop calling it)
