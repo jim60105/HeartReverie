@@ -64,7 +64,7 @@ if (import.meta.main) {
   const serial = await meanMs(() => createSerialDispatcher(20, 50).dispatch("prompt-assembly", {}));
   console.log(`dispatch — 20 serial handlers @ 50ms: ${serial.toFixed(1)} ms`);
   const parallel = await meanMs(() =>
-    createParallelDispatcher(20, 50).dispatch("post-response", {})
+    createParallelDispatcher(20, 50).dispatch("post-response", {}),
   );
   console.log(`dispatch — 20 parallel handlers @ 50ms: ${parallel.toFixed(1)} ms`);
 }

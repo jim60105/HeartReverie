@@ -32,7 +32,7 @@ function mockFetch(body: unknown, status = 200) {
         json: () => Promise.resolve(body),
         text: () => Promise.resolve(JSON.stringify(body)),
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }
@@ -72,10 +72,7 @@ describe("useStorySelector", () => {
     mockFetch(["story-1", "story-2"]);
     const selector = await getSelector();
     await selector.fetchStories("my-series");
-    expect(fetch).toHaveBeenCalledWith(
-      expect.stringContaining("my-series"),
-      expect.any(Object),
-    );
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("my-series"), expect.any(Object));
     expect(selector.storyList.value).toEqual(["story-1", "story-2"]);
   });
 

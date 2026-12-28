@@ -31,10 +31,7 @@ test("schema-validator: type — happy + failing", async () => {
   const schema = { type: "object", properties: { n: { type: "integer" } } };
   const ok = await validate(schema as Record<string, unknown>, { n: 5 });
   assertEquals(ok.errors, []);
-  const bad = await validate(
-    schema as Record<string, unknown>,
-    { n: "five" },
-  );
+  const bad = await validate(schema as Record<string, unknown>, { n: "five" });
   assert(findErr(bad.errors, "n", "type"));
 });
 
@@ -55,20 +52,14 @@ test("schema-validator: enum — happy + failing", async () => {
     type: "object",
     properties: { c: { type: "string", enum: ["x", "y"] } },
   };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { c: "x" })).errors,
-    [],
-  );
+  assertEquals((await validate(schema as Record<string, unknown>, { c: "x" })).errors, []);
   const bad = await validate(schema as Record<string, unknown>, { c: "z" });
   assert(findErr(bad.errors, "c", "enum"));
 });
 
 test("schema-validator: const — happy + failing", async () => {
   const schema = { type: "object", properties: { c: { const: 42 } } };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { c: 42 })).errors,
-    [],
-  );
+  assertEquals((await validate(schema as Record<string, unknown>, { c: 42 })).errors, []);
   const bad = await validate(schema as Record<string, unknown>, { c: 43 });
   assert(findErr(bad.errors, "c", "const"));
 });
@@ -78,10 +69,7 @@ test("schema-validator: pattern — happy + failing", async () => {
     type: "object",
     properties: { id: { type: "string", pattern: "^[a-z]+$" } },
   };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { id: "foo" })).errors,
-    [],
-  );
+  assertEquals((await validate(schema as Record<string, unknown>, { id: "foo" })).errors, []);
   const bad = await validate(schema as Record<string, unknown>, { id: "F1" });
   assert(findErr(bad.errors, "id", "pattern"));
 });
@@ -93,16 +81,10 @@ test("schema-validator: minLength/maxLength — happy + failing", async () => {
       s: { type: "string", minLength: 2, maxLength: 4 },
     },
   };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { s: "abc" })).errors,
-    [],
-  );
+  assertEquals((await validate(schema as Record<string, unknown>, { s: "abc" })).errors, []);
   const tooShort = await validate(schema as Record<string, unknown>, { s: "a" });
   assert(findErr(tooShort.errors, "s", "minLength"));
-  const tooLong = await validate(
-    schema as Record<string, unknown>,
-    { s: "abcde" },
-  );
+  const tooLong = await validate(schema as Record<string, unknown>, { s: "abcde" });
   assert(findErr(tooLong.errors, "s", "maxLength"));
 });
 
@@ -111,10 +93,7 @@ test("schema-validator: minimum/maximum — happy + failing", async () => {
     type: "object",
     properties: { n: { type: "integer", minimum: 1, maximum: 10 } },
   };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { n: 5 })).errors,
-    [],
-  );
+  assertEquals((await validate(schema as Record<string, unknown>, { n: 5 })).errors, []);
   const lo = await validate(schema as Record<string, unknown>, { n: 0 });
   assert(findErr(lo.errors, "n", "minimum"));
   const hi = await validate(schema as Record<string, unknown>, { n: 11 });
@@ -128,10 +107,7 @@ test("schema-validator: exclusiveMinimum/exclusiveMaximum — happy + failing", 
       n: { type: "integer", exclusiveMinimum: 0, exclusiveMaximum: 10 },
     },
   };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { n: 5 })).errors,
-    [],
-  );
+  assertEquals((await validate(schema as Record<string, unknown>, { n: 5 })).errors, []);
   const lo = await validate(schema as Record<string, unknown>, { n: 0 });
   assert(findErr(lo.errors, "n", "exclusiveMinimum"));
   const hi = await validate(schema as Record<string, unknown>, { n: 10 });
@@ -143,10 +119,7 @@ test("schema-validator: multipleOf — happy + failing", async () => {
     type: "object",
     properties: { n: { type: "integer", multipleOf: 3 } },
   };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { n: 9 })).errors,
-    [],
-  );
+  assertEquals((await validate(schema as Record<string, unknown>, { n: 9 })).errors, []);
   const bad = await validate(schema as Record<string, unknown>, { n: 10 });
   assert(findErr(bad.errors, "n", "multipleOf"));
 });
@@ -164,30 +137,20 @@ test("schema-validator: minItems/maxItems/uniqueItems — happy + failing", asyn
       },
     },
   };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { a: ["x", "y"] }))
-      .errors,
-    [],
+  assertEquals((await validate(schema as Record<string, unknown>, { a: ["x", "y"] })).errors, []);
+  assert(
+    findErr((await validate(schema as Record<string, unknown>, { a: [] })).errors, "a", "minItems"),
   );
   assert(
     findErr(
-      (await validate(schema as Record<string, unknown>, { a: [] })).errors,
-      "a",
-      "minItems",
-    ),
-  );
-  assert(
-    findErr(
-      (await validate(schema as Record<string, unknown>, { a: ["1", "2", "3", "4"] }))
-        .errors,
+      (await validate(schema as Record<string, unknown>, { a: ["1", "2", "3", "4"] })).errors,
       "a",
       "maxItems",
     ),
   );
   assert(
     findErr(
-      (await validate(schema as Record<string, unknown>, { a: ["x", "x"] }))
-        .errors,
+      (await validate(schema as Record<string, unknown>, { a: ["x", "x"] })).errors,
       "a",
       "uniqueItems",
     ),
@@ -204,14 +167,8 @@ test("schema-validator: items recursion + items.enum", async () => {
       },
     },
   };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { a: ["red"] })).errors,
-    [],
-  );
-  const bad = await validate(
-    schema as Record<string, unknown>,
-    { a: ["green"] },
-  );
+  assertEquals((await validate(schema as Record<string, unknown>, { a: ["red"] })).errors, []);
+  const bad = await validate(schema as Record<string, unknown>, { a: ["green"] });
   assert(findErr(bad.errors, "a[0]", "enum"));
 });
 
@@ -227,10 +184,7 @@ test("schema-validator: nested object properties recursion", async () => {
       },
     },
   };
-  const bad = await validate(
-    schema as Record<string, unknown>,
-    { outer: { inner: "x" } },
-  );
+  const bad = await validate(schema as Record<string, unknown>, { outer: { inner: "x" } });
   assert(findErr(bad.errors, "outer.inner", "minLength"));
 });
 
@@ -240,14 +194,8 @@ test("schema-validator: additionalProperties false — happy + failing", async (
     properties: { a: { type: "string" } },
     additionalProperties: false,
   };
-  assertEquals(
-    (await validate(schema as Record<string, unknown>, { a: "x" })).errors,
-    [],
-  );
-  const bad = await validate(
-    schema as Record<string, unknown>,
-    { a: "x", b: 1 },
-  );
+  assertEquals((await validate(schema as Record<string, unknown>, { a: "x" })).errors, []);
+  const bad = await validate(schema as Record<string, unknown>, { a: "x", b: 1 });
   assert(findErr(bad.errors, "b", "additionalProperties"));
 });
 
@@ -262,12 +210,14 @@ test("schema-validator: format whitelist — color/url/email/uuid happy+fail", a
     },
   };
   assertEquals(
-    (await validate(schema as Record<string, unknown>, {
-      c: "#aabbcc",
-      u: "https://x.com",
-      e: "a@b.co",
-      i: "12345678-1234-1234-1234-1234567890ab",
-    })).errors,
+    (
+      await validate(schema as Record<string, unknown>, {
+        c: "#aabbcc",
+        u: "https://x.com",
+        e: "a@b.co",
+        i: "12345678-1234-1234-1234-1234567890ab",
+      })
+    ).errors,
     [],
   );
   const bad = await validate(schema as Record<string, unknown>, {
@@ -286,29 +236,19 @@ test("schema-validator: unknown format is silently accepted", async () => {
     type: "object",
     properties: { ip: { type: "string", format: "ipv4" } },
   };
-  const ok = await validate(
-    schema as Record<string, unknown>,
-    { ip: "not-an-ip" },
-  );
+  const ok = await validate(schema as Record<string, unknown>, { ip: "not-an-ip" });
   assertEquals(ok.errors, []);
 });
 
 test("schema-validator: format path — accepts inside root, rejects outside", async () => {
   const tmp = await makeTempDir({ prefix: "sv-path-" });
   await fs.mkdir(join(tmp, "playground", "lore"), { recursive: true });
-  await fs.writeFile(
-    join(tmp, "playground", "lore", "intro.md"),
-    "x",
-  );
+  await fs.writeFile(join(tmp, "playground", "lore", "intro.md"), "x");
   const schema = {
     type: "object",
     properties: { p: { type: "string", format: "path" } },
   };
-  const hardcoded = [
-    "playground/lore/",
-    "playground/chapters/",
-    "playground/_plugins/demo/",
-  ];
+  const hardcoded = ["playground/lore/", "playground/chapters/", "playground/_plugins/demo/"];
   const absolute = [
     join(tmp, "playground", "lore"),
     join(tmp, "playground", "chapters"),
@@ -334,11 +274,7 @@ test("schema-validator: format path — accepts inside root, rejects outside", a
   );
   assertEquals(newFile.errors, [], "non-existent file under root should pass");
 
-  const traversal = await validate(
-    schema as Record<string, unknown>,
-    { p: "../etc/passwd" },
-    opts,
-  );
+  const traversal = await validate(schema as Record<string, unknown>, { p: "../etc/passwd" }, opts);
   assert(findErr(traversal.errors, "p", "format"));
 });
 
@@ -354,10 +290,7 @@ test("schema-validator: x-* and UI-only keywords are ignored", async () => {
       },
     },
   };
-  const ok = await validate(
-    schema as Record<string, unknown>,
-    { a: "anything" },
-  );
+  const ok = await validate(schema as Record<string, unknown>, { a: "anything" });
   assertEquals(ok.errors, []);
 });
 
@@ -374,9 +307,8 @@ test("schema-validator: JSON-Pointer-ish path for nested items", async () => {
       },
     },
   };
-  const bad = await validate(
-    schema as Record<string, unknown>,
-    { items: [{ name: "ok" }, { name: "x" }] },
-  );
+  const bad = await validate(schema as Record<string, unknown>, {
+    items: [{ name: "ok" }, { name: "x" }],
+  });
   assert(findErr(bad.errors, "items[1].name", "minLength"));
 });

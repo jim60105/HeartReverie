@@ -19,15 +19,12 @@ import { fileURLToPath } from "node:url";
 import { errorMessage } from "../../writer/lib/errors.ts";
 import type { DynamicVariableContext } from "../../writer/types.ts";
 
-const FRAGMENT_FILE = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "think-before-reply.md",
-);
+const FRAGMENT_FILE = join(dirname(fileURLToPath(import.meta.url)), "think-before-reply.md");
 
 export async function getDynamicVariables(
   context: DynamicVariableContext,
 ): Promise<Record<string, unknown>> {
-  const settings = await context.getSettings?.() ?? {};
+  const settings = (await context.getSettings?.()) ?? {};
   const injectInstruction = settings.injectInstruction !== false;
 
   if (!injectInstruction) {
@@ -39,9 +36,7 @@ export async function getDynamicVariables(
     return { think_before_reply: content };
   } catch (err: unknown) {
     const message = errorMessage(err);
-    console.error(
-      `[thinking] Failed to read think-before-reply.md: ${message}`,
-    );
+    console.error(`[thinking] Failed to read think-before-reply.md: ${message}`);
     return { think_before_reply: "" };
   }
 }

@@ -101,13 +101,15 @@ test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        ws.send(JSON.stringify({
-          type: "chat:send",
-          id: "vento-1",
-          series: "s1",
-          story: "n1",
-          message: "hello",
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:send",
+            id: "vento-1",
+            series: "s1",
+            story: "n1",
+            message: "hello",
+          }),
+        );
 
         const msg = await readUntilType(ws, "chat:error");
         assertEquals(msg.id, "vento-1");
@@ -121,12 +123,14 @@ test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        ws.send(JSON.stringify({
-          type: "chat:continue",
-          id: "vento-2",
-          series: "s1",
-          story: "n1",
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:continue",
+            id: "vento-2",
+            series: "s1",
+            story: "n1",
+          }),
+        );
 
         const msg = await readUntilType(ws, "chat:error");
         assertEquals(msg.id, "vento-2");

@@ -44,9 +44,7 @@ export interface DependsOnDagEntry {
   readonly manifest: PluginManifest;
 }
 
-export function validateDependsOnDAG(
-  plugins: ReadonlyMap<string, DependsOnDagEntry>,
-): void {
+export function validateDependsOnDAG(plugins: ReadonlyMap<string, DependsOnDagEntry>): void {
   // Collect hook declarations per stage across all plugins
   for (const stage of PARALLEL_ALLOWED) {
     const edges = new Map<string, string[]>(); // plugin → dependsOn[]
@@ -72,10 +70,11 @@ export function validateDependsOnDAG(
     for (const [plugin, deps] of edges) {
       for (const dep of deps) {
         if (!knownPlugins.has(dep)) {
-          log.error(
-            "Plugin manifest: dependsOn references unknown plugin",
-            { plugin, stage, unknownDep: dep },
-          );
+          log.error("Plugin manifest: dependsOn references unknown plugin", {
+            plugin,
+            stage,
+            unknownDep: dep,
+          });
           invalid = true;
         }
       }
@@ -118,13 +117,11 @@ export function validateDependsOnDAG(
       }
 
       if (processed < knownPlugins.size) {
-        const cyclePlugins = [...deg.entries()]
-          .filter(([, d]) => d > 0)
-          .map(([n]) => n);
-        log.error(
-          "Plugin manifest: dependsOn cycle detected",
-          { stage, involvedPlugins: cyclePlugins },
-        );
+        const cyclePlugins = [...deg.entries()].filter(([, d]) => d > 0).map(([n]) => n);
+        log.error("Plugin manifest: dependsOn cycle detected", {
+          stage,
+          involvedPlugins: cyclePlugins,
+        });
         invalid = true;
       }
     }
@@ -140,10 +137,7 @@ export function validateDependsOnDAG(
           }
         }
       }
-      log.warn(
-        "Plugin manifest: all dependsOn for stage dropped due to invalid DAG",
-        { stage },
-      );
+      log.warn("Plugin manifest: all dependsOn for stage dropped due to invalid DAG", { stage });
     }
   }
 }

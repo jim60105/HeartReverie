@@ -99,10 +99,7 @@ function dispatchStorySwitch(nextSeries: string, nextStory: string): void {
   previousStory = nextStory;
 }
 
-function dispatchChapterChange(
-  prevIndex: number | null,
-  nextIndex: number,
-): void {
+function dispatchChapterChange(prevIndex: number | null, nextIndex: number): void {
   if (prevIndex === nextIndex) return;
   if (!currentSeries.value || !currentStory.value) return;
   const chapterNumber = chapters.value[nextIndex]?.number ?? nextIndex + 1;
@@ -240,9 +237,9 @@ async function pollBackend(): Promise<void> {
     if (nums.length > 0 && chapters.value.length > 0) {
       const lastNum = nums[nums.length - 1]!;
       const chRes = await apiFetch(
-        `/api/stories/${encodeURIComponent(series)}/${
-          encodeURIComponent(story)
-        }/chapters/${lastNum}`,
+        `/api/stories/${encodeURIComponent(series)}/${encodeURIComponent(
+          story,
+        )}/chapters/${lastNum}`,
         { throwOnError: false },
       );
       if (series !== currentSeries.value || story !== currentStory.value) return;
@@ -312,14 +309,11 @@ function goToLast(): void {
   navigateTo(lastIdx);
 }
 
-async function loadFromBackendInternal(
-  series: string,
-  story: string,
-): Promise<ChapterData[]> {
+async function loadFromBackendInternal(series: string, story: string): Promise<ChapterData[]> {
   const loaded = await apiFetchJson<ChapterData[]>(
-    `/api/stories/${encodeURIComponent(series)}/${
-      encodeURIComponent(story)
-    }/chapters?include=content`,
+    `/api/stories/${encodeURIComponent(series)}/${encodeURIComponent(
+      story,
+    )}/chapters?include=content`,
     { errorMessage: "Failed to load chapters" },
   );
 
@@ -435,10 +429,7 @@ async function refreshAfterEdit(targetChapter: number): Promise<void> {
     return;
   }
 
-  const targetIdx = Math.max(
-    0,
-    Math.min(targetChapter - 1, loaded.length - 1),
-  );
+  const targetIdx = Math.max(0, Math.min(targetChapter - 1, loaded.length - 1));
   const prevIdx = currentIndex.value;
   // Atomic update before any plugin-hook dispatch.
   currentIndex.value = targetIdx;

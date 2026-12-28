@@ -16,7 +16,7 @@ function mockFetch(body: unknown = {}, status = 200) {
         json: () => Promise.resolve(body),
         text: () => Promise.resolve(JSON.stringify(body)),
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }
@@ -136,9 +136,7 @@ describe("useLoreApi", () => {
   it("readPassage throws on error", async () => {
     mockFetch({ detail: "Not found" }, 404);
     const api = await getUseLoreApi();
-    await expect(api.readPassage("global", "missing.md")).rejects.toThrow(
-      "Not found",
-    );
+    await expect(api.readPassage("global", "missing.md")).rejects.toThrow("Not found");
   });
 
   // ── writePassage ──
@@ -174,8 +172,6 @@ describe("useLoreApi", () => {
   it("deletePassage throws on error", async () => {
     mockFetch({ detail: "Forbidden" }, 403);
     const api = await getUseLoreApi();
-    await expect(api.deletePassage("global", "x.md")).rejects.toThrow(
-      "Forbidden",
-    );
+    await expect(api.deletePassage("global", "x.md")).rejects.toThrow("Forbidden");
   });
 });

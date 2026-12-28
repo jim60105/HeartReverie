@@ -92,42 +92,31 @@ test({
     try {
       // ── _lore subdirectory: copyDirRecursive recurses into directories (lines 39-41) ──
 
-      await t.step(
-        "branch copies nested _lore subdirectory entries",
-        async () => {
-          const src = join(tmpDir, "rec", "src");
-          await fs.mkdir(src, { recursive: true });
-          await fs.writeFile(join(src, "001.md"), "ch1");
-          await fs.mkdir(join(src, "_lore", "characters"), {
-            recursive: true,
-          });
-          await fs.writeFile(
-            join(src, "_lore", "top.md"),
-            "---\ntags: []\n---\ntop",
-          );
-          await fs.writeFile(
-            join(src, "_lore", "characters", "hero.md"),
-            "---\ntags: [hero]\n---\nbrave",
-          );
+      await t.step("branch copies nested _lore subdirectory entries", async () => {
+        const src = join(tmpDir, "rec", "src");
+        await fs.mkdir(src, { recursive: true });
+        await fs.writeFile(join(src, "001.md"), "ch1");
+        await fs.mkdir(join(src, "_lore", "characters"), {
+          recursive: true,
+        });
+        await fs.writeFile(join(src, "_lore", "top.md"), "---\ntags: []\n---\ntop");
+        await fs.writeFile(
+          join(src, "_lore", "characters", "hero.md"),
+          "---\ntags: [hero]\n---\nbrave",
+        );
 
-          const res = await makeRequest(
-            app,
-            "POST",
-            "/api/stories/rec/src/branch",
-            { fromChapter: 1, newName: "rec-fork" },
-          );
-          assertEquals(res.status, 201);
+        const res = await makeRequest(app, "POST", "/api/stories/rec/src/branch", {
+          fromChapter: 1,
+          newName: "rec-fork",
+        });
+        assertEquals(res.status, 201);
 
-          const dst = join(tmpDir, "rec", "rec-fork");
-          const top = await fs.readFile(join(dst, "_lore", "top.md"), "utf8");
-          assertEquals(top.includes("top"), true);
-          const hero = await fs.readFile(
-            join(dst, "_lore", "characters", "hero.md"),
-            "utf8",
-          );
-          assertEquals(hero.includes("brave"), true);
-        },
-      );
+        const dst = join(tmpDir, "rec", "rec-fork");
+        const top = await fs.readFile(join(dst, "_lore", "top.md"), "utf8");
+        assertEquals(top.includes("top"), true);
+        const hero = await fs.readFile(join(dst, "_lore", "characters", "hero.md"), "utf8");
+        assertEquals(hero.includes("brave"), true);
+      });
 
       await t.step("branched lore is group-writable whatever the umask", async () => {
         const src = join(tmpDir, "mode", "src");
@@ -137,12 +126,10 @@ test({
         await fs.chmod(join(src, "_lore", "note.md"), 0o600);
         const previous = process.umask(0o022);
         try {
-          const res = await makeRequest(
-            app,
-            "POST",
-            "/api/stories/mode/src/branch",
-            { fromChapter: 1, newName: "mode-fork" },
-          );
+          const res = await makeRequest(app, "POST", "/api/stories/mode/src/branch", {
+            fromChapter: 1,
+            newName: "mode-fork",
+          });
           assertEquals(res.status, 201);
           const copy = await fs.stat(join(tmpDir, "mode", "mode-fork", "_lore", "note.md"));
           assertEquals(copy.mode & 0o777, 0o664);
@@ -157,10 +144,7 @@ test({
         const src = join(tmpDir, "sym", "src");
         await fs.mkdir(join(src, "_lore"), { recursive: true });
         await fs.writeFile(join(src, "001.md"), "ch1");
-        await fs.writeFile(
-          join(src, "_lore", "real.md"),
-          "---\ntags: []\n---\nreal",
-        );
+        await fs.writeFile(join(src, "_lore", "real.md"), "---\ntags: []\n---\nreal");
         // Create an external file then symlink to it from inside _lore
         const externalFile = join(tmpDir, "external-target.md");
         await fs.writeFile(externalFile, "EXTERNAL");
@@ -171,12 +155,10 @@ test({
           return;
         }
 
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/sym/src/branch",
-          { fromChapter: 1, newName: "sym-fork" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/sym/src/branch", {
+          fromChapter: 1,
+          newName: "sym-fork",
+        });
         assertEquals(res.status, 201);
 
         const dst = join(tmpDir, "sym", "sym-fork");
@@ -203,12 +185,10 @@ test({
           await fs.writeFile(join(src, "001.md"), "one");
           await fs.writeFile(join(src, "003.md"), "three");
 
-          const res = await makeRequest(
-            app,
-            "POST",
-            "/api/stories/gap/src/branch",
-            { fromChapter: 3, newName: "gap-fork" },
-          );
+          const res = await makeRequest(app, "POST", "/api/stories/gap/src/branch", {
+            fromChapter: 3,
+            newName: "gap-fork",
+          });
           assertEquals(res.status, 201);
           assertEquals(res.body.copiedChapters, [1, 3]);
 
@@ -244,14 +224,9 @@ test({
         const src = join(tmpDir, "type", "src");
         await fs.mkdir(src, { recursive: true });
         await fs.writeFile(join(src, "001.md"), "x");
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/type/src/branch",
-          {
-            fromChapter: "1",
-          },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/type/src/branch", {
+          fromChapter: "1",
+        });
         assertEquals(res.status, 400);
       });
 
@@ -259,14 +234,9 @@ test({
         const src = join(tmpDir, "frac", "src");
         await fs.mkdir(src, { recursive: true });
         await fs.writeFile(join(src, "001.md"), "x");
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/frac/src/branch",
-          {
-            fromChapter: 1.5,
-          },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/frac/src/branch", {
+          fromChapter: 1.5,
+        });
         assertEquals(res.status, 400);
       });
 
@@ -277,39 +247,29 @@ test({
         async () => {
           const src = join(tmpDir, "empty", "src");
           await fs.mkdir(src, { recursive: true });
-          const res = await makeRequest(
-            app,
-            "POST",
-            "/api/stories/empty/src/branch",
-            { fromChapter: 1, newName: "empty-fork" },
-          );
+          const res = await makeRequest(app, "POST", "/api/stories/empty/src/branch", {
+            fromChapter: 1,
+            newName: "empty-fork",
+          });
           assertEquals(res.status, 400);
-          assertEquals(
-            (res.body.detail as string).includes("exceeds highest existing"),
-            true,
-          );
+          assertEquals((res.body.detail as string).includes("exceeds highest existing"), true);
         },
       );
 
       // ── 500 catch-alls via deterministic filesystem errors ──
 
-      await t.step(
-        "POST branch when destination component is too long → 500",
-        async () => {
-          const series = "branch-long-name";
-          const src = join(tmpDir, series, "src");
-          await fs.mkdir(src, { recursive: true });
-          await fs.writeFile(join(src, "001.md"), "x");
-          const res = await makeRequest(
-            app,
-            "POST",
-            `/api/stories/${series}/src/branch`,
-            { fromChapter: 1, newName: "x".repeat(300) },
-          );
-          assertEquals(res.status, 500);
-          assertEquals(res.body.detail, "Failed to create destination story");
-        },
-      );
+      await t.step("POST branch when destination component is too long → 500", async () => {
+        const series = "branch-long-name";
+        const src = join(tmpDir, series, "src");
+        await fs.mkdir(src, { recursive: true });
+        await fs.writeFile(join(src, "001.md"), "x");
+        const res = await makeRequest(app, "POST", `/api/stories/${series}/src/branch`, {
+          fromChapter: 1,
+          newName: "x".repeat(300),
+        });
+        assertEquals(res.status, 500);
+        assertEquals(res.body.detail, "Failed to create destination story");
+      });
 
       await t.step(
         "POST branch when source chapter path is a directory → 500 + cleanup",
@@ -319,16 +279,15 @@ test({
           await fs.mkdir(src, { recursive: true });
           await fs.mkdir(join(src, "001.md"));
           await fs.writeFile(join(src, "001.md", "child"), "not a file");
-          const res = await makeRequest(
-            app,
-            "POST",
-            `/api/stories/${series}/src/branch`,
-            { fromChapter: 1, newName: "dest" },
-          );
+          const res = await makeRequest(app, "POST", `/api/stories/${series}/src/branch`, {
+            fromChapter: 1,
+            newName: "dest",
+          });
           assertEquals(res.status, 500);
           assertEquals(res.body.detail, "Failed to branch story");
           // Best-effort cleanup deleted destDir.
-          const destStat = await fs.stat(join(tmpDir, series, "dest"))
+          const destStat = await fs
+            .stat(join(tmpDir, series, "dest"))
             .then(() => true)
             .catch(() => false);
           assertEquals(destStat, false);
@@ -347,7 +306,9 @@ test({
           for (const e of await fs.readdir(p, { withFileTypes: true })) {
             await fixPerms(join(p, e.name));
           }
-        } catch { /* not a dir or already removed */ }
+        } catch {
+          /* not a dir or already removed */
+        }
       };
       await fixPerms(tmpDir);
       await fs.rm(tmpDir, { recursive: true });

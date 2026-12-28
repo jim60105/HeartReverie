@@ -53,10 +53,7 @@ test("findClosestMatch", async (t) => {
   });
 
   await t.step("returns null when no match within threshold", () => {
-    assertEquals(
-      findClosestMatch("xyz", ["abcdef", "ghijkl"]),
-      null,
-    );
+    assertEquals(findClosestMatch("xyz", ["abcdef", "ghijkl"]), null);
   });
 
   await t.step("returns null for empty candidates", () => {
@@ -64,9 +61,6 @@ test("findClosestMatch", async (t) => {
   });
 
   await t.step("picks the closest among multiple candidates", () => {
-    assertEquals(
-      findClosestMatch("cat", ["car", "dog", "bat"]),
-      "car",
-    );
+    assertEquals(findClosestMatch("cat", ["car", "dog", "bat"]), "car");
   });
 });

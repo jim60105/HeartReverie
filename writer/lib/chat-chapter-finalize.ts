@@ -52,15 +52,10 @@ import { extractLeadingUserMessage } from "./user-message-prefix.ts";
  * unchanged. Only ONE outer layer is ever stripped — legitimately nested
  * same-name elements are preserved.
  */
-export function normaliseAppendContent(
-  content: string,
-  appendTag: string,
-): string {
+export function normaliseAppendContent(content: string, appendTag: string): string {
   const trimmed = content.trim();
   const escaped = appendTag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const wrapperRe = new RegExp(
-    `^<${escaped}\\b[^>]*>([\\s\\S]*)</${escaped}>\\s*$`,
-  );
+  const wrapperRe = new RegExp(`^<${escaped}\\b[^>]*>([\\s\\S]*)</${escaped}>\\s*$`);
   const match = trimmed.match(wrapperRe);
   if (match) {
     return (match[1] ?? "").trim();
@@ -88,16 +83,14 @@ interface FinalizeArgs {
  * deep-frozen payload. Centralised so the ordering invariant
  * (`appendUsage` BEFORE `dispatch`) is structurally hard to violate.
  */
-async function persistUsageAndDispatch(
-  args: {
-    readonly storyDir: string;
-    readonly endpoint: string;
-    readonly usage: TokenUsageRecord | null;
-    readonly usageForDispatch: TokenUsageRecord | null;
-    readonly hookDispatcher: HookDispatcher;
-    readonly base: Omit<PostResponsePayload, "usage" | "endpoint">;
-  },
-): Promise<void> {
+async function persistUsageAndDispatch(args: {
+  readonly storyDir: string;
+  readonly endpoint: string;
+  readonly usage: TokenUsageRecord | null;
+  readonly usageForDispatch: TokenUsageRecord | null;
+  readonly hookDispatcher: HookDispatcher;
+  readonly base: Omit<PostResponsePayload, "usage" | "endpoint">;
+}): Promise<void> {
   if (args.usage !== null) {
     await appendUsage(args.storyDir, args.usage);
   }
@@ -180,12 +173,10 @@ async function finalizeAppendToExisting(
   // verbatim with NO wrapper element and NO wrapper-stripping pass, so any
   // XML tags the model emitted (e.g. multiple `<image>` blocks) survive
   // exactly. Tagged append keeps the existing single-outer-strip + re-wrap.
-  const normalised = appendTag === null
-    ? aiContent.trim()
-    : normaliseAppendContent(aiContent, appendTag);
-  const wrapped = appendTag === null
-    ? `\n${normalised}\n`
-    : `\n<${appendTag}>\n${normalised}\n</${appendTag}>\n`;
+  const normalised =
+    appendTag === null ? aiContent.trim() : normaliseAppendContent(aiContent, appendTag);
+  const wrapped =
+    appendTag === null ? `\n${normalised}\n` : `\n<${appendTag}>\n${normalised}\n</${appendTag}>\n`;
   const existingChapter = await fs.readFile(chapterPath, "utf8");
   const newChapterContent = existingChapter + wrapped;
   const padded = String(targetNum).padStart(3, "0");
@@ -223,9 +214,7 @@ async function finalizeAppendToExisting(
   return chapterContentAfter;
 }
 
-async function finalizeContinueLastChapter(
-  args: FinalizeArgs,
-): Promise<string> {
+async function finalizeContinueLastChapter(args: FinalizeArgs): Promise<string> {
   const {
     chapterPath,
     targetNum,

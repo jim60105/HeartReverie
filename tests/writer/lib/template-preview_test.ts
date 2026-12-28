@@ -16,12 +16,7 @@ import {
 
 async function mkEngine() {
   const hd = new HookDispatcher();
-  const pm = new PluginManager(
-    await makeTempDir(),
-    undefined,
-    hd,
-    await makeTempDir(),
-  );
+  const pm = new PluginManager(await makeTempDir(), undefined, hd, await makeTempDir());
   await pm.init();
   return createTemplateEngine(pm).ventoEnv;
 }
@@ -66,8 +61,8 @@ test("renderSystemPromptForPreview: inline override controls fixture", async () 
     fixture: { series_name: "Override Series" },
   });
   if (result.kind === "messages") {
-    const msg = result.messages.find((m) =>
-      typeof m.content === "string" && m.content.includes("Override Series")
+    const msg = result.messages.find(
+      (m) => typeof m.content === "string" && m.content.includes("Override Series"),
     );
     assert(msg, `expected message with override series; got ${JSON.stringify(result.messages)}`);
   } else {

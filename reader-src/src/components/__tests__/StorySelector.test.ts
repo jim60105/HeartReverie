@@ -97,12 +97,9 @@ describe("StorySelector", () => {
     await wrapper.findAll(".action-btn")[1]!.trigger("click");
     await flushPromises();
 
-    expect(loadFromBackendMock).toHaveBeenCalledWith(
-      "alpha",
-      "story-1",
-      undefined,
-      { syncRoute: false },
-    );
+    expect(loadFromBackendMock).toHaveBeenCalledWith("alpha", "story-1", undefined, {
+      syncRoute: false,
+    });
     expect(navigateToStoryMock).not.toHaveBeenCalled();
   });
 
@@ -116,12 +113,9 @@ describe("StorySelector", () => {
     await wrapper.findAll(".action-btn")[1]!.trigger("click");
     await flushPromises();
 
-    expect(loadFromBackendMock).toHaveBeenCalledWith(
-      "alpha",
-      "story-1",
-      undefined,
-      { syncRoute: false },
-    );
+    expect(loadFromBackendMock).toHaveBeenCalledWith("alpha", "story-1", undefined, {
+      syncRoute: false,
+    });
     expect(navigateToStoryMock).not.toHaveBeenCalled();
   });
 
@@ -136,12 +130,9 @@ describe("StorySelector", () => {
     await flushPromises();
 
     expect(createStoryMock).toHaveBeenCalledWith("alpha", "brand-new");
-    expect(loadFromBackendMock).toHaveBeenCalledWith(
-      "alpha",
-      "brand-new",
-      undefined,
-      { syncRoute: false },
-    );
+    expect(loadFromBackendMock).toHaveBeenCalledWith("alpha", "brand-new", undefined, {
+      syncRoute: false,
+    });
     expect(navigateToStoryMock).not.toHaveBeenCalled();
   });
 

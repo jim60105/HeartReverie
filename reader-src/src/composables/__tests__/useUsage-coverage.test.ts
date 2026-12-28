@@ -57,7 +57,7 @@ describe("useUsage additional coverage", () => {
               ],
             }),
           headers: new Headers(),
-        })
+        }),
       ),
     );
 
@@ -68,7 +68,10 @@ describe("useUsage additional coverage", () => {
   });
 
   it("load catch path resets state and sets key", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new Error("offline"))),
+    );
 
     const usage = await getUsage();
     usage.pushRecord({

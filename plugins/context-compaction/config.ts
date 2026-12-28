@@ -147,9 +147,7 @@ function sanitize(raw: Record<string, unknown>): Partial<CompactionConfig> {
   return result;
 }
 
-async function tryReadYaml(
-  path: string,
-): Promise<Record<string, unknown> | null> {
+async function tryReadYaml(path: string): Promise<Record<string, unknown> | null> {
   try {
     const text = await fs.readFile(path, "utf8");
     const parsed = parseYaml(text);

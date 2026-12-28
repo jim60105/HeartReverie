@@ -26,9 +26,7 @@ describe("escapeHtml", () => {
   });
 
   it("escapes multiple special chars in one string", () => {
-    expect(escapeHtml('<a href="x">&')).toBe(
-      "&lt;a href=&quot;x&quot;&gt;&amp;",
-    );
+    expect(escapeHtml('<a href="x">&')).toBe("&lt;a href=&quot;x&quot;&gt;&amp;");
   });
 
   it("escapes all five special chars together", () => {

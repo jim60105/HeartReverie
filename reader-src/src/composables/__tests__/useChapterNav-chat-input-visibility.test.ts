@@ -90,10 +90,7 @@ describe("chat-input visibility — reactivity regression", () => {
   function makeShowChatInputComputed(nav: Awaited<ReturnType<typeof getNav>>) {
     return computed(() => {
       const ctx = nav.getBackendContext();
-      return (
-        ctx.isBackendMode &&
-        (nav.isLastChapter.value || nav.chapters.value.length === 0)
-      );
+      return ctx.isBackendMode && (nav.isLastChapter.value || nav.chapters.value.length === 0);
     });
   }
 
@@ -102,7 +99,10 @@ describe("chat-input visibility — reactivity regression", () => {
     // short-circuits BEFORE reading isLastChapter/chapters. If currentSeries/
     // currentStory are non-reactive, the subscription never establishes and
     // the computed stays false forever.
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(1)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(1)))),
+    );
 
     const nav = await getNav();
     const showChatInput = makeShowChatInputComputed(nav);
@@ -118,7 +118,10 @@ describe("chat-input visibility — reactivity regression", () => {
   it("repro B1 — goToLast after cold-mounted MainLayout makes chat input visible", async () => {
     // Multi-chapter story loaded after the computed mounts; user lands on
     // chapter 1, then presses goToLast.
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(3)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(3)))),
+    );
 
     const nav = await getNav();
     const showChatInput = makeShowChatInputComputed(nav);
@@ -142,7 +145,10 @@ describe("chat-input visibility — reactivity regression", () => {
   it("repro B2 — goToLast after deeplink start at chapter 1 makes chat input visible", async () => {
     // Backend mode true from first paint: load directly into a known story
     // before mounting the computed (the deeplink path).
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(3)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(3)))),
+    );
 
     const nav = await getNav();
     await nav.loadFromBackend("s1", "story1", 1);
@@ -158,7 +164,10 @@ describe("chat-input visibility — reactivity regression", () => {
   });
 
   it("navigating away from the last chapter hides the chat input", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(5)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(5)))),
+    );
 
     const nav = await getNav();
     await nav.loadFromBackend("s1", "story1");
@@ -225,7 +234,10 @@ describe("chat-input visibility — reactivity regression", () => {
   });
 
   it("getBackendContext is reactive — computed re-fires when series/story change", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(1)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(1)))),
+    );
 
     const nav = await getNav();
 
@@ -288,7 +300,10 @@ describe("chat-input visibility — reactivity regression", () => {
   });
 
   it("syncRoute:false direct load — already-mounted predicate updates without router navigation", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(1)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(1)))),
+    );
 
     const nav = await getNav();
     const showChatInput = makeShowChatInputComputed(nav);

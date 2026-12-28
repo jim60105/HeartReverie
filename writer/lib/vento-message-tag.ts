@@ -74,10 +74,7 @@ function messageTag(
 
   const roleExpr = code.slice("message".length).trim();
   if (!roleExpr) {
-    throw new SourceError(
-      "multi-message:invalid-role: missing role expression",
-      position,
-    );
+    throw new SourceError("multi-message:invalid-role: missing role expression", position);
   }
 
   // Compile-time nesting detection: scan ahead through `tokens` for a nested
@@ -122,9 +119,7 @@ function messageTag(
 
   const tmp = env.getTempVariable();
   const { dataVarname } = env.options;
-  const compiled = env
-    .compileTokens(tokens, tmp, "/message")
-    .join("\n");
+  const compiled = env.compileTokens(tokens, tmp, "/message").join("\n");
 
   const validateLine = runtimeValidate
     ? `if (__role !== "system" && __role !== "user" && __role !== "assistant") { throw new Error("multi-message:invalid-role: " + String(__role)); }`
@@ -175,6 +170,7 @@ export function splitRenderedMessages(
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
   while ((match = re.exec(rendered)) !== null) {
     const segment = rendered.slice(lastIndex, match.index);
     if (segment.length > 0 && segment.trim().length > 0) {
@@ -260,9 +256,10 @@ export function assertHasUserMessage(messages: ChatMessage[]): void {
  *
  * @returns {{ kept: ChatMessage[]; droppedCount: number }}
  */
-export function filterEmptyMessages(
-  messages: ChatMessage[],
-): { kept: ChatMessage[]; droppedCount: number } {
+export function filterEmptyMessages(messages: ChatMessage[]): {
+  kept: ChatMessage[];
+  droppedCount: number;
+} {
   const kept: ChatMessage[] = [];
   let dropped = 0;
   for (const m of messages) {

@@ -29,8 +29,8 @@ const PLUGINS_DIR: string = join(ROOT_DIR, "plugins");
 const PORT: number = parseInt(process.env.PORT || "8080", 10);
 /** OpenAI-SDK-style base URL used when `LLM_API_BASE_URL` is unset or empty. */
 const DEFAULT_LLM_API_BASE_URL = "https://openrouter.ai/api/v1";
-const LLM_API_BASE_URL: string = (process.env.LLM_API_BASE_URL ?? "").trim() ||
-  DEFAULT_LLM_API_BASE_URL;
+const LLM_API_BASE_URL: string =
+  (process.env.LLM_API_BASE_URL ?? "").trim() || DEFAULT_LLM_API_BASE_URL;
 const LLM_CONFIG_ERRORS: readonly string[] = collectLlmEndpointErrors(
   process.env.LLM_API_URL,
   LLM_API_BASE_URL,
@@ -170,16 +170,20 @@ export function validateLlmApiBaseUrl(value: string): string | null {
     return "LLM_API_BASE_URL must be an absolute http(s) URL";
   }
   if (url.username !== "" || url.password !== "") {
-    return `LLM_API_BASE_URL must not contain credentials (got "${redacted}"); ` +
-      `pass the key via LLM_API_KEY`;
+    return (
+      `LLM_API_BASE_URL must not contain credentials (got "${redacted}"); ` +
+      `pass the key via LLM_API_KEY`
+    );
   }
   if (value.includes("?") || value.includes("#")) {
     return `LLM_API_BASE_URL must not contain a query string or fragment (got "${redacted}")`;
   }
   const path = url.pathname.replace(/\/+$/, "");
   if (path.endsWith("/chat/completions") || path.endsWith("/responses")) {
-    return `LLM_API_BASE_URL must be a base URL without /chat/completions or /responses ` +
-      `(got "${redacted}"); for example https://openrouter.ai/api/v1`;
+    return (
+      `LLM_API_BASE_URL must be a base URL without /chat/completions or /responses ` +
+      `(got "${redacted}"); for example https://openrouter.ai/api/v1`
+    );
   }
   return null;
 }

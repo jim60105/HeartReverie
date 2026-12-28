@@ -24,11 +24,7 @@
  * completion sources, lint pipeline variable catalog) get exhaustive
  * narrowing.
  */
-export const VENTO_HELPERS = [
-  "empty",
-  "escape",
-  "unescape",
-] as const;
+export const VENTO_HELPERS = ["empty", "escape", "unescape"] as const;
 
 /** Union type of valid Vento helper names. */
-export type VentoHelper = typeof VENTO_HELPERS[number];
+export type VentoHelper = (typeof VENTO_HELPERS)[number];

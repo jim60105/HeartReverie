@@ -81,11 +81,7 @@ test("validatePathValue: candidate ancestor resolved when leaf missing", async (
   try {
     const root = join(tmp, "playground", "lore");
     await fs.mkdir(root, { recursive: true });
-    const r = await validatePathValue(
-      "playground/lore/not-yet-created.md",
-      [root],
-      tmp,
-    );
+    const r = await validatePathValue("playground/lore/not-yet-created.md", [root], tmp);
     assert(r.ok);
   } finally {
     await fs.rm(tmp, { recursive: true });
@@ -131,11 +127,7 @@ test("isPathContained: equal + descendant + sibling", () => {
 test("atomicWriteWithBackup: parent-missing when allowedBase absent", async () => {
   await assertRejects(
     () =>
-      atomicWriteWithBackup(
-        "/tmp/never-1/file.txt",
-        "x",
-        "/tmp/does-not-exist-allowed-base-xxx",
-      ),
+      atomicWriteWithBackup("/tmp/never-1/file.txt", "x", "/tmp/does-not-exist-allowed-base-xxx"),
     PathSafetyError,
     "allowedBase does not exist",
   );
@@ -145,12 +137,7 @@ test("atomicWriteWithBackup: parent-missing when target dir absent", async () =>
   const base = await makeTempDir({ prefix: "aw-base-" });
   try {
     await assertRejects(
-      () =>
-        atomicWriteWithBackup(
-          join(base, "no-such-dir", "file.txt"),
-          "x",
-          base,
-        ),
+      () => atomicWriteWithBackup(join(base, "no-such-dir", "file.txt"), "x", base),
       PathSafetyError,
       "target parent does not exist",
     );
@@ -164,12 +151,7 @@ test("atomicWriteWithBackup: containment violation when target outside base", as
   const outside = await makeTempDir({ prefix: "aw-cv-out-" });
   try {
     await assertRejects(
-      () =>
-        atomicWriteWithBackup(
-          join(outside, "file.txt"),
-          "x",
-          base,
-        ),
+      () => atomicWriteWithBackup(join(outside, "file.txt"), "x", base),
       PathSafetyError,
       "escapes allowed base",
     );

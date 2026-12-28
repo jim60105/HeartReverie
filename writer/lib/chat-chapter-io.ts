@@ -149,7 +149,9 @@ export async function openChapterForStream(args: {
     } catch (err) {
       try {
         await file?.close();
-      } catch { /* nothing actionable; original error wins */ }
+      } catch {
+        /* nothing actionable; original error wins */
+      }
       throw err;
     }
   }
@@ -165,11 +167,7 @@ export async function openChapterForStream(args: {
       throw err;
     }
     if (onDiskContent !== writeMode.existingContent) {
-      throw new ChatError(
-        "conflict",
-        "Latest chapter changed during continue; please retry",
-        409,
-      );
+      throw new ChatError("conflict", "Latest chapter changed during continue; please retry", 409);
     }
 
     reqFileLog.info("Appending to chapter file (continue)", {
@@ -186,7 +184,9 @@ export async function openChapterForStream(args: {
     } catch (err) {
       try {
         await file?.close();
-      } catch { /* nothing actionable; original error wins */ }
+      } catch {
+        /* nothing actionable; original error wins */
+      }
       if (isNotFound(err)) {
         throw new ChatError("no-chapter", "Cannot continue: chapter file no longer exists", 400);
       }

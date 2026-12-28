@@ -44,11 +44,10 @@ test("filesystem error classification", async (t) => {
     const dir = await makeTempDir();
     try {
       const err = await rejection(fs.mkdir(dir));
-      assertEquals([errorCode(err), isNotFound(err), isAlreadyExists(err)], [
-        "EEXIST",
-        false,
-        true,
-      ]);
+      assertEquals(
+        [errorCode(err), isNotFound(err), isAlreadyExists(err)],
+        ["EEXIST", false, true],
+      );
     } finally {
       await fs.rmdir(dir);
     }

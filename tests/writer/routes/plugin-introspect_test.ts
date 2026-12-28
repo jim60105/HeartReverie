@@ -70,9 +70,7 @@ test({
     } as AppDeps);
 
     await t.step("401 without X-Passphrase header", async () => {
-      const res = await app.fetch(
-        new Request("http://localhost/api/plugin-introspection/hooks"),
-      );
+      const res = await app.fetch(new Request("http://localhost/api/plugin-introspection/hooks"));
       assertEquals(res.status, 401);
     });
 
@@ -84,15 +82,13 @@ test({
       );
       assertEquals(res.status, 200);
       const body = await res.json();
-      for (
-        const k of [
-          "backend",
-          "manifestDeclarations",
-          "stripTags",
-          "pipelineFields",
-          "generatedAt",
-        ]
-      ) {
+      for (const k of [
+        "backend",
+        "manifestDeclarations",
+        "stripTags",
+        "pipelineFields",
+        "generatedAt",
+      ]) {
         assert(k in body, `missing key '${k}'`);
       }
       // backend snapshot contains the registered handler
@@ -106,18 +102,18 @@ test({
       // pipelineFields is the engine-owned list
       assert(Array.isArray(body.pipelineFields));
       assert(
-        (body.pipelineFields as Array<{ stage: string; field: string }>)
-          .some((p) => p.stage === "response-stream" && p.field === "chunk"),
+        (body.pipelineFields as Array<{ stage: string; field: string }>).some(
+          (p) => p.stage === "response-stream" && p.field === "chunk",
+        ),
       );
     });
 
     await t.step("route does not shadow plugin name routes", async () => {
       // namespace is /api/plugin-introspection/* — distinct from /api/plugins/*
       const res = await app.fetch(
-        new Request(
-          "http://localhost/api/plugin-introspection",
-          { headers: { "x-passphrase": "test-pass" } },
-        ),
+        new Request("http://localhost/api/plugin-introspection", {
+          headers: { "x-passphrase": "test-pass" },
+        }),
       );
       // not a defined route by itself — should 404, NOT collide with plugin handlers
       assert(res.status === 404 || res.status === 405);

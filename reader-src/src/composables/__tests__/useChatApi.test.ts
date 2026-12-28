@@ -26,7 +26,7 @@ function mockFetch(body: unknown, status = 200) {
         status,
         json: () => Promise.resolve(body),
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }
@@ -89,9 +89,12 @@ describe("useChatApi", () => {
       "fetch",
       vi.fn(
         () =>
-          new Promise<
-            { ok: boolean; status: number; json: () => Promise<unknown>; headers: Headers }
-          >((resolve) => {
+          new Promise<{
+            ok: boolean;
+            status: number;
+            json: () => Promise<unknown>;
+            headers: Headers;
+          }>((resolve) => {
             // First call: chat POST. Subsequent: usage reconcile GET.
             if (!resolvePromise) {
               resolvePromise = () =>
@@ -169,9 +172,7 @@ describe("useChatApi", () => {
     mockFetch({}, 200);
     const api = await getChatApi();
     await api.sendMessage("s", "t", "msg");
-    const body = JSON.parse(
-      (fetch as ReturnType<typeof vi.fn>).mock.calls[0]![1].body as string,
-    );
+    const body = JSON.parse((fetch as ReturnType<typeof vi.fn>).mock.calls[0]![1].body as string);
     expect(body).not.toHaveProperty("template");
   });
 
@@ -426,17 +427,18 @@ describe("useChatApi", () => {
         "fetch",
         vi.fn((_url: string, init?: RequestInit) => {
           fetchAbortSignal = init?.signal as AbortSignal | undefined;
-          return new Promise<
-            { ok: boolean; status: number; json: () => Promise<unknown>; headers: Headers }
-          >(
-            (_resolve, reject) => {
-              if (fetchAbortSignal) {
-                fetchAbortSignal.addEventListener("abort", () => {
-                  reject(new DOMException("The operation was aborted.", "AbortError"));
-                });
-              }
-            },
-          );
+          return new Promise<{
+            ok: boolean;
+            status: number;
+            json: () => Promise<unknown>;
+            headers: Headers;
+          }>((_resolve, reject) => {
+            if (fetchAbortSignal) {
+              fetchAbortSignal.addEventListener("abort", () => {
+                reject(new DOMException("The operation was aborted.", "AbortError"));
+              });
+            }
+          });
         }),
       );
 

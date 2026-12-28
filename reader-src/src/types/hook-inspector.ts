@@ -44,10 +44,7 @@ export interface StripTagDeclaration {
 
 /** Conflict heuristic identifiers. */
 export type ConflictKind =
-  | "C1-multi-write"
-  | "C2-stale-read"
-  | "C3-same-priority"
-  | "C4-runtime-error";
+  "C1-multi-write" | "C2-stale-read" | "C3-same-priority" | "C4-runtime-error";
 
 export interface ConflictReport {
   readonly kind: ConflictKind;

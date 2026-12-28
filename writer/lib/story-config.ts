@@ -103,9 +103,7 @@ export function validateStoryLlmConfig(input: unknown): StoryLlmConfigOverrides 
     const v = src.reasoningEnabled;
     if (v !== null && v !== undefined) {
       if (typeof v !== "boolean") {
-        throw new StoryConfigValidationError(
-          "Field 'reasoningEnabled' must be a boolean",
-        );
+        throw new StoryConfigValidationError("Field 'reasoningEnabled' must be a boolean");
       }
       out.reasoningEnabled = v;
     }
@@ -114,10 +112,7 @@ export function validateStoryLlmConfig(input: unknown): StoryLlmConfigOverrides 
   if (Object.prototype.hasOwnProperty.call(src, "reasoningEffort")) {
     const v = src.reasoningEffort;
     if (v !== null && v !== undefined) {
-      if (
-        typeof v !== "string" ||
-        !(REASONING_EFFORTS as readonly string[]).includes(v)
-      ) {
+      if (typeof v !== "string" || !(REASONING_EFFORTS as readonly string[]).includes(v)) {
         throw new StoryConfigValidationError(
           `Field 'reasoningEffort' must be one of: ${REASONING_EFFORTS.join(", ")}`,
         );
@@ -152,9 +147,7 @@ export function validateStoryLlmConfig(input: unknown): StoryLlmConfigOverrides 
  * Read and validate the per-story `_config.json`. Returns `{}` when the file
  * is absent. Re-throws on invalid JSON or validation errors.
  */
-export async function readStoryLlmConfig(
-  storyDir: string,
-): Promise<StoryLlmConfigOverrides> {
+export async function readStoryLlmConfig(storyDir: string): Promise<StoryLlmConfigOverrides> {
   const filePath = join(storyDir, STORY_CONFIG_FILENAME);
   let raw: string;
   try {
@@ -209,13 +202,17 @@ export async function writeStoryLlmConfig(
   } catch (err) {
     try {
       await fs.rm(tmpPath);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     throw err;
   }
   // rename preserves tmp permissions; ensure final mode explicitly
   try {
     await fs.chmod(filePath, 0o664);
-  } catch { /* not supported on all platforms */ }
+  } catch {
+    /* not supported on all platforms */
+  }
   return overrides;
 }
 

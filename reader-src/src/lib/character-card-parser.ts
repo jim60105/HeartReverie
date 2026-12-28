@@ -18,16 +18,7 @@ import type {
 
 const MAX_FILE_BYTES = 16 * 1024 * 1024; // 16 MiB
 const MAX_BOOK_ENTRIES = 1000;
-const PNG_SIGNATURE = [
-  0x89,
-  0x50,
-  0x4e,
-  0x47,
-  0x0d,
-  0x0a,
-  0x1a,
-  0x0a,
-] as const;
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
 
 interface TextChunk {
   keyword: string;
@@ -143,10 +134,8 @@ function normalise(data: TavernCardV2Data): ParsedCharacterCard {
   const bookEntries: ParsedBookEntry[] = entries.map((entry) => {
     const keys = asStringArray(entry?.keys);
     const firstNonEmptyKey = keys.map((k) => k.trim()).find(Boolean) ?? "";
-    const name = nonEmptyTrimmed(entry?.comment) ||
-      nonEmptyTrimmed(entry?.name) ||
-      firstNonEmptyKey ||
-      "";
+    const name =
+      nonEmptyTrimmed(entry?.comment) || nonEmptyTrimmed(entry?.name) || firstNonEmptyKey || "";
     return {
       name,
       keys,
@@ -172,9 +161,7 @@ function normalise(data: TavernCardV2Data): ParsedCharacterCard {
   };
 }
 
-export async function parseCharacterCard(
-  file: File | Blob,
-): Promise<ParsedCharacterCard> {
+export async function parseCharacterCard(file: File | Blob): Promise<ParsedCharacterCard> {
   if (file.size > MAX_FILE_BYTES) {
     throw new Error("檔案過大（>16 MiB）");
   }

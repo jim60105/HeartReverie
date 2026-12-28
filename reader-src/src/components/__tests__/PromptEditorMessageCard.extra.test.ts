@@ -35,11 +35,13 @@ describe("PromptEditorMessageCard — extra coverage", () => {
         card: makeCard({ body: "" }),
         isFirst: false,
         isLast: false,
-        catalogVariables: [{
-          name: "lore_all",
-          source: "lore",
-          type: "string",
-        }],
+        catalogVariables: [
+          {
+            name: "lore_all",
+            source: "lore",
+            type: "string",
+          },
+        ],
       },
       attachTo: document.body,
     });

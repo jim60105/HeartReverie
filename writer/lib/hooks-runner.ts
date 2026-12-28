@@ -102,12 +102,13 @@ function emitHandlerEnd(
     ctxAfterSnapshot,
     ctxAfterRefs,
     reassigned,
-    error: handlerError !== undefined
-      ? {
-        message: errorMessage(handlerError),
-        name: handlerError instanceof Error ? handlerError.name : "Error",
-      }
-      : undefined,
+    error:
+      handlerError !== undefined
+        ? {
+            message: errorMessage(handlerError),
+            name: handlerError instanceof Error ? handlerError.name : "Error",
+          }
+        : undefined,
     durationMs: endTime - state.startTime,
   };
   eventBus.emit(event);
@@ -140,9 +141,8 @@ export class HookRunner {
   ): Promise<Record<string, unknown>> {
     if (handlers.length === 0) return context;
 
-    const correlationId = typeof context.correlationId === "string"
-      ? context.correlationId
-      : undefined;
+    const correlationId =
+      typeof context.correlationId === "string" ? context.correlationId : undefined;
     const startTime = performance.now();
 
     // Split into serial / parallel buckets.
@@ -163,8 +163,9 @@ export class HookRunner {
       const parallelBase = serial.length;
       if (stage === "response-stream") {
         // Fire-and-forget: don't await. Background promise handles logging.
-        this.#runParallelBucket(stage, parallel, parallelBase, context, correlationId)
-          .catch(() => {/* allSettled already handles individual errors */});
+        this.#runParallelBucket(stage, parallel, parallelBase, context, correlationId).catch(() => {
+          /* allSettled already handles individual errors */
+        });
       } else {
         await this.#runParallelBucket(stage, parallel, parallelBase, context, correlationId);
       }
@@ -172,9 +173,8 @@ export class HookRunner {
 
     // Metrics + ring buffer + SSE emit
     const durationMs = Math.round(performance.now() - startTime);
-    const dispatchPhase: DispatchMetric["dispatchPhase"] = parallel.length === 0
-      ? "serial"
-      : (serial.length === 0 ? "parallel" : "mixed");
+    const dispatchPhase: DispatchMetric["dispatchPhase"] =
+      parallel.length === 0 ? "serial" : serial.length === 0 ? "parallel" : "mixed";
     this.#metrics.recordDispatch(
       stage,
       dispatchPhase,
@@ -328,15 +328,16 @@ export class HookRunner {
     const layers = computeTopoLayers(parallel, this.#log, stage);
     // Map each parallel entry to a stable handlerIndex (dispatch-sorted position).
     const indexOf = new Map<HandlerEntry, number>();
-    parallel.forEach((e, i) => indexOf.set(e, parallelBase + i));
+    parallel.forEach((e, i) => {
+      indexOf.set(e, parallelBase + i);
+    });
 
     // Effective concurrency = min of all declared
     const declaredConcurrencies = parallel
       .filter((e) => e.concurrency !== undefined)
       .map((e) => e.concurrency!);
-    const effectiveConcurrency = declaredConcurrencies.length > 0
-      ? Math.min(...declaredConcurrencies)
-      : undefined; // unbounded
+    const effectiveConcurrency =
+      declaredConcurrencies.length > 0 ? Math.min(...declaredConcurrencies) : undefined; // unbounded
 
     for (const layer of layers) {
       const chunkSize = effectiveConcurrency ?? layer.length;
@@ -345,16 +346,21 @@ export class HookRunner {
         const results = await Promise.allSettled(
           chunk.map((entry) => {
             const t0 = performance.now();
-            return this.#runParallel(stage, entry, indexOf.get(entry)!, context, correlationId)
-              .then(
-                () => {
-                  this.#metrics.recordStreamWallTime(stage, entry.plugin, performance.now() - t0);
-                },
-                (err) => {
-                  this.#metrics.recordStreamWallTime(stage, entry.plugin, performance.now() - t0);
-                  throw err;
-                },
-              );
+            return this.#runParallel(
+              stage,
+              entry,
+              indexOf.get(entry)!,
+              context,
+              correlationId,
+            ).then(
+              () => {
+                this.#metrics.recordStreamWallTime(stage, entry.plugin, performance.now() - t0);
+              },
+              (err) => {
+                this.#metrics.recordStreamWallTime(stage, entry.plugin, performance.now() - t0);
+                throw err;
+              },
+            );
           }),
         );
         this.#handleParallelResults(stage, chunk, results);

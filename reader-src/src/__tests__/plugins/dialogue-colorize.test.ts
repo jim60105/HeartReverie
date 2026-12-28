@@ -85,17 +85,11 @@ describe("dialogue-colorize frontend plugin", () => {
     const container = document.createElement("div");
     container.innerHTML =
       '<p>"a" \u201Cb\u201D \u00ABc\u00BB \u300Cd\u300D \uFF62e\uFF63 \u300Af\u300B</p>';
-    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } })
-      .__test__.colorize(container);
+    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } }).__test__.colorize(
+      container,
+    );
 
-    const expectedSuffixes = [
-      "straight",
-      "curly",
-      "guillemet",
-      "corner",
-      "corner-half",
-      "book",
-    ];
+    const expectedSuffixes = ["straight", "curly", "guillemet", "corner", "corner-half", "book"];
     for (const suffix of expectedSuffixes) {
       const h = highlights.get(`dialogue-quote-${suffix}`);
       expect(h, `missing ${suffix}`).toBeDefined();
@@ -108,8 +102,9 @@ describe("dialogue-colorize frontend plugin", () => {
     const mod = await freshImport();
     const container = document.createElement("div");
     container.innerHTML = '<p>外面\u300C對話\u300D</p><pre><code>"x"</code></pre>';
-    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } })
-      .__test__.colorize(container);
+    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } }).__test__.colorize(
+      container,
+    );
     const corner = highlights.get("dialogue-quote-corner");
     expect(corner!.ranges.size).toBe(1);
     const straight = highlights.get("dialogue-quote-straight");
@@ -125,8 +120,9 @@ describe("dialogue-colorize frontend plugin", () => {
     a.setAttribute("title", "say \u300Cbar\u300D");
     a.textContent = "\u300Cbaz\u300D";
     container.appendChild(a);
-    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } })
-      .__test__.colorize(container);
+    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } }).__test__.colorize(
+      container,
+    );
     const corner = highlights.get("dialogue-quote-corner");
     expect(corner!.ranges.size).toBe(1);
   });
@@ -136,8 +132,9 @@ describe("dialogue-colorize frontend plugin", () => {
     const mod = await freshImport();
     const container = document.createElement("div");
     container.innerHTML = "<p>\u300Cunfinished</p>";
-    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } })
-      .__test__.colorize(container);
+    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } }).__test__.colorize(
+      container,
+    );
     const corner = highlights.get("dialogue-quote-corner");
     expect(corner ? corner.ranges.size : 0).toBe(0);
   });
@@ -147,8 +144,9 @@ describe("dialogue-colorize frontend plugin", () => {
     const mod = await freshImport();
     const container = document.createElement("div");
     container.innerHTML = "<p>\u300Cfoo<br>bar\u300D</p>";
-    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } })
-      .__test__.colorize(container);
+    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } }).__test__.colorize(
+      container,
+    );
     const corner = highlights.get("dialogue-quote-corner");
     expect(corner ? corner.ranges.size : 0).toBe(0);
   });
@@ -158,8 +156,9 @@ describe("dialogue-colorize frontend plugin", () => {
     const mod = await freshImport();
     const container = document.createElement("div");
     container.innerHTML = '<p>\u300Couter "inner" outer\u300D</p>';
-    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } })
-      .__test__.colorize(container);
+    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } }).__test__.colorize(
+      container,
+    );
     const corner = highlights.get("dialogue-quote-corner");
     expect(corner!.ranges.size).toBe(1);
     const straight = highlights.get("dialogue-quote-straight");
@@ -171,13 +170,15 @@ describe("dialogue-colorize frontend plugin", () => {
     const mod = await freshImport();
     const container = document.createElement("div");
     container.innerHTML = "<p>\u300Cfoo\u300D \u300Cbar\u300D</p>";
-    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } })
-      .__test__.colorize(container);
+    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } }).__test__.colorize(
+      container,
+    );
     const corner = highlights.get("dialogue-quote-corner");
     expect(corner!.ranges.size).toBe(2);
     container.innerHTML = "<p>\u300Cbaz\u300D</p>";
-    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } })
-      .__test__.colorize(container);
+    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } }).__test__.colorize(
+      container,
+    );
     expect(corner!.ranges.size).toBe(1);
   });
 
@@ -223,8 +224,9 @@ describe("dialogue-colorize frontend plugin", () => {
     const container = document.createElement("div");
     container.innerHTML = '<p>她說\u300C早安\u300D，他回應 "morning"。</p>';
     const before = container.outerHTML;
-    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } })
-      .__test__.colorize(container);
+    (mod as unknown as { __test__: { colorize: (c: HTMLElement) => void } }).__test__.colorize(
+      container,
+    );
     expect(container.outerHTML).toBe(before);
   });
 });

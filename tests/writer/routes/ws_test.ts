@@ -162,29 +162,23 @@ test({
         assertEquals(closeEvt.code, 4001);
       });
 
-      await t.step(
-        "auth: non-auth message before auth returns error and closes 4001",
-        async () => {
-          const ws = await openWs(port);
-          ws.send(JSON.stringify({ type: "subscribe", series: "s", story: "t" }));
-          const msg = await readMessage(ws);
-          assertEquals(msg.type, "error");
-          assertEquals(msg.detail, "Not authenticated");
-          const closeEvt = await waitForClose(ws);
-          assertEquals(closeEvt.code, 4001);
-        },
-      );
+      await t.step("auth: non-auth message before auth returns error and closes 4001", async () => {
+        const ws = await openWs(port);
+        ws.send(JSON.stringify({ type: "subscribe", series: "s", story: "t" }));
+        const msg = await readMessage(ws);
+        assertEquals(msg.type, "error");
+        assertEquals(msg.detail, "Not authenticated");
+        const closeEvt = await waitForClose(ws);
+        assertEquals(closeEvt.code, 4001);
+      });
 
-      await t.step(
-        "auth: oversized pre-auth payload closes 1009 without processing",
-        async () => {
-          const ws = await openWs(port);
-          // Payload well over the 4096-byte pre-auth cap.
-          ws.send(JSON.stringify({ type: "auth", passphrase: "x".repeat(5000) }));
-          const closeEvt = await waitForClose(ws);
-          assertEquals(closeEvt.code, 1009);
-        },
-      );
+      await t.step("auth: oversized pre-auth payload closes 1009 without processing", async () => {
+        const ws = await openWs(port);
+        // Payload well over the 4096-byte pre-auth cap.
+        ws.send(JSON.stringify({ type: "auth", passphrase: "x".repeat(5000) }));
+        const closeEvt = await waitForClose(ws);
+        assertEquals(closeEvt.code, 1009);
+      });
 
       await t.step(
         "auth: large binary pre-auth frame closes 1003 (cannot bypass cap)",
@@ -198,17 +192,14 @@ test({
         },
       );
 
-      await t.step(
-        "auth: a realistic auth message is within the pre-auth cap",
-        async () => {
-          const ws = await openWs(port);
-          ws.send(JSON.stringify({ type: "auth", passphrase: "test-pass" }));
-          const msg = await readMessage(ws);
-          assertEquals(msg.type, "auth:ok");
-          ws.close();
-          await waitForClose(ws);
-        },
-      );
+      await t.step("auth: a realistic auth message is within the pre-auth cap", async () => {
+        const ws = await openWs(port);
+        ws.send(JSON.stringify({ type: "auth", passphrase: "test-pass" }));
+        const msg = await readMessage(ws);
+        assertEquals(msg.type, "auth:ok");
+        ws.close();
+        await waitForClose(ws);
+      });
 
       // ── 8.3: Subscribe ──
 
@@ -299,13 +290,15 @@ test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        ws.send(JSON.stringify({
-          type: "chat:send",
-          id: "req-1",
-          series: "s1",
-          story: "n1",
-          message: "hello",
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:send",
+            id: "req-1",
+            series: "s1",
+            story: "n1",
+            message: "hello",
+          }),
+        );
         const msg = await readMessage(ws, 5000);
         assertEquals(msg.type, "chat:error");
         assertEquals(msg.id, "req-1");
@@ -327,13 +320,15 @@ test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        ws.send(JSON.stringify({
-          type: "chat:send",
-          id: "req-invalid-name",
-          series: "bad/name",
-          story: "n1",
-          message: "hello",
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:send",
+            id: "req-invalid-name",
+            series: "bad/name",
+            story: "n1",
+            message: "hello",
+          }),
+        );
         const msg = await readMessage(ws);
         assertEquals(msg.type, "chat:error");
         assertEquals(msg.id, "req-invalid-name");
@@ -346,13 +341,15 @@ test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        ws.send(JSON.stringify({
-          type: "chat:send",
-          id: "req-long",
-          series: "s1",
-          story: "n1",
-          message: "x".repeat(100_001),
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:send",
+            id: "req-long",
+            series: "s1",
+            story: "n1",
+            message: "x".repeat(100_001),
+          }),
+        );
         const msg = await readMessage(ws);
         assertEquals(msg.type, "chat:error");
         assertEquals(msg.id, "req-long");
@@ -367,13 +364,15 @@ test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        ws.send(JSON.stringify({
-          type: "chat:resend",
-          id: "req-3",
-          series: "no-series",
-          story: "no-story",
-          message: "hello",
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:resend",
+            id: "req-3",
+            series: "no-series",
+            story: "no-story",
+            message: "hello",
+          }),
+        );
         const msg = await readMessage(ws, 3000);
         assertEquals(msg.type, "chat:error");
         assertEquals(msg.id, "req-3");
@@ -386,13 +385,15 @@ test({
         await authenticate(ws);
 
         await fs.mkdir(join(tmpDir, "resend-s", "resend-n"), { recursive: true });
-        ws.send(JSON.stringify({
-          type: "chat:resend",
-          id: "req-4",
-          series: "resend-s",
-          story: "resend-n",
-          message: "hello",
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:resend",
+            id: "req-4",
+            series: "resend-s",
+            story: "resend-n",
+            message: "hello",
+          }),
+        );
         const msg = await readMessage(ws, 3000);
         assertEquals(msg.type, "chat:error");
         assertEquals(msg.id, "req-4");
@@ -413,13 +414,15 @@ test({
           return await realRm(path, options);
         });
         try {
-          ws.send(JSON.stringify({
-            type: "chat:resend",
-            id: "req-vanish",
-            series: "resend-s",
-            story: "vanish",
-            message: "hello",
-          }));
+          ws.send(
+            JSON.stringify({
+              type: "chat:resend",
+              id: "req-vanish",
+              series: "resend-s",
+              story: "vanish",
+              message: "hello",
+            }),
+          );
           const msg = await readMessage(ws, 3000);
           assertEquals([msg.type, msg.detail], ["chat:error", "Story not found"]);
         } finally {
@@ -445,13 +448,15 @@ test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        ws.send(JSON.stringify({
-          type: "chat:resend",
-          id: "req-resend-invalid-name",
-          series: "bad/name",
-          story: "n1",
-          message: "hello",
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:resend",
+            id: "req-resend-invalid-name",
+            series: "bad/name",
+            story: "n1",
+            message: "hello",
+          }),
+        );
         const msg = await readMessage(ws);
         assertEquals(msg.type, "chat:error");
         assertEquals(msg.id, "req-resend-invalid-name");
@@ -464,13 +469,15 @@ test({
         const ws = await openWs(port);
         await authenticate(ws);
 
-        ws.send(JSON.stringify({
-          type: "chat:resend",
-          id: "req-resend-long",
-          series: "s1",
-          story: "n1",
-          message: "x".repeat(100_001),
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:resend",
+            id: "req-resend-long",
+            series: "s1",
+            story: "n1",
+            message: "x".repeat(100_001),
+          }),
+        );
         const msg = await readMessage(ws);
         assertEquals(msg.type, "chat:error");
         assertEquals(msg.id, "req-resend-long");
@@ -492,13 +499,15 @@ test({
         await fs.writeFile(join(storyDir, "002-state-diff.yaml"), "diff: remove");
         await fs.writeFile(join(storyDir, "current-status.yaml"), "status: remove");
 
-        ws.send(JSON.stringify({
-          type: "chat:resend",
-          id: "req-5-cleanup",
-          series: "resend-cleanup",
-          story: "story",
-          message: "retry",
-        }));
+        ws.send(
+          JSON.stringify({
+            type: "chat:resend",
+            id: "req-5-cleanup",
+            series: "resend-cleanup",
+            story: "story",
+            message: "retry",
+          }),
+        );
         const msg = await readMessage(ws, 5000);
         assertEquals(msg.type, "chat:error");
         assertEquals(msg.id, "req-5-cleanup");
@@ -586,13 +595,15 @@ test({
             const ws = await openWs(port);
             await authenticate(ws);
             try {
-              ws.send(JSON.stringify({
-                type: "chat:send",
-                id: "abort-during-fetch-1",
-                series: "abort-fetch-series",
-                story: "abort-fetch-story",
-                message: "hi",
-              }));
+              ws.send(
+                JSON.stringify({
+                  type: "chat:send",
+                  id: "abort-during-fetch-1",
+                  series: "abort-fetch-series",
+                  story: "abort-fetch-story",
+                  message: "hi",
+                }),
+              );
               // Yield so the server registers the AbortController in its map.
               await new Promise((r) => setTimeout(r, 50));
               ws.send(JSON.stringify({ type: "chat:abort", id: "abort-during-fetch-1" }));
@@ -604,9 +615,9 @@ test({
                 const msg = await readMessage(ws, 2500);
                 if (msg.type === "chat:error") {
                   throw new Error(
-                    `regression: received chat:error before chat:aborted (detail=${
-                      String(msg.detail)
-                    })`,
+                    `regression: received chat:error before chat:aborted (detail=${String(
+                      msg.detail,
+                    )})`,
                   );
                 }
                 if (msg.type === "chat:aborted") {

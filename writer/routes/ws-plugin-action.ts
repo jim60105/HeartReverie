@@ -60,10 +60,10 @@ export async function handlePluginActionRun(
     const resolvedMode = insert
       ? "insert-into-chapter"
       : append
-      ? "append-to-existing-chapter"
-      : replace
-      ? "replace-last-chapter"
-      : "discard";
+        ? "append-to-existing-chapter"
+        : replace
+          ? "replace-last-chapter"
+          : "discard";
     const { config, safePath, hookDispatcher, pluginManager, buildPromptFromStory } = conn.deps;
     const outcome = await runPluginActionWithDeps(
       {
@@ -123,10 +123,7 @@ export async function handlePluginActionRun(
   }
 }
 
-export function handlePluginActionAbort(
-  conn: WsConnection,
-  msg: Record<string, unknown>,
-): void {
+export function handlePluginActionAbort(conn: WsConnection, msg: Record<string, unknown>): void {
   const correlationId = msg.correlationId;
   if (typeof correlationId !== "string") return;
   conn.abortGeneration(correlationId);

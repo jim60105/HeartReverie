@@ -27,11 +27,7 @@
  * contain `writer/`), so the frontend keeps its own literal mirror enforced
  * by the drift script.
  */
-export const VENTO_HELPERS = [
-  "empty",
-  "escape",
-  "unescape",
-] as const;
+export const VENTO_HELPERS = ["empty", "escape", "unescape"] as const;
 
 /** Union type of valid Vento helper names. */
-export type VentoHelper = typeof VENTO_HELPERS[number];
+export type VentoHelper = (typeof VENTO_HELPERS)[number];

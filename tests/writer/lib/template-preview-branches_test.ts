@@ -30,20 +30,14 @@ const ROOT_DIR = new URL("../../../", import.meta.url).pathname;
 
 async function mkEngine() {
   const hd = new HookDispatcher();
-  const pm = new PluginManager(
-    await makeTempDir(),
-    undefined,
-    hd,
-    await makeTempDir(),
-  );
+  const pm = new PluginManager(await makeTempDir(), undefined, hd, await makeTempDir());
   await pm.init();
   return { hd, pm, ventoEnv: createTemplateEngine(pm).ventoEnv };
 }
 
-// deno-lint-ignore no-explicit-any
+// biome-ignore lint/suspicious/noExplicitAny: the double implements only the members the tests use
 function makeDeps(overrides: Partial<any> = {}): AppDeps {
   const pm = overrides.pluginManager ?? {
-    // deno-lint-ignore require-await
     getDynamicVariables: async () => ({ extra: "from-plugin" }),
   };
   return {
@@ -53,23 +47,24 @@ function makeDeps(overrides: Partial<any> = {}): AppDeps {
     safePath: overrides.safePath ?? ((...s: string[]) => join("/tmp", ...s)),
     pluginManager: pm,
     hookDispatcher: new HookDispatcher(),
-    buildPromptFromStory: overrides.buildPromptFromStory ??
+    buildPromptFromStory:
+      overrides.buildPromptFromStory ??
       (async (
         _series: string,
         _name: string,
         _storyDir: string,
         _message: string,
         _template?: string,
-      ): Promise<BuildPromptResult> => ({
-        messages: [{ role: "user", content: "ok" }],
-        // deno-lint-ignore no-explicit-any
-      } as any)),
-    buildContinuePromptFromStory: (async () => ({})) as unknown as AppDeps[
-      "buildContinuePromptFromStory"
-    ],
+      ): Promise<BuildPromptResult> =>
+        ({
+          messages: [{ role: "user", content: "ok" }],
+          // biome-ignore lint/suspicious/noExplicitAny: the double implements only the members the tests use
+        }) as any),
+    buildContinuePromptFromStory:
+      (async () => ({})) as unknown as AppDeps["buildContinuePromptFromStory"],
     verifyPassphrase: (async () => {}) as unknown as AppDeps["verifyPassphrase"],
     templateEngine: null,
-    // deno-lint-ignore no-explicit-any
+    // biome-ignore lint/suspicious/noExplicitAny: the double implements only the members the tests use
   } as any;
 }
 
@@ -147,7 +142,6 @@ test("renderSystemPromptForPreview: current/system success delegates to buildPro
   const { ventoEnv } = await mkEngine();
   let captured: { series?: string; name?: string } = {};
   const deps = makeDeps({
-    // deno-lint-ignore require-await
     buildPromptFromStory: async (series: string, name: string) => {
       captured = { series, name };
       return { messages: [{ role: "user", content: "delegated" }] };
@@ -170,7 +164,6 @@ test("renderSystemPromptForPreview: current/system success delegates to buildPro
 test("renderSystemPromptForPreview: current/system buildPromptFromStory returns ventoError", async () => {
   const { ventoEnv } = await mkEngine();
   const deps = makeDeps({
-    // deno-lint-ignore require-await
     buildPromptFromStory: async () => ({
       messages: [{ role: "user", content: "x" }],
       ventoError: { message: "boom" },
@@ -221,7 +214,6 @@ test("renderSystemPromptForPreview: current/plugin-fragment merges plugin vars a
     playgroundDir: playground,
     safePath: (...s: string[]) => join(playground, ...s),
     pluginManager: {
-      // deno-lint-ignore require-await
       getDynamicVariables: async () => ({ extra: "from-plugin" }),
     },
   });

@@ -183,12 +183,9 @@ describe("PromptEditor — mode toggle", () => {
   it("clicking a raw-mode pill inserts {{ varName }} at cursor and updates rawSource via v-model", async () => {
     useRawFallback.value = true;
     rawSource.value = "abcXYZ";
-    parameters.value = [
-      { name: "user_input", source: "core", type: "string" },
-    ];
+    parameters.value = [{ name: "user_input", source: "core", type: "string" }];
     const w = mount(PromptEditor);
-    const ta = w.find("textarea.editor-textarea")
-      .element as HTMLTextAreaElement;
+    const ta = w.find("textarea.editor-textarea").element as HTMLTextAreaElement;
     // Place cursor between "abc" and "XYZ".
     ta.focus();
     ta.selectionStart = 3;
@@ -217,9 +214,7 @@ describe("PromptEditor — save & reset", () => {
     const w = mount(PromptEditor);
     const btn = w.find(".toolbar-btn--save");
     expect(btn.attributes("disabled")).toBeDefined();
-    expect(btn.attributes("title")).toBe(
-      "請至少包含一則使用者訊息（傳送者：使用者）",
-    );
+    expect(btn.attributes("title")).toBe("請至少包含一則使用者訊息（傳送者：使用者）");
   });
 
   it("save button is ENABLED in raw mode even if saveDisabledReason is set (guard exempt)", () => {
@@ -297,9 +292,7 @@ describe("PromptEditor — banners", () => {
     const w = mount(PromptEditor);
     const banner = w.find(".editor-banner--warning");
     expect(banner.exists()).toBe(true);
-    expect(banner.text()).toContain(
-      "範本中有部分內容（訊息區塊之外的文字）將在儲存時被捨棄",
-    );
+    expect(banner.text()).toContain("範本中有部分內容（訊息區塊之外的文字）將在儲存時被捨棄");
     expect(banner.text()).toContain("進階：純文字模式");
     expect(banner.find(".banner-dismiss").exists()).toBe(false);
   });

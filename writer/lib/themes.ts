@@ -49,9 +49,9 @@ function validateBackgroundImage(v: unknown): string {
   if (v === undefined || v === null || v === "") return "";
   if (typeof v !== "string" || !SAFE_BG.test(v)) {
     throw new Error(
-      `backgroundImage must be url('/same-origin'), url('data:...'), or a CSS gradient function; got ${
-        JSON.stringify(v)
-      }`,
+      `backgroundImage must be url('/same-origin'), url('data:...'), or a CSS gradient function; got ${JSON.stringify(
+        v,
+      )}`,
     );
   }
   return v;
@@ -76,9 +76,7 @@ function parseThemeFile(filename: string, content: string): Theme {
 
   const colorScheme = raw.colorScheme ?? "dark";
   if (colorScheme !== "light" && colorScheme !== "dark") {
-    throw new Error(
-      `colorScheme must be "light" or "dark"; got ${JSON.stringify(colorScheme)}`,
-    );
+    throw new Error(`colorScheme must be "light" or "dark"; got ${JSON.stringify(colorScheme)}`);
   }
 
   const backgroundImage = validateBackgroundImage(raw.backgroundImage);

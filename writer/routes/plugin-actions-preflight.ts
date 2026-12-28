@@ -73,10 +73,7 @@ export type PreflightResult =
   | { readonly ok: false; readonly outcome: PluginActionOutcome };
 
 /** Subset of `AppDeps` required by {@link runPreflight}. */
-export type PreflightDeps = Pick<
-  AppDeps,
-  "config" | "safePath" | "pluginManager"
->;
+export type PreflightDeps = Pick<AppDeps, "config" | "safePath" | "pluginManager">;
 
 /**
  * Execute the full preflight chain. Returns a discriminated result; on
@@ -137,9 +134,7 @@ export async function runPreflight(
     // Settings read failure is non-fatal: log and continue (defence-in-depth
     // shouldn't block the action when settings happen to be unreadable).
     const message = errorMessage(err);
-    console.warn(
-      `[plugin-actions] Failed to read settings for ${pluginName}: ${message}`,
-    );
+    console.warn(`[plugin-actions] Failed to read settings for ${pluginName}: ${message}`);
   }
   const pluginDir = pluginManager.getPluginDir(pluginName);
   if (!pluginDir) {
@@ -154,11 +149,7 @@ export async function runPreflight(
     };
   }
 
-  const storyResolution = await validateAndResolveStoryDir(
-    series,
-    story,
-    safePath,
-  );
+  const storyResolution = await validateAndResolveStoryDir(series, story, safePath);
   if (!storyResolution.ok) {
     return {
       ok: false,
@@ -170,11 +161,7 @@ export async function runPreflight(
       },
     };
   }
-  const {
-    series: validSeries,
-    story: validStory,
-    storyDir,
-  } = storyResolution;
+  const { series: validSeries, story: validStory, storyDir } = storyResolution;
 
   if (typeof promptPath !== "string") {
     return {
@@ -249,11 +236,7 @@ export async function runPreflight(
       outcome: {
         ok: false,
         aborted: false,
-        problem: problemJson(
-          "Internal Server Error",
-          500,
-          "Prompt file read failed",
-        ),
+        problem: problemJson("Internal Server Error", 500, "Prompt file read failed"),
         status: 500,
       },
     };
@@ -269,11 +252,7 @@ export async function runPreflight(
         outcome: {
           ok: false,
           aborted: false,
-          problem: problemJson(
-            "Unprocessable Entity",
-            422,
-            `Invalid _config.json: ${err.message}`,
-          ),
+          problem: problemJson("Unprocessable Entity", 422, `Invalid _config.json: ${err.message}`),
           status: 422,
         },
       };
@@ -283,11 +262,7 @@ export async function runPreflight(
       outcome: {
         ok: false,
         aborted: false,
-        problem: problemJson(
-          "Internal Server Error",
-          500,
-          "Failed to read story configuration",
-        ),
+        problem: problemJson("Internal Server Error", 500, "Failed to read story configuration"),
         status: 500,
       },
     };

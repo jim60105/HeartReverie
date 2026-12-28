@@ -6,6 +6,7 @@
 // chapter:dom:ready after a story:switch). See spec:
 // openspec/specs/reading-progress/spec.md → "Scroll restoration on mount".
 
+// biome-ignore lint/suspicious/noExportsInTest: the empty export makes this file a module
 export {};
 
 interface HookRegister {
@@ -56,9 +57,7 @@ function recentDate(): string {
 
 /** Stub fetch so GET /api/plugins/reading-progress/progress/... returns the
  * supplied response (or queued sequence of responses). Returns the spy. */
-function stubFetchProgress(
-  responses: Array<SavedProgress | null | Promise<SavedProgress | null>>,
-) {
+function stubFetchProgress(responses: Array<SavedProgress | null | Promise<SavedProgress | null>>) {
   const queue = [...responses];
   const spy = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const urlStr = typeof url === "string" ? url : url.toString();
@@ -145,9 +144,7 @@ describe("reading-progress (file-mode) — cross-chapter prompt guard", () => {
     });
   });
 
-  async function bootFileMode(
-    settings: Record<string, unknown> = {},
-  ): Promise<MockHooks> {
+  async function bootFileMode(settings: Record<string, unknown> = {}): Promise<MockHooks> {
     const mod = await freshImport();
     const hooks = createMockHooks({
       enabled: true,
@@ -208,8 +205,9 @@ describe("reading-progress (file-mode) — cross-chapter prompt guard", () => {
     expect(countConflictDialogs()).toBe(1);
 
     // Remove the first dialog so we can count new ones cleanly.
-    document.querySelectorAll(".reading-progress-conflict-dialog")
-      .forEach((el) => el.remove());
+    document.querySelectorAll(".reading-progress-conflict-dialog").forEach((el) => {
+      el.remove();
+    });
 
     // User generates next chapter — engine mounts a new container/chapter.
     const containerB = document.createElement("div");
@@ -235,8 +233,9 @@ describe("reading-progress (file-mode) — cross-chapter prompt guard", () => {
     dispatchChapterReady(hooks, containerA, 2);
     await flushAsync();
     expect(countConflictDialogs()).toBe(1);
-    document.querySelectorAll(".reading-progress-conflict-dialog")
-      .forEach((el) => el.remove());
+    document.querySelectorAll(".reading-progress-conflict-dialog").forEach((el) => {
+      el.remove();
+    });
 
     // Switch to a different story.
     dispatchStorySwitch(hooks);
@@ -455,8 +454,9 @@ describe("reading-progress (file-mode) — checkRemoteConflict strict-ahead dire
     // Drain the page-load microtask via the real microtask queue while still
     // in fake-timer mode.
     await vi.advanceTimersByTimeAsync(0);
-    document.querySelectorAll(".reading-progress-conflict-dialog")
-      .forEach((el) => el.remove());
+    document.querySelectorAll(".reading-progress-conflict-dialog").forEach((el) => {
+      el.remove();
+    });
 
     // Fire the periodic poll once.
     await vi.advanceTimersByTimeAsync(150);

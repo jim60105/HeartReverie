@@ -43,11 +43,7 @@ test("lintTemplate: clean system template produces zero errors", async () => {
 test("lintTemplate: rejects unsafe set/include/import via vento.unsafe-expression", async () => {
   const { pm, tmp } = await mkPM();
   try {
-    const samples = [
-      "{{ set evil = 1 }}",
-      "{{ include 'x.vto' }}",
-      "{{> 1 + 1 }}",
-    ];
+    const samples = ["{{ set evil = 1 }}", "{{ include 'x.vto' }}", "{{> 1 + 1 }}"];
     for (const source of samples) {
       const diagnostics = await lintTemplate({
         source,

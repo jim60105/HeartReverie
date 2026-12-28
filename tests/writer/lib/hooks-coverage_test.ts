@@ -126,14 +126,19 @@ test("Concurrency validation", async (t) => {
     await withSilencedConsole(async ({ warnCalls }) => {
       _resetThrottleWarnDedupForTesting();
       const hd = new HookDispatcher();
-      hd.register("post-response", async () => {}, {
-        parallel: true,
-        readOnly: true,
-        concurrency: 1,
-      }, "valid-conc-plugin");
+      hd.register(
+        "post-response",
+        async () => {},
+        {
+          parallel: true,
+          readOnly: true,
+          concurrency: 1,
+        },
+        "valid-conc-plugin",
+      );
       // Should not have the "Invalid concurrency" warn
-      const coercionWarns = warnCalls.filter((a) =>
-        typeof a[0] === "string" && (a[0] as string).includes("Invalid concurrency")
+      const coercionWarns = warnCalls.filter(
+        (a) => typeof a[0] === "string" && (a[0] as string).includes("Invalid concurrency"),
       );
       assertEquals(coercionWarns.length, 0);
     });
@@ -143,13 +148,18 @@ test("Concurrency validation", async (t) => {
     await withSilencedConsole(async ({ warnCalls }) => {
       _resetThrottleWarnDedupForTesting();
       const hd = new HookDispatcher();
-      hd.register("post-response", async () => {}, {
-        parallel: true,
-        readOnly: true,
-        concurrency: 100,
-      }, "valid-conc-100");
-      const coercionWarns = warnCalls.filter((a) =>
-        typeof a[0] === "string" && (a[0] as string).includes("Invalid concurrency")
+      hd.register(
+        "post-response",
+        async () => {},
+        {
+          parallel: true,
+          readOnly: true,
+          concurrency: 100,
+        },
+        "valid-conc-100",
+      );
+      const coercionWarns = warnCalls.filter(
+        (a) => typeof a[0] === "string" && (a[0] as string).includes("Invalid concurrency"),
       );
       assertEquals(coercionWarns.length, 0);
     });
@@ -165,16 +175,26 @@ test("Heterogeneous concurrency warnings", async (t) => {
     await withSilencedConsole(async ({ warnCalls }) => {
       _resetThrottleWarnDedupForTesting();
       const hd = new HookDispatcher();
-      hd.register("prompt-assembly", async () => {}, {
-        parallel: true,
-        readOnly: true,
-        concurrency: 3,
-      }, "conc-3-plugin");
-      hd.register("prompt-assembly", async () => {}, {
-        parallel: true,
-        readOnly: true,
-        concurrency: 1,
-      }, "conc-1-plugin");
+      hd.register(
+        "prompt-assembly",
+        async () => {},
+        {
+          parallel: true,
+          readOnly: true,
+          concurrency: 3,
+        },
+        "conc-3-plugin",
+      );
+      hd.register(
+        "prompt-assembly",
+        async () => {},
+        {
+          parallel: true,
+          readOnly: true,
+          concurrency: 1,
+        },
+        "conc-1-plugin",
+      );
       assertEquals(
         countCallsContaining(warnCalls, "parallel bucket") >= 1,
         true,
@@ -195,19 +215,29 @@ test("Heterogeneous concurrency warnings", async (t) => {
           { parallel: true, readOnly: true },
           "unbounded-a",
         );
-        hd.register("prompt-assembly", async () => {}, {
-          parallel: true,
-          readOnly: true,
-          concurrency: 5,
-        }, "cap-5");
-        hd.register("prompt-assembly", async () => {}, {
-          parallel: true,
-          readOnly: true,
-          concurrency: 2,
-        }, "cap-2");
+        hd.register(
+          "prompt-assembly",
+          async () => {},
+          {
+            parallel: true,
+            readOnly: true,
+            concurrency: 5,
+          },
+          "cap-5",
+        );
+        hd.register(
+          "prompt-assembly",
+          async () => {},
+          {
+            parallel: true,
+            readOnly: true,
+            concurrency: 2,
+          },
+          "cap-2",
+        );
         // Should warn mentioning effective cap
-        const throttleWarns = warnCalls.filter((a) =>
-          typeof a[0] === "string" && (a[0] as string).includes("parallel bucket")
+        const throttleWarns = warnCalls.filter(
+          (a) => typeof a[0] === "string" && (a[0] as string).includes("parallel bucket"),
         );
         assertEquals(throttleWarns.length >= 1, true);
       });
@@ -225,8 +255,8 @@ test("Heterogeneous concurrency warnings", async (t) => {
         readOnly: true,
         concurrency: 1,
       });
-      const throttleWarns = warnCalls.filter((a) =>
-        typeof a[0] === "string" && (a[0] as string).includes("parallel bucket")
+      const throttleWarns = warnCalls.filter(
+        (a) => typeof a[0] === "string" && (a[0] as string).includes("parallel bucket"),
       );
       assertEquals(
         throttleWarns.length >= 1,
@@ -328,15 +358,27 @@ test("Handler error handling during dispatch", async (t) => {
     await withSilencedConsole(async ({ errorCalls }) => {
       const hd = new HookDispatcher();
       const results: string[] = [];
-      hd.register("prompt-assembly", async () => {
-        results.push("before");
-      }, 50);
-      hd.register("prompt-assembly", async () => {
-        throw new Error("serial-boom");
-      }, 100);
-      hd.register("prompt-assembly", async () => {
-        results.push("after");
-      }, 150);
+      hd.register(
+        "prompt-assembly",
+        async () => {
+          results.push("before");
+        },
+        50,
+      );
+      hd.register(
+        "prompt-assembly",
+        async () => {
+          throw new Error("serial-boom");
+        },
+        100,
+      );
+      hd.register(
+        "prompt-assembly",
+        async () => {
+          results.push("after");
+        },
+        150,
+      );
       await hd.dispatch("prompt-assembly", {});
       assertEquals(results, ["before", "after"]);
       assertEquals(countCallsContaining(errorCalls, "serial-boom") >= 1, true);
@@ -378,8 +420,8 @@ test("Handler error handling during dispatch", async (t) => {
         throw "string-error";
       });
       await hd.dispatch("prompt-assembly", {});
-      const hasStringError = errorCalls.some((a) =>
-        typeof a[0] === "string" && (a[0] as string).includes("string-error")
+      const hasStringError = errorCalls.some(
+        (a) => typeof a[0] === "string" && (a[0] as string).includes("string-error"),
       );
       assertEquals(hasStringError, true, "non-Error throw should be stringified");
     });
@@ -412,14 +454,22 @@ test("Duplicate handler registration", async (t) => {
       const handler: HookHandler = async (ctx) => {
         calls.push(ctx.id as number);
       };
-      hd.register("prompt-assembly", async (ctx) => {
-        ctx.id = 1;
-        handler(ctx);
-      }, 50);
-      hd.register("prompt-assembly", async (ctx) => {
-        ctx.id = 2;
-        handler(ctx);
-      }, 200);
+      hd.register(
+        "prompt-assembly",
+        async (ctx) => {
+          ctx.id = 1;
+          handler(ctx);
+        },
+        50,
+      );
+      hd.register(
+        "prompt-assembly",
+        async (ctx) => {
+          ctx.id = 2;
+          handler(ctx);
+        },
+        200,
+      );
       const ctx: Record<string, unknown> = {};
       await hd.dispatch("prompt-assembly", ctx);
       assertEquals(calls, [1, 2]);
@@ -582,11 +632,16 @@ test("Introspect", async (t) => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
       hd.register("prompt-assembly", async () => {}, 50, "p1");
-      hd.register("prompt-assembly", async () => {}, {
-        parallel: true,
-        readOnly: true,
-        priority: 100,
-      }, "p2");
+      hd.register(
+        "prompt-assembly",
+        async () => {},
+        {
+          parallel: true,
+          readOnly: true,
+          priority: 100,
+        },
+        "p2",
+      );
       const intro = hd.introspect();
       assertEquals(intro["prompt-assembly"]!.length, 2);
       assertEquals(intro["prompt-assembly"]![0]!.plugin, "p1");
@@ -677,11 +732,16 @@ test("Handler event observability edge cases", async (t) => {
       const hd = new HookDispatcher();
       hd.register("post-response", async () => {}, 50, "serial-0");
       hd.register("post-response", async () => {}, 100, "serial-1");
-      hd.register("post-response", async () => {}, {
-        parallel: true,
-        readOnly: true,
-        priority: 200,
-      }, "parallel-2");
+      hd.register(
+        "post-response",
+        async () => {},
+        {
+          parallel: true,
+          readOnly: true,
+          priority: 200,
+        },
+        "parallel-2",
+      );
       const indices: Array<{ plugin?: string; index: number }> = [];
       hd.subscribeHandlerEvents((ev) => {
         if (ev.kind === "handler-start") {
@@ -847,9 +907,13 @@ test("Logger injection", async (t) => {
     await withSilencedConsole(async () => {
       const hd = new HookDispatcher();
       let receivedLogger: unknown;
-      hd.register("post-response", async (ctx) => {
-        receivedLogger = ctx.logger;
-      }, { parallel: true, readOnly: true });
+      hd.register(
+        "post-response",
+        async (ctx) => {
+          receivedLogger = ctx.logger;
+        },
+        { parallel: true, readOnly: true },
+      );
       await hd.dispatch("post-response", {});
       assertEquals(typeof receivedLogger, "object");
       assertEquals(typeof (receivedLogger as Record<string, unknown>).info, "function");

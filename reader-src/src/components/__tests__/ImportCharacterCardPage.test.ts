@@ -91,7 +91,9 @@ function setupFetch(opts: {
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       const body = init?.body
-        ? typeof init.body === "string" ? JSON.parse(init.body) : init.body
+        ? typeof init.body === "string"
+          ? JSON.parse(init.body)
+          : init.body
         : undefined;
       calls.push({ url, method, body });
       if (method === "GET" && url.includes("/api/lore/")) {
@@ -147,9 +149,7 @@ describe("ImportCharacterCardPage", () => {
     const { wrapper } = await mountPage();
     await loadCard(wrapper);
     expect(wrapper.find("fieldset.group legend").exists()).toBe(true);
-    expect(
-      (wrapper.find("#ic-char-fn").element as HTMLInputElement).value,
-    ).toBe("林小美.md");
+    expect((wrapper.find("#ic-char-fn").element as HTMLInputElement).value).toBe("林小美.md");
   });
 
   it("shows parse error inline on parser failure and keeps form hidden", async () => {
@@ -305,9 +305,9 @@ describe("ImportCharacterCardPage", () => {
     vi.stubGlobal("confirm", confirmSpy);
     await loadCard(wrapper);
     expect(confirmSpy).toHaveBeenCalled();
-    expect(
-      (wrapper.find("#ic-description").element as HTMLTextAreaElement).value,
-    ).toBe("user-edit");
+    expect((wrapper.find("#ic-description").element as HTMLTextAreaElement).value).toBe(
+      "user-edit",
+    );
     vi.unstubAllGlobals();
   });
 
@@ -321,9 +321,7 @@ describe("ImportCharacterCardPage", () => {
     vi.stubGlobal("confirm", confirmSpy);
     await loadCard(wrapper);
     expect(confirmSpy).toHaveBeenCalled();
-    expect(
-      (wrapper.find("#ic-description").element as HTMLTextAreaElement).value,
-    ).toBe("second");
+    expect((wrapper.find("#ic-description").element as HTMLTextAreaElement).value).toBe("second");
     vi.unstubAllGlobals();
   });
 
@@ -602,9 +600,7 @@ describe("ImportCharacterCardPage", () => {
 
   it("buildWorldInfoMarkdown trims and filters empty keys", async () => {
     parserResult = makeParsed({
-      bookEntries: [
-        { name: "Entry", keys: ["", " alice ", "   ", "bob"], content: "body" },
-      ],
+      bookEntries: [{ name: "Entry", keys: ["", " alice ", "   ", "bob"], content: "body" }],
     });
     const calls = setupFetch({ charPreflight: 404, worldPreflight: 404 });
     const { wrapper } = await mountPage();

@@ -71,9 +71,8 @@ function coerceRecord(raw: unknown): TokenUsageRecord | null {
     return null;
   }
   const costRaw = r.upstreamCostUsd;
-  const upstreamCostUsd = typeof costRaw === "number" && isFinite(costRaw) && costRaw >= 0
-    ? costRaw
-    : null;
+  const upstreamCostUsd =
+    typeof costRaw === "number" && isFinite(costRaw) && costRaw >= 0 ? costRaw : null;
   const base: TokenUsageRecord = {
     chapter: r.chapter,
     promptTokens: r.promptTokens,

@@ -185,53 +185,53 @@ export class LlmTransportUnsupportedError extends Error {
  */
 export type WriteMode =
   | {
-    readonly kind: "write-new-chapter";
-    readonly userMessage: string;
-    readonly targetChapterNumber: number;
-  }
+      readonly kind: "write-new-chapter";
+      readonly userMessage: string;
+      readonly targetChapterNumber: number;
+    }
   | {
-    readonly kind: "append-to-existing-chapter";
-    /**
-     * Wrapper tag to wrap the appended content in, or `null` for a tagless
-     * append. When `null` the model output is trimmed and appended verbatim
-     * (no `<{tag}>…</{tag}>` wrapper element, no wrapper-stripping pass), so
-     * any XML tags the model emitted are preserved exactly as produced.
-     */
-    readonly appendTag: string | null;
-    readonly pluginName: string;
-  }
+      readonly kind: "append-to-existing-chapter";
+      /**
+       * Wrapper tag to wrap the appended content in, or `null` for a tagless
+       * append. When `null` the model output is trimmed and appended verbatim
+       * (no `<{tag}>…</{tag}>` wrapper element, no wrapper-stripping pass), so
+       * any XML tags the model emitted are preserved exactly as produced.
+       */
+      readonly appendTag: string | null;
+      readonly pluginName: string;
+    }
   | { readonly kind: "discard" }
   | {
-    readonly kind: "continue-last-chapter";
-    readonly targetChapterNumber: number;
-    readonly existingContent: string;
-  }
+      readonly kind: "continue-last-chapter";
+      readonly targetChapterNumber: number;
+      readonly existingContent: string;
+    }
   | {
-    readonly kind: "replace-last-chapter";
-    readonly pluginName: string;
-    /**
-     * Verbatim leading `<user_message>…</user_message>` block (including its
-     * ≤2-line-break trailing separator) captured from the on-disk chapter
-     * BEFORE the strip pass, to be re-prepended ahead of the LLM's rewritten
-     * prose when the chapter is atomically replaced. `""` means there was no
-     * leading `<user_message>` block to preserve. Captured as opaque bytes:
-     * never fed to the LLM, never re-stripped, never re-wrapped.
-     */
-    readonly preservedPrefix: string;
-  }
+      readonly kind: "replace-last-chapter";
+      readonly pluginName: string;
+      /**
+       * Verbatim leading `<user_message>…</user_message>` block (including its
+       * ≤2-line-break trailing separator) captured from the on-disk chapter
+       * BEFORE the strip pass, to be re-prepended ahead of the LLM's rewritten
+       * prose when the chapter is atomically replaced. `""` means there was no
+       * leading `<user_message>` block to preserve. Captured as opaque bytes:
+       * never fed to the LLM, never re-stripped, never re-wrapped.
+       */
+      readonly preservedPrefix: string;
+    }
   | {
-    readonly kind: "insert-into-chapter";
-    readonly pluginName: string;
-    /** Raw highest-numbered chapter bytes read once under the lock in execute. */
-    readonly chapterSnapshot: string;
-    /** Canonical paragraph segmentation of `chapterSnapshot` (offsets index it). */
-    readonly paragraphs: readonly ChapterParagraph[];
-    /**
-     * The rendered `numbered_paragraphs` string the LLM was shown, carried so
-     * the `insert-transform` hook can hand it to a plugin transform handler.
-     */
-    readonly numberedParagraphs: string;
-  };
+      readonly kind: "insert-into-chapter";
+      readonly pluginName: string;
+      /** Raw highest-numbered chapter bytes read once under the lock in execute. */
+      readonly chapterSnapshot: string;
+      /** Canonical paragraph segmentation of `chapterSnapshot` (offsets index it). */
+      readonly paragraphs: readonly ChapterParagraph[];
+      /**
+       * The rendered `numbered_paragraphs` string the LLM was shown, carried so
+       * the `insert-transform` hook can hand it to a plugin transform handler.
+       */
+      readonly numberedParagraphs: string;
+    };
 
 /** Arguments for `streamLlmAndPersist`. */
 export interface StreamLlmArgs {

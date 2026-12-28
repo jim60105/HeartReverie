@@ -16,7 +16,7 @@ describe("ventoCompletionSource", () => {
     const ctx = makeCtx("{{ foo |> ");
     const res = src(ctx) as { options: { label: string }[] } | null;
     expect(res).not.toBeNull();
-    const labels = (res!.options.map((o) => o.label)).sort();
+    const labels = res!.options.map((o) => o.label).sort();
     expect(labels).toEqual([...VENTO_HELPERS].sort());
   });
 

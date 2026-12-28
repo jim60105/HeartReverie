@@ -127,8 +127,8 @@ test("verifyPassphrase", async (t) => {
         }),
       );
 
-      const hasAuditLog = warnCalls.some((msg) =>
-        msg.includes("[auth]") && msg.includes("Rejected")
+      const hasAuditLog = warnCalls.some(
+        (msg) => msg.includes("[auth]") && msg.includes("Rejected"),
       );
       assertEquals(hasAuditLog, true, "console.warn should log [auth] rejection");
     } finally {
@@ -179,9 +179,7 @@ test("validateParams", async (t) => {
     app.use("/:series/:name", validateParams);
     app.all("/:series/:name", (c) => c.json({ ok: true }));
 
-    const res = await app.fetch(
-      new Request("http://localhost/my-series/my-story"),
-    );
+    const res = await app.fetch(new Request("http://localhost/my-series/my-story"));
     assertEquals(res.status, 200);
   });
 
@@ -190,9 +188,7 @@ test("validateParams", async (t) => {
     app.use("/:series", validateParams);
     app.all("/:series", (c) => c.json({ ok: true }));
 
-    const res = await app.fetch(
-      new Request("http://localhost/..%2Fetc"),
-    );
+    const res = await app.fetch(new Request("http://localhost/..%2Fetc"));
     const body = await res.json();
 
     assertEquals(res.status, 400);
@@ -204,9 +200,7 @@ test("validateParams", async (t) => {
     app.use("/:name", validateParams);
     app.all("/:name", (c) => c.json({ ok: true }));
 
-    const res = await app.fetch(
-      new Request("http://localhost/foo%00bar"),
-    );
+    const res = await app.fetch(new Request("http://localhost/foo%00bar"));
 
     assertEquals(res.status, 400);
   });
@@ -216,9 +210,7 @@ test("validateParams", async (t) => {
     app.use("/:series", validateParams);
     app.all("/:series", (c) => c.json({ ok: true }));
 
-    const res = await app.fetch(
-      new Request("http://localhost/_lore"),
-    );
+    const res = await app.fetch(new Request("http://localhost/_lore"));
     const body = await res.json();
 
     assertEquals(res.status, 400);

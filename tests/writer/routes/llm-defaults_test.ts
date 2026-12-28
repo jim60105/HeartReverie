@@ -142,8 +142,7 @@ test({
 });
 
 test({
-  name:
-    "GET /api/llm-defaults: maxCompletionTokens is null when env LLM_MAX_COMPLETION_TOKENS is unset",
+  name: "GET /api/llm-defaults: maxCompletionTokens is null when env LLM_MAX_COMPLETION_TOKENS is unset",
   fn: async () => {
     process.env.PASSPHRASE = PASSPHRASE;
     try {

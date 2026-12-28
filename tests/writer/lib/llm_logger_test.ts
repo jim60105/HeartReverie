@@ -294,10 +294,10 @@ test("LLM Logger", async (t) => {
       await closeLogger();
 
       const lines = (await fs.readFile(llmFile, "utf8")).trim().split("\n");
-      assertEquals(lines.map((l) => (JSON.parse(l) as LogEntry).message), [
-        "first after rotation",
-        "second after rotation",
-      ]);
+      assertEquals(
+        lines.map((l) => (JSON.parse(l) as LogEntry).message),
+        ["first after rotation", "second after rotation"],
+      );
       assertEquals((await fs.stat(`${llmFile}.1`)).size, 10 * 1024 * 1024);
       for (let i = 2; i <= 5; i++) {
         assertEquals(await fs.readFile(`${llmFile}.${i}`, "utf8"), `backup ${i - 1}`);

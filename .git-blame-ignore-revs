@@ -1,0 +1,5 @@
+# Commits that contain nothing but the output of the formatter. Use this file
+# with `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+
+# style: format the tree with Biome
+9e4082ba01d816b9d00e3c0b57a7b23f6dac2d68

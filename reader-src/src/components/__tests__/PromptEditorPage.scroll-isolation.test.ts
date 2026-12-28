@@ -84,9 +84,7 @@ describe("PromptEditorPage — independent scroll positions (no JS sync)", () =>
     });
 
     // Open preview pane.
-    const previewBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text().includes("預覽"));
+    const previewBtn = wrapper.findAll("button").find((b) => b.text().includes("預覽"));
     expect(previewBtn).toBeDefined();
     await previewBtn!.trigger("click");
     await flushPromises();
@@ -110,9 +108,7 @@ describe("PromptEditorPage — independent scroll positions (no JS sync)", () =>
       attachTo: document.body,
     });
 
-    const previewBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text().includes("預覽"));
+    const previewBtn = wrapper.findAll("button").find((b) => b.text().includes("預覽"));
     await previewBtn!.trigger("click");
     await flushPromises();
 

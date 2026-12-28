@@ -66,7 +66,7 @@ describe("useStorySelector route synchronization", () => {
           status: 200,
           json: () => Promise.resolve(url.includes("/api/stories/") ? ["story-a"] : ["series-a"]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
   });

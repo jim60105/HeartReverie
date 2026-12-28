@@ -106,23 +106,18 @@ describe("QuickAddPage", () => {
   });
 
   it("submits with story-init only when both lore groups are inactive", async () => {
-    const { calls } = programmaticFetch(
-      new Map([["/api/stories/", { status: 201 }]]),
-    );
+    const { calls } = programmaticFetch(new Map([["/api/stories/", { status: 201 }]]));
     const { wrapper } = await mountPage();
     await wrapper.find("#qa-series").setValue("S1");
     await wrapper.find("#qa-story").setValue("Story1");
     await wrapper.find("form").trigger("submit");
     await flushPromises();
     expect(calls.filter((c) => c.url.includes("/api/lore/"))).toHaveLength(0);
-    expect(calls.some((c) => c.url.includes("/api/stories/S1/Story1/init")))
-      .toBe(true);
+    expect(calls.some((c) => c.url.includes("/api/stories/S1/Story1/init"))).toBe(true);
   });
 
   it("default world_info filename alone does not activate the group", async () => {
-    const { calls } = programmaticFetch(
-      new Map([["/api/stories/", { status: 201 }]]),
-    );
+    const { calls } = programmaticFetch(new Map([["/api/stories/", { status: 201 }]]));
     const { wrapper } = await mountPage();
     await wrapper.find("#qa-series").setValue("S1");
     await wrapper.find("#qa-story").setValue("Story1");

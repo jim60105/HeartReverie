@@ -8,22 +8,20 @@ const loadConfigMock = vi.fn();
 const loadLlmDefaultsMock = vi.fn();
 const notifyMock = vi.fn();
 const overrides = ref<StoryLlmConfig>({});
-const defaultsRef = ref<
-  {
-    model: string;
-    temperature: number;
-    frequencyPenalty: number;
-    presencePenalty: number;
-    topK: number;
-    topP: number;
-    repetitionPenalty: number;
-    minP: number;
-    topA: number;
-    reasoningEnabled: boolean;
-    reasoningEffort: string;
-    maxCompletionTokens: number;
-  } | null
->({
+const defaultsRef = ref<{
+  model: string;
+  temperature: number;
+  frequencyPenalty: number;
+  presencePenalty: number;
+  topK: number;
+  topP: number;
+  repetitionPenalty: number;
+  minP: number;
+  topA: number;
+  reasoningEnabled: boolean;
+  reasoningEffort: string;
+  maxCompletionTokens: number;
+} | null>({
   model: "default-model",
   temperature: 0.1,
   frequencyPenalty: 0.13,
@@ -150,7 +148,7 @@ describe("LlmSettingsPage", () => {
     // The reasoningEffort row should contain a <select> with all seven options.
     const selects = wrapper.findAll("select");
     const effortSelect = selects.find((s) =>
-      s.findAll("option").some((o) => o.attributes("value") === "xhigh")
+      s.findAll("option").some((o) => o.attributes("value") === "xhigh"),
     );
     expect(effortSelect).toBeDefined();
     const optionValues = effortSelect!.findAll("option").map((o) => o.attributes("value"));
@@ -196,9 +194,7 @@ describe("LlmSettingsPage", () => {
     await flushPromises();
 
     expect(saveConfigMock).not.toHaveBeenCalled();
-    expect(notifyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ level: "error" }),
-    );
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ level: "error" }));
   });
 
   it("save handles number-coerced valueMap entries (Vue v-model on type=number)", async () => {
@@ -236,31 +232,26 @@ describe("LlmSettingsPage", () => {
     await flushPromises();
 
     expect(saveConfigMock).not.toHaveBeenCalled();
-    expect(notifyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ level: "error" }),
-    );
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ level: "error" }));
   });
 
   it.each([
     ["", "empty string"],
     [" ", "whitespace only"],
     ["   ", "multiple spaces"],
-  ])(
-    "serializes %j (%s) maxCompletionTokens as null (no app-level limit)",
-    async (input) => {
-      const wrapper = mount(LlmSettingsPage);
-      await flushPromises();
-      const x = exposed(wrapper);
-      x.enabledMap.maxCompletionTokens = true;
-      x.valueMap.maxCompletionTokens = input;
-      await x.handleSave();
-      await flushPromises();
+  ])("serializes %j (%s) maxCompletionTokens as null (no app-level limit)", async (input) => {
+    const wrapper = mount(LlmSettingsPage);
+    await flushPromises();
+    const x = exposed(wrapper);
+    x.enabledMap.maxCompletionTokens = true;
+    x.valueMap.maxCompletionTokens = input;
+    await x.handleSave();
+    await flushPromises();
 
-      expect(saveConfigMock).toHaveBeenCalledTimes(1);
-      const payload = saveConfigMock.mock.calls[0]![2] as StoryLlmConfig;
-      expect(payload).toEqual({ maxCompletionTokens: null });
-    },
-  );
+    expect(saveConfigMock).toHaveBeenCalledTimes(1);
+    const payload = saveConfigMock.mock.calls[0]![2] as StoryLlmConfig;
+    expect(payload).toEqual({ maxCompletionTokens: null });
+  });
 
   it("accepts a valid positive-integer maxCompletionTokens string", async () => {
     const wrapper = mount(LlmSettingsPage);
@@ -286,9 +277,7 @@ describe("LlmSettingsPage", () => {
     await flushPromises();
 
     expect(saveConfigMock).not.toHaveBeenCalled();
-    expect(notifyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ level: "error" }),
-    );
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ level: "error" }));
   });
 
   it("empty object is saved when no fields are enabled (clears overrides)", async () => {
@@ -309,9 +298,7 @@ describe("LlmSettingsPage", () => {
     await x.handleSave();
     await flushPromises();
 
-    expect(notifyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ level: "success" }),
-    );
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ level: "success" }));
   });
 
   it("save payload includes reasoning fields with real boolean (not string)", async () => {

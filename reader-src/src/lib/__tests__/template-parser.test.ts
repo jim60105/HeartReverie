@@ -23,7 +23,8 @@ function stripIds(cards: MessageCard[] | null): Array<Omit<MessageCard, "id">> {
 
 describe("parseSystemTemplate", () => {
   it("parses a canonical three-message template", () => {
-    const src = `{{ message "system" }}\nS\n{{ /message }}\n\n` +
+    const src =
+      `{{ message "system" }}\nS\n{{ /message }}\n\n` +
       `{{ message "user" }}\nU\n{{ /message }}\n\n` +
       `{{ message "assistant" }}\nA\n{{ /message }}\n`;
     const result = parseSystemTemplate(src);
@@ -52,52 +53,38 @@ describe("parseSystemTemplate", () => {
     const src = `{{ message "user" }}\n{{ a + b * 2 }}\n{{ /message }}\n`;
     const result = parseSystemTemplate(src);
     expect(result.parseError).toBeNull();
-    expect(stripIds(result.cards)).toEqual([
-      { role: "user", body: "{{ a + b * 2 }}" },
-    ]);
+    expect(stripIds(result.cards)).toEqual([{ role: "user", body: "{{ a + b * 2 }}" }]);
   });
 
   it("accepts trim markers on message tags without preserving them", () => {
     const src = `{{- message "system" -}}body{{- /message -}}`;
     const result = parseSystemTemplate(src);
     expect(result.parseError).toBeNull();
-    expect(stripIds(result.cards)).toEqual([
-      { role: "system", body: "body" },
-    ]);
+    expect(stripIds(result.cards)).toEqual([{ role: "system", body: "body" }]);
   });
 
   it("strips the canonical pair of boundary newlines", () => {
-    const result = parseSystemTemplate(
-      `{{ message "system" }}\nS\n{{ /message }}`,
-    );
+    const result = parseSystemTemplate(`{{ message "system" }}\nS\n{{ /message }}`);
     expect(stripIds(result.cards)).toEqual([{ role: "system", body: "S" }]);
   });
 
   it("preserves additional newlines beyond the canonical pair", () => {
-    const result = parseSystemTemplate(
-      `{{ message "system" }}\n\n S \n\n{{ /message }}`,
-    );
-    expect(stripIds(result.cards)).toEqual([
-      { role: "system", body: "\n S \n" },
-    ]);
+    const result = parseSystemTemplate(`{{ message "system" }}\n\n S \n\n{{ /message }}`);
+    expect(stripIds(result.cards)).toEqual([{ role: "system", body: "\n S \n" }]);
   });
 
   it("preserves CRLF line endings inside the body", () => {
     const result = parseSystemTemplate(
       `{{ message "system" }}\r\nline1\r\nline2\r\n{{ /message }}`,
     );
-    expect(stripIds(result.cards)).toEqual([
-      { role: "system", body: "line1\r\nline2" },
-    ]);
+    expect(stripIds(result.cards)).toEqual([{ role: "system", body: "line1\r\nline2" }]);
   });
 
   it("treats a no-message non-whitespace source as a single system card", () => {
     const result = parseSystemTemplate("Hello world\n");
     expect(result.parseError).toBeNull();
     expect(result.topLevelContentDropped).toBe(false);
-    expect(stripIds(result.cards)).toEqual([
-      { role: "system", body: "Hello world" },
-    ]);
+    expect(stripIds(result.cards)).toEqual([{ role: "system", body: "Hello world" }]);
   });
 
   it("returns empty cards for whitespace-only source", () => {
@@ -127,7 +114,8 @@ describe("parseSystemTemplate", () => {
   });
 
   it("drops inter-block top-level content and sets the dropped flag", () => {
-    const src = `{{ message "system" }}\nS\n{{ /message }}\n\nbetween-text\n\n` +
+    const src =
+      `{{ message "system" }}\nS\n{{ /message }}\n\nbetween-text\n\n` +
       `{{ message "user" }}\nU\n{{ /message }}\n`;
     const result = parseSystemTemplate(src);
     expect(result.parseError).toBeNull();
@@ -151,18 +139,15 @@ describe("parseSystemTemplate", () => {
   });
 
   it("returns a parse error for unknown roles", () => {
-    const result = parseSystemTemplate(
-      `{{ message "tool" }}body{{ /message }}`,
-    );
+    const result = parseSystemTemplate(`{{ message "tool" }}body{{ /message }}`);
     expect(result.cards).toBeNull();
     expect(result.parseError).toMatch(/tool/);
     expect(result.parseError).toMatch(/system \/ user \/ assistant/);
   });
 
   it("returns a parse error for nested message blocks", () => {
-    const src = `{{ message "system" }}\n` +
-      `{{ message "user" }}inner{{ /message }}\n` +
-      `{{ /message }}`;
+    const src =
+      `{{ message "system" }}\n` + `{{ message "user" }}inner{{ /message }}\n` + `{{ /message }}`;
     const result = parseSystemTemplate(src);
     expect(result.cards).toBeNull();
     expect(result.parseError).toMatch(/巢狀/);
@@ -179,9 +164,7 @@ describe("parseSystemTemplate", () => {
     const src = `prefix\n{{> someJsExpression() }}\nsuffix`;
     const result = parseSystemTemplate(src);
     expect(result.cards).toBeNull();
-    expect(result.parseError).toBe(
-      "偵測到 JavaScript 表達式（{{> ...}}），需使用純文字模式編輯",
-    );
+    expect(result.parseError).toBe("偵測到 JavaScript 表達式（{{> ...}}），需使用純文字模式編輯");
   });
 
   it("returns the spec'd zh-TW reason for echo blocks", () => {
@@ -202,7 +185,8 @@ describe("parseSystemTemplate", () => {
     // literal string `{{ message "user" }}`. The scanner MUST NOT treat the
     // inner braces as a real opener — the whole expression is opaque body
     // content of the surrounding card.
-    const src = `{{ message "system" }}\n` +
+    const src =
+      `{{ message "system" }}\n` +
       `prefix {{ "{{ message \\"user\\" }}" }} suffix\n` +
       `{{ /message }}\n`;
     const result = parseSystemTemplate(src);
@@ -219,7 +203,8 @@ describe("parseSystemTemplate", () => {
     // `{{# … #}}` is a Vento comment; anything until `#}}` is non-code and
     // MUST NOT trigger an opener match. Place the comment inside a message
     // block so it's captured as body content rather than top-level text.
-    const src = `{{ message "system" }}\n` +
+    const src =
+      `{{ message "system" }}\n` +
       `{{# {{ message "user" }} should-not-match #}}\n` +
       `body\n` +
       `{{ /message }}\n`;
@@ -241,16 +226,13 @@ describe("serializeMessageCards", () => {
       { id: "b", role: "user", body: "U" },
     ]);
     expect(out).toBe(
-      `{{ message "system" }}\nS\n{{ /message }}\n\n` +
-        `{{ message "user" }}\nU\n{{ /message }}\n`,
+      `{{ message "system" }}\nS\n{{ /message }}\n\n` + `{{ message "user" }}\nU\n{{ /message }}\n`,
     );
   });
 
   it("preserves bodies verbatim", () => {
     const body = "Hello {{ user_input }} world\n\n  spaced  \n\n";
-    const out = serializeMessageCards([
-      { id: "a", role: "user", body },
-    ]);
+    const out = serializeMessageCards([{ id: "a", role: "user", body }]);
     expect(out).toBe(`{{ message "user" }}\n${body}\n{{ /message }}\n`);
   });
 
@@ -263,7 +245,7 @@ describe("serializeMessageCards", () => {
       serializeMessageCards([
         { id: "a", role: "system", body: "x" },
         { id: "b", role: "tool" as MessageCard["role"], body: "y" },
-      ])
+      ]),
     ).toThrow(/index 1/);
   });
 });

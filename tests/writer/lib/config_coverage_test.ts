@@ -27,8 +27,7 @@ import type { Logger } from "../../../writer/lib/logger.ts";
 // The coverage report does not include these processes.
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const CONFIG_MODULE_URL = new URL("../../../writer/lib/config.ts", import.meta.url)
-  .href;
+const CONFIG_MODULE_URL = new URL("../../../writer/lib/config.ts", import.meta.url).href;
 
 async function runConfigSubprocess(
   env: Record<string, string>,
@@ -121,12 +120,10 @@ test("config.ts – defaults when no env vars set", async () => {
       (values.PLAYGROUND_DIR as string).endsWith("playground"),
   );
   assert(
-    typeof values.READER_DIR === "string" &&
-      (values.READER_DIR as string).endsWith("reader-dist"),
+    typeof values.READER_DIR === "string" && (values.READER_DIR as string).endsWith("reader-dist"),
   );
   assert(
-    typeof values.PLUGINS_DIR === "string" &&
-      (values.PLUGINS_DIR as string).endsWith("plugins"),
+    typeof values.PLUGINS_DIR === "string" && (values.PLUGINS_DIR as string).endsWith("plugins"),
   );
 });
 
@@ -174,11 +171,7 @@ test("config.ts – posIntOrNullEnv covers every rejection branch with warn", as
     const { values, stderr } = await evalAll({
       LLM_MAX_COMPLETION_TOKENS: bad,
     });
-    assertEquals(
-      values.LLM_MAX_COMPLETION_TOKENS,
-      null,
-      `expected null fallback for ${bad}`,
-    );
+    assertEquals(values.LLM_MAX_COMPLETION_TOKENS, null, `expected null fallback for ${bad}`);
     assert(
       stderr.includes("LLM_MAX_COMPLETION_TOKENS"),
       `expected warn log for ${bad}, got: ${stderr}`,
@@ -192,10 +185,7 @@ test("config.ts – posIntOrNullEnv whitespace-only and empty fall back silently
     LLM_MAX_COMPLETION_TOKENS: "   ",
   });
   assertEquals(v1.LLM_MAX_COMPLETION_TOKENS, null);
-  assert(
-    !e1.includes("LLM_MAX_COMPLETION_TOKENS"),
-    `expected silent fallback, got: ${e1}`,
-  );
+  assert(!e1.includes("LLM_MAX_COMPLETION_TOKENS"), `expected silent fallback, got: ${e1}`);
 
   const { values: v2, stderr: e2 } = await evalAll({
     LLM_MAX_COMPLETION_TOKENS: "",
@@ -212,10 +202,7 @@ test("config.ts – posIntOrNullEnv unsafe integer warns and falls back to null"
     LLM_MAX_COMPLETION_TOKENS: String(Number.MAX_SAFE_INTEGER + 2), // 9007199254740993
   });
   assertEquals(values.LLM_MAX_COMPLETION_TOKENS, null);
-  assert(
-    stderr.includes("safe integer") ||
-      stderr.includes("LLM_MAX_COMPLETION_TOKENS"),
-  );
+  assert(stderr.includes("safe integer") || stderr.includes("LLM_MAX_COMPLETION_TOKENS"));
 });
 
 test("config.ts – posIntOrNullEnv accepts valid positive integers verbatim", async () => {
@@ -238,20 +225,12 @@ test("config.ts – boolEnv covers every TRUE / FALSE / unknown / empty branch",
   // True tokens (case-insensitive, trimmed)
   for (const tok of ["true", "TRUE", "True", "1", "yes", "YES", "on", " on "]) {
     const { values } = await evalAll({ LLM_REASONING_OMIT: tok });
-    assertEquals(
-      values.LLM_REASONING_OMIT,
-      true,
-      `expected true for ${JSON.stringify(tok)}`,
-    );
+    assertEquals(values.LLM_REASONING_OMIT, true, `expected true for ${JSON.stringify(tok)}`);
   }
   // False tokens
   for (const tok of ["false", "FALSE", "0", "no", "NO", "off", " off "]) {
     const { values } = await evalAll({ LLM_REASONING_OMIT: tok });
-    assertEquals(
-      values.LLM_REASONING_OMIT,
-      false,
-      `expected false for ${JSON.stringify(tok)}`,
-    );
+    assertEquals(values.LLM_REASONING_OMIT, false, `expected false for ${JSON.stringify(tok)}`);
   }
   // Empty string → fallback (line 90)
   const { values: ev } = await evalAll({ LLM_REASONING_OMIT: "" });
@@ -268,10 +247,7 @@ test("config.ts – effortEnv: empty string falls back without warn", async () =
   // Line 107: raw === "" returns fallback without logging.
   const { values, stderr } = await evalAll({ LLM_REASONING_EFFORT: "" });
   assertEquals(values.LLM_REASONING_EFFORT, "medium");
-  assert(
-    !stderr.includes("LLM_REASONING_EFFORT"),
-    `expected no warn, got: ${stderr}`,
-  );
+  assert(!stderr.includes("LLM_REASONING_EFFORT"), `expected no warn, got: ${stderr}`);
 });
 
 test("config.ts – effortEnv: warn-and-fallback on invalid token", async () => {
@@ -402,13 +378,11 @@ test("config.ts – unrecognized LLM_API_MODE falls back to auto with a warning"
 });
 
 test("config.ts – valid base URLs produce no configuration errors", async () => {
-  for (
-    const base of [
-      "https://openrouter.ai/api/v1",
-      "http://127.0.0.1:11434/v1/",
-      "http://127.0.0.1:11434/v1//",
-    ]
-  ) {
+  for (const base of [
+    "https://openrouter.ai/api/v1",
+    "http://127.0.0.1:11434/v1/",
+    "http://127.0.0.1:11434/v1//",
+  ]) {
     const { values, stderr } = await evalAll({ LLM_API_URL: "", LLM_API_BASE_URL: base });
     assertEquals(values.LLM_API_BASE_URL, base);
     assertEquals(values.LLM_CONFIG_ERRORS, []);
@@ -417,20 +391,15 @@ test("config.ts – valid base URLs produce no configuration errors", async () =
 });
 
 test("config.ts – full endpoint values are rejected", async () => {
-  for (
-    const base of [
-      "https://openrouter.ai/api/v1/chat/completions",
-      "https://openrouter.ai/api/v1/responses",
-      "https://openrouter.ai/api/v1/chat/completions/",
-    ]
-  ) {
+  for (const base of [
+    "https://openrouter.ai/api/v1/chat/completions",
+    "https://openrouter.ai/api/v1/responses",
+    "https://openrouter.ai/api/v1/chat/completions/",
+  ]) {
     const { values } = await evalAll({ LLM_API_URL: "", LLM_API_BASE_URL: base });
     const errors = values.LLM_CONFIG_ERRORS as string[];
     assertEquals(errors.length, 1, base);
-    assertStringIncludes(
-      errors[0]!,
-      "must be a base URL without /chat/completions or /responses",
-    );
+    assertStringIncludes(errors[0]!, "must be a base URL without /chat/completions or /responses");
     assertStringIncludes(errors[0]!, "https://openrouter.ai/api/v1");
   }
 });

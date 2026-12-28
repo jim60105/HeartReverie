@@ -59,28 +59,16 @@ test("validateStoryLlmConfig", async (t) => {
   });
 
   await t.step("rejects non-string model", () => {
-    assertThrows(
-      () => validateStoryLlmConfig({ model: 42 }),
-      StoryConfigValidationError,
-    );
+    assertThrows(() => validateStoryLlmConfig({ model: 42 }), StoryConfigValidationError);
   });
 
   await t.step("rejects empty model", () => {
-    assertThrows(
-      () => validateStoryLlmConfig({ model: "" }),
-      StoryConfigValidationError,
-    );
+    assertThrows(() => validateStoryLlmConfig({ model: "" }), StoryConfigValidationError);
   });
 
   await t.step("rejects non-finite numeric field", () => {
-    assertThrows(
-      () => validateStoryLlmConfig({ temperature: "hot" }),
-      StoryConfigValidationError,
-    );
-    assertThrows(
-      () => validateStoryLlmConfig({ topK: Number.NaN }),
-      StoryConfigValidationError,
-    );
+    assertThrows(() => validateStoryLlmConfig({ temperature: "hot" }), StoryConfigValidationError);
+    assertThrows(() => validateStoryLlmConfig({ topK: Number.NaN }), StoryConfigValidationError);
     assertThrows(
       () => validateStoryLlmConfig({ topP: Number.POSITIVE_INFINITY }),
       StoryConfigValidationError,
@@ -230,10 +218,9 @@ test("validateStoryLlmConfig", async (t) => {
   await t.step(
     "skips maxCompletionTokens when undefined (still strips undefined, only null is preserved)",
     () => {
-      assertEquals(
-        validateStoryLlmConfig({ model: "x", maxCompletionTokens: undefined }),
-        { model: "x" },
-      );
+      assertEquals(validateStoryLlmConfig({ model: "x", maxCompletionTokens: undefined }), {
+        model: "x",
+      });
     },
   );
 });
@@ -268,10 +255,7 @@ test("readStoryLlmConfig / writeStoryLlmConfig round-trip", async (t) => {
 
     await t.step("malformed JSON throws validation error", async () => {
       await fs.writeFile(join(tmpDir, "_config.json"), "{ not json ");
-      await assertRejects(
-        () => readStoryLlmConfig(tmpDir),
-        StoryConfigValidationError,
-      );
+      await assertRejects(() => readStoryLlmConfig(tmpDir), StoryConfigValidationError);
     });
 
     await t.step("empty config file returns {}", async () => {
@@ -351,7 +335,10 @@ test("writeStoryLlmConfig removes temp file when rename fails", async () => {
     for (const entry of await fs.readdir(tmpDir, { withFileTypes: true })) {
       entries.push(entry.name);
     }
-    assertEquals(entries.some((name) => name.endsWith(".tmp")), false);
+    assertEquals(
+      entries.some((name) => name.endsWith(".tmp")),
+      false,
+    );
   } finally {
     renameStub.restore();
     await fs.rm(tmpDir, { recursive: true });

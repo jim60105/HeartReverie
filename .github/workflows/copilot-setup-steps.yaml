@@ -35,9 +35,3 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
-
-      # `bun run fmt` and `bun run lint` call Deno's formatter and linter.
-      - name: Setup Deno
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x

@@ -57,102 +57,89 @@ export function registerExportRoutes(
 ): void {
   const { safePath, pluginManager } = deps;
 
-  app.get(
-    "/api/stories/:series/:name/export",
-    validateParams,
-    async (c) => {
-      const series = c.req.param("series")!;
-      const name = c.req.param("name")!;
+  app.get("/api/stories/:series/:name/export", validateParams, async (c) => {
+    const series = c.req.param("series")!;
+    const name = c.req.param("name")!;
 
-      const formatRaw = c.req.query("format") ?? "md";
-      if (formatRaw !== "md" && formatRaw !== "json" && formatRaw !== "txt") {
-        return c.json(
-          problemJson("Bad Request", 400, `Unsupported format: ${formatRaw}`),
-          400,
-        );
+    const formatRaw = c.req.query("format") ?? "md";
+    if (formatRaw !== "md" && formatRaw !== "json" && formatRaw !== "txt") {
+      return c.json(problemJson("Bad Request", 400, `Unsupported format: ${formatRaw}`), 400);
+    }
+    const format: ExportFormat = formatRaw;
+
+    const dirPath = safePath(series, name);
+    if (!dirPath) {
+      return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+    }
+
+    let chapterFiles: string[];
+    try {
+      const entries: string[] = [];
+      for (const entry of await fs.readdir(dirPath, { withFileTypes: true })) {
+        if (entry.isFile()) entries.push(entry.name);
       }
-      const format: ExportFormat = formatRaw;
-
-      const dirPath = safePath(series, name);
-      if (!dirPath) {
-        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+      chapterFiles = entries
+        .filter((f) => /^\d+\.md$/.test(f))
+        .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+    } catch (err: unknown) {
+      if (isNotFound(err)) {
+        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
       }
-
-      let chapterFiles: string[];
-      try {
-        const entries: string[] = [];
-        for (const entry of await fs.readdir(dirPath, { withFileTypes: true })) {
-          if (entry.isFile()) entries.push(entry.name);
-        }
-        chapterFiles = entries
-          .filter((f) => /^\d+\.md$/.test(f))
-          .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-      } catch (err: unknown) {
-        if (isNotFound(err)) {
-          return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-        }
-        log.warn("Failed to read story for export", {
-          series,
-          story: name,
-          error: errorMessage(err),
-        });
-        return c.json(
-          problemJson("Internal Server Error", 500, "Failed to read story"),
-          500,
-        );
-      }
-
-      const stripRegex = pluginManager.getCombinedStripTagPatterns();
-      const chapters: ExportChapter[] = [];
-      try {
-        for (const file of chapterFiles) {
-          const raw = await fs.readFile(join(dirPath, file), "utf8");
-          const stripped = stripRegex ? raw.replaceAll(stripRegex, "") : raw;
-          const trimmed = stripped.trim();
-          if (trimmed.length === 0) continue;
-          chapters.push({ number: parseInt(file, 10), content: trimmed });
-        }
-      } catch (err: unknown) {
-        log.warn("Failed to read chapter during export", {
-          series,
-          story: name,
-          error: errorMessage(err),
-        });
-        return c.json(
-          problemJson("Internal Server Error", 500, "Failed to read chapter"),
-          500,
-        );
-      }
-
-      let body: string;
-      switch (format) {
-        case "json":
-          body = renderJson(series, name, chapters);
-          break;
-        case "txt":
-          body = renderPlainText(series, name, chapters);
-          break;
-        case "md":
-        default:
-          body = renderMarkdown(series, name, chapters);
-          break;
-      }
-
-      const headers: Record<string, string> = {
-        "Content-Type": CONTENT_TYPES[format],
-        "Content-Disposition": buildContentDisposition(series, name, format),
-      };
-
-      log.info("Story exported", {
-        op: "export",
+      log.warn("Failed to read story for export", {
         series,
         story: name,
-        format,
-        chapterCount: chapters.length,
-        bytes: body.length,
+        error: errorMessage(err),
       });
+      return c.json(problemJson("Internal Server Error", 500, "Failed to read story"), 500);
+    }
 
-      return c.body(body, 200, headers);
-    },
-  );
+    const stripRegex = pluginManager.getCombinedStripTagPatterns();
+    const chapters: ExportChapter[] = [];
+    try {
+      for (const file of chapterFiles) {
+        const raw = await fs.readFile(join(dirPath, file), "utf8");
+        const stripped = stripRegex ? raw.replaceAll(stripRegex, "") : raw;
+        const trimmed = stripped.trim();
+        if (trimmed.length === 0) continue;
+        chapters.push({ number: parseInt(file, 10), content: trimmed });
+      }
+    } catch (err: unknown) {
+      log.warn("Failed to read chapter during export", {
+        series,
+        story: name,
+        error: errorMessage(err),
+      });
+      return c.json(problemJson("Internal Server Error", 500, "Failed to read chapter"), 500);
+    }
+
+    let body: string;
+    switch (format) {
+      case "json":
+        body = renderJson(series, name, chapters);
+        break;
+      case "txt":
+        body = renderPlainText(series, name, chapters);
+        break;
+      case "md":
+      default:
+        body = renderMarkdown(series, name, chapters);
+        break;
+    }
+
+    const headers: Record<string, string> = {
+      "Content-Type": CONTENT_TYPES[format],
+      "Content-Disposition": buildContentDisposition(series, name, format),
+    };
+
+    log.info("Story exported", {
+      op: "export",
+      series,
+      story: name,
+      format,
+      chapterCount: chapters.length,
+      bytes: body.length,
+    });
+
+    return c.body(body, 200, headers);
+  });
 }

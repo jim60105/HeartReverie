@@ -269,7 +269,7 @@ export class WsConnection {
       case "plugin-action:abort":
         handlePluginActionAbort(this, msg);
         break;
-        // Unknown types: silently ignore
+      // Unknown types: silently ignore
     }
   }
 }

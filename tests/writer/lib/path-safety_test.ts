@@ -95,10 +95,7 @@ test("atomicWriteWithBackup: rotates .bak on overwrite", async () => {
     for (const entry of await fs.readdir(tmp, { withFileTypes: true })) {
       if (entry.name.startsWith("system.md.bak.")) {
         foundOlder = true;
-        assertEquals(
-          await fs.readFile(join(tmp, entry.name), "utf8"),
-          "v1",
-        );
+        assertEquals(await fs.readFile(join(tmp, entry.name), "utf8"), "v1");
       }
     }
     assert(foundOlder, "expected a .bak.<ts> rotation");
@@ -116,10 +113,7 @@ test("atomicWriteWithBackup: rejects symlink target", async () => {
     const linkPath = join(tmp, "link.md");
     await fs.symlink(realFile, linkPath);
 
-    await assertRejects(
-      () => atomicWriteWithBackup(linkPath, "new", tmp),
-      PathSafetyError,
-    );
+    await assertRejects(() => atomicWriteWithBackup(linkPath, "new", tmp), PathSafetyError);
   } finally {
     await fs.rm(tmp, { recursive: true });
   }
@@ -130,10 +124,7 @@ test("atomicWriteWithBackup: rejects target outside allowedBase", async () => {
   const outside = await makeTempDir();
   try {
     const target = join(outside, "escaped.md");
-    await assertRejects(
-      () => atomicWriteWithBackup(target, "x", tmp),
-      PathSafetyError,
-    );
+    await assertRejects(() => atomicWriteWithBackup(target, "x", tmp), PathSafetyError);
   } finally {
     await fs.rm(tmp, { recursive: true });
     await fs.rm(outside, { recursive: true });

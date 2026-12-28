@@ -29,20 +29,14 @@ const log = createLogger("plugin");
  * (caller short-circuits the whole plugin). `seen` is mutated to track
  * duplicate-stage detection across iterations.
  */
-function validateHookEntrySchema(
-  entry: unknown,
-  seen: Set<string>,
-  pluginLog: Logger,
-): boolean {
+function validateHookEntrySchema(entry: unknown, seen: Set<string>, pluginLog: Logger): boolean {
   if (typeof entry !== "object" || entry === null) {
     pluginLog.error("Plugin manifest 'hooks' entry must be an object — skipping plugin");
     return false;
   }
   const decl = entry as PluginHookDeclaration;
   if (typeof decl.stage !== "string" || decl.stage.length === 0) {
-    pluginLog.error(
-      "Plugin manifest 'hooks' entry missing 'stage' string — skipping plugin",
-    );
+    pluginLog.error("Plugin manifest 'hooks' entry missing 'stage' string — skipping plugin");
     return false;
   }
   if (decl.stage === "strip-tags") {
@@ -53,10 +47,9 @@ function validateHookEntrySchema(
     return false;
   }
   if (seen.has(decl.stage)) {
-    pluginLog.error(
-      "Plugin manifest 'hooks' has duplicate stage entry — skipping plugin",
-      { stage: decl.stage },
-    );
+    pluginLog.error("Plugin manifest 'hooks' has duplicate stage entry — skipping plugin", {
+      stage: decl.stage,
+    });
     return false;
   }
   seen.add(decl.stage);
@@ -82,10 +75,9 @@ function validateHookEntrySchema(
     }
   }
   if (decl.priority !== undefined && typeof decl.priority !== "number") {
-    pluginLog.error(
-      "Plugin manifest 'hooks' entry 'priority' must be a number — skipping plugin",
-      { stage: decl.stage },
-    );
+    pluginLog.error("Plugin manifest 'hooks' entry 'priority' must be a number — skipping plugin", {
+      stage: decl.stage,
+    });
     return false;
   }
   if (decl.parallel !== undefined && typeof decl.parallel !== "boolean") {
@@ -141,10 +133,9 @@ function applyHookCoercions(raw: Record<string, unknown>, pluginLog: Logger): vo
   if (raw.parallel === true && raw.readOnly !== true) {
     if (stage === "response-stream") {
       // 2.4 response-stream: REJECT (not coerce)
-      pluginLog.error(
-        "Plugin manifest: response-stream + parallel:true requires readOnly:true",
-        { stage },
-      );
+      pluginLog.error("Plugin manifest: response-stream + parallel:true requires readOnly:true", {
+        stage,
+      });
       raw.parallel = false;
     } else {
       // 2.3 Other stages: coerce
@@ -159,10 +150,9 @@ function applyHookCoercions(raw: Record<string, unknown>, pluginLog: Logger): vo
   // 2.5 Track B auto-promotion: readOnly:true without explicit parallel → parallel:true
   if (raw.readOnly === true && raw.parallel === undefined && PARALLEL_ALLOWED.has(stage)) {
     raw.parallel = true;
-    pluginLog.debug(
-      "Plugin manifest: Track B auto-promotion readOnly:true → parallel:true",
-      { stage },
-    );
+    pluginLog.debug("Plugin manifest: Track B auto-promotion readOnly:true → parallel:true", {
+      stage,
+    });
   }
 
   // 2.6 Priority warning for parallel handlers
@@ -176,10 +166,10 @@ function applyHookCoercions(raw: Record<string, unknown>, pluginLog: Logger): vo
   // 2.7 Concurrency coercion
   if (raw.concurrency !== undefined) {
     if (!Number.isInteger(raw.concurrency) || (raw.concurrency as number) < 1) {
-      pluginLog.warn(
-        "Plugin manifest: invalid concurrency value, coercing to undefined",
-        { stage, rejectedValue: raw.concurrency },
-      );
+      pluginLog.warn("Plugin manifest: invalid concurrency value, coercing to undefined", {
+        stage,
+        rejectedValue: raw.concurrency,
+      });
       raw.concurrency = undefined;
     }
   }

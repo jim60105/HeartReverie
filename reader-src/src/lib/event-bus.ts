@@ -26,10 +26,7 @@ type EventHandler<T extends EventName> = (payload: EventPayloads[T]) => void;
 
 const listeners = new Map<EventName, Set<EventHandler<EventName>>>();
 
-export function onEvent<T extends EventName>(
-  event: T,
-  handler: EventHandler<T>,
-): () => void {
+export function onEvent<T extends EventName>(event: T, handler: EventHandler<T>): () => void {
   const set = listeners.get(event) ?? new Set<EventHandler<EventName>>();
   set.add(handler as EventHandler<EventName>);
   listeners.set(event, set);
@@ -39,20 +36,14 @@ export function onEvent<T extends EventName>(
   };
 }
 
-export function emitEvent<T extends EventName>(
-  event: T,
-  payload: EventPayloads[T],
-): void {
+export function emitEvent<T extends EventName>(event: T, payload: EventPayloads[T]): void {
   const set = listeners.get(event);
   if (!set) return;
   for (const handler of [...set]) {
     try {
       (handler as EventHandler<T>)(payload);
     } catch (err: unknown) {
-      console.warn(
-        `[event-bus] handler for ${event} failed:`,
-        errorMessage(err),
-      );
+      console.warn(`[event-bus] handler for ${event} failed:`, errorMessage(err));
     }
   }
 }

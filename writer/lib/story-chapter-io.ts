@@ -90,8 +90,8 @@ export function parseChapterForContinue(
   const m = rawContent.match(re);
   if (m) {
     const userMessageText = (m[1] ?? "").trim();
-    const remainder = rawContent.slice(0, m.index ?? 0) +
-      rawContent.slice((m.index ?? 0) + m[0].length);
+    const remainder =
+      rawContent.slice(0, m.index ?? 0) + rawContent.slice((m.index ?? 0) + m[0].length);
     const assistantPrefill = stripPromptTags(remainder).trim();
     return { userMessageText, assistantPrefill };
   }
@@ -158,10 +158,7 @@ export async function readStateDiff(
 ): Promise<StateDiffPayload | undefined> {
   const padded = String(chapterNum).padStart(3, "0");
   try {
-    const diffYaml = await fs.readFile(
-      join(dirPath, `${padded}-state-diff.yaml`),
-      "utf8",
-    );
+    const diffYaml = await fs.readFile(join(dirPath, `${padded}-state-diff.yaml`), "utf8");
     const parsed = parseYaml(diffYaml) as StateDiffPayload;
     if (parsed?.entries && Array.isArray(parsed.entries)) {
       return parsed;
@@ -188,8 +185,7 @@ export async function readStateDiff(
  * transport-appropriate client response.
  */
 export type DeleteLastChapterResult =
-  | { ok: true; deleted: number }
-  | { ok: false; reason: "no-chapters" };
+  { ok: true; deleted: number } | { ok: false; reason: "no-chapters" };
 
 /**
  * Delete a story's highest-numbered chapter and reconcile its side artifacts.

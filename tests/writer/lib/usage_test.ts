@@ -92,11 +92,7 @@ test({
     });
 
     await t.step("computeTotals sums arithmetic", () => {
-      const records = [
-        makeRecord(1, 10, 5),
-        makeRecord(2, 20, 7),
-        makeRecord(3, 3, 4),
-      ];
+      const records = [makeRecord(1, 10, 5), makeRecord(2, 20, 7), makeRecord(3, 3, 4)];
       const totals = computeTotals(records);
       assertEquals(totals, {
         promptTokens: 33,
@@ -191,7 +187,10 @@ test({
 
         await pruneUsage(dir, 2);
         const records = await readUsage(dir);
-        assertEquals(records.map((r) => r.chapter), [1, 2]);
+        assertEquals(
+          records.map((r) => r.chapter),
+          [1, 2],
+        );
       } finally {
         await fs.rm(dir, { recursive: true });
       }
@@ -207,7 +206,10 @@ test({
 
         await copyUsage(src, dst, 2);
         const copied = await readUsage(dst);
-        assertEquals(copied.map((r) => r.chapter), [1, 2]);
+        assertEquals(
+          copied.map((r) => r.chapter),
+          [1, 2],
+        );
       } finally {
         await fs.rm(src, { recursive: true });
         await fs.rm(dst, { recursive: true });

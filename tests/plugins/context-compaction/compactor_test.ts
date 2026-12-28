@@ -56,13 +56,7 @@ test("compactContext", async (t) => {
   });
 
   await t.step("no summaries available — fallback", () => {
-    const previousContext = [
-      "ch1 text",
-      "ch2 text",
-      "ch3 text",
-      "ch4 text",
-      "ch5 text",
-    ];
+    const previousContext = ["ch1 text", "ch2 text", "ch3 text", "ch4 text", "ch5 text"];
     const rawChapters = [
       "ch1 raw no summary",
       "ch2 raw no summary",
@@ -111,10 +105,7 @@ test("compactContext", async (t) => {
 
   await t.step("fewer chapters than L2 window — no compaction", () => {
     const previousContext = ["ch1 text", "ch2 text"];
-    const rawChapters = [
-      "ch1 <chapter_summary>摘要</chapter_summary>",
-      "ch2 text",
-    ];
+    const rawChapters = ["ch1 <chapter_summary>摘要</chapter_summary>", "ch2 text"];
 
     const result = compactContext(previousContext, rawChapters, DEFAULT_CONFIG);
 
@@ -142,10 +133,7 @@ test("compactContext", async (t) => {
     const result = compactContext(previousContext, rawChapters, config);
 
     assertEquals(result.length, 2); // 1 story_summary + 1 L2
-    assertEquals(
-      result[0],
-      "<story_summary>\n摘要 1\n\n摘要 2\n</story_summary>",
-    );
+    assertEquals(result[0], "<story_summary>\n摘要 1\n\n摘要 2\n</story_summary>");
     assertEquals(result[1], "ch3 stripped");
   });
 

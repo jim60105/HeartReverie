@@ -47,7 +47,7 @@ describe("router integration with useChapterNav", () => {
           status: 200,
           json: () => Promise.resolve([]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
   });
@@ -59,19 +59,17 @@ describe("router integration with useChapterNav", () => {
 
   it("router.replace is called on chapter change in backend mode", async () => {
     const routerMod = await import("@/router");
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () =>
-          Promise.resolve([
-            { number: 1, content: "ch1" },
-            { number: 2, content: "ch2" },
-            { number: 3, content: "ch3" },
-          ]),
-        headers: new Headers(),
-      });
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          { number: 1, content: "ch1" },
+          { number: 2, content: "ch2" },
+          { number: 3, content: "ch3" },
+        ]),
+      headers: new Headers(),
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const navMod = await import("@/composables/useChapterNav");
@@ -94,19 +92,17 @@ describe("router integration with useChapterNav", () => {
   });
 
   it("loadFromBackend accepts optional startChapter", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () =>
-          Promise.resolve([
-            { number: 1, content: "ch1" },
-            { number: 2, content: "ch2" },
-            { number: 3, content: "ch3" },
-          ]),
-        headers: new Headers(),
-      });
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          { number: 1, content: "ch1" },
+          { number: 2, content: "ch2" },
+          { number: 3, content: "ch3" },
+        ]),
+      headers: new Headers(),
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const navMod = await import("@/composables/useChapterNav");
@@ -141,7 +137,7 @@ describe("router integration with useStorySelector", () => {
           status: 200,
           json: () => Promise.resolve([]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
   });

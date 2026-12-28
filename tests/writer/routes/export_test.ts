@@ -145,7 +145,10 @@ test({
       assertEquals(parsed.series, "SeriesA");
       assertEquals(parsed.name, "StoryA");
       assert(typeof parsed.exportedAt === "string" && parsed.exportedAt.length > 0);
-      assertEquals(parsed.chapters.map((c) => c.number), [1, 2, 3]);
+      assertEquals(
+        parsed.chapters.map((c) => c.number),
+        [1, 2, 3],
+      );
       assertEquals(parsed.chapters[0]!.content, "first");
     });
 
@@ -230,7 +233,10 @@ test({
       const res = await makeRequest(app, "/api/stories/SeriesA/StoryA/export?format=json");
       assertEquals(res.status, 200);
       const parsed = JSON.parse(res.text) as StoryExportJson;
-      assertEquals(parsed.chapters.map((c) => c.number), [1, 4]);
+      assertEquals(
+        parsed.chapters.map((c) => c.number),
+        [1, 4],
+      );
       assert(!res.text.includes("LORE DO NOT EXPORT"));
     });
 
@@ -299,9 +305,9 @@ test({
 
       const res = await app.fetch(
         new Request(
-          `http://localhost/api/stories/${encodeURIComponent("系列")}/${
-            encodeURIComponent("故事")
-          }/export?format=md`,
+          `http://localhost/api/stories/${encodeURIComponent("系列")}/${encodeURIComponent(
+            "故事",
+          )}/export?format=md`,
           { method: "GET", headers: { "x-passphrase": "test-pass" } },
         ),
       );

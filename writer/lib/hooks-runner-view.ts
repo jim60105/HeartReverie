@@ -34,10 +34,7 @@ import { createLogger, type Logger } from "./logger.ts";
 import type { HandlerEntry } from "./hooks-topo.ts";
 import type { HookStage } from "../types.ts";
 
-export function deriveHandlerLogger(
-  entry: HandlerEntry,
-  correlationId?: string,
-): unknown {
+export function deriveHandlerLogger(entry: HandlerEntry, correlationId?: string): unknown {
   const { plugin, baseLogger } = entry;
   if (baseLogger) {
     return correlationId ? baseLogger.withContext({ correlationId }) : baseLogger;

@@ -32,7 +32,7 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
   /** Validate a wildcard passage path: must end with .md, contain no traversal, max 1 subdir. */
   function isValidPassagePath(path: string): boolean {
     if (!path || !path.endsWith(".md")) return false;
-    // deno-lint-ignore no-control-regex -- intentional NUL byte (\x00) rejection in passage path validation
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional NUL byte (\x00) rejection in passage path validation
     if (/\.\.|\x00/.test(path)) return false;
     const segments = path.split("/").filter((seg) => seg.length > 0);
     if (segments.length === 0 || segments.length > 2) return false;
@@ -53,16 +53,19 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
 
   /** Validate and sanitize tag strings for safe YAML serialization. */
   function isValidTag(tag: unknown): tag is string {
-    return typeof tag === "string" && tag.length > 0 && tag.length <= 100 &&
-      !/[\[\],\n\r]/.test(tag);
+    return (
+      typeof tag === "string" && tag.length > 0 && tag.length <= 100 && !/[\[\],\n\r]/.test(tag)
+    );
   }
 
   /** Validate the PUT request body for passage creation/update. */
-  function validatePassageBody(body: Record<string, unknown>): {
-    valid: true;
-    frontmatter: { tags: string[]; priority: number; enabled: boolean };
-    content: string;
-  } | { valid: false; error: string } {
+  function validatePassageBody(body: Record<string, unknown>):
+    | {
+        valid: true;
+        frontmatter: { tags: string[]; priority: number; enabled: boolean };
+        content: string;
+      }
+    | { valid: false; error: string } {
     const { frontmatter, content } = body;
     if (typeof content !== "string") {
       return { valid: false, error: "Missing or invalid content" };
@@ -125,23 +128,22 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
       const allPassages: LorePassage[] = [];
 
       // Global scope
-      allPassages.push(
-        ...await collectPassagesFromScope(join(playgroundDir, "_lore"), "global"),
-      );
+      allPassages.push(...(await collectPassagesFromScope(join(playgroundDir, "_lore"), "global")));
 
       // All series scopes — scan playground for series dirs, then check _lore/
       try {
         for (const seriesEntry of await fs.readdir(playgroundDir, { withFileTypes: true })) {
           if (
-            seriesEntry.isDirectory() && !seriesEntry.name.startsWith(".") &&
+            seriesEntry.isDirectory() &&
+            !seriesEntry.name.startsWith(".") &&
             !isReservedDirectoryName(seriesEntry.name)
           ) {
             // Series-level lore
             allPassages.push(
-              ...await collectPassagesFromScope(
+              ...(await collectPassagesFromScope(
                 join(playgroundDir, seriesEntry.name, "_lore"),
                 "series",
-              ),
+              )),
             );
 
             // Story scopes within this series
@@ -149,21 +151,26 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
               const seriesDir = join(playgroundDir, seriesEntry.name);
               for (const storyEntry of await fs.readdir(seriesDir, { withFileTypes: true })) {
                 if (
-                  storyEntry.isDirectory() && !storyEntry.name.startsWith(".") &&
+                  storyEntry.isDirectory() &&
+                  !storyEntry.name.startsWith(".") &&
                   !isReservedDirectoryName(storyEntry.name)
                 ) {
                   allPassages.push(
-                    ...await collectPassagesFromScope(
+                    ...(await collectPassagesFromScope(
                       join(playgroundDir, seriesEntry.name, storyEntry.name, "_lore"),
                       "story",
-                    ),
+                    )),
                   );
                 }
               }
-            } catch { /* inner dir may not exist */ }
+            } catch {
+              /* inner dir may not exist */
+            }
           }
         }
-      } catch { /* playground dir read error */ }
+      } catch {
+        /* playground dir read error */
+      }
 
       const tags = new Set<string>();
       for (const p of allPassages) {
@@ -305,7 +312,7 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
 
     let body: Record<string, unknown>;
     try {
-      body = await c.req.json() as Record<string, unknown>;
+      body = (await c.req.json()) as Record<string, unknown>;
     } catch (err: unknown) {
       log.warn(`[PUT /api/lore] Malformed request body: ${errorMessage(err)}`);
       return c.json(problemJson("Bad Request", 400, "Invalid JSON body"), 400);
@@ -326,13 +333,16 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
         path: filePath,
         expressions: sstiErrors,
       });
-      return c.json({
-        type: "https://heartreverie.invalid/template-validation",
-        title: "Template Validation Error",
-        status: 422,
-        detail: "Passage content contains unsafe expressions that cannot be executed",
-        expressions: sstiErrors,
-      }, 422);
+      return c.json(
+        {
+          type: "https://heartreverie.invalid/template-validation",
+          title: "Template Validation Error",
+          status: 422,
+          detail: "Passage content contains unsafe expressions that cannot be executed",
+          expressions: sstiErrors,
+        },
+        422,
+      );
     }
 
     const fileContent = serializePassage(validation.frontmatter, validation.content);
@@ -361,10 +371,7 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
         bytes: new TextEncoder().encode(fileContent).length,
         isNew,
       });
-      return c.json(
-        { message: isNew ? "Passage created" : "Passage updated" },
-        isNew ? 201 : 200,
-      );
+      return c.json({ message: isNew ? "Passage created" : "Passage updated" }, isNew ? 201 : 200);
     } catch (err: unknown) {
       const message = errorMessage(err);
       log.error(`[PUT /api/lore/:scope/:path] ${message}`);

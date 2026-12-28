@@ -54,9 +54,8 @@ const llmSink: FileSinkState = createFileSinkState((path) => {
 function emit(entry: LogEntry): void {
   if (LEVEL_ORDER[entry.level] < LEVEL_ORDER[configuredLevel]) return;
 
-  const stream: "stdout" | "stderr" = (entry.level === "warn" || entry.level === "error")
-    ? "stderr"
-    : "stdout";
+  const stream: "stdout" | "stderr" =
+    entry.level === "warn" || entry.level === "error" ? "stderr" : "stdout";
 
   const formatted = formatConsole(entry, shouldUseAnsiColors(stream));
   if (entry.level === "error") {
@@ -162,23 +161,16 @@ export async function initLogger(options?: {
 async function discardHandle(sink: FileSinkState): Promise<void> {
   const handle = sink.file;
   sink.file = null;
-  await handle?.close().catch((err: unknown) =>
-    console.error("[logger] failed to close log file", err)
-  );
+  await handle
+    ?.close()
+    .catch((err: unknown) => console.error("[logger] failed to close log file", err));
 }
 
 /**
  * Create a logger instance for a specific category.
  */
-export function createLogger(
-  category: LogCategory,
-  ctx?: LoggerContext,
-): Logger {
-  return createLoggerWithContext(
-    category,
-    ctx?.correlationId ?? null,
-    ctx?.baseData,
-  );
+export function createLogger(category: LogCategory, ctx?: LoggerContext): Logger {
+  return createLoggerWithContext(category, ctx?.correlationId ?? null, ctx?.baseData);
 }
 
 function createLoggerWithContext(
@@ -186,11 +178,7 @@ function createLoggerWithContext(
   correlationId: string | null,
   baseData?: Record<string, unknown>,
 ): Logger {
-  function log(
-    level: LogLevel,
-    message: string,
-    data?: Record<string, unknown>,
-  ): void {
+  function log(level: LogLevel, message: string, data?: Record<string, unknown>): void {
     const mergedData = baseData ? { ...baseData, ...data } : data;
     emit({
       timestamp: new Date().toISOString(),
@@ -209,11 +197,7 @@ function createLoggerWithContext(
     error: (message, data) => log("error", message, data),
     withContext(ctx: LoggerContext): Logger {
       const newBaseData = ctx.baseData ? { ...baseData, ...ctx.baseData } : baseData;
-      return createLoggerWithContext(
-        category,
-        ctx.correlationId ?? correlationId,
-        newBaseData,
-      );
+      return createLoggerWithContext(category, ctx.correlationId ?? correlationId, newBaseData);
     },
   };
 }
@@ -235,21 +219,14 @@ export function createLlmLogger(ctx?: LoggerContext): Logger {
     return noop;
   }
 
-  return createLlmLoggerWithContext(
-    ctx?.correlationId ?? null,
-    ctx?.baseData,
-  );
+  return createLlmLoggerWithContext(ctx?.correlationId ?? null, ctx?.baseData);
 }
 
 function createLlmLoggerWithContext(
   correlationId: string | null,
   baseData?: Record<string, unknown>,
 ): Logger {
-  function log(
-    _level: LogLevel,
-    message: string,
-    data?: Record<string, unknown>,
-  ): void {
+  function log(_level: LogLevel, message: string, data?: Record<string, unknown>): void {
     // LLM logger always writes (not gated by LOG_LEVEL), file-only
     const mergedData = baseData ? { ...baseData, ...data } : data;
     const entry: LogEntry = {
@@ -272,10 +249,7 @@ function createLlmLoggerWithContext(
     error: (message, data) => log("error", message, data),
     withContext(ctx: LoggerContext): Logger {
       const newBaseData = ctx.baseData ? { ...baseData, ...ctx.baseData } : baseData;
-      return createLlmLoggerWithContext(
-        ctx.correlationId ?? correlationId,
-        newBaseData,
-      );
+      return createLlmLoggerWithContext(ctx.correlationId ?? correlationId, newBaseData);
     },
   };
 }

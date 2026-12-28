@@ -51,136 +51,84 @@ test("PluginManager – uncovered branches", async (t) => {
         join(dotDir, "plugin.json"),
         JSON.stringify({ name: ".hidden", displayName: ".hidden", version: "1.0.0" }),
       );
-      const pm = new PluginManager(
-        pluginDir,
-        undefined,
-        new HookDispatcher(),
-        makeTempDirSync(),
-      );
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
       await pm.init();
       assertEquals(pm.getPlugins().length, 0);
     });
 
-    await t.step(
-      "non-directory entries inside plugin dir are skipped",
-      async () => {
-        const pluginDir = join(tmpDir, "scan-file");
-        await fs.mkdir(pluginDir, { recursive: true });
-        await fs.writeFile(join(pluginDir, "stray.txt"), "not a plugin");
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
-        await pm.init();
-        assertEquals(pm.getPlugins().length, 0);
-      },
-    );
+    await t.step("non-directory entries inside plugin dir are skipped", async () => {
+      const pluginDir = join(tmpDir, "scan-file");
+      await fs.mkdir(pluginDir, { recursive: true });
+      await fs.writeFile(join(pluginDir, "stray.txt"), "not a plugin");
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
+      await pm.init();
+      assertEquals(pm.getPlugins().length, 0);
+    });
 
-    await t.step(
-      "directory without plugin.json is skipped silently",
-      async () => {
-        const pluginDir = join(tmpDir, "scan-no-manifest");
-        const pDir = join(pluginDir, "p");
-        await fs.mkdir(pDir, { recursive: true });
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
-        await pm.init();
-        assertEquals(pm.getPlugins().length, 0);
-      },
-    );
+    await t.step("directory without plugin.json is skipped silently", async () => {
+      const pluginDir = join(tmpDir, "scan-no-manifest");
+      const pDir = join(pluginDir, "p");
+      await fs.mkdir(pDir, { recursive: true });
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
+      await pm.init();
+      assertEquals(pm.getPlugins().length, 0);
+    });
 
     await t.step("manifest that is JSON null is rejected", async () => {
       const pluginDir = join(tmpDir, "manifest-null");
       const pDir = join(pluginDir, "p");
       await fs.mkdir(pDir, { recursive: true });
       await fs.writeFile(join(pDir, "plugin.json"), "null");
-      const pm = new PluginManager(
-        pluginDir,
-        undefined,
-        new HookDispatcher(),
-        makeTempDirSync(),
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
+      await pm.init();
+      assertEquals(pm.getPlugins().length, 0);
+      assert(warnStub.calls.some((c) => String(c.args[0]).includes("not an object")));
+    });
+
+    await t.step("manifest with non-string name field is rejected", async () => {
+      const pluginDir = join(tmpDir, "manifest-bad-name");
+      const pDir = join(pluginDir, "p");
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
+        join(pDir, "plugin.json"),
+        JSON.stringify({ name: 123, version: "1.0.0" }),
       );
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
+      await pm.init();
+      assertEquals(pm.getPlugins().length, 0);
+    });
+
+    await t.step("readDir on non-readable path emits warn (not silent)", async () => {
+      // Triggers the catch-all branch in #scanDir that handles errors other
+      // than NotFound. We point at a regular file, so readDir throws NotADirectory.
+      const filePath = join(tmpDir, "not-a-dir-sentinel");
+      await fs.writeFile(filePath, "hi");
+      warnStub.calls.length = 0;
+      const pm = new PluginManager(filePath, undefined, new HookDispatcher(), makeTempDirSync());
       await pm.init();
       assertEquals(pm.getPlugins().length, 0);
       assert(
-        warnStub.calls.some((c) => String(c.args[0]).includes("not an object")),
+        warnStub.calls.some((c) => String(c.args[0]).includes("Failed to read plugin directory")),
       );
     });
 
-    await t.step(
-      "manifest with non-string name field is rejected",
-      async () => {
-        const pluginDir = join(tmpDir, "manifest-bad-name");
-        const pDir = join(pluginDir, "p");
-        await fs.mkdir(pDir, { recursive: true });
-        await fs.writeFile(
-          join(pDir, "plugin.json"),
-          JSON.stringify({ name: 123, version: "1.0.0" }),
-        );
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
-        await pm.init();
-        assertEquals(pm.getPlugins().length, 0);
-      },
-    );
-
-    await t.step(
-      "readDir on non-readable path emits warn (not silent)",
-      async () => {
-        // Triggers the catch-all branch in #scanDir that handles errors other
-        // than NotFound. We point at a regular file, so readDir throws NotADirectory.
-        const filePath = join(tmpDir, "not-a-dir-sentinel");
-        await fs.writeFile(filePath, "hi");
-        warnStub.calls.length = 0;
-        const pm = new PluginManager(
-          filePath,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
-        await pm.init();
-        assertEquals(pm.getPlugins().length, 0);
-        assert(
-          warnStub.calls.some((c) => String(c.args[0]).includes("Failed to read plugin directory")),
-        );
-      },
-    );
-
-    await t.step(
-      "actionButtons non-array is ignored with warning",
-      async () => {
-        const pluginDir = join(tmpDir, "ab-nonarray");
-        const pDir = join(pluginDir, "abna");
-        await fs.mkdir(pDir, { recursive: true });
-        await fs.writeFile(
-          join(pDir, "plugin.json"),
-          JSON.stringify({
-            name: "abna",
-            displayName: "abna",
-            version: "1.0.0",
-            actionButtons: "nope",
-          }),
-        );
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
-        await pm.init();
-        assertEquals(pm.getPluginActionButtons("abna"), []);
-      },
-    );
+    await t.step("actionButtons non-array is ignored with warning", async () => {
+      const pluginDir = join(tmpDir, "ab-nonarray");
+      const pDir = join(pluginDir, "abna");
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
+        join(pDir, "plugin.json"),
+        JSON.stringify({
+          name: "abna",
+          displayName: "abna",
+          version: "1.0.0",
+          actionButtons: "nope",
+        }),
+      );
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
+      await pm.init();
+      assertEquals(pm.getPluginActionButtons("abna"), []);
+    });
 
     await t.step(
       "actionButtons drops non-object entries, non-string label, oversize label, non-string icon, invalid tooltip, non-finite priority",
@@ -217,12 +165,7 @@ test("PluginManager – uncovered branches", async (t) => {
             ],
           }),
         );
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
+        const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
         await pm.init();
         const buttons = pm.getPluginActionButtons("p");
         assertEquals(buttons.length, 1);
@@ -262,155 +205,114 @@ test("PluginManager – uncovered branches", async (t) => {
             ],
           }),
         );
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
+        const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
         await pm.init();
         assertEquals(pm.getPluginStyles("p"), ["ok.css"]);
       },
     );
 
-    await t.step(
-      "frontendStyles entry pointing to a directory is rejected",
-      async () => {
-        const pluginDir = join(tmpDir, "fs-dir");
+    await t.step("frontendStyles entry pointing to a directory is rejected", async () => {
+      const pluginDir = join(tmpDir, "fs-dir");
+      const pDir = join(pluginDir, "p");
+      await fs.mkdir(join(pDir, "stylesDir.css"), { recursive: true });
+      await fs.writeFile(
+        join(pDir, "plugin.json"),
+        JSON.stringify({
+          name: "p",
+          displayName: "p",
+          version: "1.0.0",
+          frontendStyles: ["stylesDir.css"],
+        }),
+      );
+      warnStub.calls.length = 0;
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
+      await pm.init();
+      assertEquals(pm.getPluginStyles("p"), []);
+      assert(warnStub.calls.some((c) => String(c.args[0]).includes("not a file")));
+    });
+
+    await t.step("frontendStyles symlink to outside plugin dir is rejected", async () => {
+      const outerDir = await makeTempDir({
+        prefix: "pm-cov-symlink-outside-",
+      });
+      try {
+        const outerCss = join(outerDir, "outside.css");
+        await fs.writeFile(outerCss, "/* external */");
+
+        const pluginDir = join(tmpDir, "fs-symlink");
         const pDir = join(pluginDir, "p");
-        await fs.mkdir(join(pDir, "stylesDir.css"), { recursive: true });
+        await fs.mkdir(pDir, { recursive: true });
+        const linkPath = join(pDir, "linked.css");
+        try {
+          await fs.symlink(outerCss, linkPath);
+        } catch {
+          // Skip on platforms without symlink permission
+          return;
+        }
         await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
             name: "p",
             displayName: "p",
             version: "1.0.0",
-            frontendStyles: ["stylesDir.css"],
+            frontendStyles: ["linked.css"],
           }),
         );
+
         warnStub.calls.length = 0;
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
+        const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
         await pm.init();
         assertEquals(pm.getPluginStyles("p"), []);
         assert(
-          warnStub.calls.some((c) => String(c.args[0]).includes("not a file")),
+          warnStub.calls.some((c) =>
+            String(c.args[0]).includes("resolves outside plugin directory"),
+          ),
         );
-      },
-    );
+      } finally {
+        await fs.rm(outerDir, { recursive: true });
+      }
+    });
 
-    await t.step(
-      "frontendStyles symlink to outside plugin dir is rejected",
-      async () => {
-        const outerDir = await makeTempDir({
-          prefix: "pm-cov-symlink-outside-",
-        });
-        try {
-          const outerCss = join(outerDir, "outside.css");
-          await fs.writeFile(outerCss, "/* external */");
+    await t.step("getStripTagPatterns: non-string and zero-length entries skipped", async () => {
+      const pluginDir = join(tmpDir, "strip-junk");
+      const pDir = join(pluginDir, "p");
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
+        join(pDir, "plugin.json"),
+        JSON.stringify({
+          name: "p",
+          displayName: "p",
+          version: "1.0.0",
+          promptStripTags: [42, "", "real_tag"],
+        }),
+      );
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
+      await pm.init();
+      const re = pm.getStripTagPatterns();
+      assert(re instanceof RegExp);
+      assert(re.test("<real_tag>x</real_tag>"));
+    });
 
-          const pluginDir = join(tmpDir, "fs-symlink");
-          const pDir = join(pluginDir, "p");
-          await fs.mkdir(pDir, { recursive: true });
-          const linkPath = join(pDir, "linked.css");
-          try {
-            await fs.symlink(outerCss, linkPath);
-          } catch {
-            // Skip on platforms without symlink permission
-            return;
-          }
-          await fs.writeFile(
-            join(pDir, "plugin.json"),
-            JSON.stringify({
-              name: "p",
-              displayName: "p",
-              version: "1.0.0",
-              frontendStyles: ["linked.css"],
-            }),
-          );
-
-          warnStub.calls.length = 0;
-          const pm = new PluginManager(
-            pluginDir,
-            undefined,
-            new HookDispatcher(),
-            makeTempDirSync(),
-          );
-          await pm.init();
-          assertEquals(pm.getPluginStyles("p"), []);
-          assert(
-            warnStub.calls.some((c) =>
-              String(c.args[0]).includes("resolves outside plugin directory")
-            ),
-          );
-        } finally {
-          await fs.rm(outerDir, { recursive: true });
-        }
-      },
-    );
-
-    await t.step(
-      "getStripTagPatterns: non-string and zero-length entries skipped",
-      async () => {
-        const pluginDir = join(tmpDir, "strip-junk");
-        const pDir = join(pluginDir, "p");
-        await fs.mkdir(pDir, { recursive: true });
-        await fs.writeFile(
-          join(pDir, "plugin.json"),
-          JSON.stringify({
-            name: "p",
-            displayName: "p",
-            version: "1.0.0",
-            promptStripTags: [42, "", "real_tag"],
-          }),
-        );
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
-        await pm.init();
-        const re = pm.getStripTagPatterns();
-        assert(re instanceof RegExp);
-        assert(re.test("<real_tag>x</real_tag>"));
-      },
-    );
-
-    await t.step(
-      "getStripTagPatterns: regex with single leading slash is rejected",
-      async () => {
-        const pluginDir = join(tmpDir, "strip-bad-slash");
-        const pDir = join(pluginDir, "p");
-        await fs.mkdir(pDir, { recursive: true });
-        await fs.writeFile(
-          join(pDir, "plugin.json"),
-          JSON.stringify({
-            name: "p",
-            displayName: "p",
-            version: "1.0.0",
-            // "/foo" — only one slash; lastSlash <= 0 → reject
-            promptStripTags: ["/foo"],
-          }),
-        );
-        warnStub.calls.length = 0;
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
-        await pm.init();
-        assertEquals(pm.getStripTagPatterns(), null);
-        assert(
-          warnStub.calls.some((c) => String(c.args[0]).includes("invalid regex stripTag")),
-        );
-      },
-    );
+    await t.step("getStripTagPatterns: regex with single leading slash is rejected", async () => {
+      const pluginDir = join(tmpDir, "strip-bad-slash");
+      const pDir = join(pluginDir, "p");
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
+        join(pDir, "plugin.json"),
+        JSON.stringify({
+          name: "p",
+          displayName: "p",
+          version: "1.0.0",
+          // "/foo" — only one slash; lastSlash <= 0 → reject
+          promptStripTags: ["/foo"],
+        }),
+      );
+      warnStub.calls.length = 0;
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
+      await pm.init();
+      assertEquals(pm.getStripTagPatterns(), null);
+      assert(warnStub.calls.some((c) => String(c.args[0]).includes("invalid regex stripTag")));
+    });
 
     await t.step(
       "getCombinedStripTagPatterns: non-string entries inside arrays are skipped",
@@ -428,12 +330,7 @@ test("PluginManager – uncovered branches", async (t) => {
             displayStripTags: [{}, "beta"],
           }),
         );
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
+        const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
         await pm.init();
         const re = pm.getCombinedStripTagPatterns();
         assert(re instanceof RegExp);
@@ -443,33 +340,25 @@ test("PluginManager – uncovered branches", async (t) => {
       },
     );
 
-    await t.step(
-      "getPromptVariables: skips fragments missing the file field",
-      async () => {
-        const pluginDir = join(tmpDir, "frag-nofile");
-        const pDir = join(pluginDir, "p");
-        await fs.mkdir(pDir, { recursive: true });
-        await fs.writeFile(
-          join(pDir, "plugin.json"),
-          JSON.stringify({
-            name: "p",
-            displayName: "p",
-            version: "1.0.0",
-            promptFragments: [{ variable: "v" }, {}],
-          }),
-        );
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
-        await pm.init();
-        const pv = await pm.getPromptVariables();
-        assertEquals(pv.fragments.length, 0);
-        assertEquals(Object.keys(pv.variables).length, 0);
-      },
-    );
+    await t.step("getPromptVariables: skips fragments missing the file field", async () => {
+      const pluginDir = join(tmpDir, "frag-nofile");
+      const pDir = join(pluginDir, "p");
+      await fs.mkdir(pDir, { recursive: true });
+      await fs.writeFile(
+        join(pDir, "plugin.json"),
+        JSON.stringify({
+          name: "p",
+          displayName: "p",
+          version: "1.0.0",
+          promptFragments: [{ variable: "v" }, {}],
+        }),
+      );
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
+      await pm.init();
+      const pv = await pm.getPromptVariables();
+      assertEquals(pv.fragments.length, 0);
+      assertEquals(Object.keys(pv.variables).length, 0);
+    });
 
     await t.step(
       "getPromptVariables: populates metadata for named-variable fragments",
@@ -483,20 +372,12 @@ test("PluginManager – uncovered branches", async (t) => {
             name: "meta-plugin",
             displayName: "meta-plugin",
             version: "1.0.0",
-            promptFragments: [
-              { file: "named.md", variable: "myVar" },
-              { file: "unnamed.md" },
-            ],
+            promptFragments: [{ file: "named.md", variable: "myVar" }, { file: "unnamed.md" }],
           }),
         );
         await fs.writeFile(join(pDir, "named.md"), "named content");
         await fs.writeFile(join(pDir, "unnamed.md"), "unnamed content");
-        const pm = new PluginManager(
-          pluginDir,
-          undefined,
-          new HookDispatcher(),
-          makeTempDirSync(),
-        );
+        const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
         await pm.init();
         const pv = await pm.getPromptVariables();
         assertExists(pv.metadata);
@@ -613,9 +494,7 @@ test("PluginManager – uncovered branches", async (t) => {
         assertEquals(vars.unique_c, 1);
         // Core var must not be overwritten:
         assert(!("user_input" in vars));
-        assert(
-          warnStub.calls.some((c) => String(c.args[0]).includes("core variable")),
-        );
+        assert(warnStub.calls.some((c) => String(c.args[0]).includes("core variable")));
         assert(
           warnStub.calls.some((c) => String(c.args[0]).includes("conflicts with earlier plugin")),
         );
@@ -628,12 +507,7 @@ test("PluginManager – uncovered branches", async (t) => {
     await t.step("getBuiltinDir returns constructor argument", async () => {
       const pluginDir = join(tmpDir, "builtin-dir-prop");
       await fs.mkdir(pluginDir, { recursive: true });
-      const pm = new PluginManager(
-        pluginDir,
-        undefined,
-        new HookDispatcher(),
-        makeTempDirSync(),
-      );
+      const pm = new PluginManager(pluginDir, undefined, new HookDispatcher(), makeTempDirSync());
       await pm.init();
       assertEquals(pm.getBuiltinDir(), pluginDir);
     });

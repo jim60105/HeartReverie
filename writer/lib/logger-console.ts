@@ -31,10 +31,7 @@ export function shouldUseAnsiColors(stream: "stdout" | "stderr"): boolean {
   return process[stream].isTTY === true;
 }
 
-export function formatConsole(
-  entry: LogEntry,
-  useAnsiColors: boolean,
-): string {
+export function formatConsole(entry: LogEntry, useAnsiColors: boolean): string {
   const color = LEVEL_COLORS[entry.level];
   const plainLevel = entry.level.toUpperCase().padEnd(5);
   const levelTag = useAnsiColors ? `${color}${plainLevel}${RESET}` : plainLevel;
@@ -43,7 +40,9 @@ export function formatConsole(
   const cat = useAnsiColors ? `${DIM}${categoryLabel}${RESET}` : categoryLabel;
   const corrIdBody = entry.correlationId ? `(${entry.correlationId.slice(0, 8)})` : "";
   const corrId = corrIdBody
-    ? (useAnsiColors ? ` ${DIM}${corrIdBody}${RESET}` : ` ${corrIdBody}`)
+    ? useAnsiColors
+      ? ` ${DIM}${corrIdBody}${RESET}`
+      : ` ${corrIdBody}`
     : "";
   const dataBody = entry.data ? JSON.stringify(entry.data) : "";
   const dataStr = dataBody ? (useAnsiColors ? ` ${DIM}${dataBody}${RESET}` : ` ${dataBody}`) : "";

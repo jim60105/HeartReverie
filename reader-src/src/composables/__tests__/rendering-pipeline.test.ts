@@ -25,7 +25,7 @@ describe("rendering pipeline integration", () => {
           status: 200,
           json: () => Promise.resolve([]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
   });
@@ -41,9 +41,7 @@ describe("rendering pipeline integration", () => {
 
   it("status blocks are not natively extracted (plugin handles them)", async () => {
     const { renderChapter } = await getRenderer();
-    const tokens = renderChapter(
-      "before <status>基礎: [Alice|勇者|森林|好奇|長劍]</status> after",
-    );
+    const tokens = renderChapter("before <status>基礎: [Alice|勇者|森林|好奇|長劍]</status> after");
     // Without the plugin loaded, status blocks pass through to HTML
     const types = new Set(tokens.map((t) => t.type));
     expect(types.has("status" as never)).toBe(false);
@@ -51,18 +49,14 @@ describe("rendering pipeline integration", () => {
 
   it("options blocks are not natively extracted (plugin handles them)", async () => {
     const { renderChapter } = await getRenderer();
-    const tokens = renderChapter(
-      "text <options>1: 前進\n2: 後退\n3: 觀察\n4: 休息</options>",
-    );
+    const tokens = renderChapter("text <options>1: 前進\n2: 後退\n3: 觀察\n4: 休息</options>");
     const types = new Set(tokens.map((t) => t.type));
     expect(types.has("options" as never)).toBe(false);
   });
 
   it("variable blocks are not natively extracted (plugin handles them)", async () => {
     const { renderChapter } = await getRenderer();
-    const tokens = renderChapter(
-      "<UpdateVariable>some data</UpdateVariable>",
-    );
+    const tokens = renderChapter("<UpdateVariable>some data</UpdateVariable>");
     const types = new Set(tokens.map((t) => t.type));
     expect(types.has("variable" as never)).toBe(false);
   });

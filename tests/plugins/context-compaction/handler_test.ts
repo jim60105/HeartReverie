@@ -105,18 +105,9 @@ test("context-compaction prompt-assembly hook", async (t) => {
     await fs.mkdir(storyDir, { recursive: true });
 
     // Write disabled config
-    await fs.writeFile(
-      `${storyDir}/compaction-config.yaml`,
-      "enabled: false\n",
-    );
+    await fs.writeFile(`${storyDir}/compaction-config.yaml`, "enabled: false\n");
 
-    const previousContext = [
-      "ch1",
-      "ch2",
-      "ch3",
-      "ch4",
-      "ch5",
-    ];
+    const previousContext = ["ch1", "ch2", "ch3", "ch4", "ch5"];
     const rawChapters = [
       "ch1 <chapter_summary>摘要</chapter_summary>",
       "ch2 <chapter_summary>摘要</chapter_summary>",

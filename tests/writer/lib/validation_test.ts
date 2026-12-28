@@ -54,10 +54,7 @@ test("safePath (via createSafePath)", async (t) => {
 
   await t.step("resolves valid paths correctly", () => {
     const result = safePath("series1", "story1");
-    assertEquals(
-      result,
-      resolve(playgroundDir, "series1", "story1"),
-    );
+    assertEquals(result, resolve(playgroundDir, "series1", "story1"));
   });
 
   await t.step("returns null for traversal attempts", () => {

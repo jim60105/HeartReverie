@@ -40,19 +40,19 @@ export const APPEND_TAG_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,30}$/;
 /** Outcome of `runPluginAction` — discriminated by `ok`. */
 export type PluginActionOutcome =
   | {
-    readonly ok: true;
-    readonly response: PluginRunPromptResponse;
-  }
+      readonly ok: true;
+      readonly response: PluginRunPromptResponse;
+    }
   | {
-    readonly ok: false;
-    readonly aborted: true;
-  }
+      readonly ok: false;
+      readonly aborted: true;
+    }
   | {
-    readonly ok: false;
-    readonly aborted: false;
-    readonly problem: ProblemDetail;
-    readonly status: number;
-  };
+      readonly ok: false;
+      readonly aborted: false;
+      readonly problem: ProblemDetail;
+      readonly status: number;
+    };
 
 /** Parameters accepted by both the HTTP route and the WebSocket handler. */
 export interface PluginActionRequestArgs {

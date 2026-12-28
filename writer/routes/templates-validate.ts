@@ -61,8 +61,8 @@ export function registerTemplateValidateRoutes(app: Hono, deps: AppDeps): void {
       return c.json(problemJson("Internal Server Error", 500, "Template engine unavailable"), 500);
     }
 
-    const hasTemplatePath = typeof body.templatePath === "string" &&
-      (body.templatePath as string).length > 0;
+    const hasTemplatePath =
+      typeof body.templatePath === "string" && (body.templatePath as string).length > 0;
 
     // ─── Source-form branch ──────────────────────────────────────
     if (!hasTemplatePath) {

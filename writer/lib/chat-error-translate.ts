@@ -25,7 +25,7 @@ import type { ProblemDetail } from "../types.ts";
 const ERROR_TITLES: Record<string, string> = {
   "api-key": "Internal Server Error",
   "bad-path": "Bad Request",
-  "vento": "Unprocessable Entity",
+  vento: "Unprocessable Entity",
   "no-prompt": "Internal Server Error",
   "llm-api": "AI Service Error",
   "llm-stream": "Bad Gateway",
@@ -33,8 +33,8 @@ const ERROR_TITLES: Record<string, string> = {
   "no-content": "Bad Gateway",
   "story-config": "Unprocessable Entity",
   "no-chapter": "Bad Request",
-  "concurrent": "Conflict",
-  "conflict": "Conflict",
+  concurrent: "Conflict",
+  conflict: "Conflict",
 };
 
 /**
@@ -46,27 +46,27 @@ const ERROR_TITLES: Record<string, string> = {
 export type TranslatedChatError =
   | { readonly kind: "aborted" }
   | {
-    readonly kind: "vento";
-    readonly status: 422;
-    /** The 422 body: `{ type: "vento-error", ...ventoError }`. */
-    readonly body: Record<string, unknown>;
-    /** Human-readable detail (the original error message) for transports that
-     * surface a plain `detail` string alongside the structured `body`. */
-    readonly detail: string;
-    readonly logFields: Record<string, unknown>;
-  }
+      readonly kind: "vento";
+      readonly status: 422;
+      /** The 422 body: `{ type: "vento-error", ...ventoError }`. */
+      readonly body: Record<string, unknown>;
+      /** Human-readable detail (the original error message) for transports that
+       * surface a plain `detail` string alongside the structured `body`. */
+      readonly detail: string;
+      readonly logFields: Record<string, unknown>;
+    }
   | {
-    readonly kind: "chat";
-    readonly status: number;
-    readonly problem: ProblemDetail;
-    readonly logFields: Record<string, unknown>;
-  }
+      readonly kind: "chat";
+      readonly status: number;
+      readonly problem: ProblemDetail;
+      readonly logFields: Record<string, unknown>;
+    }
   | {
-    readonly kind: "unexpected";
-    readonly status: 500;
-    readonly problem: ProblemDetail;
-    readonly logFields: Record<string, unknown>;
-  };
+      readonly kind: "unexpected";
+      readonly status: 500;
+      readonly problem: ProblemDetail;
+      readonly logFields: Record<string, unknown>;
+    };
 
 /**
  * Classify a thrown chat-pipeline error into a transport-agnostic outcome.
@@ -82,10 +82,7 @@ export type TranslatedChatError =
  * @param err The thrown value caught in a chat catch block.
  * @param fallbackDetail Detail used for the `unexpected` 500 outcome.
  */
-export function translateChatError(
-  err: unknown,
-  fallbackDetail: string,
-): TranslatedChatError {
+export function translateChatError(err: unknown, fallbackDetail: string): TranslatedChatError {
   if (err instanceof ChatAbortError) {
     return { kind: "aborted" };
   }

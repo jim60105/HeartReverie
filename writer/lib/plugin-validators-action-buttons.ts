@@ -63,10 +63,10 @@ function parseActionButton(
   }
   const label = labelRaw.trim();
   if (label.length < 1 || label.length > 40) {
-    pluginLog.warn(
-      "Plugin actionButtons entry has out-of-range label — skipping",
-      { id, length: label.length },
-    );
+    pluginLog.warn("Plugin actionButtons entry has out-of-range label — skipping", {
+      id,
+      length: label.length,
+    });
     return null;
   }
 
@@ -91,10 +91,10 @@ function parseActionButton(
   let priority = 100;
   if (descriptor.priority !== undefined) {
     if (typeof descriptor.priority !== "number" || !Number.isFinite(descriptor.priority)) {
-      pluginLog.warn(
-        "Plugin actionButtons entry has non-finite priority — skipping",
-        { id, priority: descriptor.priority },
-      );
+      pluginLog.warn("Plugin actionButtons entry has non-finite priority — skipping", {
+        id,
+        priority: descriptor.priority,
+      });
       return null;
     }
     priority = descriptor.priority;
@@ -106,10 +106,10 @@ function parseActionButton(
       typeof descriptor.visibleWhen !== "string" ||
       !ALLOWED_VISIBILITY.includes(descriptor.visibleWhen as ActionButtonVisibility)
     ) {
-      pluginLog.warn(
-        "Plugin actionButtons entry has unknown visibleWhen — skipping",
-        { id, visibleWhen: descriptor.visibleWhen },
-      );
+      pluginLog.warn("Plugin actionButtons entry has unknown visibleWhen — skipping", {
+        id,
+        visibleWhen: descriptor.visibleWhen,
+      });
       return null;
     }
     visibleWhen = descriptor.visibleWhen as ActionButtonVisibility;
@@ -132,9 +132,7 @@ function parseActionButton(
  * (`priority: 100`, `visibleWhen: "last-chapter-backend"`). Invalid entries
  * are dropped individually with a logged warning under the plugin's scope.
  */
-export function validateActionButtons(
-  manifest: PluginManifest,
-): ActionButtonDescriptor[] {
+export function validateActionButtons(manifest: PluginManifest): ActionButtonDescriptor[] {
   const raw: unknown = manifest.actionButtons;
   if (raw === undefined) return [];
   const pluginLog = log.withContext({ baseData: { plugin: manifest.name } });

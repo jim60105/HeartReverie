@@ -63,10 +63,7 @@ export function multiMessageRuleId(message: string): string | null {
 }
 
 /** Extract 1-based line/column from a Vento SourceError. */
-export function positionFromError(
-  err: unknown,
-  source: string,
-): { line: number; column: number } {
+export function positionFromError(err: unknown, source: string): { line: number; column: number } {
   // `line` / `column` are ignored: a JavaScript engine may set them on any
   // Error to a source location of its own, unrelated to the template.
   const e = err as { position?: number } | null;
@@ -102,15 +99,13 @@ export function checkUnknownVariables(
   source: string,
   catalog: ReadonlyArray<VariableRef>,
 ): Diagnostic[] {
-  const known = new Set<string>([
-    ...catalog.map((v) => v.name),
-    ...VENTO_KEYWORDS,
-  ]);
+  const known = new Set<string>([...catalog.map((v) => v.name), ...VENTO_KEYWORDS]);
 
   // Collect for-of binders from the source itself (cheap, no AST needed):
   // pattern: {{ for <ident> of <iter> }}
   const binderRe = /\{\{\s*for\s+([a-zA-Z_]\w*)\s+of\s+([a-zA-Z_]\w*)/g;
   let binderMatch: RegExpExecArray | null;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
   while ((binderMatch = binderRe.exec(source)) !== null) {
     known.add(binderMatch[1]!);
   }
@@ -121,6 +116,7 @@ export function checkUnknownVariables(
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();
   let m: RegExpExecArray | null;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
   while ((m = tagRe.exec(source)) !== null) {
     const raw = m[1]!.trim();
     if (!raw || raw.startsWith("#")) continue;
@@ -129,9 +125,7 @@ export function checkUnknownVariables(
     // Strip string literals (single and double quoted) before identifier
     // extraction so e.g. `{{ message "user" }}` does not flag `user` as
     // unknown. Vento string syntax matches JS-style quoting.
-    const expr = raw
-      .replace(/"(?:[^"\\]|\\.)*"/g, "")
-      .replace(/'(?:[^'\\]|\\.)*'/g, "");
+    const expr = raw.replace(/"(?:[^"\\]|\\.)*"/g, "").replace(/'(?:[^'\\]|\\.)*'/g, "");
 
     const idents = expr.match(/\b[A-Za-z_]\w*\b/g) ?? [];
     for (const id of idents) {

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Test suite for the Vue 3 + TypeScript frontend, migrating from Deno.test with @std/assert to Vitest with @vue/test-utils while maintaining equivalent or greater coverage across component rendering, composable logic, parser utilities, and hook dispatcher behavior.
+Test suite for the Vue 3 + TypeScript frontend, written with Vitest and `@vue/test-utils`. It covers component rendering, composable logic, parser utilities, and hook dispatcher behavior, and keeps requests that a test does not mock from leaving the machine.
 
 ## Requirements
 

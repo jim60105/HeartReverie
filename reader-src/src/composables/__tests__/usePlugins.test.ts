@@ -9,7 +9,7 @@ function mockFetch(body: unknown, status = 200) {
         status,
         json: () => Promise.resolve(body),
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }
@@ -38,9 +38,7 @@ describe("usePlugins", () => {
   });
 
   it("initPlugins fetches plugin list", async () => {
-    mockFetch([
-      { name: "test-plugin", hasFrontendModule: false },
-    ]);
+    mockFetch([{ name: "test-plugin", hasFrontendModule: false }]);
     const p = await getPlugins();
     await p.initPlugins();
     expect(fetch).toHaveBeenCalled();
@@ -72,9 +70,7 @@ describe("usePlugins", () => {
     ]);
     const p = await getPlugins();
     await p.initPlugins();
-    const result = p.applyDisplayStrip(
-      "before <custom>inner</custom> after",
-    );
+    const result = p.applyDisplayStrip("before <custom>inner</custom> after");
     expect(result).toBe("before  after");
   });
 
@@ -93,9 +89,7 @@ describe("usePlugins", () => {
   });
 
   it("handles plugins with no displayStripTags", async () => {
-    mockFetch([
-      { name: "no-strip", hasFrontendModule: false },
-    ]);
+    mockFetch([{ name: "no-strip", hasFrontendModule: false }]);
     const p = await getPlugins();
     await p.initPlugins();
     expect(p.applyDisplayStrip("unchanged")).toBe("unchanged");
@@ -137,9 +131,7 @@ describe("usePlugins", () => {
       }),
     }));
 
-    mockFetch([
-      { name: "render-plugin", hasFrontendModule: true },
-    ]);
+    mockFetch([{ name: "render-plugin", hasFrontendModule: true }]);
     const p = await getPlugins();
     await p.initPlugins();
 
@@ -168,12 +160,16 @@ describe("usePlugins - CSS injection", () => {
   beforeEach(() => {
     vi.resetModules();
     stubSessionStorage();
-    document.head.querySelectorAll("link[data-plugin]").forEach((el) => el.remove());
+    document.head.querySelectorAll("link[data-plugin]").forEach((el) => {
+      el.remove();
+    });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    document.head.querySelectorAll("link[data-plugin]").forEach((el) => el.remove());
+    document.head.querySelectorAll("link[data-plugin]").forEach((el) => {
+      el.remove();
+    });
   });
 
   async function getPlugins() {
@@ -229,9 +225,7 @@ describe("usePlugins - CSS injection", () => {
     ]);
     const p = await getPlugins();
     await p.initPlugins();
-    const links = document.head.querySelectorAll(
-      'link[href="/plugins/shared/s.css"]',
-    );
+    const links = document.head.querySelectorAll('link[href="/plugins/shared/s.css"]');
     expect(links.length).toBe(1);
   });
 
@@ -250,21 +244,13 @@ describe("usePlugins - CSS injection", () => {
     );
     expect(link).not.toBeNull();
     link?.onerror?.(new Event("error"));
-    expect(
-      document.head.querySelector(
-        'link[href="/plugins/broken/missing.css"]',
-      ),
-    ).toBeNull();
+    expect(document.head.querySelector('link[href="/plugins/broken/missing.css"]')).toBeNull();
   });
 
   it("skips plugins without frontendStyles", async () => {
-    mockFetch([
-      { name: "no-styles", hasFrontendModule: false },
-    ]);
+    mockFetch([{ name: "no-styles", hasFrontendModule: false }]);
     const p = await getPlugins();
     await p.initPlugins();
-    expect(
-      document.head.querySelectorAll('link[data-plugin="no-styles"]').length,
-    ).toBe(0);
+    expect(document.head.querySelectorAll('link[data-plugin="no-styles"]').length).toBe(0);
   });
 });

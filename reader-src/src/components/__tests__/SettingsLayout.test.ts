@@ -167,9 +167,7 @@ describe("SettingsLayout", () => {
     recordReadingRoute(
       makeRoute({ path: "/settings/prompt-editor", name: "settings-prompt-editor" }),
     );
-    recordReadingRoute(
-      makeRoute({ path: "/settings/llm", name: "settings-llm" }),
-    );
+    recordReadingRoute(makeRoute({ path: "/settings/llm", name: "settings-llm" }));
     const wrapper = mountLayout();
     await wrapper.find(".back-btn").trigger("click");
     expect(mockRouter.push).toHaveBeenCalledWith({

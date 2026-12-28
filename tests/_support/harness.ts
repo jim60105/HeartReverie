@@ -83,7 +83,10 @@ async function runTest(name: string, fn: TestFn) {
     const message = `${failures.length} failure(s):\n${list}`;
     // Bun prints the inner errors of an AggregateError but not its message.
     console.error(message);
-    throw new AggregateError(failures.map(({ error }) => error), message);
+    throw new AggregateError(
+      failures.map(({ error }) => error),
+      message,
+    );
   }
 }
 
@@ -141,8 +144,8 @@ export function runScript(
     });
     let stdout = "";
     let stderr = "";
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => stdout += chunk);
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => stderr += chunk);
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
     child.on("error", reject);
     child.on("close", (code, signal) => {
       resolve({ code: code ?? 128 + constants.signals[signal!], stdout, stderr });

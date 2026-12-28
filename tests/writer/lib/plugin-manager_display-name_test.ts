@@ -34,17 +34,10 @@ function captureWarn(): { restore: () => void; calls: WarnCall[] } {
   };
 }
 
-async function writeManifest(
-  parent: string,
-  dirName: string,
-  manifest: unknown,
-): Promise<string> {
+async function writeManifest(parent: string, dirName: string, manifest: unknown): Promise<string> {
   const pDir = join(parent, dirName);
   await fs.mkdir(pDir, { recursive: true });
-  await fs.writeFile(
-    join(pDir, "plugin.json"),
-    JSON.stringify(manifest),
-  );
+  await fs.writeFile(join(pDir, "plugin.json"), JSON.stringify(manifest));
   return pDir;
 }
 

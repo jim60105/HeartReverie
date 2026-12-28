@@ -10,10 +10,7 @@ export function doubleNewlines(text: string): string {
  * rendered component HTML. Placeholders may appear verbatim or inside paragraphs;
  * marked preserves HTML comments as-is, so a simple split-join works.
  */
-export function reinjectPlaceholders(
-  html: string,
-  map: Map<string, string>,
-): string {
+export function reinjectPlaceholders(html: string, map: Map<string, string>): string {
   let result = html;
   for (const [placeholder, rendered] of map) {
     result = result.split(placeholder).join(rendered);

@@ -58,7 +58,7 @@ describe("useChapterNav — story:switch and chapter:change hooks", () => {
           status: 200,
           json: () => Promise.resolve([{ number: 1, content: "c1" }]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
 
@@ -91,7 +91,7 @@ describe("useChapterNav — story:switch and chapter:change hooks", () => {
           status: 200,
           json: () => Promise.resolve([{ number: 1, content: "c1" }]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
 
@@ -122,7 +122,7 @@ describe("useChapterNav — story:switch and chapter:change hooks", () => {
               { number: 2, content: "c2" },
             ]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
 
@@ -151,7 +151,7 @@ describe("useChapterNav — story:switch and chapter:change hooks", () => {
               { number: 3, content: "c3" },
             ]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
 
@@ -179,7 +179,7 @@ describe("useChapterNav — story:switch and chapter:change hooks", () => {
           status: 200,
           json: () => Promise.resolve([{ number: 1, content: "c1" }]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
 

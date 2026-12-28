@@ -39,10 +39,7 @@ vi.mock("@/router", () => ({
   ],
 }));
 
-vi.stubGlobal(
-  "fetch",
-  vi.fn().mockResolvedValue({ ok: true, json: async () => [] }),
-);
+vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => [] }));
 
 const RouterLinkStub = defineComponent({
   name: "RouterLink",

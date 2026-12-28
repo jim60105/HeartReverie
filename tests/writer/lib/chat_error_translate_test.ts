@@ -52,7 +52,7 @@ test("translateChatError", async (t) => {
 
   await t.step("chat: unknown code falls back to default title", () => {
     const result = translateChatError(
-      // deno-lint-ignore no-explicit-any -- exercise an unmapped code at runtime
+      // biome-ignore lint/suspicious/noExplicitAny: exercise an unmapped code at runtime
       new ChatError("totally-unknown-code" as any, "boom", 503),
       "fallback",
     );
@@ -72,10 +72,7 @@ test("translateChatError", async (t) => {
   });
 
   await t.step("unexpected: non-ChatError → 500 with fallbackDetail", () => {
-    const result = translateChatError(
-      new Error("kaboom"),
-      "Failed to process chat request",
-    );
+    const result = translateChatError(new Error("kaboom"), "Failed to process chat request");
     if (result.kind !== "unexpected") throw new Error(`expected unexpected, got ${result.kind}`);
     assertEquals(result.status, 500);
     assertEquals(result.problem.title, "Internal Server Error");

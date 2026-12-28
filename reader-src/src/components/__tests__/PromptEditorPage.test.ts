@@ -86,9 +86,7 @@ describe("PromptEditorPage", () => {
     const wrapper = mount(PromptEditorPage);
 
     // Find the "預覽 Prompt" button inside PromptEditor and click it
-    const previewBtn = wrapper
-      .findAll("button")
-      .find((b) => b.text().includes("預覽"));
+    const previewBtn = wrapper.findAll("button").find((b) => b.text().includes("預覽"));
     expect(previewBtn).toBeDefined();
 
     await previewBtn!.trigger("click");

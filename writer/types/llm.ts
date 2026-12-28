@@ -28,7 +28,7 @@ export const REASONING_EFFORTS = [
 ] as const;
 
 /** Reasoning effort tier accepted by OpenRouter / OpenAI-compatible reasoning models. */
-export type ReasoningEffort = typeof REASONING_EFFORTS[number];
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
 
 /**
  * Upstream wire protocol selector. `auto` tries the Responses API first and
@@ -37,7 +37,7 @@ export type ReasoningEffort = typeof REASONING_EFFORTS[number];
 export const LLM_API_MODES = ["auto", "responses", "chat-completions"] as const;
 
 /** Deployment-level transport mode (`LLM_API_MODE`). */
-export type LlmApiMode = typeof LLM_API_MODES[number];
+export type LlmApiMode = (typeof LLM_API_MODES)[number];
 
 /** A single concrete wire protocol; `auto` is resolved into one of these. */
 export type LlmTransport = Exclude<LlmApiMode, "auto">;

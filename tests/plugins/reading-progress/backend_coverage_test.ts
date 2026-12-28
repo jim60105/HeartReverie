@@ -113,14 +113,11 @@ test("PUT additional validation", async (t) => {
 
   try {
     await t.step("rejects non-JSON body with 400", async () => {
-      const res = await app.request(
-        `${BASE}/progress/s/t`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: "this is not json",
-        },
-      );
+      const res = await app.request(`${BASE}/progress/s/t`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: "this is not json",
+      });
       assertEquals(res.status, 400);
       const json = await res.json();
       assertEquals(json.error, "invalid_json");
@@ -314,15 +311,13 @@ test("concurrent PUTs are serialized by mutex (no lost updates)", async () => {
   try {
     // Fire 10 PUTs concurrently, each with a unique scrollRatio
     const N = 10;
-    const promises = Array.from(
-      { length: N },
-      (_, i) =>
-        putProgress(
-          app,
-          "mutex-series",
-          "mutex-story",
-          validBody({ scrollRatio: i / N, clientId: `m-${i}` }),
-        ),
+    const promises = Array.from({ length: N }, (_, i) =>
+      putProgress(
+        app,
+        "mutex-series",
+        "mutex-story",
+        validBody({ scrollRatio: i / N, clientId: `m-${i}` }),
+      ),
     );
     const responses = await Promise.all(promises);
 
@@ -518,9 +513,7 @@ test("import-local mixed entries", async (t) => {
     });
 
     await t.step("skips entries with missing story name", async () => {
-      const entries = [
-        { series: "x", story: "", ...validBody() },
-      ];
+      const entries = [{ series: "x", story: "", ...validBody() }];
       const res = await importLocal(app, { entries });
       assertEquals(res.status, 200);
       const json = await res.json();
@@ -529,9 +522,7 @@ test("import-local mixed entries", async (t) => {
     });
 
     await t.step("skips entries with reserved name as series", async () => {
-      const entries = [
-        { series: "COM1", story: "s1", ...validBody() },
-      ];
+      const entries = [{ series: "COM1", story: "s1", ...validBody() }];
       const res = await importLocal(app, { entries });
       assertEquals(res.status, 200);
       const json = await res.json();
@@ -667,9 +658,7 @@ test("import-local dryRun skips identical entries", async () => {
     await putProgress(app, "idem", "s1", validBody({ clientId: "c1" }));
 
     // Import identical (same clientId + lastReadAt)
-    const entries = [
-      { series: "idem", story: "s1", ...validBody({ clientId: "c1" }) },
-    ];
+    const entries = [{ series: "idem", story: "s1", ...validBody({ clientId: "c1" }) }];
     const res = await importLocal(app, { dryRun: true, entries });
     assertEquals(res.status, 200);
     const json = await res.json();

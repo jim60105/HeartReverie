@@ -136,8 +136,14 @@ describe("AppHeader", () => {
     isLastRef.value = false;
     const wrapper = mount(AppHeader);
 
-    await wrapper.findAll("button").find((b) => b.text() === "⇇")!.trigger("click");
-    await wrapper.findAll("button").find((b) => b.text() === "⇉")!.trigger("click");
+    await wrapper
+      .findAll("button")
+      .find((b) => b.text() === "⇇")!
+      .trigger("click");
+    await wrapper
+      .findAll("button")
+      .find((b) => b.text() === "⇉")!
+      .trigger("click");
 
     expect(goToFirstMock).toHaveBeenCalledTimes(1);
     expect(goToLastMock).toHaveBeenCalledTimes(1);
@@ -191,8 +197,14 @@ describe("AppHeader", () => {
     isLastRef.value = false;
     const wrapper = mount(AppHeader);
 
-    await wrapper.findAll("button").find((b) => b.text().includes("上一章"))!.trigger("click");
-    await wrapper.findAll("button").find((b) => b.text().includes("下一章"))!.trigger("click");
+    await wrapper
+      .findAll("button")
+      .find((b) => b.text().includes("上一章"))!
+      .trigger("click");
+    await wrapper
+      .findAll("button")
+      .find((b) => b.text().includes("下一章"))!
+      .trigger("click");
 
     expect(previousMock).toHaveBeenCalledTimes(1);
     expect(nextMock).toHaveBeenCalledTimes(1);
@@ -242,8 +254,8 @@ describe("AppHeader", () => {
       // `import.meta.filename`; for older runtimes, fall back to
       // `fileURLToPath(import.meta.url)` (more robust than `.pathname`
       // for URL-encoded characters and non-POSIX paths).
-      const testFilePath = (import.meta as { filename?: string }).filename ??
-        fileURLToPath(import.meta.url);
+      const testFilePath =
+        (import.meta as { filename?: string }).filename ?? fileURLToPath(import.meta.url);
       const sfcPath = resolve(dirname(testFilePath), "..", "AppHeader.vue");
       const source = readFileSync(sfcPath, "utf8");
       const mobileBlockMatch = source.match(
@@ -262,17 +274,13 @@ describe("AppHeader", () => {
     // `flex-wrap: nowrap` at narrow viewports (see openspec change
     // `mobile-responsive-layout`, task 2.4).
     it("pins white-space: nowrap on .header-btn and .chapter-progress", () => {
-      const testFilePath = (import.meta as { filename?: string }).filename ??
-        fileURLToPath(import.meta.url);
+      const testFilePath =
+        (import.meta as { filename?: string }).filename ?? fileURLToPath(import.meta.url);
       const sfcPath = resolve(dirname(testFilePath), "..", "AppHeader.vue");
       const source = readFileSync(sfcPath, "utf8");
       // Match a top-level (non-media-nested) `.header-btn { ... white-space: nowrap ... }` rule.
-      expect(source).toMatch(
-        /\n\.header-btn\s*\{[^}]*white-space:\s*nowrap/,
-      );
-      expect(source).toMatch(
-        /\n\.chapter-progress\s*\{[^}]*white-space:\s*nowrap/,
-      );
+      expect(source).toMatch(/\n\.header-btn\s*\{[^}]*white-space:\s*nowrap/);
+      expect(source).toMatch(/\n\.chapter-progress\s*\{[^}]*white-space:\s*nowrap/);
     });
   });
 
@@ -347,8 +355,8 @@ describe("AppHeader", () => {
     });
 
     it("uses display: contents on [data-chapter-list] so nav children remain flex participants", () => {
-      const testFilePath = (import.meta as { filename?: string }).filename ??
-        fileURLToPath(import.meta.url);
+      const testFilePath =
+        (import.meta as { filename?: string }).filename ?? fileURLToPath(import.meta.url);
       const sfcPath = resolve(dirname(testFilePath), "..", "AppHeader.vue");
       const source = readFileSync(sfcPath, "utf8");
       expect(source).toMatch(/\[data-chapter-list\]\s*\{[^}]*display:\s*contents/);

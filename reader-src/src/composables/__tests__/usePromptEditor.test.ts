@@ -50,11 +50,9 @@ type FetchHandler = (
   headers: Headers;
 }>;
 
-function makeFetch(opts: {
-  content?: string;
-  source?: "custom" | "default";
-  putOk?: boolean;
-} = {}): ReturnType<typeof vi.fn> {
+function makeFetch(
+  opts: { content?: string; source?: "custom" | "default"; putOk?: boolean } = {},
+): ReturnType<typeof vi.fn> {
   const { content = PARSEABLE, source = "default", putOk = true } = opts;
   const handler: FetchHandler = (url, init) => {
     if (typeof url === "string" && url.includes("/api/plugins/parameters")) {
@@ -386,12 +384,8 @@ describe("usePromptEditor — save", () => {
     await e.loadTemplate();
     expect(e.cards.value.every((c) => c.role !== "user")).toBe(true);
     e.cards.value[0]!.body = "modified";
-    expect(e.saveDisabledReason.value).toBe(
-      "請至少包含一則使用者訊息（傳送者：使用者）",
-    );
-    await expect(e.save()).rejects.toThrow(
-      "請至少包含一則使用者訊息（傳送者：使用者）",
-    );
+    expect(e.saveDisabledReason.value).toBe("請至少包含一則使用者訊息（傳送者：使用者）");
+    await expect(e.save()).rejects.toThrow("請至少包含一則使用者訊息（傳送者：使用者）");
     const putCall = fetchMock.mock.calls.find(
       (c) => (c[1] as FetchInit | undefined)?.method === "PUT",
     );
@@ -524,9 +518,10 @@ describe("usePromptEditor — preview & misc", () => {
     const result = await e.previewTemplate("s", "t", "");
     expect(result).toEqual({ messages: [] });
     const previewCall = fetchMock.mock.calls.find((c) => String(c[0]).includes("/preview-prompt"));
-    const body = JSON.parse(
-      (previewCall![1] as FetchInit).body!,
-    ) as { message: string; template?: string };
+    const body = JSON.parse((previewCall![1] as FetchInit).body!) as {
+      message: string;
+      template?: string;
+    };
     expect(body.message).toBe("(preview)");
     expect(body.template).toContain('{{ message "user" }}\ndirty\n{{ /message }}');
   });
@@ -560,9 +555,7 @@ describe("usePromptEditor — preview & misc", () => {
       }),
     );
     const e = await freshEditor();
-    await expect(e.previewTemplate("s", "t", "msg")).rejects.toThrow(
-      "bad preview",
-    );
+    await expect(e.previewTemplate("s", "t", "msg")).rejects.toThrow("bad preview");
   });
 
   it("dismissParseError clears the parseError ref", async () => {
@@ -603,30 +596,33 @@ describe("usePromptEditor — preview & misc", () => {
     await e.resetTemplate();
     const after = fetchMock.mock.calls.slice(before);
     expect(after.some((c) => (c[1] as FetchInit | undefined)?.method === "DELETE")).toBe(true);
-    expect(after.some((c) => {
-      const m = (c[1] as FetchInit | undefined)?.method;
-      return typeof c[0] === "string" && (c[0] as string).includes("/api/template") &&
-        (!m || m === "GET");
-    })).toBe(true);
+    expect(
+      after.some((c) => {
+        const m = (c[1] as FetchInit | undefined)?.method;
+        return (
+          typeof c[0] === "string" &&
+          (c[0] as string).includes("/api/template") &&
+          (!m || m === "GET")
+        );
+      }),
+    ).toBe(true);
   });
 
   it("loadParameters re-fetches when story context changes", async () => {
     const fetchMock = makeFetch({ content: PARSEABLE });
     await freshEditor();
-    const initial =
-      fetchMock.mock.calls.filter((c) =>
-        typeof c[0] === "string" && (c[0] as string).includes("/api/plugins/parameters")
-      ).length;
+    const initial = fetchMock.mock.calls.filter(
+      (c) => typeof c[0] === "string" && (c[0] as string).includes("/api/plugins/parameters"),
+    ).length;
     mockSelectedSeries.value = "series-a";
     mockSelectedStory.value = "story-b";
     await new Promise((r) => setTimeout(r, 50));
-    const after =
-      fetchMock.mock.calls.filter((c) =>
-        typeof c[0] === "string" && (c[0] as string).includes("/api/plugins/parameters")
-      ).length;
+    const after = fetchMock.mock.calls.filter(
+      (c) => typeof c[0] === "string" && (c[0] as string).includes("/api/plugins/parameters"),
+    ).length;
     expect(after).toBeGreaterThan(initial);
-    const withParams = fetchMock.mock.calls.find((c) =>
-      typeof c[0] === "string" && (c[0] as string).includes("series=series-a")
+    const withParams = fetchMock.mock.calls.find(
+      (c) => typeof c[0] === "string" && (c[0] as string).includes("series=series-a"),
     );
     expect(withParams).toBeDefined();
   });

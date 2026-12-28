@@ -63,22 +63,21 @@ export function auditSettingsSchema(
 ): SettingsAudit | null {
   const pluginName = manifest.name;
   const schema = manifest.settingsSchema;
-  if (
-    typeof schema !== "object" || schema === null || Array.isArray(schema)
-  ) {
+  if (typeof schema !== "object" || schema === null || Array.isArray(schema)) {
     log.warn("Plugin settingsSchema must be an object — ignoring", {
       plugin: pluginName,
     });
     return null;
   }
   if (
-    schema.type !== "object" || typeof schema.properties !== "object" ||
-    schema.properties === null || Array.isArray(schema.properties)
+    schema.type !== "object" ||
+    typeof schema.properties !== "object" ||
+    schema.properties === null ||
+    Array.isArray(schema.properties)
   ) {
-    log.warn(
-      "Plugin settingsSchema must have type:'object' and a properties record — ignoring",
-      { plugin: pluginName },
-    );
+    log.warn("Plugin settingsSchema must have type:'object' and a properties record — ignoring", {
+      plugin: pluginName,
+    });
     return null;
   }
 
@@ -88,17 +87,16 @@ export function auditSettingsSchema(
   if (rawVer === undefined) {
     if (!schemaVersionWarned.has(pluginName)) {
       schemaVersionWarned.add(pluginName);
-      log.warn(
-        "Plugin settingsSchema missing x-schema-version — auto-migrating to 1",
-        { plugin: pluginName },
-      );
+      log.warn("Plugin settingsSchema missing x-schema-version — auto-migrating to 1", {
+        plugin: pluginName,
+      });
     }
   } else if (rawVer !== 1) {
     versionMismatch = true;
-    log.warn(
-      "Plugin settingsSchema declares unsupported x-schema-version — settings degraded",
-      { plugin: pluginName, declared: rawVer },
-    );
+    log.warn("Plugin settingsSchema declares unsupported x-schema-version — settings degraded", {
+      plugin: pluginName,
+      declared: rawVer,
+    });
   }
 
   // Walk schema; collect per-property metadata, reject on hard rules.
@@ -132,12 +130,9 @@ export function auditSettingsSchema(
       // legacy namespace via GET defaults if allowed).
       if (
         isTopLevel &&
-        (pname === "x-legacy" || pname === "x-legacy-warnings" ||
-          pname === "_changedPaths")
+        (pname === "x-legacy" || pname === "x-legacy-warnings" || pname === "_changedPaths")
       ) {
-        failures.push(
-          `${pPath}: property name is reserved by HeartReverie`,
-        );
+        failures.push(`${pPath}: property name is reserved by HeartReverie`);
       }
 
       // x-show-when
@@ -151,9 +146,7 @@ export function auditSettingsSchema(
           if (typeof field !== "string") {
             failures.push(`${pPath}: x-show-when.field must be a string`);
           } else if (!siblingNames.has(field)) {
-            failures.push(
-              `${pPath}: x-show-when.field '${field}' is not a sibling property`,
-            );
+            failures.push(`${pPath}: x-show-when.field '${field}' is not a sibling property`);
           }
           const ops = ["equals", "notEquals", "in"].filter((k) => k in swObj);
           if (ops.length !== 1) {
@@ -162,9 +155,7 @@ export function auditSettingsSchema(
             );
           }
           if (requiredSet.has(pname)) {
-            failures.push(
-              `${pPath}: declared in 'required' AND uses x-show-when (dead config)`,
-            );
+            failures.push(`${pPath}: declared in 'required' AND uses x-show-when (dead config)`);
           }
         }
       }
@@ -172,13 +163,8 @@ export function auditSettingsSchema(
       // x-previous-names
       const xpn = prop["x-previous-names"];
       if (xpn !== undefined) {
-        if (
-          !Array.isArray(xpn) ||
-          !xpn.every((s) => typeof s === "string")
-        ) {
-          failures.push(
-            `${pPath}: x-previous-names must be an array of strings`,
-          );
+        if (!Array.isArray(xpn) || !xpn.every((s) => typeof s === "string")) {
+          failures.push(`${pPath}: x-previous-names must be an array of strings`);
         } else {
           for (const prev of xpn as string[]) {
             if (prev === pname) {
@@ -204,13 +190,8 @@ export function auditSettingsSchema(
       // x-path-roots
       const xpr = prop["x-path-roots"];
       if (xpr !== undefined) {
-        if (
-          !Array.isArray(xpr) ||
-          !xpr.every((s) => typeof s === "string")
-        ) {
-          failures.push(
-            `${pPath}: x-path-roots must be an array of strings`,
-          );
+        if (!Array.isArray(xpr) || !xpr.every((s) => typeof s === "string")) {
+          failures.push(`${pPath}: x-path-roots must be an array of strings`);
         } else {
           const hardcoded = getHardcodedPathRoots(pluginName);
           const isect = intersectXPathRoots(hardcoded, xpr as string[]);
@@ -229,15 +210,19 @@ export function auditSettingsSchema(
 
       // Recurse into nested object schemas.
       if (
-        prop.type === "object" && prop.properties &&
-        typeof prop.properties === "object" && !Array.isArray(prop.properties)
+        prop.type === "object" &&
+        prop.properties &&
+        typeof prop.properties === "object" &&
+        !Array.isArray(prop.properties)
       ) {
         walkObject(prop, pPath, false);
       }
       // Recurse into array items if object-shaped.
       if (
-        prop.type === "array" && prop.items &&
-        typeof prop.items === "object" && !Array.isArray(prop.items) &&
+        prop.type === "array" &&
+        prop.items &&
+        typeof prop.items === "object" &&
+        !Array.isArray(prop.items) &&
         (prop.items as Record<string, unknown>).type === "object"
       ) {
         walkObject(prop.items as Record<string, unknown>, `${pPath}[]`, false);

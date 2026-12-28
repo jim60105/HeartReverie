@@ -96,9 +96,7 @@ function captureUpstreamFetch(
     if (typeof url === "string" && url.includes("chat/completions")) {
       if (opts?.body) captured.body = JSON.parse(String(opts.body));
       if (status >= 400) {
-        return Promise.resolve(
-          new Response(errorBody ?? "", { status }),
-        );
+        return Promise.resolve(new Response(errorBody ?? "", { status }));
       }
       return Promise.resolve(
         new Response(
@@ -134,10 +132,7 @@ const buildPromptStub = () =>
     chapters: [],
   } as BuildPromptResult);
 
-async function runOnce(
-  tmpDir: string,
-  config: AppConfig,
-): Promise<void> {
+async function runOnce(tmpDir: string, config: AppConfig): Promise<void> {
   await executeChat({
     series: "s1",
     name: "n1",
@@ -235,68 +230,56 @@ test({
         } finally {
           cap.restore();
         }
-        assertEquals(
-          Object.prototype.hasOwnProperty.call(cap.captured.body!, "reasoning"),
-          false,
-        );
+        assertEquals(Object.prototype.hasOwnProperty.call(cap.captured.body!, "reasoning"), false);
       } finally {
         await fs.rm(tmpDir, { recursive: true });
       }
     });
 
-    await t.step(
-      "per-story reasoningEnabled:true flips env default of false",
-      async () => {
-        const tmpDir = await makeTempDir({ prefix: "chat-reason-5-" });
+    await t.step("per-story reasoningEnabled:true flips env default of false", async () => {
+      const tmpDir = await makeTempDir({ prefix: "chat-reason-5-" });
+      try {
+        const storyDir = join(tmpDir, "s1", "n1");
+        await fs.mkdir(storyDir, { recursive: true });
+        await fs.writeFile(
+          join(storyDir, "_config.json"),
+          JSON.stringify({ reasoningEnabled: true }),
+        );
+        const cap = captureUpstreamFetch();
         try {
-          const storyDir = join(tmpDir, "s1", "n1");
-          await fs.mkdir(storyDir, { recursive: true });
-          await fs.writeFile(
-            join(storyDir, "_config.json"),
-            JSON.stringify({ reasoningEnabled: true }),
-          );
-          const cap = captureUpstreamFetch();
-          try {
-            await runOnce(
-              tmpDir,
-              buildConfig(tmpDir, { reasoningEnabled: false }),
-            );
-          } finally {
-            cap.restore();
-          }
-          assertEquals(cap.captured.body!.reasoning, {
-            enabled: true,
-            effort: "high",
-          });
+          await runOnce(tmpDir, buildConfig(tmpDir, { reasoningEnabled: false }));
         } finally {
-          await fs.rm(tmpDir, { recursive: true });
+          cap.restore();
         }
-      },
-    );
+        assertEquals(cap.captured.body!.reasoning, {
+          enabled: true,
+          effort: "high",
+        });
+      } finally {
+        await fs.rm(tmpDir, { recursive: true });
+      }
+    });
 
-    await t.step(
-      "per-story reasoningEnabled:false flips env default of true",
-      async () => {
-        const tmpDir = await makeTempDir({ prefix: "chat-reason-6-" });
+    await t.step("per-story reasoningEnabled:false flips env default of true", async () => {
+      const tmpDir = await makeTempDir({ prefix: "chat-reason-6-" });
+      try {
+        const storyDir = join(tmpDir, "s1", "n1");
+        await fs.mkdir(storyDir, { recursive: true });
+        await fs.writeFile(
+          join(storyDir, "_config.json"),
+          JSON.stringify({ reasoningEnabled: false }),
+        );
+        const cap = captureUpstreamFetch();
         try {
-          const storyDir = join(tmpDir, "s1", "n1");
-          await fs.mkdir(storyDir, { recursive: true });
-          await fs.writeFile(
-            join(storyDir, "_config.json"),
-            JSON.stringify({ reasoningEnabled: false }),
-          );
-          const cap = captureUpstreamFetch();
-          try {
-            await runOnce(tmpDir, buildConfig(tmpDir));
-          } finally {
-            cap.restore();
-          }
-          assertEquals(cap.captured.body!.reasoning, { enabled: false });
+          await runOnce(tmpDir, buildConfig(tmpDir));
         } finally {
-          await fs.rm(tmpDir, { recursive: true });
+          cap.restore();
         }
-      },
-    );
+        assertEquals(cap.captured.body!.reasoning, { enabled: false });
+      } finally {
+        await fs.rm(tmpDir, { recursive: true });
+      }
+    });
 
     delete process.env.LLM_API_KEY;
   },
@@ -312,10 +295,7 @@ test({
       const upstreamBody = `{"error":"unknown field: reasoning"}`;
       const cap = captureUpstreamFetch(400, upstreamBody);
       try {
-        const err = await assertRejects(
-          () => runOnce(tmpDir, buildConfig(tmpDir)),
-          ChatError,
-        );
+        const err = await assertRejects(() => runOnce(tmpDir, buildConfig(tmpDir)), ChatError);
         assertEquals(err.code, "llm-api");
         assertEquals(err.httpStatus, 400);
         assert(
@@ -347,13 +327,10 @@ test({
         cap.restore();
       }
       assert(
-        !Object.prototype.hasOwnProperty.call(
-          cap.captured.body!,
-          "max_completion_tokens",
-        ),
-        `expected max_completion_tokens to be absent from upstream body; got: ${
-          JSON.stringify(cap.captured.body)
-        }`,
+        !Object.prototype.hasOwnProperty.call(cap.captured.body!, "max_completion_tokens"),
+        `expected max_completion_tokens to be absent from upstream body; got: ${JSON.stringify(
+          cap.captured.body,
+        )}`,
       );
     } finally {
       delete process.env.LLM_API_KEY;

@@ -21,12 +21,10 @@ const wsConnected = ref(false);
 const wsAuthenticated = ref(true);
 const wsSend = vi.fn();
 const wsHandlers = new Map<string, (msg: unknown) => void>();
-const wsOnMessage = vi.fn(
-  (type: string, handler: (msg: unknown) => void) => {
-    wsHandlers.set(type, handler);
-    return vi.fn(() => wsHandlers.delete(type));
-  },
-);
+const wsOnMessage = vi.fn((type: string, handler: (msg: unknown) => void) => {
+  wsHandlers.set(type, handler);
+  return vi.fn(() => wsHandlers.delete(type));
+});
 
 vi.mock("vue-router", () => ({
   useRoute: () => ({ params: routeParams }),

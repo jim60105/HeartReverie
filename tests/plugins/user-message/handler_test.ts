@@ -59,16 +59,24 @@ test("user-message handler", async (t) => {
     const order: string[] = [];
 
     // Register a handler at priority 50 (should run before user-message)
-    hd.register("pre-write", async () => {
-      order.push("early");
-    }, 50);
+    hd.register(
+      "pre-write",
+      async () => {
+        order.push("early");
+      },
+      50,
+    );
 
     register({ hooks: hd, logger: testLogger });
 
     // Register a handler at priority 200 (should run after user-message)
-    hd.register("pre-write", async () => {
-      order.push("late");
-    }, 200);
+    hd.register(
+      "pre-write",
+      async () => {
+        order.push("late");
+      },
+      200,
+    );
 
     const ctx: Record<string, unknown> = {
       message: "test",

@@ -39,9 +39,7 @@ function resolvePriority(d: ActionButtonDescriptor): number {
   return typeof d.priority === "number" && Number.isFinite(d.priority) ? d.priority : 100;
 }
 
-function resolveVisibleWhen(
-  d: ActionButtonDescriptor,
-): "last-chapter-backend" | "backend-only" {
+function resolveVisibleWhen(d: ActionButtonDescriptor): "last-chapter-backend" | "backend-only" {
   return d.visibleWhen ?? "last-chapter-backend";
 }
 
@@ -61,13 +59,7 @@ function descriptorMatches(
 export function usePluginActions() {
   const { plugins } = usePlugins();
   const chapterNav = useChapterNav();
-  const {
-    isLastChapter,
-    chapters,
-    currentIndex,
-    getBackendContext,
-    reloadToLast,
-  } = chapterNav;
+  const { isLastChapter, chapters, currentIndex, getBackendContext, reloadToLast } = chapterNav;
 
   const actionButtons = computed<VisibleActionButton[]>(() => {
     // Reactivity: read currentIndex so visibility recomputes on chapter/settings change.
@@ -84,13 +76,7 @@ export function usePluginActions() {
       if (settings.enabled === false) continue;
       let order = 0;
       for (const desc of p.actionButtons) {
-        if (
-          descriptorMatches(
-            desc,
-            isLastChapter.value,
-            chapters.value.length > 0,
-          )
-        ) {
+        if (descriptorMatches(desc, isLastChapter.value, chapters.value.length > 0)) {
           visible.push({
             ...desc,
             pluginName: p.name,
@@ -114,10 +100,7 @@ export function usePluginActions() {
     return visible;
   });
 
-  async function clickButton(
-    buttonId: string,
-    pluginName: string,
-  ): Promise<void> {
+  async function clickButton(buttonId: string, pluginName: string): Promise<void> {
     const key = `${pluginName}:${buttonId}`;
     // Spec: only block re-clicks on the EXACT pending key. Other plugins'
     // buttons (or this plugin's other buttons) remain clickable; backend
@@ -139,7 +122,8 @@ export function usePluginActions() {
       // Gate replace-mode buttons when editor has unsaved buffer
       const { hasUnsavedBufferForChapter, forceCloseEditor } = useChapterEditor();
       if (
-        buttonId === "polish" && lastChapterIndex !== null &&
+        buttonId === "polish" &&
+        lastChapterIndex !== null &&
         hasUnsavedBufferForChapter(lastChapterIndex)
       ) {
         const { notify } = useNotification();
@@ -165,10 +149,7 @@ export function usePluginActions() {
         name,
         storyDir,
         lastChapterIndex,
-        runPluginPrompt: async (
-          promptFile: string,
-          opts?: RunPluginPromptOptions,
-        ) => {
+        runPluginPrompt: async (promptFile: string, opts?: RunPluginPromptOptions) => {
           const result = await chatApi.runPluginPrompt(pluginName, promptFile, {
             series,
             name,

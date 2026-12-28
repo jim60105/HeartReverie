@@ -57,9 +57,9 @@ function clampRatio(r) {
 }
 
 function navigateToChapter(series, story, chapterNumber) {
-  globalThis.location.href = `/${encodeURIComponent(series)}/${
-    encodeURIComponent(story)
-  }/chapter/${chapterNumber}`;
+  globalThis.location.href = `/${encodeURIComponent(series)}/${encodeURIComponent(
+    story,
+  )}/chapter/${chapterNumber}`;
 }
 
 function handleCrossChapter(remoteChapterIndex, series, story, confirmRemoteJump) {
@@ -106,55 +106,63 @@ function registerIdempotentChapterReady(hooks, onFreshChapter) {
     currentIdentity = null;
   });
 
-  hooks.register("chapter:dom:ready", (ctx) => {
-    if (!ctx.series || !ctx.story) return;
-    const container = ctx.container;
-    if (!(container instanceof HTMLElement)) return;
+  hooks.register(
+    "chapter:dom:ready",
+    (ctx) => {
+      if (!ctx.series || !ctx.story) return;
+      const container = ctx.container;
+      if (!(container instanceof HTMLElement)) return;
 
-    const newIdentity = {
-      series: ctx.series,
-      story: ctx.story,
-      chapterIndex: ctx.chapterIndex,
-    };
+      const newIdentity = {
+        series: ctx.series,
+        story: ctx.story,
+        chapterIndex: ctx.chapterIndex,
+      };
 
-    // Idempotency guard: skip re-setup if the same (container, series, story,
-    // chapterIndex) tuple fires again (e.g., chapter:dom:ready dispatched on
-    // every streamed chunk). Always refresh currentIdentity in case ctx fields
-    // rotated. Match on full identity so switching stories that reuse the same
-    // container still triggers fresh setup.
-    const existing = containerState.get(container);
-    if (
-      existing &&
-      existing.series === ctx.series &&
-      existing.story === ctx.story &&
-      existing.chapterIndex === ctx.chapterIndex
-    ) {
+      // Idempotency guard: skip re-setup if the same (container, series, story,
+      // chapterIndex) tuple fires again (e.g., chapter:dom:ready dispatched on
+      // every streamed chunk). Always refresh currentIdentity in case ctx fields
+      // rotated. Match on full identity so switching stories that reuse the same
+      // container still triggers fresh setup.
+      const existing = containerState.get(container);
+      if (
+        existing &&
+        existing.series === ctx.series &&
+        existing.story === ctx.story &&
+        existing.chapterIndex === ctx.chapterIndex
+      ) {
+        currentIdentity = newIdentity;
+        return;
+      }
+
+      // Different identity on same container, or stale state → run prior cleanup.
+      if (existing) existing.cleanup();
       currentIdentity = newIdentity;
-      return;
-    }
 
-    // Different identity on same container, or stale state → run prior cleanup.
-    if (existing) existing.cleanup();
-    currentIdentity = newIdentity;
+      const cleanup = onFreshChapter(ctx, container, () => currentIdentity) || (() => {});
+      containerState.set(container, {
+        series: ctx.series,
+        story: ctx.story,
+        chapterIndex: ctx.chapterIndex,
+        cleanup,
+      });
+    },
+    50,
+  );
 
-    const cleanup = onFreshChapter(ctx, container, () => currentIdentity) || (() => {});
-    containerState.set(container, {
-      series: ctx.series,
-      story: ctx.story,
-      chapterIndex: ctx.chapterIndex,
-      cleanup,
-    });
-  }, 50);
-
-  hooks.register("chapter:dom:dispose", (ctx) => {
-    const container = ctx.container;
-    if (!(container instanceof HTMLElement)) return;
-    const state = containerState.get(container);
-    if (state) {
-      state.cleanup();
-      containerState.delete(container);
-    }
-  }, 50);
+  hooks.register(
+    "chapter:dom:dispose",
+    (ctx) => {
+      const container = ctx.container;
+      if (!(container instanceof HTMLElement)) return;
+      const state = containerState.get(container);
+      if (state) {
+        state.cleanup();
+        containerState.delete(container);
+      }
+    },
+    50,
+  );
 
   return {
     getCurrentIdentity: () => currentIdentity,
@@ -227,6 +235,7 @@ function captureTextFragmentAnchor(container) {
   const viewportBottom = viewportTop + globalThis.innerHeight;
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   let node;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition moves to the next text node
   while ((node = walker.nextNode())) {
     const range = document.createRange();
     range.selectNode(node);
@@ -260,6 +269,7 @@ function getPreviousText(container, targetNode) {
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   let result = "";
   let node;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition moves to the next text node
   while ((node = walker.nextNode())) {
     if (node === targetNode) break;
     result += node.textContent || "";
@@ -272,6 +282,7 @@ function findTextFragmentAnchor(container, anchor) {
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   const candidates = [];
   let node;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition moves to the next text node
   while ((node = walker.nextNode())) {
     const text = node.textContent || "";
     const idx = text.indexOf(anchor.textStart);
@@ -442,8 +453,8 @@ function restoreScroll(container, saved, settings, chapters, currentIdentity, pu
   // so the caller knows no programmatic scroll event will fire (the
   // applyingRemote flag must not be set in that case).
   const maxScrollForSnap = Math.max(1, scrollEl.scrollHeight - globalThis.innerHeight);
-  const savedTop = (typeof saved.scrollRatio === "number" ? saved.scrollRatio : 0) *
-    maxScrollForSnap;
+  const savedTop =
+    (typeof saved.scrollRatio === "number" ? saved.scrollRatio : 0) * maxScrollForSnap;
   if (savedTop < 1) return false;
 
   // Try text fragment anchor first, then scrollRatio fallback
@@ -502,15 +513,21 @@ function restoreScroll(container, saved, settings, chapters, currentIdentity, pu
       applyScroll();
     });
     observer.observe(container);
-  } catch { /* ResizeObserver not available */ }
+  } catch {
+    /* ResizeObserver not available */
+  }
 
   // Wait for images
   const images = container.querySelectorAll("img");
   for (const img of images) {
     if (!img.complete) {
-      img.addEventListener("load", () => {
-        if (!cancelled) applyScroll();
-      }, { once: true });
+      img.addEventListener(
+        "load",
+        () => {
+          if (!cancelled) applyScroll();
+        },
+        { once: true },
+      );
     }
   }
 
@@ -552,7 +569,9 @@ function initLocalMode(hooks, _settings) {
           }
         }
       }
-    } catch { /* corrupt data */ }
+    } catch {
+      /* corrupt data */
+    }
 
     function onScroll() {
       const identity = getIdentity();
@@ -566,7 +585,9 @@ function initLocalMode(hooks, _settings) {
             lastReadAt: new Date().toISOString(),
           }),
         );
-      } catch { /* storage full */ }
+      } catch {
+        /* storage full */
+      }
     }
 
     globalThis.addEventListener("scroll", onScroll, { passive: true });
@@ -611,9 +632,9 @@ function initFileMode(hooks, context, settings) {
     if (syncDisabled) return;
     try {
       const res = await fetch(
-        `/api/plugins/reading-progress/progress/${encodeURIComponent(entry.series)}/${
-          encodeURIComponent(entry.story)
-        }`,
+        `/api/plugins/reading-progress/progress/${encodeURIComponent(entry.series)}/${encodeURIComponent(
+          entry.story,
+        )}`,
         {
           method: "PUT",
           headers: {
@@ -643,16 +664,18 @@ function initFileMode(hooks, context, settings) {
       if (data.conflict) {
         queueMicrotask(() => checkRemoteConflict());
       }
-    } catch { /* network error; retry on next push */ }
+    } catch {
+      /* network error; retry on next push */
+    }
   }
 
   async function getProgress(series, story) {
     if (syncDisabled) return null;
     try {
       const res = await fetch(
-        `/api/plugins/reading-progress/progress/${encodeURIComponent(series)}/${
-          encodeURIComponent(story)
-        }`,
+        `/api/plugins/reading-progress/progress/${encodeURIComponent(series)}/${encodeURIComponent(
+          story,
+        )}`,
         {
           method: "GET",
           headers: { "X-Passphrase": getPassphrase() },
@@ -769,7 +792,8 @@ function initFileMode(hooks, context, settings) {
           identityX.series !== ctx.series ||
           identityX.story !== ctx.story ||
           identityX.chapterIndex !== ctx.chapterIndex
-        ) return;
+        )
+          return;
         const confirmRemoteJump = settings.confirmRemoteJump !== false;
         handleCrossChapter(saved.chapterIndex, ctx.series, ctx.story, confirmRemoteJump);
         return;
@@ -784,7 +808,8 @@ function initFileMode(hooks, context, settings) {
         identity.series !== ctx.series ||
         identity.story !== ctx.story ||
         identity.chapterIndex !== ctx.chapterIndex
-      ) return;
+      )
+        return;
 
       applyingRemote = true;
       const didRestore = restoreScroll(
@@ -808,40 +833,53 @@ function initFileMode(hooks, context, settings) {
 
   // -- 4.4 — chapter:change --
 
-  hooks.register("chapter:change", (ctx) => {
-    if (
-      ctx.previousIndex !== null && ctx.previousIndex !== undefined &&
-      ctx.previousIndex !== ctx.index
-    ) {
-      throttle.flush();
-    }
-    const identity = getIdentity();
-    if (identity) {
-      setIdentity({ ...identity, chapterIndex: ctx.index });
-    }
-  }, 50);
+  hooks.register(
+    "chapter:change",
+    (ctx) => {
+      if (
+        ctx.previousIndex !== null &&
+        ctx.previousIndex !== undefined &&
+        ctx.previousIndex !== ctx.index
+      ) {
+        throttle.flush();
+      }
+      const identity = getIdentity();
+      if (identity) {
+        setIdentity({ ...identity, chapterIndex: ctx.index });
+      }
+    },
+    50,
+  );
 
   // -- 4.5 — chapter:dom:dispose (throttle flush; helper handles container cleanup) --
 
-  hooks.register("chapter:dom:dispose", (ctx) => {
-    if (lastEntryByIndex.has(ctx.chapterIndex)) {
-      throttle.flush();
-    }
-    lastEntryByIndex.delete(ctx.chapterIndex);
-  }, 50);
+  hooks.register(
+    "chapter:dom:dispose",
+    (ctx) => {
+      if (lastEntryByIndex.has(ctx.chapterIndex)) {
+        throttle.flush();
+      }
+      lastEntryByIndex.delete(ctx.chapterIndex);
+    },
+    50,
+  );
 
   // -- story:switch (helper clears identity; reset mode-specific state) --
 
-  hooks.register("story:switch", (ctx) => {
-    flushAll();
-    throttle.cancel();
-    lastEntryByIndex.clear();
-    cachedRevision = 0;
-    chapters = Array.isArray(ctx.chapters) ? ctx.chapters : [];
-    // Reset per-story-load cross-chapter prompt guard so the next fresh
-    // `chapter:dom:ready` for the newly-opened story can prompt once.
-    crossChapterCheckUsed = false;
-  }, 50);
+  hooks.register(
+    "story:switch",
+    (ctx) => {
+      flushAll();
+      throttle.cancel();
+      lastEntryByIndex.clear();
+      cachedRevision = 0;
+      chapters = Array.isArray(ctx.chapters) ? ctx.chapters : [];
+      // Reset per-story-load cross-chapter prompt guard so the next fresh
+      // `chapter:dom:ready` for the newly-opened story can prompt once.
+      crossChapterCheckUsed = false;
+    },
+    50,
+  );
 
   // -- 4.6 — Visibility / lifecycle --
 
@@ -905,7 +943,9 @@ export function collectLocalEntries() {
         selectionAnchor: data.selectionAnchor ?? null,
         clientId: getClientId(),
       });
-    } catch { /* skip corrupt entries */ }
+    } catch {
+      /* skip corrupt entries */
+    }
   }
   return entries;
 }

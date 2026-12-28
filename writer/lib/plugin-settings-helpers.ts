@@ -69,8 +69,7 @@ export function mergeXLegacy(
   const previousNamesSources = new Set(audit.previousNames.keys());
 
   const carriedXLegacy: Record<string, unknown> =
-    priorXLegacy && typeof priorXLegacy === "object" &&
-      !Array.isArray(priorXLegacy)
+    priorXLegacy && typeof priorXLegacy === "object" && !Array.isArray(priorXLegacy)
       ? { ...(priorXLegacy as Record<string, unknown>) }
       : {};
 

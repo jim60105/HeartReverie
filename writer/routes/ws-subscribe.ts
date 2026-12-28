@@ -87,10 +87,7 @@ export async function handleSubscribe(
           });
 
           const diffJson = stateDiff ? JSON.stringify(stateDiff) : undefined;
-          if (
-            content !== prevLastContent ||
-            diffJson !== prevStateDiffJson
-          ) {
+          if (content !== prevLastContent || diffJson !== prevStateDiffJson) {
             prevLastContent = content;
             prevStateDiffJson = diffJson;
 

@@ -47,9 +47,9 @@ export function registerPluginRoutes(
           settings,
           hasFrontendModule: !!p.frontendModule,
           displayStripTags: p.displayStripTags || [],
-          frontendStyles: pluginManager.getPluginStyles(p.name).map(
-            (cssPath) => `/plugins/${p.name}/${cssPath}`,
-          ),
+          frontendStyles: pluginManager
+            .getPluginStyles(p.name)
+            .map((cssPath) => `/plugins/${p.name}/${cssPath}`),
           actionButtons: pluginManager.getPluginActionButtons(p.name),
           hooks: Array.isArray(p.hooks) ? p.hooks : [],
         };
@@ -95,11 +95,12 @@ export function registerPluginRoutes(
       .map((key) => ({
         name: key,
         type: Array.isArray(loreVars[key]) ? "array" : "string",
-        description: key === "lore_all"
-          ? "All enabled lore passages concatenated"
-          : key === "lore_tags"
-          ? "Array of all lore tag names"
-          : `Lore passages tagged '${key.replace(/^lore_/, "")}'`,
+        description:
+          key === "lore_all"
+            ? "All enabled lore passages concatenated"
+            : key === "lore_tags"
+              ? "Array of all lore tag names"
+              : `Lore passages tagged '${key.replace(/^lore_/, "")}'`,
         source: "lore",
       }));
 
@@ -138,10 +139,7 @@ export function registerPluginRoutes(
       }
       const message = errorMessage(err);
       log.warn(`[GET /plugins/_shared] File serving error: ${message}`);
-      return c.json(
-        problemJson("Internal Server Error", 500, "Internal server error"),
-        500,
-      );
+      return c.json(problemJson("Internal Server Error", 500, "Internal server error"), 500);
     }
   });
 
@@ -207,13 +205,8 @@ export function registerPluginRoutes(
         return c.json(problemJson("Not Found", 404, "Not found"), 404);
       }
       const message = errorMessage(err);
-      log.warn(
-        `[GET /plugins/:plugin/:path] File serving error: ${message}`,
-      );
-      return c.json(
-        problemJson("Internal Server Error", 500, "Internal server error"),
-        500,
-      );
+      log.warn(`[GET /plugins/:plugin/:path] File serving error: ${message}`);
+      return c.json(problemJson("Internal Server Error", 500, "Internal server error"), 500);
     }
   });
 
@@ -253,10 +246,7 @@ export function registerPluginRoutes(
           }
           const message = errorMessage(err);
           log.warn(`[GET /plugins/:plugin/css] File serving error: ${message}`);
-          return c.json(
-            problemJson("Internal Server Error", 500, "Internal server error"),
-            500,
-          );
+          return c.json(problemJson("Internal Server Error", 500, "Internal server error"), 500);
         }
       });
     }

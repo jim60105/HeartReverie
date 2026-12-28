@@ -33,11 +33,7 @@ export interface ParseResult {
   topLevelContentDropped: boolean;
 }
 
-const ALLOWED_ROLES: ReadonlyArray<MessageCard["role"]> = [
-  "system",
-  "user",
-  "assistant",
-];
+const ALLOWED_ROLES: ReadonlyArray<MessageCard["role"]> = ["system", "user", "assistant"];
 
 const ROLE_LITERAL_RE = /^"(system|user|assistant)"$/;
 const ROLE_ANY_LITERAL_RE = /^"([^"]*)"$/;
@@ -338,9 +334,7 @@ export function serializeMessageCards(cards: MessageCard[]): string {
   for (let i = 0; i < cards.length; i++) {
     const card = cards[i]!;
     if (!ALLOWED_ROLES.includes(card.role)) {
-      throw new RangeError(
-        `serializeMessageCards: invalid role "${card.role}" at card index ${i}`,
-      );
+      throw new RangeError(`serializeMessageCards: invalid role "${card.role}" at card index ${i}`);
     }
     blocks.push(`{{ message "${card.role}" }}\n${card.body}\n{{ /message }}`);
   }

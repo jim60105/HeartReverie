@@ -107,10 +107,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<Scenario> {
     },
   } as unknown as AppConfig;
 
-  await fs.writeFile(
-    join(tmpDir, "system.md"),
-    '{{ message "user" }}\nSystem.\n{{ /message }}',
-  );
+  await fs.writeFile(join(tmpDir, "system.md"), '{{ message "user" }}\nSystem.\n{{ /message }}');
 
   const hookDispatcher = new HookDispatcher();
   const pluginManager = new PluginManager(
@@ -166,18 +163,13 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<Scenario> {
 const originalFetch = globalThis.fetch;
 
 function mockLLMSuccess(content: string): void {
-  globalThis.fetch = (async (
-    url: string | URL | Request,
-    opts?: RequestInit,
-  ) => {
+  globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
     if (typeof url === "string" && url.includes("chat/completions")) {
       const sse = [
         `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
-        `data: ${
-          JSON.stringify({
-            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-          })
-        }\n\n`,
+        `data: ${JSON.stringify({
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        })}\n\n`,
         `data: [DONE]\n\n`,
       ];
       return new Response(
@@ -196,10 +188,7 @@ function mockLLMSuccess(content: string): void {
 }
 
 function mockLLMStatus(status: number, body = "broken"): void {
-  globalThis.fetch = (async (
-    url: string | URL | Request,
-    opts?: RequestInit,
-  ) => {
+  globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
     if (typeof url === "string" && url.includes("chat/completions")) {
       return new Response(body, { status });
     }
@@ -239,34 +228,30 @@ async function callRoute(
   let parsed: unknown = null;
   try {
     parsed = await res.json();
-  } catch { /* not JSON */ }
+  } catch {
+    /* not JSON */
+  }
   return { status: res.status, body: parsed };
 }
 
 test({
   name: "plugin-action route — extra coverage",
   fn: async (t) => {
-    await t.step(
-      "empty promptFile string is rejected as invalid-prompt-path",
-      async () => {
-        const { app, cleanup } = await makeScenario();
-        try {
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "",
-            append: false,
-          });
-          assertEquals(res.status, 400);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:invalid-prompt-path",
-          );
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+    await t.step("empty promptFile string is rejected as invalid-prompt-path", async () => {
+      const { app, cleanup } = await makeScenario();
+      try {
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "",
+          append: false,
+        });
+        assertEquals(res.status, 400);
+        assertEquals((res.body as { type: string }).type, "plugin-action:invalid-prompt-path");
+      } finally {
+        await cleanup();
+      }
+    });
 
     await t.step("promptFile containing NUL byte is rejected", async () => {
       const { app, cleanup } = await makeScenario();
@@ -278,10 +263,7 @@ test({
           append: false,
         });
         assertEquals(res.status, 400);
-        assertEquals(
-          (res.body as { type: string }).type,
-          "plugin-action:invalid-prompt-path",
-        );
+        assertEquals((res.body as { type: string }).type, "plugin-action:invalid-prompt-path");
       } finally {
         await cleanup();
       }
@@ -297,10 +279,7 @@ test({
           append: false,
         });
         assertEquals(res.status, 400);
-        assertEquals(
-          (res.body as { type: string }).type,
-          "plugin-action:invalid-prompt-path",
-        );
+        assertEquals((res.body as { type: string }).type, "plugin-action:invalid-prompt-path");
       } finally {
         await cleanup();
       }
@@ -315,43 +294,34 @@ test({
           append: false,
         });
         assertEquals(res.status, 400);
-        assertEquals(
-          (res.body as { type: string }).type,
-          "plugin-action:invalid-prompt-path",
-        );
+        assertEquals((res.body as { type: string }).type, "plugin-action:invalid-prompt-path");
       } finally {
         await cleanup();
       }
     });
 
-    await t.step(
-      "promptFile pointing to a directory is rejected as not-found",
-      async () => {
-        const { app, pluginDir, cleanup } = await makeScenario();
-        try {
-          await fs.mkdir(join(pluginDir, "prompts", "subdir"), {
-            recursive: true,
-          });
-          // Subdir exists, ends with .md so passes the extension check, then
-          // resolvePromptPath stat detects it's not a regular file.
-          const dirAsMd = join(pluginDir, "prompts", "actually-a-dir.md");
-          await fs.mkdir(dirAsMd, { recursive: true });
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/actually-a-dir.md",
-            append: false,
-          });
-          assertEquals(res.status, 400);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:prompt-file-not-found",
-          );
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+    await t.step("promptFile pointing to a directory is rejected as not-found", async () => {
+      const { app, pluginDir, cleanup } = await makeScenario();
+      try {
+        await fs.mkdir(join(pluginDir, "prompts", "subdir"), {
+          recursive: true,
+        });
+        // Subdir exists, ends with .md so passes the extension check, then
+        // resolvePromptPath stat detects it's not a regular file.
+        const dirAsMd = join(pluginDir, "prompts", "actually-a-dir.md");
+        await fs.mkdir(dirAsMd, { recursive: true });
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/actually-a-dir.md",
+          append: false,
+        });
+        assertEquals(res.status, 400);
+        assertEquals((res.body as { type: string }).type, "plugin-action:prompt-file-not-found");
+      } finally {
+        await cleanup();
+      }
+    });
 
     await t.step(
       "non-existent promptFile inside plugin returns prompt-file-not-found",
@@ -365,56 +335,44 @@ test({
             append: false,
           });
           assertEquals(res.status, 400);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:prompt-file-not-found",
-          );
+          assertEquals((res.body as { type: string }).type, "plugin-action:prompt-file-not-found");
         } finally {
           await cleanup();
         }
       },
     );
 
-    await t.step(
-      "plugin directory deleted from disk surfaces unknown-plugin",
-      async () => {
-        const { app, pluginDir, cleanup } = await makeScenario();
-        try {
-          await fs.rm(pluginDir, { recursive: true });
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/summary.md",
-            append: false,
-          });
-          assertEquals(res.status, 404);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:unknown-plugin",
-          );
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+    await t.step("plugin directory deleted from disk surfaces unknown-plugin", async () => {
+      const { app, pluginDir, cleanup } = await makeScenario();
+      try {
+        await fs.rm(pluginDir, { recursive: true });
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/summary.md",
+          append: false,
+        });
+        assertEquals(res.status, 404);
+        assertEquals((res.body as { type: string }).type, "plugin-action:unknown-plugin");
+      } finally {
+        await cleanup();
+      }
+    });
 
-    await t.step(
-      "invalid series (path traversal) is rejected with 400",
-      async () => {
-        const { app, cleanup } = await makeScenario();
-        try {
-          const res = await callRoute(app, "tester", {
-            series: "../etc",
-            name: "n1",
-            promptFile: "prompts/summary.md",
-            append: false,
-          });
-          assertEquals(res.status, 400);
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+    await t.step("invalid series (path traversal) is rejected with 400", async () => {
+      const { app, cleanup } = await makeScenario();
+      try {
+        const res = await callRoute(app, "tester", {
+          series: "../etc",
+          name: "n1",
+          promptFile: "prompts/summary.md",
+          append: false,
+        });
+        assertEquals(res.status, 400);
+      } finally {
+        await cleanup();
+      }
+    });
 
     await t.step("non-string series rejected with 400", async () => {
       const { app, cleanup } = await makeScenario();
@@ -442,10 +400,7 @@ test({
           extraVariables: [1, 2, 3],
         });
         assertEquals(res.status, 400);
-        assertEquals(
-          (res.body as { type: string }).type,
-          "plugin-action:invalid-extra-variables",
-        );
+        assertEquals((res.body as { type: string }).type, "plugin-action:invalid-extra-variables");
       } finally {
         await cleanup();
       }
@@ -483,13 +438,10 @@ test({
         const origFetch = globalThis.fetch;
         let authSeen = false;
         let sawFetch = false;
-        globalThis.fetch = (async (
-          url: string | URL | Request,
-          opts?: RequestInit,
-        ) => {
+        globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
           if (typeof url === "string" && url.includes("chat/completions")) {
             sawFetch = true;
-            authSeen = (opts?.headers as Record<string, string>)["Authorization"] !== undefined;
+            authSeen = (opts!.headers as Record<string, string>)["Authorization"] !== undefined;
             const sse = [
               `data: ${JSON.stringify({ choices: [{ delta: { content: "ok" } }] })}\n\n`,
               `data: [DONE]\n\n`,
@@ -530,12 +482,9 @@ test({
         const { app, cleanup } = await makeScenario();
         const origFetch = globalThis.fetch;
         let authSeen = false;
-        globalThis.fetch = (async (
-          url: string | URL | Request,
-          opts?: RequestInit,
-        ) => {
+        globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
           if (typeof url === "string" && url.includes("chat/completions")) {
-            authSeen = (opts?.headers as Record<string, string>)["Authorization"] !== undefined;
+            authSeen = (opts!.headers as Record<string, string>)["Authorization"] !== undefined;
             const sse = [
               `data: ${JSON.stringify({ choices: [{ delta: { content: "ok" } }] })}\n\n`,
               `data: [DONE]\n\n`,
@@ -571,124 +520,112 @@ test({
       }
     });
 
-    await t.step(
-      "malformed _config.json returns 422 StoryConfigValidationError",
-      async () => {
-        const { app, cleanup } = await makeScenario({
-          storyConfig: JSON.stringify({ temperature: "not a number" }),
+    await t.step("malformed _config.json returns 422 StoryConfigValidationError", async () => {
+      const { app, cleanup } = await makeScenario({
+        storyConfig: JSON.stringify({ temperature: "not a number" }),
+      });
+      try {
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/summary.md",
+          append: false,
         });
-        try {
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/summary.md",
-            append: false,
-          });
-          assertEquals(res.status, 422);
-          const body = res.body as { detail: string };
-          assertTrue(body.detail.includes("_config.json"));
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 422);
+        const body = res.body as { detail: string };
+        assertTrue(body.detail.includes("_config.json"));
+      } finally {
+        await cleanup();
+      }
+    });
 
-    await t.step(
-      "upstream LLM 503 surfaces as Bad Gateway via ChatError",
-      async () => {
-        const { app, cleanup } = await makeScenario();
-        try {
-          mockLLMStatus(503, "upstream offline");
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/summary.md",
-            append: false,
-          });
-          assertEquals(res.status, 503);
-          const body = res.body as { title: string };
-          assertEquals(body.title, "Bad Gateway");
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
-
-    await t.step(
-      "vento template error (non no-user-message) returns generic 422",
-      async () => {
-        // Use a runtime error (calling .length on undefined) to trigger a
-        // Vento render error that is not the multi-message:no-user-message
-        // slug. Empty content alone is now silently filtered, so we need a
-        // template that actually throws during render.
-        const { app, cleanup } = await makeScenario({
-          promptContent: '{{ message "user" }}{{ undefined_variable_xyz.length }}{{ /message }}',
+    await t.step("upstream LLM 503 surfaces as Bad Gateway via ChatError", async () => {
+      const { app, cleanup } = await makeScenario();
+      try {
+        mockLLMStatus(503, "upstream offline");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/summary.md",
+          append: false,
         });
-        try {
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/summary.md",
-            append: false,
-          });
-          assertEquals(res.status, 422);
-          const body = res.body as { type: string; title: string };
-          assertEquals(body.type, "about:blank");
-          assertEquals(body.title, "Unprocessable Entity");
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 503);
+        const body = res.body as { title: string };
+        assertEquals(body.title, "Bad Gateway");
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
-    await t.step(
-      "HTTP request abort via signal yields 499 problem response",
-      async () => {
-        const { app, cleanup } = await makeScenario();
-        try {
-          mockLLMHangThenAbort();
-          const ctrl = new AbortController();
-          const reqPromise = app.fetch(
-            new Request("http://localhost/api/plugins/tester/run-prompt", {
-              method: "POST",
-              headers: {
-                "x-passphrase": "test-pass",
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                series: "s1",
-                name: "n1",
-                promptFile: "prompts/summary.md",
-                append: false,
-              }),
-              signal: ctrl.signal,
+    await t.step("vento template error (non no-user-message) returns generic 422", async () => {
+      // Use a runtime error (calling .length on undefined) to trigger a
+      // Vento render error that is not the multi-message:no-user-message
+      // slug. Empty content alone is now silently filtered, so we need a
+      // template that actually throws during render.
+      const { app, cleanup } = await makeScenario({
+        promptContent: '{{ message "user" }}{{ undefined_variable_xyz.length }}{{ /message }}',
+      });
+      try {
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/summary.md",
+          append: false,
+        });
+        assertEquals(res.status, 422);
+        const body = res.body as { type: string; title: string };
+        assertEquals(body.type, "about:blank");
+        assertEquals(body.title, "Unprocessable Entity");
+      } finally {
+        await cleanup();
+      }
+    });
+
+    await t.step("HTTP request abort via signal yields 499 problem response", async () => {
+      const { app, cleanup } = await makeScenario();
+      try {
+        mockLLMHangThenAbort();
+        const ctrl = new AbortController();
+        const reqPromise = app.fetch(
+          new Request("http://localhost/api/plugins/tester/run-prompt", {
+            method: "POST",
+            headers: {
+              "x-passphrase": "test-pass",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              series: "s1",
+              name: "n1",
+              promptFile: "prompts/summary.md",
+              append: false,
             }),
+            signal: ctrl.signal,
+          }),
+        );
+        // Give the handler a tick to wire up the abort listener and start the
+        // upstream fetch.
+        await new Promise((r) => setTimeout(r, 50));
+        ctrl.abort();
+        const res = await Promise.resolve(reqPromise).catch((err: unknown) => err as Error);
+        if (res instanceof Error) {
+          // Some Hono versions reject app.fetch when the request signal
+          // fires. Either behaviour is acceptable per the spec — the key
+          // invariant is that no chapter mutation occurred.
+          assertTrue(
+            res.name === "AbortError" || res.message.includes("aborted"),
+            `unexpected error: ${res.message}`,
           );
-          // Give the handler a tick to wire up the abort listener and start the
-          // upstream fetch.
-          await new Promise((r) => setTimeout(r, 50));
-          ctrl.abort();
-          const res = await Promise.resolve(reqPromise).catch((err: unknown) => err as Error);
-          if (res instanceof Error) {
-            // Some Hono versions reject app.fetch when the request signal
-            // fires. Either behaviour is acceptable per the spec — the key
-            // invariant is that no chapter mutation occurred.
-            assertTrue(
-              res.name === "AbortError" || res.message.includes("aborted"),
-              `unexpected error: ${res.message}`,
-            );
-          } else {
-            assertEquals(res.status, 499);
-            const body = await res.json();
-            assertTrue((body as { detail: string }).detail.includes("aborted"));
-          }
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
+        } else {
+          assertEquals(res.status, 499);
+          const body = await res.json();
+          assertTrue((body as { detail: string }).detail.includes("aborted"));
         }
-      },
-    );
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
     await t.step("invalid mode value (direct call) returns 400", async () => {
       const { deps, cleanup } = await makeScenario();
@@ -713,44 +650,39 @@ test({
       }
     });
 
-    await t.step(
-      "buildPromptFromStory returning empty messages surfaces 500",
-      async () => {
-        const { deps, cleanup } = await makeScenario();
-        try {
-          // Inject a fake builder that returns zero messages with no vento error
-          // — the runner must surface a 500 "Failed to generate prompt".
-          const fakeBuilder = async () =>
-            ({
-              messages: [],
-              ventoError: null,
-              chapterFiles: [],
-              chapters: [],
-              previousContext: [],
-              isFirstRound: true,
-            }) as unknown as BuildPromptResult;
-          const outcome = await runPluginActionWithDeps(
-            {
-              pluginName: "tester",
-              series: "s1",
-              story: "n1",
-              promptPath: "prompts/summary.md",
-              mode: "discard",
-            },
-            { ...deps, buildPromptFromStory: fakeBuilder },
-          );
-          assertTrue(!outcome.ok && !outcome.aborted);
-          if (!outcome.ok && !outcome.aborted) {
-            assertEquals(outcome.status, 500);
-            assertTrue(
-              outcome.problem.detail.includes("Failed to generate prompt"),
-            );
-          }
-        } finally {
-          await cleanup();
+    await t.step("buildPromptFromStory returning empty messages surfaces 500", async () => {
+      const { deps, cleanup } = await makeScenario();
+      try {
+        // Inject a fake builder that returns zero messages with no vento error
+        // — the runner must surface a 500 "Failed to generate prompt".
+        const fakeBuilder = async () =>
+          ({
+            messages: [],
+            ventoError: null,
+            chapterFiles: [],
+            chapters: [],
+            previousContext: [],
+            isFirstRound: true,
+          }) as unknown as BuildPromptResult;
+        const outcome = await runPluginActionWithDeps(
+          {
+            pluginName: "tester",
+            series: "s1",
+            story: "n1",
+            promptPath: "prompts/summary.md",
+            mode: "discard",
+          },
+          { ...deps, buildPromptFromStory: fakeBuilder },
+        );
+        assertTrue(!outcome.ok && !outcome.aborted);
+        if (!outcome.ok && !outcome.aborted) {
+          assertEquals(outcome.status, 500);
+          assertTrue(outcome.problem.detail.includes("Failed to generate prompt"));
         }
-      },
-    );
+      } finally {
+        await cleanup();
+      }
+    });
 
     await t.step("non-object extraVariables (string) is rejected", async () => {
       const { app, cleanup } = await makeScenario();
@@ -763,10 +695,7 @@ test({
           extraVariables: "not-an-object",
         });
         assertEquals(res.status, 400);
-        assertEquals(
-          (res.body as { type: string }).type,
-          "plugin-action:invalid-extra-variables",
-        );
+        assertEquals((res.body as { type: string }).type, "plugin-action:invalid-extra-variables");
       } finally {
         await cleanup();
       }
@@ -776,9 +705,7 @@ test({
       "post-response hook fires with source 'plugin-action' on append success",
       async () => {
         const { app, deps, cleanup } = await makeScenario();
-        const seen: Array<
-          { source?: unknown; series?: unknown; name?: unknown }
-        > = [];
+        const seen: Array<{ source?: unknown; series?: unknown; name?: unknown }> = [];
         deps.hookDispatcher.register(
           "post-response",
           (ctx: Record<string, unknown>) => {
@@ -813,87 +740,73 @@ test({
       },
     );
 
-    await t.step(
-      "valid scalar extraVariables flow through validation",
-      async () => {
-        const { app, cleanup } = await makeScenario({
-          promptContent: '{{ message "user" }}\n{{ flag }} {{ count }}\n{{ /message }}',
+    await t.step("valid scalar extraVariables flow through validation", async () => {
+      const { app, cleanup } = await makeScenario({
+        promptContent: '{{ message "user" }}\n{{ flag }} {{ count }}\n{{ /message }}',
+      });
+      try {
+        mockLLMSuccess("OK");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/summary.md",
+          append: false,
+          extraVariables: { flag: true, count: 3, label: "go" },
         });
-        try {
-          mockLLMSuccess("OK");
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/summary.md",
-            append: false,
-            extraVariables: { flag: true, count: 3, label: "go" },
-          });
-          assertEquals(res.status, 200);
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 200);
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
-    await t.step(
-      "story path occupied by a regular file returns 404 not-directory",
-      async () => {
-        const { app, cleanup, tmpDir } = await makeScenario();
-        try {
-          // Replace the dir at play/s1/n2 with a plain file so stat.isDirectory()
-          // is false for that path.
-          await fs.writeFile(
-            join(tmpDir, "play", "s1", "n2"),
-            "not a dir",
-          );
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n2",
-            promptFile: "prompts/summary.md",
-            append: false,
-          });
-          assertEquals(res.status, 404);
-          assertTrue(
-            (res.body as { detail: string }).detail.includes("Story directory"),
-          );
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+    await t.step("story path occupied by a regular file returns 404 not-directory", async () => {
+      const { app, cleanup, tmpDir } = await makeScenario();
+      try {
+        // Replace the dir at play/s1/n2 with a plain file so stat.isDirectory()
+        // is false for that path.
+        await fs.writeFile(join(tmpDir, "play", "s1", "n2"), "not a dir");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n2",
+          promptFile: "prompts/summary.md",
+          append: false,
+        });
+        assertEquals(res.status, 404);
+        assertTrue((res.body as { detail: string }).detail.includes("Story directory"));
+      } finally {
+        await cleanup();
+      }
+    });
 
-    await t.step(
-      "getPluginDir returning null surfaces unknown-plugin",
-      async () => {
-        const { deps, cleanup } = await makeScenario();
-        try {
-          // Wrap pluginManager so hasPlugin is true but getPluginDir returns null.
-          const stubManager = {
-            ...deps.pluginManager,
-            hasPlugin: () => true,
-            getPluginDir: () => null,
-          } as unknown as typeof deps.pluginManager;
-          const outcome = await runPluginActionWithDeps(
-            {
-              pluginName: "tester",
-              series: "s1",
-              story: "n1",
-              promptPath: "prompts/summary.md",
-              mode: "discard",
-            },
-            { ...deps, pluginManager: stubManager },
-          );
-          assertTrue(!outcome.ok && !outcome.aborted);
-          if (!outcome.ok && !outcome.aborted) {
-            assertEquals(outcome.status, 404);
-            assertEquals(outcome.problem.type, "plugin-action:unknown-plugin");
-          }
-        } finally {
-          await cleanup();
+    await t.step("getPluginDir returning null surfaces unknown-plugin", async () => {
+      const { deps, cleanup } = await makeScenario();
+      try {
+        // Wrap pluginManager so hasPlugin is true but getPluginDir returns null.
+        const stubManager = {
+          ...deps.pluginManager,
+          hasPlugin: () => true,
+          getPluginDir: () => null,
+        } as unknown as typeof deps.pluginManager;
+        const outcome = await runPluginActionWithDeps(
+          {
+            pluginName: "tester",
+            series: "s1",
+            story: "n1",
+            promptPath: "prompts/summary.md",
+            mode: "discard",
+          },
+          { ...deps, pluginManager: stubManager },
+        );
+        assertTrue(!outcome.ok && !outcome.aborted);
+        if (!outcome.ok && !outcome.aborted) {
+          assertEquals(outcome.status, 404);
+          assertEquals(outcome.problem.type, "plugin-action:unknown-plugin");
         }
-      },
-    );
+      } finally {
+        await cleanup();
+      }
+    });
 
     await t.step("pre-aborted request signal resolves as 499", async () => {
       const { app, cleanup } = await makeScenario();
@@ -924,9 +837,7 @@ test({
         } else {
           // Some runtimes reject app.fetch outright on pre-aborted signal; in
           // that case the abort path was reached during route entry.
-          assertTrue(
-            result.name === "AbortError" || result.message.includes("abort"),
-          );
+          assertTrue(result.name === "AbortError" || result.message.includes("abort"));
         }
       } finally {
         globalThis.fetch = originalFetch;
@@ -934,37 +845,34 @@ test({
       }
     });
 
-    await t.step(
-      "resolveStoryLlmConfig non-validation error surfaces 500",
-      async () => {
-        const { deps, cleanup, tmpDir } = await makeScenario();
-        try {
-          // Replace _config.json with a directory so fs.readFile throws
-          // an IsADirectory error — neither NotFound (treated as missing) nor
-          // StoryConfigValidationError (which would map to 422). The route's
-          // generic catch must surface this as 500.
-          const cfgPath = join(tmpDir, "play", "s1", "n1", "_config.json");
-          await fs.mkdir(cfgPath, { recursive: true });
-          const outcome = await runPluginActionWithDeps(
-            {
-              pluginName: "tester",
-              series: "s1",
-              story: "n1",
-              promptPath: "prompts/summary.md",
-              mode: "discard",
-            },
-            deps,
-          );
-          assertEquals(outcome.ok, false);
-          if (outcome.ok === false && outcome.aborted === false) {
-            assertEquals(outcome.status, 500);
-          } else {
-            throw new Error("expected non-aborted failure outcome");
-          }
-        } finally {
-          await cleanup();
+    await t.step("resolveStoryLlmConfig non-validation error surfaces 500", async () => {
+      const { deps, cleanup, tmpDir } = await makeScenario();
+      try {
+        // Replace _config.json with a directory so fs.readFile throws
+        // an IsADirectory error — neither NotFound (treated as missing) nor
+        // StoryConfigValidationError (which would map to 422). The route's
+        // generic catch must surface this as 500.
+        const cfgPath = join(tmpDir, "play", "s1", "n1", "_config.json");
+        await fs.mkdir(cfgPath, { recursive: true });
+        const outcome = await runPluginActionWithDeps(
+          {
+            pluginName: "tester",
+            series: "s1",
+            story: "n1",
+            promptPath: "prompts/summary.md",
+            mode: "discard",
+          },
+          deps,
+        );
+        assertEquals(outcome.ok, false);
+        if (outcome.ok === false && outcome.aborted === false) {
+          assertEquals(outcome.status, 500);
+        } else {
+          throw new Error("expected non-aborted failure outcome");
         }
-      },
-    );
+      } finally {
+        await cleanup();
+      }
+    });
   },
 });

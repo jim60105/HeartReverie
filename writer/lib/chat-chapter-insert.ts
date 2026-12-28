@@ -58,15 +58,13 @@ export function parseInsertEnvelope(accumulated: string): InsertionEntry[] {
   try {
     parsed = JSON.parse(unfenced);
   } catch {
-    throw new ChatError(
-      "insert-invalid-payload",
-      "insert response is not valid JSON",
-      422,
-    );
+    throw new ChatError("insert-invalid-payload", "insert response is not valid JSON", 422);
   }
 
   if (
-    parsed === null || typeof parsed !== "object" || Array.isArray(parsed) ||
+    parsed === null ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
     !Array.isArray((parsed as { insertions?: unknown }).insertions)
   ) {
     throw new ChatError(
@@ -80,18 +78,12 @@ export function parseInsertEnvelope(accumulated: string): InsertionEntry[] {
   const entries: InsertionEntry[] = [];
   for (const el of rawInsertions) {
     if (el === null || typeof el !== "object" || Array.isArray(el)) {
-      throw new ChatError(
-        "insert-invalid-payload",
-        "each insertion must be an object",
-        422,
-      );
+      throw new ChatError("insert-invalid-payload", "each insertion must be an object", 422);
     }
     const obj = el as { insertAfterParagraph?: unknown; text?: unknown };
     const idx = obj.insertAfterParagraph;
     const text = obj.text;
-    if (
-      typeof idx !== "number" || !Number.isSafeInteger(idx) || idx < 0
-    ) {
+    if (typeof idx !== "number" || !Number.isSafeInteger(idx) || idx < 0) {
       throw new ChatError(
         "insert-invalid-payload",
         "insertAfterParagraph must be a safe non-negative integer",
@@ -99,11 +91,7 @@ export function parseInsertEnvelope(accumulated: string): InsertionEntry[] {
       );
     }
     if (typeof text !== "string" || text.length === 0) {
-      throw new ChatError(
-        "insert-invalid-payload",
-        "text must be a non-empty string",
-        422,
-      );
+      throw new ChatError("insert-invalid-payload", "text must be a non-empty string", 422);
     }
     entries.push({ insertAfterParagraph: idx, text });
   }

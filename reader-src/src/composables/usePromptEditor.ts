@@ -71,7 +71,7 @@ const useRawFallback = ref(false);
 const parseError = ref<string | null>(null);
 const topLevelContentDropped = ref(false);
 
-const mode = computed<"cards" | "raw">(() => useRawFallback.value ? "raw" : "cards");
+const mode = computed<"cards" | "raw">(() => (useRawFallback.value ? "raw" : "cards"));
 
 // ── Helpers ──
 
@@ -142,8 +142,7 @@ async function loadTemplate(): Promise<void> {
   try {
     const res = await apiFetch("/api/template", { throwOnError: false });
     if (!res.ok) return;
-    const data: { content: string; source: "custom" | "default" } = await res
-      .json();
+    const data: { content: string; source: "custom" | "default" } = await res.json();
     isCustom.value = data.source === "custom";
     originalRawSource.value = data.content;
     applyParseResult(data.content);
@@ -236,10 +235,7 @@ function toggleRawFallback(): void {
     return;
   }
   // raw → cards
-  if (
-    pendingCardsBeforeRaw.value !== null &&
-    rawSource.value === rawSnapshotForRoundTrip.value
-  ) {
+  if (pendingCardsBeforeRaw.value !== null && rawSource.value === rawSnapshotForRoundTrip.value) {
     cards.value = pendingCardsBeforeRaw.value;
     pendingCardsBeforeRaw.value = null;
     rawSnapshotForRoundTrip.value = "";
@@ -334,9 +330,7 @@ async function loadParameters(series?: string, story?: string): Promise<void> {
 let initPromise: Promise<void> | null = null;
 function ensureInit(): Promise<void> {
   if (!initPromise) {
-    initPromise = Promise.all([loadTemplate(), loadParameters()]).then(
-      () => {},
-    );
+    initPromise = Promise.all([loadTemplate(), loadParameters()]).then(() => {});
   }
   return initPromise;
 }

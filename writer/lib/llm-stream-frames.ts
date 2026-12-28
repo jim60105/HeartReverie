@@ -186,12 +186,14 @@ export function parseResponsesFrame(raw: unknown): LlmStreamFrame {
     }
     case "response.failed": {
       const response = event.response;
-      const errorRaw = typeof response === "object" && response !== null
-        ? (response as Record<string, unknown>).error
-        : undefined;
-      const err = typeof errorRaw === "object" && errorRaw !== null
-        ? errorRaw as Record<string, unknown>
-        : undefined;
+      const errorRaw =
+        typeof response === "object" && response !== null
+          ? (response as Record<string, unknown>).error
+          : undefined;
+      const err =
+        typeof errorRaw === "object" && errorRaw !== null
+          ? (errorRaw as Record<string, unknown>)
+          : undefined;
       return { ...EMPTY_FRAME, error: providerErrorMessage(err?.message, err?.code) };
     }
     case "error":

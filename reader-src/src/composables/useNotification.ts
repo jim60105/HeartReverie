@@ -30,15 +30,17 @@ function defaultDuration(level: NotificationLevel): number {
 }
 
 function hasNotificationApi(): boolean {
-  return typeof globalThis !== "undefined" &&
-    typeof (globalThis as { Notification?: unknown }).Notification !== "undefined";
+  return (
+    typeof globalThis !== "undefined" &&
+    typeof (globalThis as { Notification?: unknown }).Notification !== "undefined"
+  );
 }
 
 function readInitialPermission(): NotificationPermission | "unsupported" {
   if (!hasNotificationApi()) return "unsupported";
   try {
-    return (globalThis as { Notification: { permission: NotificationPermission } })
-      .Notification.permission;
+    return (globalThis as { Notification: { permission: NotificationPermission } }).Notification
+      .permission;
   } catch {
     return "unsupported";
   }
@@ -47,9 +49,7 @@ function readInitialPermission(): NotificationPermission | "unsupported" {
 // ── Singleton module-level state ──
 
 const toasts = ref<ToastNotification[]>([]);
-const permissionState = ref<NotificationPermission | "unsupported">(
-  readInitialPermission(),
-);
+const permissionState = ref<NotificationPermission | "unsupported">(readInitialPermission());
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function generateId(): string {
@@ -107,9 +107,11 @@ function dismiss(id: string): void {
 function tryShowSystem(options: NotifyOptions): boolean {
   if (!hasNotificationApi()) return false;
   try {
-    const NotifCtor = (globalThis as {
-      Notification: new (title: string, options?: NotificationOptions) => Notification;
-    }).Notification;
+    const NotifCtor = (
+      globalThis as {
+        Notification: new (title: string, options?: NotificationOptions) => Notification;
+      }
+    ).Notification;
     new NotifCtor(options.title, { body: options.body });
     return true;
   } catch {
@@ -128,9 +130,11 @@ async function requestPermission(): Promise<NotificationPermission> {
     return "denied";
   }
   try {
-    const result = await (globalThis as {
-      Notification: { requestPermission: () => Promise<NotificationPermission> };
-    }).Notification.requestPermission();
+    const result = await (
+      globalThis as {
+        Notification: { requestPermission: () => Promise<NotificationPermission> };
+      }
+    ).Notification.requestPermission();
     permissionState.value = result;
     return result;
   } catch {
@@ -142,10 +146,14 @@ async function requestPermission(): Promise<NotificationPermission> {
 function refreshPermission(): void {
   if (hasNotificationApi()) {
     try {
-      permissionState.value = (globalThis as {
-        Notification: { permission: NotificationPermission };
-      }).Notification.permission;
-    } catch { /* keep current */ }
+      permissionState.value = (
+        globalThis as {
+          Notification: { permission: NotificationPermission };
+        }
+      ).Notification.permission;
+    } catch {
+      /* keep current */
+    }
   }
 }
 

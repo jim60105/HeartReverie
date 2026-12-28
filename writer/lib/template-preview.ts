@@ -36,28 +36,28 @@ const log = createLogger("template");
  */
 export type PreviewArgs =
   | {
-    readonly mode: "default";
-    readonly source: string;
-    readonly templateKind: TemplateKind;
-    readonly ventoEnv: VentoEnvironment;
-    readonly fixture?: FixtureBag;
-  }
+      readonly mode: "default";
+      readonly source: string;
+      readonly templateKind: TemplateKind;
+      readonly ventoEnv: VentoEnvironment;
+      readonly fixture?: FixtureBag;
+    }
   | {
-    readonly mode: "inline";
-    readonly source: string;
-    readonly templateKind: TemplateKind;
-    readonly ventoEnv: VentoEnvironment;
-    readonly fixture: FixtureBag;
-  }
+      readonly mode: "inline";
+      readonly source: string;
+      readonly templateKind: TemplateKind;
+      readonly ventoEnv: VentoEnvironment;
+      readonly fixture: FixtureBag;
+    }
   | {
-    readonly mode: "current";
-    readonly source: string;
-    readonly templateKind: TemplateKind;
-    readonly ventoEnv: VentoEnvironment;
-    readonly series: string;
-    readonly story: string;
-    readonly deps: AppDeps;
-  };
+      readonly mode: "current";
+      readonly source: string;
+      readonly templateKind: TemplateKind;
+      readonly ventoEnv: VentoEnvironment;
+      readonly series: string;
+      readonly story: string;
+      readonly deps: AppDeps;
+    };
 
 export type TemplateKind = "system" | "plugin-fragment" | "lore";
 
@@ -70,28 +70,29 @@ export interface InjectedFieldReport {
 
 export type PreviewResult =
   | {
-    readonly kind: "messages";
-    readonly messages: ChatMessage[];
-    readonly variables: InjectedFieldReport;
-    readonly ventoError?: { message: string };
-    readonly fixtureUsed: "default" | "inline" | "current";
-  }
+      readonly kind: "messages";
+      readonly messages: ChatMessage[];
+      readonly variables: InjectedFieldReport;
+      readonly ventoError?: { message: string };
+      readonly fixtureUsed: "default" | "inline" | "current";
+    }
   | {
-    readonly kind: "markdown";
-    readonly content: string;
-    readonly variables: InjectedFieldReport;
-    readonly ventoError?: { message: string };
-    readonly fixtureUsed: "default" | "inline" | "current";
-  };
+      readonly kind: "markdown";
+      readonly content: string;
+      readonly variables: InjectedFieldReport;
+      readonly ventoError?: { message: string };
+      readonly fixtureUsed: "default" | "inline" | "current";
+    };
 
 /**
  * Resolve a fixture to a Vento context. Auto-injects sane defaults for
  * missing core fields and reports which keys were defaulted in
  * `injected[]` so callers can surface this to the UI.
  */
-export function fixtureToContext(
-  fixture: FixtureBag,
-): { context: Record<string, unknown>; injected: string[] } {
+export function fixtureToContext(fixture: FixtureBag): {
+  context: Record<string, unknown>;
+  injected: string[];
+} {
   const injected: string[] = [];
   const context: Record<string, unknown> = { ...fixture };
 
@@ -128,9 +129,7 @@ const REMEDIATION_HINT =
  * SSTI is enforced in every branch via `validateTemplate()`. Mode is the
  * only signal that opens the door to IO.
  */
-export async function renderSystemPromptForPreview(
-  args: PreviewArgs,
-): Promise<PreviewResult> {
+export async function renderSystemPromptForPreview(args: PreviewArgs): Promise<PreviewResult> {
   // SSTI guard — same whitelist as PUT-time, plugin-load-time, render-time.
   const sstiErrors = validateTemplate(args.source);
   if (sstiErrors.length > 0) {
@@ -139,9 +138,9 @@ export async function renderSystemPromptForPreview(
       ...(args.templateKind === "system" ? { messages: [] } : { content: "" }),
       variables: { injected: [] },
       ventoError: {
-        message: `Template contains unsafe expressions — ${REMEDIATION_HINT}: ${
-          sstiErrors.join("; ")
-        }`,
+        message: `Template contains unsafe expressions — ${REMEDIATION_HINT}: ${sstiErrors.join(
+          "; ",
+        )}`,
       },
       fixtureUsed: args.mode,
     } as PreviewResult;
@@ -241,9 +240,7 @@ async function renderMarkdownPure(
   }
 }
 
-async function renderCurrentMode(
-  args: PreviewArgs & { mode: "current" },
-): Promise<PreviewResult> {
+async function renderCurrentMode(args: PreviewArgs & { mode: "current" }): Promise<PreviewResult> {
   const { series, story, deps, source, templateKind } = args;
   if (templateKind === "system") {
     // Delegate to the existing full pipeline.

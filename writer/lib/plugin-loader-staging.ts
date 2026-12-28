@@ -79,15 +79,8 @@ export interface CreateStagingHooksArgs {
  * Build the transactional staging hooks object passed to a plugin's
  * `register()` callback. See module docstring for the ownership contract.
  */
-export function createStagingHooks(
-  args: CreateStagingHooksArgs,
-): StagingHooksResult {
-  const {
-    pluginName,
-    manifestHookMap,
-    hookDispatcher,
-    eventSubscriberUnsubs,
-  } = args;
+export function createStagingHooks(args: CreateStagingHooksArgs): StagingHooksResult {
+  const { pluginName, manifestHookMap, hookDispatcher, eventSubscriberUnsubs } = args;
 
   const staged: StagedEntry[] = [];
   const stagedStages = new Set<HookStage>();
@@ -116,9 +109,10 @@ export function createStagingHooks(
       stagedStages.add(stage);
 
       // Normalize overload: number | RegisterOptions | undefined
-      const opts: RegisterOptions = typeof priorityOrOptions === "number"
-        ? { priority: priorityOrOptions }
-        : priorityOrOptions ?? {};
+      const opts: RegisterOptions =
+        typeof priorityOrOptions === "number"
+          ? { priority: priorityOrOptions }
+          : (priorityOrOptions ?? {});
 
       // Merge manifest-derived parallel dispatch options (runtime opts
       // union with manifest: dependsOn arrays are concatenated, explicit
@@ -126,9 +120,7 @@ export function createStagingHooks(
       const manifestDecl = manifestHookMap.get(stage);
       const manifestDeps = (manifestDecl?.dependsOn as readonly string[] | undefined) ?? [];
       const runtimeDeps = opts.dependsOn ?? [];
-      const mergedDeps = [
-        ...new Set([...manifestDeps, ...runtimeDeps]),
-      ];
+      const mergedDeps = [...new Set([...manifestDeps, ...runtimeDeps])];
 
       staged.push({
         stage,
@@ -146,7 +138,7 @@ export function createStagingHooks(
      */
     onHandlerStart: (
       cb: (event: HandlerEvent & { kind: "handler-start" }) => void,
-    ): () => void => {
+    ): (() => void) => {
       const wrapped: HandlerEventSubscriber = (ev) => {
         if (ev.kind === "handler-start") cb(ev);
       };
@@ -168,9 +160,7 @@ export function createStagingHooks(
      * Subscribe to `handler-end` events. Returns an idempotent
      * unsubscribe closure.
      */
-    onHandlerEnd: (
-      cb: (event: HandlerEvent & { kind: "handler-end" }) => void,
-    ): () => void => {
+    onHandlerEnd: (cb: (event: HandlerEvent & { kind: "handler-end" }) => void): (() => void) => {
       const wrapped: HandlerEventSubscriber = (ev) => {
         if (ev.kind === "handler-end") cb(ev);
       };
@@ -231,24 +221,16 @@ export function verifyHookDeclarationsMatch(
   if (!Array.isArray(manifest.hooks)) return;
 
   const declaredBackend = new Set(
-    manifest.hooks
-      .map((h) => h.stage)
-      .filter((s) => PARALLEL_ALLOWED.has(s)),
+    manifest.hooks.map((h) => h.stage).filter((s) => PARALLEL_ALLOWED.has(s)),
   );
-  const registeredBackend = new Set(
-    [...stagedStages].filter((s) => PARALLEL_ALLOWED.has(s)),
-  );
-  const declaredOnly = [...declaredBackend].filter(
-    (s) => !registeredBackend.has(s),
-  );
-  const registeredOnly = [...registeredBackend].filter(
-    (s) => !declaredBackend.has(s),
-  );
+  const registeredBackend = new Set([...stagedStages].filter((s) => PARALLEL_ALLOWED.has(s)));
+  const declaredOnly = [...declaredBackend].filter((s) => !registeredBackend.has(s));
+  const registeredOnly = [...registeredBackend].filter((s) => !declaredBackend.has(s));
   if (declaredOnly.length > 0 || registeredOnly.length > 0) {
     throw new Error(
-      `Plugin '${pluginName}' hook declarations do not match registration — declaredOnly: [${
-        declaredOnly.join(", ")
-      }], registeredOnly: [${registeredOnly.join(", ")}]`,
+      `Plugin '${pluginName}' hook declarations do not match registration — declaredOnly: [${declaredOnly.join(
+        ", ",
+      )}], registeredOnly: [${registeredOnly.join(", ")}]`,
     );
   }
 }

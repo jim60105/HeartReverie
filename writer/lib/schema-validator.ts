@@ -72,8 +72,7 @@ function matchType(value: unknown, type: string): boolean {
     case "array":
       return Array.isArray(value);
     case "object":
-      return value !== null && typeof value === "object" &&
-        !Array.isArray(value);
+      return value !== null && typeof value === "object" && !Array.isArray(value);
     case "null":
       return value === null;
     default:
@@ -115,10 +114,7 @@ function numericChecks(
       params: { maximum: schema.maximum },
     });
   }
-  if (
-    typeof schema.exclusiveMinimum === "number" &&
-    value <= schema.exclusiveMinimum
-  ) {
+  if (typeof schema.exclusiveMinimum === "number" && value <= schema.exclusiveMinimum) {
     ctx.errors.push({
       path,
       keyword: "exclusiveMinimum",
@@ -126,10 +122,7 @@ function numericChecks(
       params: { exclusiveMinimum: schema.exclusiveMinimum },
     });
   }
-  if (
-    typeof schema.exclusiveMaximum === "number" &&
-    value >= schema.exclusiveMaximum
-  ) {
+  if (typeof schema.exclusiveMaximum === "number" && value >= schema.exclusiveMaximum) {
     ctx.errors.push({
       path,
       keyword: "exclusiveMaximum",
@@ -246,9 +239,7 @@ async function walk(
   if (typeof value === "string") await stringChecks(schema, value, path, ctx);
   if (typeof value === "number") numericChecks(schema, value, path, ctx);
   if (Array.isArray(value)) await arrayChecks(schema, value, path, ctx);
-  if (
-    value !== null && typeof value === "object" && !Array.isArray(value)
-  ) {
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
     await objectChecks(schema, value as Record<string, unknown>, path, ctx);
   }
 }
@@ -298,12 +289,7 @@ async function arrayChecks(
   const items = schema.items;
   if (items && typeof items === "object" && !Array.isArray(items)) {
     for (let i = 0; i < value.length; i++) {
-      await walk(
-        items as Record<string, unknown>,
-        value[i],
-        `${path}[${i}]`,
-        ctx,
-      );
+      await walk(items as Record<string, unknown>, value[i], `${path}[${i}]`, ctx);
     }
   }
 }
@@ -330,20 +316,16 @@ async function objectChecks(
   }
 
   const properties = schema.properties;
-  const propsRec = properties && typeof properties === "object" && !Array.isArray(properties)
-    ? properties as Record<string, unknown>
-    : null;
+  const propsRec =
+    properties && typeof properties === "object" && !Array.isArray(properties)
+      ? (properties as Record<string, unknown>)
+      : null;
 
   if (propsRec) {
     for (const [k, propSchema] of Object.entries(propsRec)) {
       if (!(k in value)) continue;
       if (propSchema && typeof propSchema === "object") {
-        await walk(
-          propSchema as Record<string, unknown>,
-          value[k],
-          path ? `${path}.${k}` : k,
-          ctx,
-        );
+        await walk(propSchema as Record<string, unknown>, value[k], path ? `${path}.${k}` : k, ctx);
       }
     }
   }

@@ -44,13 +44,8 @@ describe("useChapterEditor", () => {
   });
 
   it("forceCloseEditor is equivalent to cancelEdit", () => {
-    const {
-      beginEdit,
-      forceCloseEditor,
-      isEditing,
-      editBuffer,
-      editingChapterIndex,
-    } = useChapterEditor();
+    const { beginEdit, forceCloseEditor, isEditing, editBuffer, editingChapterIndex } =
+      useChapterEditor();
 
     beginEdit(5, "Editor content");
     forceCloseEditor();

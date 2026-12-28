@@ -46,10 +46,7 @@ export interface ApiFetchOptions extends RequestInit {
  * Caller-supplied headers win over the injected auth headers if they
  * collide (they normally do not — auth uses X-Passphrase only).
  */
-export async function apiFetch(
-  input: string | URL,
-  init: ApiFetchOptions = {},
-): Promise<Response> {
+export async function apiFetch(input: string | URL, init: ApiFetchOptions = {}): Promise<Response> {
   const { getAuthHeaders } = useAuth();
   const { throwOnError = true, errorMessage, ...rest } = init;
 
@@ -83,10 +80,7 @@ export async function apiFetch(
 }
 
 /** Like `apiFetch` but parses and returns the JSON body. */
-export async function apiFetchJson<T>(
-  input: string | URL,
-  init: ApiFetchOptions = {},
-): Promise<T> {
+export async function apiFetchJson<T>(input: string | URL, init: ApiFetchOptions = {}): Promise<T> {
   const res = await apiFetch(input, init);
   return res.json() as Promise<T>;
 }

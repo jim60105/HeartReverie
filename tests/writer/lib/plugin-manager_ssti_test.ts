@@ -15,11 +15,7 @@ import { makeTempDir, test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 
-async function writePlugin(
-  dir: string,
-  name: string,
-  fragmentSource: string,
-) {
+async function writePlugin(dir: string, name: string, fragmentSource: string) {
   const pDir = join(dir, name);
   await fs.mkdir(pDir, { recursive: true });
   await fs.writeFile(
@@ -54,10 +50,11 @@ test("plugin with {{> expr }} fragment is rejected and absent from manager", asy
 
     // Error log must explain the rejection
     assert(
-      errorStub.calls.some((c) =>
-        String(c.args[0]).includes("SSTI") ||
-        String(c.args[0]).includes("unsafe") ||
-        String(c.args[0]).includes("fragment")
+      errorStub.calls.some(
+        (c) =>
+          String(c.args[0]).includes("SSTI") ||
+          String(c.args[0]).includes("unsafe") ||
+          String(c.args[0]).includes("fragment"),
       ),
       "expected error log for SSTI rejection",
     );
@@ -127,10 +124,7 @@ test("render-time on-disk edit with SSTI is skipped, plugin retained", async () 
     assertEquals(pm.hasPlugin("edit-plugin"), true);
 
     // Now corrupt the on-disk file with an SSTI payload.
-    await fs.writeFile(
-      join(tmpDir, "edit-plugin", "frag.md"),
-      "{{> 1 + 1 }}",
-    );
+    await fs.writeFile(join(tmpDir, "edit-plugin", "frag.md"), "{{> 1 + 1 }}");
 
     const pv = await pm.getPromptVariables();
     // Defence in depth: the corrupted fragment is skipped during read.

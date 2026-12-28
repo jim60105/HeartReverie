@@ -1,16 +1,7 @@
 import { parseCharacterCard } from "@/lib/character-card-parser";
 import type { TavernCardV2Data } from "@/types/character-card";
 
-const PNG_SIGNATURE = new Uint8Array([
-  0x89,
-  0x50,
-  0x4e,
-  0x47,
-  0x0d,
-  0x0a,
-  0x1a,
-  0x0a,
-]);
+const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function utf8(s: string): Uint8Array {
   return new TextEncoder().encode(s);
@@ -162,16 +153,12 @@ describe("parseCharacterCard", () => {
 
   it("rejects when neither ccv3 nor chara is present", async () => {
     const file = buildPng([["other", jsonToBase64({ x: 1 })]]);
-    await expect(parseCharacterCard(file)).rejects.toThrow(
-      /No SillyTavern character data found/,
-    );
+    await expect(parseCharacterCard(file)).rejects.toThrow(/No SillyTavern character data found/);
   });
 
   it("rejects when chara is malformed base64 and no ccv3", async () => {
     const file = buildPng([["chara", "%%%not-base64%%%"]]);
-    await expect(parseCharacterCard(file)).rejects.toThrow(
-      /No SillyTavern character data found/,
-    );
+    await expect(parseCharacterCard(file)).rejects.toThrow(/No SillyTavern character data found/);
   });
 
   it("rejects non-PNG input", async () => {
@@ -192,12 +179,7 @@ describe("parseCharacterCard", () => {
     const bigLen = new Uint8Array(4);
     new DataView(bigLen.buffer).setUint32(0, 0xffffff, false);
     const truncatedChunk = concatBytes([bigLen, ascii("tEXt"), new Uint8Array(10)]);
-    const bytes = concatBytes([
-      PNG_SIGNATURE,
-      ihdr(),
-      goodText,
-      truncatedChunk,
-    ]);
+    const bytes = concatBytes([PNG_SIGNATURE, ihdr(), goodText, truncatedChunk]);
     const file = new File([bytes.buffer as ArrayBuffer], "trunc.png");
     await expect(parseCharacterCard(file)).rejects.toThrow(/PNG 區塊不完整/);
   });
@@ -213,9 +195,7 @@ describe("parseCharacterCard", () => {
     };
     const card = { spec: "chara_card_v3", spec_version: "3.0", data };
     const file = buildPng([["ccv3", jsonToBase64(card)]]);
-    await expect(parseCharacterCard(file)).rejects.toThrow(
-      /character_book\.entries 超過 1000 筆/,
-    );
+    await expect(parseCharacterCard(file)).rejects.toThrow(/character_book\.entries 超過 1000 筆/);
   });
 
   it("normalises missing fields to empty strings/arrays", async () => {

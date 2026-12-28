@@ -106,13 +106,15 @@ export function useAutoresize(
   // that would overwrite their manual height.
   let lastObservedWidth = -1;
 
-  const raf: (cb: FrameRequestCallback) => number = typeof requestAnimationFrame === "function"
-    ? requestAnimationFrame
-    : ((cb: FrameRequestCallback) =>
-      setTimeout(() => cb(performance.now()), 16) as unknown as number);
-  const caf: (id: number) => void = typeof cancelAnimationFrame === "function"
-    ? cancelAnimationFrame
-    : ((id: number) => clearTimeout(id as unknown as ReturnType<typeof setTimeout>));
+  const raf: (cb: FrameRequestCallback) => number =
+    typeof requestAnimationFrame === "function"
+      ? requestAnimationFrame
+      : (cb: FrameRequestCallback) =>
+          setTimeout(() => cb(performance.now()), 16) as unknown as number;
+  const caf: (id: number) => void =
+    typeof cancelAnimationFrame === "function"
+      ? cancelAnimationFrame
+      : (id: number) => clearTimeout(id as unknown as ReturnType<typeof setTimeout>);
 
   function performRecompute(): void {
     pendingRaf = null;
@@ -174,13 +176,17 @@ export function useAutoresize(
 
   onMounted(() => {
     // Fonts may load after mount, changing line metrics — recompute once when ready.
-    const fontsReady = (document as unknown as { fonts?: { ready?: Promise<unknown> } })
-      .fonts?.ready;
+    const fontsReady = (document as unknown as { fonts?: { ready?: Promise<unknown> } }).fonts
+      ?.ready;
     if (fontsReady && typeof fontsReady.then === "function") {
-      fontsReady.then(() => {
-        if (isUnmounted) return;
-        recompute();
-      }).catch(() => {/* font loading failure is non-fatal */});
+      fontsReady
+        .then(() => {
+          if (isUnmounted) return;
+          recompute();
+        })
+        .catch(() => {
+          /* font loading failure is non-fatal */
+        });
     }
   });
 

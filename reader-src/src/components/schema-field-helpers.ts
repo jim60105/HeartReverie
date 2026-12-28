@@ -119,12 +119,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
     for (let i = 0; i < ak.length; i += 1) {
       if (ak[i] !== bk[i]) return false;
       const k = ak[i]!;
-      if (
-        !deepEqual(
-          (a as Record<string, unknown>)[k],
-          (b as Record<string, unknown>)[k],
-        )
-      ) {
+      if (!deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) {
         return false;
       }
     }
@@ -178,11 +173,7 @@ export function isPathHidden(
  * of JSON-Pointer-ish paths that changed. Used by the page to derive
  * `_changedPaths`.
  */
-export function diffPaths(
-  before: unknown,
-  after: unknown,
-  basePath = "",
-): string[] {
+export function diffPaths(before: unknown, after: unknown, basePath = ""): string[] {
   const out: string[] = [];
   walkDiff(before, after, basePath, out);
   return out;

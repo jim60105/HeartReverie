@@ -49,9 +49,7 @@ export class ErrorThrottler {
 
   reportWriteSuccess(): void {
     if (this.#failureCount > 0) {
-      console.info(
-        `[logger] Log file write recovered after ${this.#failureCount} failed attempts`,
-      );
+      console.info(`[logger] Log file write recovered after ${this.#failureCount} failed attempts`);
       this.#failureCount = 0;
     }
   }
@@ -78,9 +76,7 @@ export interface FileSinkState {
   onReopenFailure?: (path: string) => void;
 }
 
-export function createFileSinkState(
-  onReopenFailure?: (path: string) => void,
-): FileSinkState {
+export function createFileSinkState(onReopenFailure?: (path: string) => void): FileSinkState {
   return {
     path: null,
     file: null,
@@ -182,9 +178,9 @@ export function resetFileSink(state: FileSinkState): void {
   state.currentSize = 0;
   state.writeQueue = Promise.resolve();
   if (handle) {
-    void handle.close().catch((err: unknown) =>
-      console.error("[logger] failed to close log file", err)
-    );
+    void handle
+      .close()
+      .catch((err: unknown) => console.error("[logger] failed to close log file", err));
   }
 }
 

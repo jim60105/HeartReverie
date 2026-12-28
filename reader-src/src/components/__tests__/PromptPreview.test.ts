@@ -95,7 +95,8 @@ describe("PromptPreview", () => {
   });
 
   it("supports manual refetch and unknown-error fallback", async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi
+      .fn()
       .mockRejectedValueOnce("boom")
       .mockResolvedValueOnce({
         ok: false,

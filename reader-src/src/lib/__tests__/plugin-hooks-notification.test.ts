@@ -20,9 +20,7 @@ function makeNotifyStub(): (opts: NotifyOptions) => string {
   return vi.fn(() => "stub-id");
 }
 
-function makeCtx(
-  overrides: Partial<NotificationContext> = {},
-): NotificationContext {
+function makeCtx(overrides: Partial<NotificationContext> = {}): NotificationContext {
   return {
     event: "chat:done",
     data: {},
@@ -90,9 +88,13 @@ describe("FrontendHookDispatcher — notification stage", () => {
     const d = new FrontendHookDispatcher();
     const order: string[] = [];
     d.register("notification", () => order.push("a"), 1);
-    d.register("notification", () => {
-      throw new Error("boom");
-    }, 2);
+    d.register(
+      "notification",
+      () => {
+        throw new Error("boom");
+      },
+      2,
+    );
     d.register("notification", () => order.push("c"), 3);
     d.dispatch("notification", makeCtx());
     expect(order).toEqual(["a", "c"]);

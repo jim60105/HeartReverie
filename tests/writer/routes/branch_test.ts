@@ -112,12 +112,10 @@ test({
 
     try {
       await t.step("branch with explicit newName copies chapters 1..fromChapter", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story1/branch",
-          { fromChapter: 2, newName: "fork-a" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+          fromChapter: 2,
+          newName: "fork-a",
+        });
         assertEquals(res.status, 201);
         assertEquals(res.body.series, "series1");
         assertEquals(res.body.name, "fork-a");
@@ -171,12 +169,9 @@ test({
       });
 
       await t.step("branch with auto-generated name succeeds", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story1/branch",
-          { fromChapter: 1 },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+          fromChapter: 1,
+        });
         assertEquals(res.status, 201);
         const name = res.body.name as string;
         if (!name.startsWith("story1-branch-")) {
@@ -185,66 +180,52 @@ test({
       });
 
       await t.step("destination already exists returns 409", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story1/branch",
-          { fromChapter: 2, newName: "fork-a" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+          fromChapter: 2,
+          newName: "fork-a",
+        });
         assertEquals(res.status, 409);
       });
 
       await t.step("invalid newName returns 400", async () => {
-        const res1 = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story1/branch",
-          { fromChapter: 1, newName: "_forbidden" },
-        );
+        const res1 = await makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+          fromChapter: 1,
+          newName: "_forbidden",
+        });
         assertEquals(res1.status, 400);
-        const res2 = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story1/branch",
-          { fromChapter: 1, newName: "bad/name" },
-        );
+        const res2 = await makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+          fromChapter: 1,
+          newName: "bad/name",
+        });
         assertEquals(res2.status, 400);
-        const res3 = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story1/branch",
-          { fromChapter: 1, newName: "" },
-        );
+        const res3 = await makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+          fromChapter: 1,
+          newName: "",
+        });
         assertEquals(res3.status, 400);
       });
 
       await t.step("fromChapter out of range returns 400", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story1/branch",
-          { fromChapter: 99, newName: "far" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+          fromChapter: 99,
+          newName: "far",
+        });
         assertEquals(res.status, 400);
       });
 
       await t.step("non-positive fromChapter returns 400", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story1/branch",
-          { fromChapter: 0, newName: "zero" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+          fromChapter: 0,
+          newName: "zero",
+        });
         assertEquals(res.status, 400);
       });
 
       await t.step("missing source story returns 404", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/nope/branch",
-          { fromChapter: 1, newName: "x" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/series1/nope/branch", {
+          fromChapter: 1,
+          newName: "x",
+        });
         assertEquals(res.status, 404);
       });
 
@@ -272,24 +253,20 @@ test({
       });
 
       await t.step("newName must be string", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story1/branch",
-          { fromChapter: 1, newName: 123 as unknown as string },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+          fromChapter: 1,
+          newName: 123 as unknown as string,
+        });
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Field 'newName' must be a string");
       });
 
       await t.step("source path that is not a directory returns 404", async () => {
         await fs.writeFile(join(tmpDir, "series1", "file-story"), "not a directory");
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/file-story/branch",
-          { fromChapter: 1, newName: "copy-from-file" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/series1/file-story/branch", {
+          fromChapter: 1,
+          newName: "copy-from-file",
+        });
         assertEquals(res.status, 404);
         assertEquals(res.body.detail, "Story not found");
       });
@@ -298,12 +275,10 @@ test({
         const srcNoLore = join(tmpDir, "series1", "story-no-lore");
         await fs.mkdir(srcNoLore, { recursive: true });
         await fs.writeFile(join(srcNoLore, "001.md"), "chapter one");
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/series1/story-no-lore/branch",
-          { fromChapter: 1, newName: "fork-no-lore" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/series1/story-no-lore/branch", {
+          fromChapter: 1,
+          newName: "fork-no-lore",
+        });
         assertEquals(res.status, 201);
         assertEquals(res.body.copiedChapters, [1]);
       });

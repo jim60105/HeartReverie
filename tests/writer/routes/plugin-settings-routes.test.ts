@@ -53,17 +53,9 @@ async function setupApp(
   await fs.mkdir(configDir, { recursive: true });
   const configPath = join(configDir, "config.json");
   if (initialConfig) {
-    await fs.writeFile(
-      configPath,
-      JSON.stringify(initialConfig, null, 2) + "\n",
-    );
+    await fs.writeFile(configPath, JSON.stringify(initialConfig, null, 2) + "\n");
   }
-  const pm = new PluginManager(
-    pluginsDir,
-    undefined,
-    new HookDispatcher(),
-    playgroundDir,
-  );
+  const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
   await pm.init();
   const app = new Hono();
   registerPluginSettingsRoutes(app, { pluginManager: pm });
@@ -101,10 +93,10 @@ test("plugin-settings routes integration", async (t) => {
     });
 
     await t.step("5.2 GET /schema-meta returns the documented order", async () => {
-      const { app } = await setupApp(
-        "meta",
-        { type: "object", properties: { a: { type: "string" } } },
-      );
+      const { app } = await setupApp("meta", {
+        type: "object",
+        properties: { a: { type: "string" } },
+      });
       const res = await app.fetch(
         new Request("http://localhost/api/plugins/meta/settings/schema-meta"),
       );
@@ -203,26 +195,22 @@ test("plugin-settings routes integration", async (t) => {
       const prev = process.env.HEARTREVERIE_READER_ONLY;
       process.env.HEARTREVERIE_READER_ONLY = "1";
       try {
-        const { app } = await setupApp(
-          "ro",
-          { type: "object", properties: { a: { type: "string" } } },
-        );
-        for (
-          const [m, p] of [
-            ["GET", "/api/plugins/ro/settings"],
-            ["PUT", "/api/plugins/ro/settings"],
-            ["POST", "/api/plugins/ro/settings/validate"],
-            ["GET", "/api/plugins/ro/settings/schema-meta"],
-          ] as const
-        ) {
+        const { app } = await setupApp("ro", {
+          type: "object",
+          properties: { a: { type: "string" } },
+        });
+        for (const [m, p] of [
+          ["GET", "/api/plugins/ro/settings"],
+          ["PUT", "/api/plugins/ro/settings"],
+          ["POST", "/api/plugins/ro/settings/validate"],
+          ["GET", "/api/plugins/ro/settings/schema-meta"],
+        ] as const) {
           const init: RequestInit = { method: m };
           if (m !== "GET") {
             init.headers = { "Content-Type": "application/json" };
             init.body = "{}";
           }
-          const res = await app.fetch(
-            new Request(`http://localhost${p}`, init),
-          );
+          const res = await app.fetch(new Request(`http://localhost${p}`, init));
           assertEquals(res.status, 404, `${m} ${p} should 404 in reader-only`);
         }
       } finally {
@@ -235,13 +223,11 @@ test("plugin-settings routes integration", async (t) => {
       const prev = process.env.HEARTREVERIE_READER_ONLY;
       delete process.env.HEARTREVERIE_READER_ONLY;
       try {
-        const { app } = await setupApp(
-          "wr",
-          { type: "object", properties: { a: { type: "string" } } },
-        );
-        const r1 = await app.fetch(
-          new Request("http://localhost/api/plugins/wr/settings"),
-        );
+        const { app } = await setupApp("wr", {
+          type: "object",
+          properties: { a: { type: "string" } },
+        });
+        const r1 = await app.fetch(new Request("http://localhost/api/plugins/wr/settings"));
         assertEquals(r1.status, 200);
         const r2 = await app.fetch(
           new Request("http://localhost/api/plugins/wr/settings/schema-meta"),

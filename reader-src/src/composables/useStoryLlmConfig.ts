@@ -62,9 +62,7 @@ const NUMERIC_KEYS = [
 
 function validateLlmDefaultsBody(body: unknown): LlmDefaultsResponse {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
-    throw new LlmDefaultsValidationError(
-      "Response body must be a JSON object",
-    );
+    throw new LlmDefaultsValidationError("Response body must be a JSON object");
   }
   const src = body as Record<string, unknown>;
   const out: Record<string, unknown> = {};
@@ -73,9 +71,7 @@ function validateLlmDefaultsBody(body: unknown): LlmDefaultsResponse {
   // enter the degraded "defaultsError" state instead of rendering blank
   // disabled inputs that look like a working default.
   if (typeof src.model !== "string" || src.model.length === 0) {
-    throw new LlmDefaultsValidationError(
-      "Field 'model' must be a non-empty string",
-    );
+    throw new LlmDefaultsValidationError("Field 'model' must be a non-empty string");
   }
   out.model = src.model;
   for (const key of NUMERIC_KEYS) {
@@ -88,9 +84,7 @@ function validateLlmDefaultsBody(body: unknown): LlmDefaultsResponse {
         continue;
       }
       if (typeof v !== "number" || !Number.isFinite(v)) {
-        throw new LlmDefaultsValidationError(
-          `Field '${key}' must be a finite number or null`,
-        );
+        throw new LlmDefaultsValidationError(`Field '${key}' must be a finite number or null`);
       }
       if (!Number.isSafeInteger(v) || v <= 0) {
         throw new LlmDefaultsValidationError(
@@ -101,23 +95,16 @@ function validateLlmDefaultsBody(body: unknown): LlmDefaultsResponse {
       continue;
     }
     if (typeof v !== "number" || !Number.isFinite(v)) {
-      throw new LlmDefaultsValidationError(
-        `Field '${key}' must be a finite number`,
-      );
+      throw new LlmDefaultsValidationError(`Field '${key}' must be a finite number`);
     }
     out[key] = v;
   }
   if (typeof src.reasoningEnabled !== "boolean") {
-    throw new LlmDefaultsValidationError(
-      "Field 'reasoningEnabled' must be a boolean",
-    );
+    throw new LlmDefaultsValidationError("Field 'reasoningEnabled' must be a boolean");
   }
   out.reasoningEnabled = src.reasoningEnabled;
   const eff = src.reasoningEffort;
-  if (
-    typeof eff !== "string" ||
-    !(REASONING_EFFORTS as readonly string[]).includes(eff)
-  ) {
+  if (typeof eff !== "string" || !(REASONING_EFFORTS as readonly string[]).includes(eff)) {
     throw new LlmDefaultsValidationError(
       `Field 'reasoningEffort' must be one of: ${REASONING_EFFORTS.join(", ")}`,
     );
@@ -134,8 +121,7 @@ async function loadLlmDefaults(): Promise<void> {
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new Error(
-        (body as { detail?: string }).detail ??
-          `Failed to load defaults (HTTP ${res.status})`,
+        (body as { detail?: string }).detail ?? `Failed to load defaults (HTTP ${res.status})`,
       );
     }
     const raw: unknown = await res.json();

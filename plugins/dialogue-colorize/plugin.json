@@ -13,9 +13,7 @@
       "stage": "chapter:dom:dispose"
     }
   ],
-  "frontendStyles": [
-    "./styles.css"
-  ],
+  "frontendStyles": ["./styles.css"],
   "settingsSchema": {
     "type": "object",
     "x-schema-version": 1,
@@ -34,26 +32,12 @@
       },
       "enabledQuoteStyles": {
         "type": "array",
-        "default": [
-          "straight",
-          "curly",
-          "guillemet",
-          "corner",
-          "corner-half",
-          "book"
-        ],
+        "default": ["straight", "curly", "guillemet", "corner", "corner-half", "book"],
         "title": "要上色的引號樣式",
         "description": "勾選要套用顏色的引號類型。未勾選的引號內文字將維持原本顏色。",
         "items": {
           "type": "string",
-          "enum": [
-            "straight",
-            "curly",
-            "guillemet",
-            "corner",
-            "corner-half",
-            "book"
-          ]
+          "enum": ["straight", "curly", "guillemet", "corner", "corner-half", "book"]
         }
       }
     }

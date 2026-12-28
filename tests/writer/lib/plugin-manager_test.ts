@@ -224,8 +224,8 @@ test("PluginManager", async (t) => {
         const re = pm.getCombinedStripTagPatterns();
         assertTrue(re instanceof RegExp);
         // `replaceAll` exercises the combined regex across all three inputs.
-        const scrubbed = "<user_message>a</user_message> <imgthink>b</imgthink> [hidden]"
-          .replaceAll(re, "_");
+        const scrubbed =
+          "<user_message>a</user_message> <imgthink>b</imgthink> [hidden]".replaceAll(re, "_");
         assertEquals(scrubbed, "_ _ _");
       });
 
@@ -315,7 +315,7 @@ test("PluginManager", async (t) => {
 
         assertTrue(
           warnStub.calls.some((c) =>
-            String(c.args[0]).includes("PLUGIN_DIR must be an absolute path")
+            String(c.args[0]).includes("PLUGIN_DIR must be an absolute path"),
           ),
         );
       });
@@ -389,9 +389,7 @@ test("PluginManager", async (t) => {
         await pm.init();
 
         assertEquals(pm.getPlugins().length, 0);
-        assertTrue(
-          warnStub.calls.some((c) => String(c.args[0]).includes("Invalid JSON")),
-        );
+        assertTrue(warnStub.calls.some((c) => String(c.args[0]).includes("Invalid JSON")));
       });
 
       await t.step("skips plugin missing name field", async () => {
@@ -470,10 +468,7 @@ test("PluginManager", async (t) => {
         const pluginDir = join(tmpDir, "backend-noreg");
         const pDir = join(pluginDir, "noreg-plugin");
         await fs.mkdir(pDir, { recursive: true });
-        await fs.writeFile(
-          join(pDir, "noregister.js"),
-          `export const something = 42;`,
-        );
+        await fs.writeFile(join(pDir, "noregister.js"), `export const something = 42;`);
         await fs.writeFile(
           join(pDir, "plugin.json"),
           JSON.stringify({
@@ -530,10 +525,7 @@ test("PluginManager", async (t) => {
             name: "frag-plugin",
             displayName: "frag-plugin",
             version: "1.0.0",
-            promptFragments: [
-              { file: "named.md", variable: "myVar" },
-              { file: "unnamed.md" },
-            ],
+            promptFragments: [{ file: "named.md", variable: "myVar" }, { file: "unnamed.md" }],
           }),
         );
 
@@ -597,7 +589,7 @@ test("PluginManager", async (t) => {
         assertEquals(pm.hasPlugin("miss-frag-plugin"), false);
         assertTrue(
           errorStub.calls.some((c) =>
-            String(c.args[0]).includes("Plugin fragment file unreadable")
+            String(c.args[0]).includes("Plugin fragment file unreadable"),
           ),
         );
       });
@@ -645,12 +637,8 @@ test("PluginManager", async (t) => {
           name: "param-plugin",
           displayName: "param-plugin",
           version: "1.0.0",
-          parameters: [
-            { name: "x", displayName: "x", type: "number", description: "A number" },
-          ],
-          promptFragments: [
-            { file: "frag.md", variable: "fragVar" },
-          ],
+          parameters: [{ name: "x", displayName: "x", type: "number", description: "A number" }],
+          promptFragments: [{ file: "frag.md", variable: "fragVar" }],
         }),
       );
       await fs.writeFile(join(pDir, "frag.md"), "frag content");
@@ -752,9 +740,7 @@ test("PluginManager", async (t) => {
       assertEquals(pm.getPlugins()[0]!.description, "second");
 
       // Warning was logged about the override
-      assertTrue(
-        warnStub.calls.some((c) => String(c.args[0]).includes("Plugin override")),
-      );
+      assertTrue(warnStub.calls.some((c) => String(c.args[0]).includes("Plugin override")));
     });
 
     await t.step("plugin without backendModule or frontendModule still loads", async () => {
@@ -829,9 +815,9 @@ test("PluginManager", async (t) => {
 
         assertEquals(pm.getPluginStyles("miss-plugin"), ["exists.css"]);
         assertTrue(
-          warnStub.calls.some((c) =>
-            String(c.args[0]).includes("missing.css") &&
-            String(c.args[0]).includes("not found")
+          warnStub.calls.some(
+            (c) =>
+              String(c.args[0]).includes("missing.css") && String(c.args[0]).includes("not found"),
           ),
         );
       });
@@ -1148,9 +1134,7 @@ test("PluginManager", async (t) => {
             name: "ab-plugin",
             displayName: "ab-plugin",
             version: "1.0.0",
-            actionButtons: [
-              { id: "min", label: "Min", promptFile: "p.md", mode: "discard" },
-            ],
+            actionButtons: [{ id: "min", label: "Min", promptFile: "p.md", mode: "discard" }],
           }),
         );
         const hd = new HookDispatcher();

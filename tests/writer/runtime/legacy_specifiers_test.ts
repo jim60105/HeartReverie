@@ -82,7 +82,9 @@ export const result = [parse, stringify, vento, SourceError];
           (await import("ventojs/core/errors.js")).SourceError,
         ];
         assertEquals(result.length, core.length);
-        core.forEach((value, i) => assertStrictEquals(result[i], value));
+        core.forEach((value, i) => {
+          assertStrictEquals(result[i], value);
+        });
       });
 
       await t.step("a copy installed with the plugin wins over the core's", async () => {

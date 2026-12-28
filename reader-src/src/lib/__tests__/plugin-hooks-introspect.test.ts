@@ -72,9 +72,7 @@ describe("FrontendHookDispatcher — finalizeBoot", () => {
   it("records declaredOnly mismatch when manifest declares but plugin never registers", () => {
     const d = new FrontendHookDispatcher();
     // plugin-a registers nothing
-    d.finalizeBoot([
-      { plugin: "plugin-a", hooks: [{ stage: "notification" }] },
-    ]);
+    d.finalizeBoot([{ plugin: "plugin-a", hooks: [{ stage: "notification" }] }]);
     const mismatches = d.getBootMismatches();
     expect(mismatches).toHaveLength(1);
     expect(mismatches[0]!.declaredOnly).toContain("notification");
@@ -95,9 +93,7 @@ describe("FrontendHookDispatcher — finalizeBoot", () => {
     const d = new FrontendHookDispatcher();
     d.register("notification", () => {}, 100, "plugin-a");
     d.register("frontend-render", () => {}, 100, "plugin-a");
-    d.finalizeBoot([
-      { plugin: "plugin-a", hooks: [{ stage: "notification" }] },
-    ]);
+    d.finalizeBoot([{ plugin: "plugin-a", hooks: [{ stage: "notification" }] }]);
     const mismatches = d.getBootMismatches();
     expect(mismatches).toHaveLength(1);
     expect(mismatches[0]!.registeredOnly).toContain("frontend-render");
@@ -107,9 +103,7 @@ describe("FrontendHookDispatcher — finalizeBoot", () => {
   it("no mismatch when declarations match registrations exactly", () => {
     const d = new FrontendHookDispatcher();
     d.register("notification", () => {}, 100, "plugin-a");
-    d.finalizeBoot([
-      { plugin: "plugin-a", hooks: [{ stage: "notification" }] },
-    ]);
+    d.finalizeBoot([{ plugin: "plugin-a", hooks: [{ stage: "notification" }] }]);
     expect(d.getBootMismatches()).toHaveLength(0);
   });
 
@@ -131,9 +125,7 @@ describe("FrontendHookDispatcher — finalizeBoot", () => {
   it("does not throw when notification system is unavailable", () => {
     const d = new FrontendHookDispatcher();
     expect(() => {
-      d.finalizeBoot([
-        { plugin: "plugin-a", hooks: [{ stage: "notification" }] },
-      ]);
+      d.finalizeBoot([{ plugin: "plugin-a", hooks: [{ stage: "notification" }] }]);
     }).not.toThrow();
   });
 });

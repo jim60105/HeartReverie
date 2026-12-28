@@ -21,29 +21,34 @@ import {
   type VariableRef,
 } from "../../../writer/lib/template-lint.ts";
 
-// deno-lint-ignore no-explicit-any
+// biome-ignore lint/suspicious/noExplicitAny: the double implements only the members the tests use
 function fakePM(overrides: Partial<any> = {}): any {
   return {
-    getParameters: overrides.getParameters ?? (() => [
-      { name: "core_param", displayName: "core_param", type: "string", source: "core" },
-      {
-        name: "plug_param",
-        displayName: "plug_param",
-        type: "number",
-        source: "my-plugin",
-        description: "from plugin",
-      },
-    ]),
-    getPromptVariables: overrides.getPromptVariables ?? (async () => {
-      await Promise.resolve();
-      return {
-        metadata: {
-          frag_a: { plugin: "my-plugin", file: "a.md" },
-          frag_b: { plugin: "other-plugin", file: "b.md" },
+    getParameters:
+      overrides.getParameters ??
+      (() => [
+        { name: "core_param", displayName: "core_param", type: "string", source: "core" },
+        {
+          name: "plug_param",
+          displayName: "plug_param",
+          type: "number",
+          source: "my-plugin",
+          description: "from plugin",
         },
-      };
-    }),
-    getDynamicVariablesWithWarnings: overrides.getDynamicVariablesWithWarnings ??
+      ]),
+    getPromptVariables:
+      overrides.getPromptVariables ??
+      (async () => {
+        await Promise.resolve();
+        return {
+          metadata: {
+            frag_a: { plugin: "my-plugin", file: "a.md" },
+            frag_b: { plugin: "other-plugin", file: "b.md" },
+          },
+        };
+      }),
+    getDynamicVariablesWithWarnings:
+      overrides.getDynamicVariablesWithWarnings ??
       (async () => {
         await Promise.resolve();
         return {
@@ -208,15 +213,12 @@ test("multiMessageRuleId: maps each tag", () => {
 });
 
 test("checkUnknownVariables: for-of binder counted as known, helpers ignored, strings stripped", () => {
-  const catalog: VariableRef[] = [
-    { name: "series_name", source: "core" },
-  ];
+  const catalog: VariableRef[] = [{ name: "series_name", source: "core" }];
   // `user` appears only inside string literal → ignored.
   // `item` is a for-binder → ignored.
   // `unknown_thing` is not in catalog → reported.
-  const src =
-    `{{# comment #}}{{ for item of series_name }}{{ message "user" }}{{ item }}{{ unknown_thing }}{{ /message }}{{ /for }}`;
-  // deno-lint-ignore no-explicit-any
+  const src = `{{# comment #}}{{ for item of series_name }}{{ message "user" }}{{ item }}{{ unknown_thing }}{{ /message }}{{ /for }}`;
+  // biome-ignore lint/suspicious/noExplicitAny: the function does not read the syntax tree
   const diags = checkUnknownVariables(null as any, src, catalog);
   const names = diags.map((d) => d.message);
   assert(names.some((m) => m.includes("unknown_thing")));
@@ -226,7 +228,7 @@ test("checkUnknownVariables: for-of binder counted as known, helpers ignored, st
 
 test("checkUnknownVariables: __-prefixed identifiers and Vento keywords skipped", () => {
   const src = `{{ if true }}{{ __messageState }}{{ /if }}`;
-  // deno-lint-ignore no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: the function does not read the syntax tree
   const diags = checkUnknownVariables(null as any, src, []);
   assertEquals(diags.length, 0);
 });
@@ -241,7 +243,7 @@ test("lintTemplate: 500KB+ template returns long-template diagnostic only", asyn
       templatePath: "<huge>",
       kind: "system",
       ventoEnv: vento(),
-      // deno-lint-ignore no-explicit-any
+      // biome-ignore lint/suspicious/noExplicitAny: the double implements only the members the tests use
       pluginManager: pm as any,
       playgroundDir: tmp,
     });
@@ -265,7 +267,7 @@ test("lintTemplate: catalog build failure is swallowed with warn log", async () 
       templatePath: "x.md",
       kind: "system",
       ventoEnv: vento(),
-      // deno-lint-ignore no-explicit-any
+      // biome-ignore lint/suspicious/noExplicitAny: the double implements only the members the tests use
       pluginManager: pm as any,
       playgroundDir: tmp,
     });

@@ -30,12 +30,7 @@ import type { PluginManifest } from "../types.ts";
 
 const log = createLogger("plugin");
 
-type SyntaxRejection =
-  | "not-string"
-  | "not-js"
-  | "absolute"
-  | "traversal"
-  | "invalid-chars";
+type SyntaxRejection = "not-string" | "not-js" | "absolute" | "traversal" | "invalid-chars";
 
 function checkImportEntrySyntax(
   entry: unknown,
@@ -84,14 +79,11 @@ async function verifyImportFileOnDisk(
     }
     const realFile = await fs.realpath(resolvedPath);
     const realPluginDir = await fs.realpath(pluginDir);
-    if (
-      !realFile.startsWith(realPluginDir + sep) &&
-      realFile !== realPluginDir
-    ) {
-      log.warn(
-        "Plugin frontendImports entry resolves outside plugin directory — skipping",
-        { plugin: manifestName, entry },
-      );
+    if (!realFile.startsWith(realPluginDir + sep) && realFile !== realPluginDir) {
+      log.warn("Plugin frontendImports entry resolves outside plugin directory — skipping", {
+        plugin: manifestName,
+        entry,
+      });
       return false;
     }
     return true;
@@ -136,21 +128,16 @@ export async function validateFrontendImports(
     const { normalized } = syntax;
     const resolved = resolve(pluginDir, normalized);
     if (!isPathContained(pluginDir, resolved)) {
-      log.warn(
-        "Plugin frontendImports entry escapes plugin directory — skipping",
-        { plugin: manifest.name, entry },
-      );
+      log.warn("Plugin frontendImports entry escapes plugin directory — skipping", {
+        plugin: manifest.name,
+        entry,
+      });
       continue;
     }
     if (seenResolved.has(resolved)) continue;
     seenResolved.add(resolved);
 
-    const ok = await verifyImportFileOnDisk(
-      resolved,
-      pluginDir,
-      manifest.name,
-      entry as string,
-    );
+    const ok = await verifyImportFileOnDisk(resolved, pluginDir, manifest.name, entry as string);
     if (!ok) continue;
 
     validated.push(normalized);
@@ -159,23 +146,18 @@ export async function validateFrontendImports(
   return validated;
 }
 
-function logSyntaxRejection(
-  reason: SyntaxRejection,
-  manifestName: string,
-  entry: unknown,
-): void {
+function logSyntaxRejection(reason: SyntaxRejection, manifestName: string, entry: unknown): void {
   switch (reason) {
     case "not-string":
-      log.warn(
-        "Plugin has invalid frontendImports entry (must be non-empty string) — skipping",
-        { plugin: manifestName },
-      );
+      log.warn("Plugin has invalid frontendImports entry (must be non-empty string) — skipping", {
+        plugin: manifestName,
+      });
       return;
     case "not-js":
-      log.warn(
-        "Plugin frontendImports entry does not end with .js — skipping",
-        { plugin: manifestName, entry },
-      );
+      log.warn("Plugin frontendImports entry does not end with .js — skipping", {
+        plugin: manifestName,
+        entry,
+      });
       return;
     case "absolute":
       log.warn("Plugin frontendImports entry is an absolute path — skipping", {

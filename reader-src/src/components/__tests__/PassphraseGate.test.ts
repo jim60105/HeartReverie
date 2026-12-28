@@ -77,18 +77,14 @@ describe("PassphraseGate", () => {
 
   it("disables input and button while submitting", async () => {
     let resolveVerify: (v: boolean) => void;
-    verifyMock.mockImplementation(
-      () => new Promise<boolean>((r) => (resolveVerify = r)),
-    );
+    verifyMock.mockImplementation(() => new Promise<boolean>((r) => (resolveVerify = r)));
     const wrapper = mount(PassphraseGate);
     await wrapper.find("input[type='password']").setValue("test");
     wrapper.find("form").trigger("submit");
     await wrapper.vm.$nextTick();
 
-    const input = wrapper.find("input[type='password']")
-      .element as HTMLInputElement;
-    const btn = wrapper.find("button[type='submit']")
-      .element as HTMLButtonElement;
+    const input = wrapper.find("input[type='password']").element as HTMLInputElement;
+    const btn = wrapper.find("button[type='submit']").element as HTMLButtonElement;
     expect(input.disabled).toBe(true);
     expect(btn.disabled).toBe(true);
     expect(wrapper.text()).toContain("驗證中…");

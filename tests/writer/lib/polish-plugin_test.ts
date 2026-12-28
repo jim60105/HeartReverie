@@ -27,9 +27,7 @@ import { validateTemplate } from "../../../writer/lib/template.ts";
  */
 type RenderedMessage = { role: "system" | "user" | "assistant"; content: string };
 
-async function renderPolish(
-  vars: Record<string, unknown>,
-): Promise<RenderedMessage[]> {
+async function renderPolish(vars: Record<string, unknown>): Promise<RenderedMessage[]> {
   const env = vento();
   env.use(messageTagPlugin());
   const tpl = await fs.readFile("plugins/polish/polish-instruction.md", "utf8");
@@ -62,10 +60,7 @@ test("polish plugin.json is valid JSON with correct structure", async () => {
 });
 
 test("polish-instruction.md is SFW — no forbidden content", async () => {
-  const content = await fs.readFile(
-    "plugins/polish/polish-instruction.md",
-    "utf8",
-  );
+  const content = await fs.readFile("plugins/polish/polish-instruction.md", "utf8");
   const forbidden = [
     /18\+/i,
     /NSFW/i,
@@ -76,32 +71,18 @@ test("polish-instruction.md is SFW — no forbidden content", async () => {
     /DO NOT DISCLOSE/i,
   ];
   for (const pattern of forbidden) {
-    assertFalse(
-      pattern.test(content),
-      `polish-instruction.md must not match ${pattern}`,
-    );
+    assertFalse(pattern.test(content), `polish-instruction.md must not match ${pattern}`);
   }
 });
 
 test("polish-instruction.md has correct Vento message structure", async () => {
-  const content = await fs.readFile(
-    "plugins/polish/polish-instruction.md",
-    "utf8",
-  );
+  const content = await fs.readFile("plugins/polish/polish-instruction.md", "utf8");
 
   const systemMatches = content.match(/\{\{\s*message\s+"system"\s*\}\}/g);
-  assertEquals(
-    systemMatches?.length,
-    1,
-    'Expected exactly one {{ message "system" }} block',
-  );
+  assertEquals(systemMatches?.length, 1, 'Expected exactly one {{ message "system" }} block');
 
   const userMatches = content.match(/\{\{\s*message\s+"user"\s*\}\}/g);
-  assertEquals(
-    userMatches?.length,
-    1,
-    'Expected exactly one {{ message "user" }} block',
-  );
+  assertEquals(userMatches?.length, 1, 'Expected exactly one {{ message "user" }} block');
 
   assert(content.includes("{{ draft }}"), "Must include {{ draft }} variable");
   assert(content.includes("<draft>"), "Must wrap draft in <draft> tags");
@@ -212,16 +193,7 @@ test("polish frontend.js exists and exports register", async () => {
   assert(stat.isFile(), "frontend.js must be a file");
 
   const content = await fs.readFile("plugins/polish/frontend.js", "utf8");
-  assert(
-    content.includes("export function register"),
-    "Must export register function",
-  );
-  assert(
-    content.includes("action-button:click"),
-    "Must subscribe to action-button:click",
-  );
-  assert(
-    content.includes("replace: true"),
-    "Must pass replace: true to runPluginPrompt",
-  );
+  assert(content.includes("export function register"), "Must export register function");
+  assert(content.includes("action-button:click"), "Must subscribe to action-button:click");
+  assert(content.includes("replace: true"), "Must pass replace: true to runPluginPrompt");
 });

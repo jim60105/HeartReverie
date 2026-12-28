@@ -13,7 +13,7 @@ describe("useMarkdownRenderer — chapter:render:after hook", () => {
           status: 200,
           json: () => Promise.resolve([]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
   });
@@ -85,9 +85,7 @@ describe("useMarkdownRenderer — chapter:render:after hook", () => {
   it("re-sanitizes when a handler replaces an existing token's .content", async () => {
     const { frontendHooks } = await import("@/lib/plugin-hooks");
     frontendHooks.register("chapter:render:after", (ctx) => {
-      const first = ctx.tokens.find((t) => t.type === "html") as
-        | HtmlToken
-        | undefined;
+      const first = ctx.tokens.find((t) => t.type === "html") as HtmlToken | undefined;
       if (first) {
         first.content = "<div>ok</div><script>alert('x')</script>";
       }

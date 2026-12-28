@@ -87,13 +87,16 @@ export function registerTemplateWriteRoutes(app: Hono, deps: AppDeps): void {
     }
     const sstiErrors = validateTemplate(source);
     if (sstiErrors.length > 0) {
-      return c.json({
-        type: "https://heartreverie.invalid/template-validation",
-        title: "Template Validation Error",
-        status: 422,
-        detail: "Template contains unsafe expressions that cannot be executed",
-        expressions: sstiErrors,
-      }, 422);
+      return c.json(
+        {
+          type: "https://heartreverie.invalid/template-validation",
+          title: "Template Validation Error",
+          status: 422,
+          detail: "Template contains unsafe expressions that cannot be executed",
+          expressions: sstiErrors,
+        },
+        422,
+      );
     }
 
     const resolved = resolveTemplatePath(parsed.value, deps);

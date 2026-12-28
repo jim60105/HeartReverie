@@ -10,9 +10,7 @@ interface VentoErrorBlock {
  * with a unique placeholder comment. Returns the modified text and an array
  * of extracted blocks with their parsed data.
  */
-export function extractVentoErrors(
-  text: string,
-): { text: string; blocks: VentoErrorBlock[] } {
+export function extractVentoErrors(text: string): { text: string; blocks: VentoErrorBlock[] } {
   const blocks: VentoErrorBlock[] = [];
   const regex = /<vento-error\b[^>]*>([\s\S]*?)<\/vento-error>/gi;
   let index = 0;

@@ -143,12 +143,10 @@ describe("LlmSettingsPage — extra coverage", () => {
     await flushPromises();
     const x = exposed(wrapper);
     expect(x.enabledMap.model).toBe(false);
-    const checkbox = wrapper
-      .findAll("input[type=checkbox]")
-      .find((el) => {
-        const sib = el.element.parentElement?.textContent ?? "";
-        return sib.includes("model");
-      });
+    const checkbox = wrapper.findAll("input[type=checkbox]").find((el) => {
+      const sib = el.element.parentElement?.textContent ?? "";
+      return sib.includes("model");
+    });
     expect(checkbox).toBeDefined();
     await checkbox!.setValue(true);
     expect(x.enabledMap.model).toBe(true);
@@ -406,9 +404,7 @@ describe("LlmSettingsPage — extra coverage", () => {
     const wrapper = mount(LlmSettingsPage);
     await flushPromises();
     // Find the disabled default-display checkbox in the reasoning_enabled row
-    const row = wrapper
-      .findAll(".field-row")
-      .find((r) => r.text().includes("reasoning_enabled"))!;
+    const row = wrapper.findAll(".field-row").find((r) => r.text().includes("reasoning_enabled"))!;
     const cb = row.find("input.default-display");
     expect(cb.attributes("disabled")).toBeDefined();
     expect((cb.element as HTMLInputElement).checked).toBe(true);
@@ -481,12 +477,8 @@ describe("LlmSettingsPage — extra coverage", () => {
     const x = exposed(wrapper);
     x.enabledMap.temperature = true;
     await flushPromises();
-    const tempRow = wrapper
-      .findAll(".field-row")
-      .find((r) => r.text().includes("temperature"))!;
-    const editable = tempRow
-      .findAll("input.field-input")
-      .find((i) => !i.attributes("disabled"))!;
+    const tempRow = wrapper.findAll(".field-row").find((r) => r.text().includes("temperature"))!;
+    const editable = tempRow.findAll("input.field-input").find((i) => !i.attributes("disabled"))!;
     await editable.setValue("0.42");
     expect(x.valueMap.temperature).toBe("0.42");
   });

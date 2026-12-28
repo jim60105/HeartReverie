@@ -117,9 +117,8 @@ export async function handleChatSend(
     conn.wsSend(ws, { type: "chat:done", id, usage: result.usage });
   } catch (err: unknown) {
     const t = translateChatError(err, "Failed to process chat request");
-    const logMessage = t.kind === "unexpected"
-      ? "Chat request failed (unexpected)"
-      : "Chat request failed";
+    const logMessage =
+      t.kind === "unexpected" ? "Chat request failed (unexpected)" : "Chat request failed";
     sendChatError(conn, ws, id, t, logMessage, { series, story });
   } finally {
     conn.endGeneration(id, ws);
@@ -135,11 +134,7 @@ export async function handleChatContinue(
   const series = msg.series;
   const story = msg.story;
 
-  if (
-    typeof id !== "string" ||
-    typeof series !== "string" ||
-    typeof story !== "string"
-  ) {
+  if (typeof id !== "string" || typeof series !== "string" || typeof story !== "string") {
     conn.wsSend(ws, { type: "error", detail: "Invalid chat:continue parameters" });
     return;
   }
@@ -169,9 +164,8 @@ export async function handleChatContinue(
     conn.wsSend(ws, { type: "chat:done", id, usage: result.usage });
   } catch (err: unknown) {
     const t = translateChatError(err, "Failed to process chat request");
-    const logMessage = t.kind === "unexpected"
-      ? "Continue request failed (unexpected)"
-      : "Continue request failed";
+    const logMessage =
+      t.kind === "unexpected" ? "Continue request failed (unexpected)" : "Continue request failed";
     sendChatError(conn, ws, id, t, logMessage, { series, story });
   } finally {
     conn.endGeneration(id, ws);
@@ -257,10 +251,7 @@ export async function handleChatResend(
   await handleChatSend(conn, ws, msg);
 }
 
-export function handleChatAbort(
-  conn: WsConnection,
-  msg: Record<string, unknown>,
-): void {
+export function handleChatAbort(conn: WsConnection, msg: Record<string, unknown>): void {
   const id = msg.id;
   if (typeof id !== "string") return;
   conn.abortGeneration(id);

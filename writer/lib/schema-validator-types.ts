@@ -85,10 +85,4 @@ export const KNOWN_X_KEYWORDS = new Set([
   "x-schema-version",
 ]);
 
-export const FORMAT_WHITELIST = new Set([
-  "path",
-  "color",
-  "url",
-  "email",
-  "uuid",
-]);
+export const FORMAT_WHITELIST = new Set(["path", "color", "url", "email", "uuid"]);

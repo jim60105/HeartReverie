@@ -51,17 +51,9 @@ async function setupPlugin(
   await fs.mkdir(configDir, { recursive: true });
   const configPath = join(configDir, "config.json");
   if (initialConfig) {
-    await fs.writeFile(
-      configPath,
-      JSON.stringify(initialConfig, null, 2) + "\n",
-    );
+    await fs.writeFile(configPath, JSON.stringify(initialConfig, null, 2) + "\n");
   }
-  const pm = new PluginManager(
-    pluginsDir,
-    undefined,
-    new HookDispatcher(),
-    playgroundDir,
-  );
+  const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
   await pm.init();
   return { pm, pluginName: name, playgroundDir, configPath };
 }
@@ -333,10 +325,10 @@ test("settings IO", async (t) => {
     });
 
     await t.step("4.2 malformed _changedPaths returns single type error", async () => {
-      const { pm, pluginName } = await setupPlugin(
-        "two-phase-malformed",
-        { type: "object", properties: { a: { type: "string" } } },
-      );
+      const { pm, pluginName } = await setupPlugin("two-phase-malformed", {
+        type: "object",
+        properties: { a: { type: "string" } },
+      });
       const r = await pm.validateAndPreparePluginSettings(pluginName, {
         a: "x",
         _changedPaths: "not-an-array",
@@ -357,8 +349,7 @@ test("settings IO", async (t) => {
         },
         { a: "x" },
       );
-      const { settings, schemaVersionMismatch } = await pm
-        .getPluginSettingsForResponse(pluginName);
+      const { settings, schemaVersionMismatch } = await pm.getPluginSettingsForResponse(pluginName);
       assertEquals(schemaVersionMismatch, true);
       assertEquals(settings, { a: "d" });
 

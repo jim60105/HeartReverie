@@ -96,9 +96,7 @@ test({
         const hd = new HookDispatcher();
         const app = createTestApp(hd);
 
-        const res = await app.fetch(
-          new Request("http://localhost/api/_debug/hooks"),
-        );
+        const res = await app.fetch(new Request("http://localhost/api/_debug/hooks"));
         assertEquals(res.status, 401);
       });
     });
@@ -172,10 +170,7 @@ test({
           }),
         );
         assertEquals(res.status, 200);
-        assertEquals(
-          res.headers.get("content-type"),
-          "text/event-stream",
-        );
+        assertEquals(res.headers.get("content-type"), "text/event-stream");
 
         const reader = res.body!.getReader();
         const decoder = new TextDecoder();

@@ -7,11 +7,7 @@ const pipeline: readonly PipelineFieldRef[] = Object.freeze([
   { stage: "response-stream", field: "chunk" },
 ]);
 
-function h(
-  plugin: string,
-  priority: number,
-  opts: Partial<HandlerInfo> = {},
-): HandlerInfo {
+function h(plugin: string, priority: number, opts: Partial<HandlerInfo> = {}): HandlerInfo {
   return { plugin, priority, errorCount: 0, ...opts };
 }
 
@@ -23,12 +19,14 @@ describe("mergeFrontendDeclarations", () => {
     const manifest: ManifestDeclarations[] = [
       {
         plugin: "a",
-        hooks: [{
-          stage: "prompt-assembly",
-          reads: ["x"],
-          writes: ["y"],
-          note: "demo",
-        }],
+        hooks: [
+          {
+            stage: "prompt-assembly",
+            reads: ["x"],
+            writes: ["y"],
+            note: "demo",
+          },
+        ],
       },
     ];
     const merged = mergeFrontendDeclarations(introspect, manifest);
@@ -49,20 +47,14 @@ describe("mergeFrontendDeclarations", () => {
 describe("detectConflicts", () => {
   it("C1 fires when two plugins write the same non-pipeline field", () => {
     const backend = {
-      "prompt-assembly": [
-        h("a", 50, { writes: ["title"] }),
-        h("b", 100, { writes: ["title"] }),
-      ],
+      "prompt-assembly": [h("a", 50, { writes: ["title"] }), h("b", 100, { writes: ["title"] })],
     };
     const conflicts = detectConflicts(backend, {}, pipeline);
     expect(conflicts.some((c) => c.kind === "C1-multi-write" && c.field === "title")).toBe(true);
   });
   it("C1 is suppressed for pipeline-allowlisted (stage,field)", () => {
     const backend = {
-      "response-stream": [
-        h("a", 50, { writes: ["chunk"] }),
-        h("b", 100, { writes: ["chunk"] }),
-      ],
+      "response-stream": [h("a", 50, { writes: ["chunk"] }), h("b", 100, { writes: ["chunk"] })],
     };
     const conflicts = detectConflicts(backend, {}, pipeline);
     expect(conflicts.some((c) => c.kind === "C1-multi-write")).toBe(false);
@@ -79,10 +71,7 @@ describe("detectConflicts", () => {
   });
   it("C2 does NOT fire when reader and writer are the same plugin", () => {
     const backend = {
-      "prompt-assembly": [
-        h("solo", 50, { reads: ["x"] }),
-        h("solo", 100, { writes: ["x"] }),
-      ],
+      "prompt-assembly": [h("solo", 50, { reads: ["x"] }), h("solo", 100, { writes: ["x"] })],
     };
     // same plugin can't register twice in real code, but the detector must not flag it as cross-plugin stale-read
     const conflicts = detectConflicts(backend, {}, pipeline);

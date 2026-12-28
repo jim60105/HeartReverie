@@ -30,22 +30,19 @@ import {
  * value whose entries are not string/number/boolean. Returns the validated
  * record on success or a problem detail on failure.
  */
-export function validateExtraVariables(
-  raw: unknown,
-): { ok: true; value: Record<string, unknown> } | {
-  ok: false;
-  problem: ProblemDetail;
-} {
+export function validateExtraVariables(raw: unknown):
+  | { ok: true; value: Record<string, unknown> }
+  | {
+      ok: false;
+      problem: ProblemDetail;
+    } {
   if (raw === undefined || raw === null) return { ok: true, value: {} };
   if (typeof raw !== "object" || Array.isArray(raw)) {
     return { ok: false, problem: pluginActionProblems.invalidExtraVariables() };
   }
   const obj = raw as Record<string, unknown>;
   for (const [key, value] of Object.entries(obj)) {
-    if (
-      typeof value !== "string" && typeof value !== "number" &&
-      typeof value !== "boolean"
-    ) {
+    if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
       return {
         ok: false,
         problem: pluginActionProblems.invalidExtraVariables(
@@ -90,9 +87,7 @@ export async function resolvePromptPath(
   } catch {
     return {
       ok: false,
-      problem: pluginActionProblems.unknownPlugin(
-        "Plugin directory missing on disk",
-      ),
+      problem: pluginActionProblems.unknownPlugin("Plugin directory missing on disk"),
     };
   }
   try {
@@ -104,15 +99,10 @@ export async function resolvePromptPath(
     return { ok: false, problem: pluginActionProblems.invalidPromptPath() };
   }
   const sep = realPluginDir.endsWith("/") ? "" : "/";
-  if (
-    realCandidate !== realPluginDir &&
-    !realCandidate.startsWith(realPluginDir + sep)
-  ) {
+  if (realCandidate !== realPluginDir && !realCandidate.startsWith(realPluginDir + sep)) {
     return {
       ok: false,
-      problem: pluginActionProblems.invalidPromptPath(
-        "Prompt path escapes plugin directory",
-      ),
+      problem: pluginActionProblems.invalidPromptPath("Prompt path escapes plugin directory"),
     };
   }
   let stat: Stats;
@@ -124,9 +114,7 @@ export async function resolvePromptPath(
   if (!stat.isFile()) {
     return {
       ok: false,
-      problem: pluginActionProblems.promptFileNotFound(
-        "Prompt path is not a regular file",
-      ),
+      problem: pluginActionProblems.promptFileNotFound("Prompt path is not a regular file"),
     };
   }
   return { ok: true, path: realCandidate };
@@ -143,16 +131,18 @@ export async function validateAndResolveStoryDir(
   safePath: (series: string, story: string) => string | null,
 ): Promise<
   | {
-    ok: true;
-    series: string;
-    story: string;
-    storyDir: string;
-  }
+      ok: true;
+      series: string;
+      story: string;
+      storyDir: string;
+    }
   | ValidationFailure
 > {
   if (
-    typeof series !== "string" || typeof story !== "string" ||
-    !isValidParam(series) || !isValidParam(story)
+    typeof series !== "string" ||
+    typeof story !== "string" ||
+    !isValidParam(series) ||
+    !isValidParam(story)
   ) {
     return {
       ok: false,
@@ -212,18 +202,20 @@ export function validateModeCombo(
   replace: unknown,
 ):
   | {
-    ok: true;
-    mode:
-      | "append-to-existing-chapter"
-      | "replace-last-chapter"
-      | "insert-into-chapter"
-      | "discard";
-    appendTag: string | null;
-  }
+      ok: true;
+      mode:
+        | "append-to-existing-chapter"
+        | "replace-last-chapter"
+        | "insert-into-chapter"
+        | "discard";
+      appendTag: string | null;
+    }
   | ValidationFailure {
   if (
-    mode !== "append-to-existing-chapter" && mode !== "discard" &&
-    mode !== "replace-last-chapter" && mode !== "insert-into-chapter"
+    mode !== "append-to-existing-chapter" &&
+    mode !== "discard" &&
+    mode !== "replace-last-chapter" &&
+    mode !== "insert-into-chapter"
   ) {
     return {
       ok: false,

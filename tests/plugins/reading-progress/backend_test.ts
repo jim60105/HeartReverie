@@ -256,12 +256,7 @@ test("ifMatchRevision conflict detection", async (t) => {
     await putProgress(app, "seriesB", "story1", validBody());
 
     await t.step("matching ifMatchRevision → no conflict field", async () => {
-      const res = await putProgress(
-        app,
-        "seriesB",
-        "story1",
-        validBody({ ifMatchRevision: 1 }),
-      );
+      const res = await putProgress(app, "seriesB", "story1", validBody({ ifMatchRevision: 1 }));
       assertEquals(res.status, 200);
       const json = await res.json();
       assertEquals(json.conflict, undefined);
@@ -270,12 +265,7 @@ test("ifMatchRevision conflict detection", async (t) => {
 
     await t.step("non-matching ifMatchRevision → conflict: true", async () => {
       // Current revision is 2; send ifMatchRevision: 1 (stale)
-      const res = await putProgress(
-        app,
-        "seriesB",
-        "story1",
-        validBody({ ifMatchRevision: 1 }),
-      );
+      const res = await putProgress(app, "seriesB", "story1", validBody({ ifMatchRevision: 1 }));
       assertEquals(res.status, 200);
       const json = await res.json();
       assertEquals(json.conflict, true);
@@ -295,9 +285,8 @@ test("concurrent PUTs produce unique sequential revisions", async () => {
 
   try {
     const N = 50;
-    const promises = Array.from(
-      { length: N },
-      (_, i) => putProgress(app, "concSeries", "concStory", validBody({ clientId: `client-${i}` })),
+    const promises = Array.from({ length: N }, (_, i) =>
+      putProgress(app, "concSeries", "concStory", validBody({ clientId: `client-${i}` })),
     );
 
     const responses = await Promise.all(promises);
@@ -315,7 +304,10 @@ test("concurrent PUTs produce unique sequential revisions", async () => {
 
     // Together they form {1..N}
     const sorted = [...revisions].sort((a, b) => a - b);
-    assertEquals(sorted, Array.from({ length: N }, (_, i) => i + 1));
+    assertEquals(
+      sorted,
+      Array.from({ length: N }, (_, i) => i + 1),
+    );
 
     // Final GET shows latest revision
     const getRes = await getProgress(app, "concSeries", "concStory");

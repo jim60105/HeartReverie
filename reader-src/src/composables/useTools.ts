@@ -47,7 +47,7 @@ export function useTools(): UseToolsReturn {
       .map((r) => ({
         name: r.name as string,
         title: r.meta!.title as string,
-      }))
+      })),
   );
 
   function open() {

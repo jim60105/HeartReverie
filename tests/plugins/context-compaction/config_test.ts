@@ -19,10 +19,7 @@ import { assertEquals } from "@std/assert";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { DEFAULTS, loadCompactionConfig } from "../../../plugins/context-compaction/config.ts";
 
-async function writePluginSettings(
-  playgroundDir: string,
-  contents: string,
-): Promise<void> {
+async function writePluginSettings(playgroundDir: string, contents: string): Promise<void> {
   const dir = join(playgroundDir, "_plugins", "context-compaction");
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(join(dir, "config.json"), contents);
@@ -73,10 +70,7 @@ test("loadCompactionConfig", async (t) => {
   await t.step("invalid recentChapters falls back to default", async () => {
     const seriesDir = join(tmpDir, "invalid-series");
     await fs.mkdir(seriesDir, { recursive: true });
-    await fs.writeFile(
-      join(seriesDir, "compaction-config.yaml"),
-      "recentChapters: -1\n",
-    );
+    await fs.writeFile(join(seriesDir, "compaction-config.yaml"), "recentChapters: -1\n");
 
     const storyDir = join(seriesDir, "some-story");
     const config = await loadCompactionConfig(storyDir, "invalid-series", tmpDir);
@@ -86,10 +80,7 @@ test("loadCompactionConfig", async (t) => {
   await t.step("disabled flag respected", async () => {
     const seriesDir = join(tmpDir, "disabled-series");
     await fs.mkdir(seriesDir, { recursive: true });
-    await fs.writeFile(
-      join(seriesDir, "compaction-config.yaml"),
-      "enabled: false\n",
-    );
+    await fs.writeFile(join(seriesDir, "compaction-config.yaml"), "enabled: false\n");
 
     const storyDir = join(seriesDir, "some-story");
     const config = await loadCompactionConfig(storyDir, "disabled-series", tmpDir);
@@ -118,10 +109,7 @@ test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     const seriesDir = join(tmpDir, "story-overrides-ui");
     const storyDir = join(seriesDir, "the-story");
     await fs.mkdir(storyDir, { recursive: true });
-    await fs.writeFile(
-      join(storyDir, "compaction-config.yaml"),
-      "recentChapters: 2\n",
-    );
+    await fs.writeFile(join(storyDir, "compaction-config.yaml"), "recentChapters: 2\n");
     const config = await loadCompactionConfig(storyDir, "story-overrides-ui", tmpDir);
     assertEquals(config.recentChapters, 2); // story wins
     // story YAML didn't specify `enabled` → plugin-settings value (true) wins, defaults match anyway
@@ -133,10 +121,7 @@ test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     await writePluginSettings(tmpDir, JSON.stringify({ recentChapters: 7, enabled: true }));
     const seriesDir = join(tmpDir, "series-overrides-ui");
     await fs.mkdir(seriesDir, { recursive: true });
-    await fs.writeFile(
-      join(seriesDir, "compaction-config.yaml"),
-      "recentChapters: 4\n",
-    );
+    await fs.writeFile(join(seriesDir, "compaction-config.yaml"), "recentChapters: 4\n");
     const storyDir = join(seriesDir, "no-story-yaml");
     const config = await loadCompactionConfig(storyDir, "series-overrides-ui", tmpDir);
     assertEquals(config.recentChapters, 4);
@@ -151,10 +136,7 @@ test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
     const seriesDir = join(tmpDir, "yaml-omits-fields");
     const storyDir = join(seriesDir, "the-story");
     await fs.mkdir(storyDir, { recursive: true });
-    await fs.writeFile(
-      join(storyDir, "compaction-config.yaml"),
-      "recentChapters: 5\n",
-    );
+    await fs.writeFile(join(storyDir, "compaction-config.yaml"), "recentChapters: 5\n");
     const config = await loadCompactionConfig(storyDir, "yaml-omits-fields", tmpDir);
     assertEquals(config.recentChapters, 5); // from YAML
     assertEquals(config.enabled, false); // from plugin settings (YAML didn't set it)
@@ -171,10 +153,7 @@ test("loadCompactionConfig — plugin-settings layer (UI)", async (t) => {
       join(seriesDir, "compaction-config.yaml"),
       "enabled: false\nrecentChapters: 99\n",
     );
-    await fs.writeFile(
-      join(storyDir, "compaction-config.yaml"),
-      "recentChapters: 5\n",
-    );
+    await fs.writeFile(join(storyDir, "compaction-config.yaml"), "recentChapters: 5\n");
     const config = await loadCompactionConfig(storyDir, "xor-series", tmpDir);
     assertEquals(config.recentChapters, 5); // story wins
     assertEquals(config.enabled, true); // default — series YAML must NOT contribute

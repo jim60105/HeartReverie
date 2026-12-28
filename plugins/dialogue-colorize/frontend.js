@@ -91,6 +91,7 @@ function collectMatchesInText(text, enabledStylesSet = null) {
     if (enabledStylesSet && !enabledStylesSet.has(suffix)) continue;
     regex.lastIndex = 0;
     let m;
+    // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
     while ((m = regex.exec(text)) !== null) {
       const start = m.index;
       const end = m.index + m[0].length;
@@ -102,7 +103,7 @@ function collectMatchesInText(text, enabledStylesSet = null) {
     }
   }
   // Leftmost-longest non-overlapping sweep.
-  matches.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  matches.sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start));
   const kept = [];
   let cursor = 0;
   for (const mat of matches) {
@@ -232,10 +233,7 @@ export function register(hooks, context) {
       try {
         colorize(container, enabledStyles);
       } catch (err) {
-        logger.info(
-          "dialogue-colorize handler error:",
-          err && err.message ? err.message : err,
-        );
+        logger.info("dialogue-colorize handler error:", err && err.message ? err.message : err);
       }
     },
     100,
@@ -254,10 +252,7 @@ export function register(hooks, context) {
           clearPriorRanges(container);
         }
       } catch (err) {
-        logger.info(
-          "dialogue-colorize dispose error:",
-          err && err.message ? err.message : err,
-        );
+        logger.info("dialogue-colorize dispose error:", err && err.message ? err.message : err);
       }
     },
     100,

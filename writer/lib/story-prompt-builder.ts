@@ -69,9 +69,7 @@ export interface PromptDeps {
  * responsible for emitting any flow-specific log messages around the call
  * to preserve the original log line shape per flow.
  */
-async function loadChaptersForPrompt(
-  storyDir: string,
-): Promise<{
+async function loadChaptersForPrompt(storyDir: string): Promise<{
   chapterFiles: string[];
   chapters: ChapterEntry[];
   totalChapterCount: number;
@@ -146,11 +144,9 @@ export async function buildPromptFromStory(
   // to keep indices aligned for the compaction plugin
   const nonEmptyChapters = chapters.filter((ch) => ch.content.trim().length > 0);
 
-  const previousContext: string[] = nonEmptyChapters
-    .map((ch) => stripPromptTags(ch.content));
+  const previousContext: string[] = nonEmptyChapters.map((ch) => stripPromptTags(ch.content));
 
-  const rawChapters: string[] = nonEmptyChapters
-    .map((ch) => ch.content);
+  const rawChapters: string[] = nonEmptyChapters.map((ch) => ch.content);
 
   // Allow plugins to modify previousContext (e.g., context compaction)
   const hookContext: Record<string, unknown> = {
@@ -218,11 +214,7 @@ export async function buildContinuePromptFromStory(
   });
 
   if (chapterFiles.length === 0) {
-    throw new ContinuePromptError(
-      "no-chapter",
-      "Cannot continue: no existing chapter file",
-      400,
-    );
+    throw new ContinuePromptError("no-chapter", "Cannot continue: no existing chapter file", 400);
   }
 
   const lastFile = chapterFiles[chapterFiles.length - 1]!;
@@ -303,9 +295,10 @@ export async function buildContinuePromptFromStory(
   // Append trailing assistant prefill ONLY when non-empty — empty
   // assistant messages are rejected by `assertNoEmptyMessages` and by
   // strict providers.
-  const messages: ChatMessage[] = assistantPrefill.trim().length > 0
-    ? [...renderedMessages, { role: "assistant", content: assistantPrefill }]
-    : renderedMessages;
+  const messages: ChatMessage[] =
+    assistantPrefill.trim().length > 0
+      ? [...renderedMessages, { role: "assistant", content: assistantPrefill }]
+      : renderedMessages;
 
   return {
     messages,

@@ -54,7 +54,7 @@ export function useChapterActions(): UseChapterActionsReturn {
       },
     );
     if (!res.ok) await throwFromResponse(res);
-    return await res.json() as ChapterEditResponse;
+    return (await res.json()) as ChapterEditResponse;
   }
 
   async function rewindAfter(
@@ -63,13 +63,13 @@ export function useChapterActions(): UseChapterActionsReturn {
     num: number,
   ): Promise<ChapterRewindResponse> {
     const res = await apiFetch(
-      `/api/stories/${encodeURIComponent(series)}/${
-        encodeURIComponent(story)
-      }/chapters/after/${num}`,
+      `/api/stories/${encodeURIComponent(series)}/${encodeURIComponent(
+        story,
+      )}/chapters/after/${num}`,
       { method: "DELETE", throwOnError: false },
     );
     if (!res.ok) await throwFromResponse(res);
-    return await res.json() as ChapterRewindResponse;
+    return (await res.json()) as ChapterRewindResponse;
   }
 
   async function branchFrom(
@@ -90,7 +90,7 @@ export function useChapterActions(): UseChapterActionsReturn {
       },
     );
     if (!res.ok) await throwFromResponse(res);
-    return await res.json() as BranchResponse;
+    return (await res.json()) as BranchResponse;
   }
 
   return { editChapter, rewindAfter, branchFrom };

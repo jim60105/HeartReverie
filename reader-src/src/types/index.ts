@@ -134,11 +134,7 @@ export interface ActionButtonClickContext {
     promptFile: string,
     opts?: RunPluginPromptOptions,
   ) => Promise<RunPluginPromptResult>;
-  notify: (input: {
-    level?: "info" | "warning" | "error";
-    title?: string;
-    body: string;
-  }) => void;
+  notify: (input: { level?: "info" | "warning" | "error"; title?: string; body: string }) => void;
   reload: () => Promise<void>;
   /**
    * Read-only, story-correct live accessor for the chat textarea text.
@@ -311,38 +307,20 @@ export interface UsePromptEditorReturn {
   serializeCurrent: () => string;
   dismissParseError: () => void;
 
-  previewTemplate: (
-    series: string,
-    story: string,
-    message: string,
-  ) => Promise<PromptPreviewResult>;
+  previewTemplate: (series: string, story: string, message: string) => Promise<PromptPreviewResult>;
 }
 
 export interface UseMarkdownRendererReturn {
-  renderChapter: (
-    rawMarkdown: string,
-    options?: RenderOptions,
-  ) => RenderToken[];
+  renderChapter: (rawMarkdown: string, options?: RenderOptions) => RenderToken[];
 }
 
 export interface UseChatApiReturn {
   isLoading: Ref<boolean>;
   errorMessage: Ref<string>;
   streamingContent: Ref<string>;
-  sendMessage: (
-    series: string,
-    story: string,
-    message: string,
-  ) => Promise<boolean>;
-  resendMessage: (
-    series: string,
-    story: string,
-    message: string,
-  ) => Promise<boolean>;
-  continueLastChapter: (
-    series: string,
-    story: string,
-  ) => Promise<boolean>;
+  sendMessage: (series: string, story: string, message: string) => Promise<boolean>;
+  resendMessage: (series: string, story: string, message: string) => Promise<boolean>;
+  continueLastChapter: (series: string, story: string) => Promise<boolean>;
   runPluginPrompt: (
     pluginName: string,
     promptFile: string,
@@ -453,12 +431,7 @@ export interface ChapterChangeContext {
 export type NotificationLevel = "info" | "success" | "warning" | "error";
 
 export type NotificationPosition =
-  | "top-left"
-  | "top-right"
-  | "bottom-left"
-  | "bottom-right"
-  | "top-center"
-  | "bottom-center";
+  "top-left" | "top-right" | "bottom-left" | "bottom-right" | "top-center" | "bottom-center";
 
 export type NotificationChannel = "in-app" | "system" | "auto";
 
@@ -504,9 +477,7 @@ export interface RenderOptions {
 
 // ── Render Token Types ──
 
-export type RenderToken =
-  | HtmlToken
-  | VentoErrorToken;
+export type RenderToken = HtmlToken | VentoErrorToken;
 
 export interface HtmlToken {
   type: "html";
@@ -591,12 +562,7 @@ export interface UseLoreApiReturn {
   allTags: import("vue").Ref<string[]>;
   loading: import("vue").Ref<boolean>;
   error: import("vue").Ref<string | null>;
-  fetchPassages: (
-    scope: string,
-    series?: string,
-    story?: string,
-    tag?: string,
-  ) => Promise<void>;
+  fetchPassages: (scope: string, series?: string, story?: string, tag?: string) => Promise<void>;
   fetchTags: () => Promise<void>;
   readPassage: (
     scope: string,
@@ -612,12 +578,7 @@ export interface UseLoreApiReturn {
     series?: string,
     story?: string,
   ) => Promise<void>;
-  deletePassage: (
-    scope: string,
-    path: string,
-    series?: string,
-    story?: string,
-  ) => Promise<void>;
+  deletePassage: (scope: string, path: string, series?: string, story?: string) => Promise<void>;
 }
 
 // ── Story LLM Config ──
@@ -638,7 +599,7 @@ export const REASONING_EFFORTS = [
   "max",
 ] as const;
 
-export type ReasoningEffort = typeof REASONING_EFFORTS[number];
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
 
 export interface StoryLlmConfig {
   model?: string;
@@ -687,11 +648,7 @@ export interface UseStoryLlmConfigReturn {
   defaultsError: Ref<string | null>;
   loadConfig: (series: string, name: string) => Promise<void>;
   loadLlmDefaults: () => Promise<void>;
-  saveConfig: (
-    series: string,
-    name: string,
-    overrides: StoryLlmConfig,
-  ) => Promise<StoryLlmConfig>;
+  saveConfig: (series: string, name: string, overrides: StoryLlmConfig) => Promise<StoryLlmConfig>;
   reset: () => void;
 }
 
@@ -959,11 +916,7 @@ export interface UseChapterActionsReturn {
     number: number,
     content: string,
   ) => Promise<ChapterEditResponse>;
-  rewindAfter: (
-    series: string,
-    story: string,
-    number: number,
-  ) => Promise<ChapterRewindResponse>;
+  rewindAfter: (series: string, story: string, number: number) => Promise<ChapterRewindResponse>;
   branchFrom: (
     series: string,
     story: string,

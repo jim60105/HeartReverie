@@ -47,9 +47,7 @@ function installFetch(plan: FetchPlan): {
     if (method === "GET" && /\/api\/plugins\/?$/.test(url)) {
       return makeResponse(
         200,
-        plan.pluginsList ?? [
-          { name: "demo", displayName: "示範外掛", hasSettings: true },
-        ],
+        plan.pluginsList ?? [{ name: "demo", displayName: "示範外掛", hasSettings: true }],
       );
     }
     if (method === "GET" && url.endsWith("/settings-schema")) {
@@ -298,9 +296,7 @@ describe("PluginSettingsPage", () => {
     routeStub.params.pluginName = "plugin-a";
     const fetchMock = vi.fn(async (url: string) => {
       if (/\/api\/plugins\/?$/.test(url)) {
-        return makeResponse(200, [
-          { name: "plugin-a", displayName: "外掛 A", hasSettings: true },
-        ]);
+        return makeResponse(200, [{ name: "plugin-a", displayName: "外掛 A", hasSettings: true }]);
       }
       if (url.includes("/settings-schema")) {
         return makeResponse(200, { type: "object", properties: {} });

@@ -19,13 +19,9 @@ vi.mock("@/composables/useNotification", () => ({
 
 const sampleDump = {
   backend: {
-    "post-response": [
-      { plugin: "demo", priority: 100, errorCount: 7 },
-    ],
+    "post-response": [{ plugin: "demo", priority: 100, errorCount: 7 }],
   },
-  manifestDeclarations: [
-    { plugin: "demo", hooks: [{ stage: "post-response" }] },
-  ],
+  manifestDeclarations: [{ plugin: "demo", hooks: [{ stage: "post-response" }] }],
   stripTags: [],
   pipelineFields: [{ stage: "response-stream", field: "chunk" }],
   generatedAt: "2026-01-01T00:00:00Z",
@@ -44,9 +40,7 @@ describe("HookInspectorPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const HookInspectorPage = (
-      await import("@/components/HookInspectorPage.vue")
-    ).default;
+    const HookInspectorPage = (await import("@/components/HookInspectorPage.vue")).default;
     const wrapper = mount(HookInspectorPage);
     await nextTick();
     await new Promise((r) => setTimeout(r, 10));
@@ -55,7 +49,7 @@ describe("HookInspectorPage", () => {
     expect(fetchMock).toHaveBeenCalled();
     const call = fetchMock.mock.calls[0]!;
     expect(call[0]).toBe("/api/plugin-introspection/hooks");
-    expect((call[1]?.headers as Headers).get("X-Passphrase")).toBe("test-pass");
+    expect((call[1]!.headers as Headers).get("X-Passphrase")).toBe("test-pass");
 
     const html = wrapper.html();
     expect(html).toContain("post-response");
@@ -71,9 +65,7 @@ describe("HookInspectorPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const HookInspectorPage = (
-      await import("@/components/HookInspectorPage.vue")
-    ).default;
+    const HookInspectorPage = (await import("@/components/HookInspectorPage.vue")).default;
     const wrapper = mount(HookInspectorPage);
     await nextTick();
     await new Promise((r) => setTimeout(r, 10));
@@ -90,9 +82,7 @@ describe("HookInspectorPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const HookInspectorPage = (
-      await import("@/components/HookInspectorPage.vue")
-    ).default;
+    const HookInspectorPage = (await import("@/components/HookInspectorPage.vue")).default;
     const wrapper = mount(HookInspectorPage);
     await nextTick();
     await new Promise((r) => setTimeout(r, 10));

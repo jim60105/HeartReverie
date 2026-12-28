@@ -31,23 +31,17 @@ describe("reinjectPlaceholders", () => {
       ["<!--A-->", "<a>"],
       ["<!--B-->", "<b>"],
     ]);
-    expect(reinjectPlaceholders("<!--A--> and <!--B-->", map)).toBe(
-      "<a> and <b>",
-    );
+    expect(reinjectPlaceholders("<!--A--> and <!--B-->", map)).toBe("<a> and <b>");
   });
 
   it("handles placeholder appearing multiple times in HTML", () => {
     const map = new Map([["<!--X-->", "REPLACED"]]);
-    expect(reinjectPlaceholders("<!--X--> mid <!--X-->", map)).toBe(
-      "REPLACED mid REPLACED",
-    );
+    expect(reinjectPlaceholders("<!--X--> mid <!--X-->", map)).toBe("REPLACED mid REPLACED");
   });
 
   it("leaves text unchanged when placeholder is not found in HTML", () => {
     const map = new Map([["<!--MISSING-->", "value"]]);
-    expect(reinjectPlaceholders("no placeholders here", map)).toBe(
-      "no placeholders here",
-    );
+    expect(reinjectPlaceholders("no placeholders here", map)).toBe("no placeholders here");
   });
 
   it("returns original HTML with empty map", () => {
@@ -61,9 +55,7 @@ describe("reinjectPlaceholders", () => {
   });
 
   it("preserves surrounding content", () => {
-    const map = new Map([
-      ["<!--STATUS_BLOCK_0-->", '<div class="status">ok</div>'],
-    ]);
+    const map = new Map([["<!--STATUS_BLOCK_0-->", '<div class="status">ok</div>']]);
     const html = "<p>chapter start</p><!--STATUS_BLOCK_0--><p>chapter end</p>";
     expect(reinjectPlaceholders(html, map)).toBe(
       '<p>chapter start</p><div class="status">ok</div><p>chapter end</p>',

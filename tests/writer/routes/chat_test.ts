@@ -101,23 +101,13 @@ test({
     try {
       await t.step("returns 400 for empty message", async () => {
         await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/s1/n1/chat",
-          { message: "" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "" });
         assertEquals(res.status, 400);
         assertMatch(res.body.detail, /non-empty string/);
       });
 
       await t.step("returns 400 for missing message", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/s1/n1/chat",
-          {},
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {});
         assertEquals(res.status, 400);
       });
 
@@ -149,12 +139,9 @@ test({
         }) as typeof fetch;
         try {
           delete process.env.LLM_API_KEY;
-          const res = await makeRequest(
-            app,
-            "POST",
-            "/api/stories/s1/n1/chat",
-            { message: "Hello" },
-          );
+          const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
+            message: "Hello",
+          });
           assertEquals(res.status, 200);
           assert(capturedHeaders !== undefined, "upstream fetch was not called");
           assert(
@@ -260,12 +247,13 @@ test({
           getStripTagPatterns: () => null,
         } as unknown as PluginManager,
         hookDispatcher: hd,
-        buildPromptFromStory: (overrides.buildPromptFromStory ?? (async () => ({
-          messages: [{ role: "user" as const, content: "test prompt" }],
-          ventoError: null,
-          chapterFiles: [],
-          chapters: [],
-        }))) as AppDeps["buildPromptFromStory"],
+        buildPromptFromStory: (overrides.buildPromptFromStory ??
+          (async () => ({
+            messages: [{ role: "user" as const, content: "test prompt" }],
+            ventoError: null,
+            chapterFiles: [],
+            chapters: [],
+          }))) as AppDeps["buildPromptFromStory"],
         buildContinuePromptFromStory: (async () => ({
           messages: [],
           ventoError: null,
@@ -332,15 +320,17 @@ test({
       process.env.PASSPHRASE = "test-pass";
       process.env.LLM_API_KEY = "test-key";
       try {
-        const app = createApp(makeDeps({
-          _tmpDir: tmpDir,
-          buildPromptFromStory: async () => ({
-            messages: [],
-            ventoError: { stage: "prompt-assembly", message: "bad template" },
-            chapterFiles: [],
-            chapters: [],
+        const app = createApp(
+          makeDeps({
+            _tmpDir: tmpDir,
+            buildPromptFromStory: async () => ({
+              messages: [],
+              ventoError: { stage: "prompt-assembly", message: "bad template" },
+              chapterFiles: [],
+              chapters: [],
+            }),
           }),
-        }));
+        );
         await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hello" });
         assertEquals(res.status, 422);
@@ -359,25 +349,26 @@ test({
         process.env.PASSPHRASE = "test-pass";
         process.env.LLM_API_KEY = "test-key";
         try {
-          const app = createApp(makeDeps({
-            _tmpDir: tmpDir,
-            buildPromptFromStory: async () => ({
-              messages: [],
-              ventoError: {
-                type: "multi-message:no-user-message",
-                stage: "prompt-assembly",
-                message:
-                  "multi-message:no-user-message: rendered template emitted no user-role message",
-                source: "system.md",
-                line: null,
-                suggestion:
-                  `Add a {{ message "user" }}{{ user_input }}{{ /message }} block (typically at the end of the template) so the request ends on a user turn.`,
-                title: "Missing User Message",
-              },
-              chapterFiles: [],
-              chapters: [],
+          const app = createApp(
+            makeDeps({
+              _tmpDir: tmpDir,
+              buildPromptFromStory: async () => ({
+                messages: [],
+                ventoError: {
+                  type: "multi-message:no-user-message",
+                  stage: "prompt-assembly",
+                  message:
+                    "multi-message:no-user-message: rendered template emitted no user-role message",
+                  source: "system.md",
+                  line: null,
+                  suggestion: `Add a {{ message "user" }}{{ user_input }}{{ /message }} block (typically at the end of the template) so the request ends on a user turn.`,
+                  title: "Missing User Message",
+                },
+                chapterFiles: [],
+                chapters: [],
+              }),
             }),
-          }));
+          );
           await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
             message: "Hello",
@@ -398,25 +389,27 @@ test({
         process.env.PASSPHRASE = "test-pass";
         process.env.LLM_API_KEY = "test-key";
         try {
-          const app = createApp(makeDeps({
-            _tmpDir: tmpDir,
-            buildPromptFromStory: async () => ({
-              messages: [],
-              ventoError: {
-                type: "multi-message:empty-message",
-                stage: "prompt-assembly",
-                message:
-                  "multi-message:empty-message: message at index 1 (role: assistant) has empty or whitespace-only content",
-                source: "system.md",
-                line: null,
-                suggestion:
-                  "Every {{ message }} block must contain non-whitespace content. Either add content or remove the block.",
-                title: "Empty Message Content",
-              },
-              chapterFiles: [],
-              chapters: [],
+          const app = createApp(
+            makeDeps({
+              _tmpDir: tmpDir,
+              buildPromptFromStory: async () => ({
+                messages: [],
+                ventoError: {
+                  type: "multi-message:empty-message",
+                  stage: "prompt-assembly",
+                  message:
+                    "multi-message:empty-message: message at index 1 (role: assistant) has empty or whitespace-only content",
+                  source: "system.md",
+                  line: null,
+                  suggestion:
+                    "Every {{ message }} block must contain non-whitespace content. Either add content or remove the block.",
+                  title: "Empty Message Content",
+                },
+                chapterFiles: [],
+                chapters: [],
+              }),
             }),
-          }));
+          );
           await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
             message: "Hello",
@@ -435,12 +428,14 @@ test({
       process.env.PASSPHRASE = "test-pass";
       process.env.LLM_API_KEY = "test-key";
       try {
-        const app = createApp(makeDeps({
-          _tmpDir: tmpDir,
-          buildPromptFromStory: async () => {
-            throw new Error("prompt build failed");
-          },
-        }));
+        const app = createApp(
+          makeDeps({
+            _tmpDir: tmpDir,
+            buildPromptFromStory: async () => {
+              throw new Error("prompt build failed");
+            },
+          }),
+        );
         await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hello" });
         assertEquals(res.status, 500);
@@ -525,18 +520,17 @@ test({
         "data: [DONE]\n\n",
       ]);
       try {
-        const app = createApp(makeDeps({
-          _tmpDir: tmpDir,
-          buildPromptFromStory: async () => ({
-            messages: [{ role: "user" as const, content: "test prompt" }],
-            ventoError: null,
-            chapterFiles: ["001", "002"],
-            chapters: [
-              { content: "some content" },
-              { content: "" },
-            ],
+        const app = createApp(
+          makeDeps({
+            _tmpDir: tmpDir,
+            buildPromptFromStory: async () => ({
+              messages: [{ role: "user" as const, content: "test prompt" }],
+              ventoError: null,
+              chapterFiles: ["001", "002"],
+              chapters: [{ content: "some content" }, { content: "" }],
+            }),
           }),
-        }));
+        );
         await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
           message: "Continue",
@@ -564,18 +558,17 @@ test({
         "data: [DONE]\n\n",
       ]);
       try {
-        const app = createApp(makeDeps({
-          _tmpDir: tmpDir,
-          buildPromptFromStory: async () => ({
-            messages: [{ role: "user" as const, content: "test prompt" }],
-            ventoError: null,
-            chapterFiles: ["001", "002"],
-            chapters: [
-              { content: "chapter 1 content" },
-              { content: "chapter 2 content" },
-            ],
+        const app = createApp(
+          makeDeps({
+            _tmpDir: tmpDir,
+            buildPromptFromStory: async () => ({
+              messages: [{ role: "user" as const, content: "test prompt" }],
+              ventoError: null,
+              chapterFiles: ["001", "002"],
+              chapters: [{ content: "chapter 1 content" }, { content: "chapter 2 content" }],
+            }),
           }),
-        }));
+        );
         await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "More" });
         assertEquals(res.status, 200);
@@ -754,15 +747,17 @@ test({
       try {
         const storyDir = join(tmpDir, "s1", "n1");
         await fs.mkdir(storyDir, { recursive: true });
-        const app = createApp(makeDeps({
-          _tmpDir: tmpDir,
-          buildPromptFromStory: async () => ({
-            messages: [],
-            ventoError: { stage: "prompt-assembly", message: "template error" },
-            chapterFiles: [],
-            chapters: [],
+        const app = createApp(
+          makeDeps({
+            _tmpDir: tmpDir,
+            buildPromptFromStory: async () => ({
+              messages: [],
+              ventoError: { stage: "prompt-assembly", message: "template error" },
+              chapterFiles: [],
+              chapters: [],
+            }),
           }),
-        }));
+        );
         const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", { message: "Hello" });
         assertEquals(res.status, 422);
 

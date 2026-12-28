@@ -6,6 +6,7 @@
 
 // Make this file a module so its top-level declarations are scoped to it and
 // do not collide with identically-named helpers in sibling plugin tests.
+// biome-ignore lint/suspicious/noExportsInTest: the empty export makes this file a module
 export {};
 
 interface HookRegister {

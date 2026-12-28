@@ -31,8 +31,14 @@ test("splitChapterParagraphs", async (t) => {
   await t.step("blank-line-delimited paragraphs are numbered 1..N", () => {
     const raw = "段落一。\n\n段落二。\n\n段落三。";
     const paras = splitChapterParagraphs(raw, null);
-    assertEquals(paras.map((p) => p.index), [1, 2, 3]);
-    assertEquals(paras.map((p) => p.text), ["段落一。", "段落二。", "段落三。"]);
+    assertEquals(
+      paras.map((p) => p.index),
+      [1, 2, 3],
+    );
+    assertEquals(
+      paras.map((p) => p.text),
+      ["段落一。", "段落二。", "段落三。"],
+    );
   });
 
   await t.step("raw offsets address the original string", () => {
@@ -54,21 +60,21 @@ test("splitChapterParagraphs", async (t) => {
     assertEquals(raw.slice(paras[0]!.start, paras[0]!.end), "正文段落。");
   });
 
-  await t.step(
-    "stripped tag between two paragraphs does not merge or split them",
-    () => {
-      const raw = "第一段。\n\n<image>### a ###</image>\n\n第二段。";
-      const strip = stripFor("image");
-      const paras = splitChapterParagraphs(raw, strip);
-      assertEquals(paras.length, 2);
-      assertEquals(paras.map((p) => p.text), ["第一段。", "第二段。"]);
-      // insertAfterParagraph:1 → paragraph 1's end offset → right after 第一段。
-      const p1End = paras[0]!.end;
-      assertEquals(raw.slice(0, p1End), "第一段。");
-      // The end offset is BEFORE the masked image region (in the gap).
-      assertEquals(raw.slice(p1End).startsWith("\n\n<image>"), true);
-    },
-  );
+  await t.step("stripped tag between two paragraphs does not merge or split them", () => {
+    const raw = "第一段。\n\n<image>### a ###</image>\n\n第二段。";
+    const strip = stripFor("image");
+    const paras = splitChapterParagraphs(raw, strip);
+    assertEquals(paras.length, 2);
+    assertEquals(
+      paras.map((p) => p.text),
+      ["第一段。", "第二段。"],
+    );
+    // insertAfterParagraph:1 → paragraph 1's end offset → right after 第一段。
+    const p1End = paras[0]!.end;
+    assertEquals(raw.slice(0, p1End), "第一段。");
+    // The end offset is BEFORE the masked image region (in the gap).
+    assertEquals(raw.slice(p1End).startsWith("\n\n<image>"), true);
+  });
 
   await t.step("mask preserves length so raw offsets are exact", () => {
     const raw = "前言\n\n<image>### body\nwith newline ###</image>\n\n結語";
@@ -95,7 +101,10 @@ test("splitChapterParagraphs", async (t) => {
     const raw = "\n\n  \n第一段。\n\n\n\n第二段。\n\n";
     const paras = splitChapterParagraphs(raw, null);
     assertEquals(paras.length, 2);
-    assertEquals(paras.map((p) => p.text), ["第一段。", "第二段。"]);
+    assertEquals(
+      paras.map((p) => p.text),
+      ["第一段。", "第二段。"],
+    );
   });
 
   await t.step("astral char inside stripped span preserves mask length + offsets", () => {
@@ -117,7 +126,10 @@ test("splitChapterParagraphs", async (t) => {
     const raw = "第一段。\r\n\r\n第二段。";
     const paras = splitChapterParagraphs(raw, null);
     assertEquals(paras.length, 2);
-    assertEquals(paras.map((p) => p.text), ["第一段。", "第二段。"]);
+    assertEquals(
+      paras.map((p) => p.text),
+      ["第一段。", "第二段。"],
+    );
     for (const p of paras) {
       assertEquals(raw.slice(p.start, p.end), p.text);
     }

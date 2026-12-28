@@ -92,9 +92,7 @@ describe("ChatInput", () => {
 
   it("appendText via defineExpose adds text", async () => {
     const wrapper = mount(ChatInput);
-    (wrapper.vm as unknown as { appendText: (t: string) => void }).appendText(
-      "appended",
-    );
+    (wrapper.vm as unknown as { appendText: (t: string) => void }).appendText("appended");
     await wrapper.vm.$nextTick();
     const ta = wrapper.find("textarea").element as HTMLTextAreaElement;
     expect(ta.value).toContain("appended");
@@ -116,9 +114,7 @@ describe("ChatInput", () => {
 
   it("disables textarea when disabled prop is true", () => {
     const wrapper = mount(ChatInput, { props: { disabled: true } });
-    expect(
-      (wrapper.find("textarea").element as HTMLTextAreaElement).disabled,
-    ).toBe(true);
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).disabled).toBe(true);
   });
 
   it("streaming preview appears when isLoading and streamingContent has content", async () => {
@@ -284,7 +280,9 @@ describe("ChatInput", () => {
     it("grows past the floor when a long persisted draft is restored on mount", async () => {
       sessionStorage.setItem(
         "heartreverie:chat-input:test-series:test-story",
-        Array.from({ length: 20 }).map((_, i) => `line ${i}`).join("\n"),
+        Array.from({ length: 20 })
+          .map((_, i) => `line ${i}`)
+          .join("\n"),
       );
       // Spy on every textarea constructed during this test so we can force
       // scrollHeight before the on-mount recompute reads it.
@@ -309,11 +307,7 @@ describe("ChatInput", () => {
       expect(h).toBeGreaterThanOrEqual(600);
       wrapper.unmount();
       if (realScrollHeight) {
-        Object.defineProperty(
-          HTMLTextAreaElement.prototype,
-          "scrollHeight",
-          realScrollHeight,
-        );
+        Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", realScrollHeight);
       }
     });
 
@@ -403,7 +397,9 @@ describe("ChatInput", () => {
 
       sh = 500;
       (wrapper.vm as unknown as { appendText: (t: string) => void }).appendText(
-        Array.from({ length: 15 }).map((_, i) => `L${i}`).join("\n"),
+        Array.from({ length: 15 })
+          .map((_, i) => `L${i}`)
+          .join("\n"),
       );
       await wrapper.vm.$nextTick();
       await flushFrame();
