@@ -54,15 +54,15 @@ app_commit: 4534325
 
 頁面右上角的「重新整理」按鈕重新拉取 `/api/plugin-introspection/hooks`。每次成功取得資料後，前端會以 `frontendHooks.dispatch("hook-inspector:report", payload)` 派發 [`hook-inspector:report`](#typed-events) 事件，方便其他 plugin（例如告警 logger）訂閱。
 
-## CLI：`deno task introspect:hooks`
+## CLI：`bun run introspect:hooks`
 
 容器內可執行：
 
 ```bash
-podman exec heartreverie deno task introspect:hooks
+podman exec heartreverie bun run introspect:hooks
 ```
 
-輸出為單一 JSON 物件，欄位包含 `backend`、`frontend`、`manifestDeclarations`、`stripTags`、`pipelineFields`、`generatedAt`，供 CI 或第三方工具消費。stderr 會輸出 plugin 載入 log，stdout 維持純 JSON。
+輸出為單一 JSON 物件，欄位包含 `backend`、`manifestDeclarations`、`stripTags`、`pipelineFields`、`observerSubscribers`、`generatedAt`，供 CI 或第三方工具使用。前端 hook 只在瀏覽器註冊，因此輸出只包含它們在 manifest 中的宣告。stderr 會輸出執行的指令與 plugin 載入錯誤，stdout 維持純 JSON。
 
 ## Typed events
 

@@ -4,11 +4,20 @@
 
 | 腳本 | 類型 | 用途 |
 |------|------|------|
-| `serve.sh` | shell | 以 Deno 啟動主後端服務於 `localhost:8080`，掛載 `playground/` |
+| `serve.sh` | shell | 以 Bun 啟動後端服務於 `localhost:8080`，可用參數指定其他連接埠。專案路徑固定為 `~/repos/HeartReverie`，外掛路徑固定為 `~/repos/HeartReverie_Plugins`；放在其他位置時請改用 `bun run start` |
 | `serve-docs.sh` | shell | 以 docsify-cli 啟動文件預覽於 `localhost:3001`，自動 watch 變更 |
-| `podman-build-run.sh` | shell | 重建容器映像並啟動 `heartreverie` 容器，整合測試流程依此啟動 |
-| `coverage.ts` | Deno | 跑後端測試並輸出 lcov 與 HTML 覆蓋率報告 |
-| `check-vento-helpers.ts` | Deno | 校驗 `VENTO_HELPERS` 常數與後端註冊的 filter 一致 |
-| `introspect-hooks.ts` | Deno | 列出所有後端 hook 階段及其在程式碼中註冊處，協助補完文件 |
+| `podman-build-run.sh` | shell | 重建核心映像與外掛映像，並啟動 `heartreverie` 容器，整合測試流程依此啟動。需要 Linux 主機、Podman、Bun、主專案的 `.env`，以及放在主專案同一層的 `HeartReverie_Plugins` |
+| `sync-playground.sh` | shell | 在本機的 `playground/` 與 Kubernetes Pod 之間同步故事資料 |
+| `coverage.ts` | Bun | 合併後端與前端的 lcov 報告、輸出行覆蓋率摘要，並檢查是否高於門檻 |
+| `check-vento-helpers.ts` | Bun | 校驗 `VENTO_HELPERS` 常數與後端註冊的 filter 一致 |
+| `introspect-hooks.ts` | Bun | 載入所有外掛，以 JSON 輸出後端 hook 的註冊狀況與 manifest 宣告，詳見 [Hook Inspector](../plugin-dev/hook-inspector.md) |
+| `vue-tsc.ts` | Bun | 在 Bun 上執行 `vue-tsc`，檢查前端的型別。若由 Bun 直接執行 `vue-tsc`，它不會檢查任何 `.vue` 檔案，卻仍回報成功 |
 
-執行方式：所有 `.sh` 腳本可直接 `./scripts/<name>.sh` 執行；`.ts` 腳本以 `deno run --allow-* scripts/<name>.ts` 執行（必要權限參見腳本檔首註解）。
+`.sh` 腳本可直接以 `./scripts/<name>.sh` 執行。`.ts` 腳本由 `package.json` 的指令呼叫，請先執行 `bun install`，再使用下列指令：
+
+| 指令 | 執行的腳本 |
+|------|------------|
+| `bun run test:coverage` | 執行前後端測試，再以 `coverage.ts` 合併報告、輸出摘要並檢查門檻 |
+| `bun run check:vento-helpers` | `check-vento-helpers.ts` |
+| `bun run introspect:hooks` | `introspect-hooks.ts` |
+| `bun run build:reader` | 先以 `vue-tsc.ts` 檢查型別，再以 Vite 建置前端 |

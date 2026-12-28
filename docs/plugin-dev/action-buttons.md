@@ -240,7 +240,7 @@ HTTP fallback（`POST /api/plugins/:pluginName/run-prompt`）僅回傳最終 JSO
 ## 路徑安全
 
 - `promptFile` 必須是相對路徑，副檔名必須為 `.md`，且必須是 regular file。
-- 後端先以 `safePath()` 解析，再對 plugin 目錄與解析後的 prompt 路徑同時呼叫 `Deno.realPath()` 取得 canonical path，最後以 `isPathContained()` 驗證 prompt 落在 plugin 目錄之內——這同時擋下 `..` 路徑穿越與 symlink 跳脫。
+- 後端先以 `safePath()` 解析，再對 plugin 目錄與解析後的 prompt 路徑同時呼叫 `fs.realpath()` 取得 canonical path，最後以 `isPathContained()` 驗證 prompt 落在 plugin 目錄之內——這同時擋下 `..` 路徑穿越與 symlink 跳脫。
 - 違反任一條件即回 400/404 對應的 `plugin-action:invalid-prompt-path` / `plugin-action:non-md-prompt` / `plugin-action:prompt-file-not-found`。
 
 ## Rate Limit

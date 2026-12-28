@@ -313,9 +313,9 @@ CodeMirror 6 + Vento 編輯器以 `VentoCodeEditor.vue` 形式釋出，三處消
 `PUT /api/templates` 對 `system.md` 與 lore 篇章採 atomic write：
 
 1. 先呼叫 `validateTemplate()`；含非白名單 token → 回 `422`。
-2. `Deno.lstat` 拒收 symlink target；若已存在則先複製到 `<target>.bak`（若 `.bak` 也存在則改用 `.bak.<timestamp>`）。
+2. `fs.lstat` 拒收 symlink target；若已存在則先複製到 `<target>.bak`（若 `.bak` 也存在則改用 `.bak.<timestamp>`）。
 3. 寫入暫存檔 `<parent>/.<basename>.tmp.<uuid>`。
-4. `Deno.rename` 至最終路徑（同 device 內 atomic）。
+4. `fs.rename` 至最終路徑（同 device 內 atomic）。
 
 任何環節失敗都會在 `try/finally` 中清掉暫存檔。
 

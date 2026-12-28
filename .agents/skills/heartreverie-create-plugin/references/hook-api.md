@@ -46,7 +46,7 @@ In addition to `register`, a backend module MAY export:
 
 > **Source literal mapping.** `write-new-chapter` → `"chat"`; `continue-last-chapter` → `"continue"`; `append-to-existing-chapter` → `"plugin-action"` with `pluginName` + `appendedTag` (tag string for a tagged append, `null` for a tagless append); `replace-last-chapter` → `"plugin-action"` with `pluginName` (no `appendedTag`).
 
-> **Deep-frozen payload.** The `post-response` context is recursively frozen (including nested `usage`). Both top-level reassignment AND nested mutation throw `TypeError` under Deno ESM strict mode. The per-handler `ctx.logger` is delivered via a non-mutating `Proxy` over the frozen payload — plugins must not attempt `ctx.logger = …`.
+> **Deep-frozen payload.** The `post-response` context is recursively frozen (including nested `usage`). Both top-level reassignment AND nested mutation throw `TypeError` under ESM strict mode. The per-handler `ctx.logger` is delivered via a non-mutating `Proxy` over the frozen payload — plugins must not attempt `ctx.logger = …`.
 
 > **`strip-tags`:** declaring `strip-tags` in `plugin.json` `hooks[]` is **rejected at load time** by `PluginManager`. The strip-tags transformation is performed via the `promptStripTags` / `displayStripTags` manifest fields instead.
 
@@ -542,7 +542,7 @@ For the WebSocket envelope (`plugin-action:run` / `:delta` / `:done` / `:error` 
 
 - **Module path containment**: `backendModule` and `frontendModule` paths must resolve within the plugin directory. Paths with `../` traversal are rejected.
 - **Frontend module serving**: Only files declared as `frontendModule` in the manifest are served via `/plugins/:name/:file`. No other files in the plugin directory are accessible from the browser.
-- **Backend imports**: Backend modules are loaded via dynamic `import()` with `file://` URLs (Deno). The resolved path is validated before import.
+- **Backend imports**: Backend modules are loaded via dynamic `import()` with `file://` URLs on Bun. The resolved path is validated before import.
 
 ## Code Style
 

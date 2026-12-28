@@ -6,7 +6,11 @@
 
 ```bash
 git clone https://gitgud.io/jim60105/HeartReverie_Plugins.git
+cd HeartReverie_Plugins
+bun install --frozen-lockfile --production
 ```
+
+部分外掛需要額外的套件，而引擎不會替外掛下載套件，所以必須執行 `bun install`。更新儲存庫後請再執行一次。以容器執行 HeartReverie 時，請改依[環境變數與 PLUGIN_DIR](../self-host/configuration.md) 的步驟安裝與掛載。
 
 ## 設定環境變數
 
@@ -22,11 +26,11 @@ PLUGIN_DIR=/path/to/HeartReverie_Plugins
 cp /path/to/HeartReverie_Plugins/system.md ./system.md
 ```
 
-或以命令列方式啟動：
+或在 HeartReverie 的根目錄以命令列方式啟動（事前準備請見[安裝](../self-host/installation.md)的「本地部署」）：
 
 ```bash
 PLUGIN_DIR=/path/to/HeartReverie_Plugins \
-./scripts/serve.sh
+bun run start
 ```
 
 > [!WARNING]

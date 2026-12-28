@@ -18,13 +18,14 @@
 並以匿名方式複製公開的 `https://gitgud.io/jim60105/HeartReverie_Plugins.git`，只取 `master` 分支。
 複製外掛來源不需要任何憑證。
 
-工作安裝 Deno 2.8.0，接著在外掛目錄依序執行以下檢查：
+工作安裝 Bun 1.4.4 與 Deno 2.8.0，其中 Deno 只供格式化與 lint 指令使用。接著在外掛目錄依序執行以下指令：
 
-1. `deno task test`
-2. `deno task test:coverage`
-3. `deno task coverage:gate`
-4. `deno fmt --check`
-5. `deno lint`
+1. `bun install --frozen-lockfile`
+2. `bun run test`
+3. `bun run test:coverage`
+4. `bun run coverage:gate`
+5. `bun run fmt:check`
+6. `bun run lint`
 
 任一步驟失敗便停止，後續步驟不會執行。全部通過後，工作以 `git archive HEAD` 匯出受檢查的提交，
 解開到暫存目錄，並以該目錄作為建構脈絡。檢查期間產生的未追蹤檔案不會納入這份匯出內容。

@@ -150,7 +150,7 @@ cd HeartReverie
 scripts/podman-build-run.sh
 ```
 
-服務啟動後於瀏覽器打開 `http://localhost:8080/`，輸入 `.env` 中的 `PASSPHRASE` 完成登入，再依配方導覽到目標 URL。`scripts/podman-build-run.sh` 會以正確的 Deno 權限旗標執行容器，缺少權限會在啟動期靜默失敗，請先檢查 `podman logs heartreverie` 確認無 `error`／`warn`。
+服務啟動後於瀏覽器打開 `http://localhost:8080/`，輸入 `.env` 中的 `PASSPHRASE` 完成登入，再依配方導覽到目標 URL。擷取前請先檢查 `podman logs heartreverie` 確認無 `error`／`warn`。
 
 ## `agent-browser` 使用提示
 
