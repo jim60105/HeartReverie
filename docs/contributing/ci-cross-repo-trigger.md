@@ -18,7 +18,7 @@
 並以匿名方式複製公開的 `https://gitgud.io/jim60105/HeartReverie_Plugins.git`，只取 `master` 分支。
 複製外掛來源不需要任何憑證。
 
-工作安裝 Bun 1.4.4 與 Deno 2.8.0，其中 Deno 只供格式化與 lint 指令使用。接著在外掛目錄依序執行以下指令：
+工作安裝 Bun 1.4.4，接著在外掛目錄依序執行以下指令：
 
 1. `bun install --frozen-lockfile`
 2. `bun run test`

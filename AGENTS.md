@@ -173,7 +173,7 @@ bun run build:reader      # Builds the frontend into reader-dist/
 bun run start             # Starts the plain-HTTP server at http://localhost:8080
 ```
 
-The runtime is [Bun](https://bun.sh/) 1.4.4 or later. Deno is needed only for `bun run fmt`, `bun run fmt:check` and `bun run lint`, which call Deno's formatter and linter.
+The runtime is [Bun](https://bun.sh/) 1.4.4 or later.
 
 `./scripts/serve.sh [port]` starts the same server with `umask 0002`, but it always uses the checkouts `~/repos/HeartReverie` and `~/repos/HeartReverie_Plugins` and overrides `PLUGIN_DIR`, `PLAYGROUND_DIR` and `READER_DIR`.
 
@@ -308,7 +308,7 @@ bun run fmt
 bun run lint
 ```
 
-Both scripts call Deno, so they need Deno 2.x in `PATH`. CI runs `deno task fmt:check` and `deno task lint` in the `fmt-lint` job (`.github/workflows/ci.yaml`) on every push to `master`, every pull request targeting `master`, and `workflow_dispatch`; either command exiting non-zero marks the build red on the PR's checks list.
+Both scripts run Biome, which `bun install` installs at the pinned version. A lint error fails the command; a warning does not. CI runs `bun run fmt:check` and `bun run lint` in the `fmt-lint` job (`.github/workflows/ci.yaml`) on every push to `master`, every pull request targeting `master`, and `workflow_dispatch`; either command exiting non-zero marks the build red on the PR's checks list.
 
 > **Note.** Branch-protection rulesets that would actually *block* merge on a red `fmt-lint` build are **recommended** but are **not** enabled on this repository today, and enabling them requires repo-admin action. They are deliberately out of scope for this change — the `fmt-lint` job ensures failures are *visible*, not that they are *unmergeable*.
 
@@ -325,11 +325,13 @@ bun run test:coverage
 
 Dependency versions live in `package.json` with exact numbers. After changing one, run `bun install` and commit the updated `bun.lock`. Packages that the server needs at run time belong in `dependencies`; the container image installs only those.
 
-**Suppression hygiene.** Any **newly added** `// deno-lint-ignore <rule>` directive introduced by a change MUST carry a trailing `-- <reason>` comment explaining why the rule is being suppressed at that site (for example, `// deno-lint-ignore no-control-regex -- deliberate control-character sanitization`). This rule applies only to new suppressions added going forward; pre-existing untouched suppressions elsewhere in the tree are not retroactively in scope and need not be cleaned up as part of unrelated work.
+**Suppression hygiene.** Suppress a lint finding only where it occurs, with `// biome-ignore lint/<group>/<rule>: <reason>`, for example `// biome-ignore lint/suspicious/noControlCharactersInRegex: rejects NUL bytes in path segments`. The reason explains why the rule does not apply at that site; Biome reports a suppression without one. The control-character patterns in path checks are deliberate: suppress the finding, never rewrite the pattern.
 
-**Scope.** The configured set covers source files only: `**/*.{ts,tsx,js,jsx,json,jsonc,yaml,yml,css}` for `deno fmt`, and `**/*.{ts,tsx,js,jsx}` for `deno lint`. A comprehensive `exclude` list in `deno.json` keeps Markdown, user story data in `playground/`, prompt content under `themes/`, generated output (`reader-dist/`, `coverage/`), vendored code (`**/vendor/`), `**/node_modules/`, Helm chart templates (`helm/heart-reverie/templates/`, which contain Go template syntax that is not parseable as YAML), and archived OpenSpec changes (`openspec/changes/archive/`) out of the formatter and linter. **Markdown is intentionally never reformatted** — prose discipline is the author's responsibility.
+**Formatting commits.** A commit that contains nothing but the output of `bun run fmt` goes into `.git-blame-ignore-revs` with its full hash. `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes the local `git blame` skip these commits.
 
-**Vue gap.** Deno's stable formatter does not format `.vue` Single-File Components, and Deno's linter does not lint them. Style inside `<script setup>` blocks relies on review. `.vue` type/behaviour coverage is provided by `vue-tsc` (run through `scripts/vue-tsc.ts` by `bun run build:reader`) and Vitest (`bun run test:frontend`). Do not run `vue-tsc` directly with Bun: it checks no `.vue` file and reports success.
+**Scope.** `biome.json` covers source files only: `**/*.{ts,tsx,js,jsx,json,jsonc,yaml,yml,css}` for the formatter, and `**/*.{ts,tsx,js,jsx}` for the linter. Its exclusions keep files that Git ignores, hidden paths other than `.github/`, user story data in `playground/`, prompt content under `themes/`, generated output (`reader-dist/`, `coverage/`), vendored code (`**/vendor/`), `**/node_modules/`, Helm chart templates (`helm/heart-reverie/templates/`, which contain Go template syntax that is not parseable as YAML), and archived OpenSpec changes (`openspec/changes/archive/`) out of both. Style options and rules match the sibling `HeartReverie_Plugins/` repo, so change them in both. **Markdown is intentionally never reformatted** — prose discipline is the author's responsibility.
+
+**Vue gap.** `.vue` Single-File Components are outside the scope, so they are neither formatted nor linted. Style inside `<script setup>` blocks relies on review. `.vue` type/behaviour coverage is provided by `vue-tsc` (run through `scripts/vue-tsc.ts` by `bun run build:reader`) and Vitest (`bun run test:frontend`). Do not run `vue-tsc` directly with Bun: it checks no `.vue` file and reports success.
 
 ## Architecture
 

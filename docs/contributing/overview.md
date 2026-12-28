@@ -6,8 +6,7 @@
 
 開發需要以下工具：
 
-- [Bun](https://bun.sh/) 1.4.4 以上版本，用於後端執行、測試與前端建置。
-- [Deno](https://deno.com/) 2.x，目前只有格式化與 lint 指令需要。
+- [Bun](https://bun.sh/) 1.4.4 以上版本，用於後端執行、測試、前端建置、格式化與 lint。
 - Linux 主機與 Podman，用於容器驗證。
 
 ```bash
@@ -50,15 +49,15 @@ bun run check:vento-helpers
 bun run build:reader
 bun run test
 bun run test:coverage   # 行覆蓋率須高於 85%
-bun run fmt:check   # 需要 Deno
-bun run lint        # 需要 Deno
+bun run fmt:check
+bun run lint
 ```
 
 只改文件、註解、純測試的 PR 可豁免容器驗證，但仍須通過 lint。詳細的容器整合驗收規範收錄於儲存庫根的 AI 代理指引（給以 AI 輔助工具撰寫程式碼的貢獻者參考；不是新人入門讀物）。
 
 ## 程式碼風格速覽
 
-- 後端為 Bun + TypeScript，檔案、路徑與行程操作使用 `node:` 模組。格式化與 lint 規則定義於 `deno.json`，由 Deno 執行，`bun run lint && bun run fmt:check` 應通過。
+- 後端為 Bun + TypeScript，檔案、路徑與行程操作使用 `node:` 模組。格式化與 lint 規則定義於 `biome.json`，由 `bun install` 安裝的 Biome 執行。提交前 `bun run lint && bun run fmt:check` 應通過；若格式檢查失敗，可執行 `bun run fmt` 修正。
 - 前端為 Vue 3 + Vite，元件以 `<script setup lang="ts">` 撰寫；型別與樣式遵守 `HeartReverie/AGENTS.md`。
 - 文件以正體中文（zh-TW）撰寫，採 docsify 渲染；連結優先使用 reference-style，集中於檔案尾端。
 - 永遠不要吞掉錯誤：所有 `catch` 區塊必須記錄訊息或回報診斷資訊，初始化函式回 `{ ok, error? }` 而非 bare boolean。

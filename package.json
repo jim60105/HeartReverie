@@ -21,9 +21,9 @@
     "test:coverage": "bun run coverage:clean && bun run test:backend:coverage && bun run test:frontend:coverage && bun run coverage:merge && bun run coverage:summary && bun run coverage:threshold",
     "introspect:hooks": "bun --no-install --no-env-file scripts/introspect-hooks.ts",
     "check:vento-helpers": "bun --no-env-file scripts/check-vento-helpers.ts",
-    "fmt": "deno fmt",
-    "fmt:check": "deno fmt --check",
-    "lint": "deno lint"
+    "fmt": "biome format --write .",
+    "fmt:check": "biome format --max-diagnostics=none .",
+    "lint": "biome lint --max-diagnostics=none ."
   },
   "dependencies": {
     "@hono/hono": "npm:hono@4.12.14",
@@ -32,6 +32,7 @@
     "ventojs": "2.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@codemirror/autocomplete": "6.20.2",
     "@codemirror/commands": "6.10.3",
     "@codemirror/language": "6.12.3",

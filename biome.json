@@ -1,0 +1,47 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**/*.ts",
+      "**/*.tsx",
+      "**/*.js",
+      "**/*.jsx",
+      "**/*.json",
+      "**/*.jsonc",
+      "**/*.yaml",
+      "**/*.yml",
+      "**/*.css",
+      "!!.worktrees",
+      "!**/.*",
+      ".github",
+      "!**/node_modules",
+      "!**/vendor",
+      "!reader-dist",
+      "!coverage",
+      "!playground",
+      "!themes",
+      "!helm/heart-reverie/templates",
+      "!openspec/changes/archive"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100, "expand": "auto" },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always",
+      "arrowParentheses": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "json": { "formatter": { "expand": "auto" } },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "linter": {
+    "includes": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx"],
+    "rules": {
+      "preset": "recommended",
+      "style": { "noNonNullAssertion": "off", "useTemplate": "off" },
+      "complexity": { "useLiteralKeys": "off" }
+    }
+  }
+}

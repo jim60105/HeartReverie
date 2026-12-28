@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Codifies the repository's JavaScript/TypeScript formatting and linting conventions in `deno.json`, exposes them as named `deno task` entry points, enforces them in CI, and documents the contributor workflow in `AGENTS.md`.
+Codifies the repository's formatting and linting conventions in `biome.json`, exposes them as `bun run` scripts, enforces them in CI, and documents the contributor workflow in `AGENTS.md`. Style options and lint rules match the sibling `HeartReverie_Plugins` repository.
 
 ## Requirements
 
