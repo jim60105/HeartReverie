@@ -88,7 +88,7 @@ Replace each `// deno-lint-ignore <rule>` whose rule Biome reports with `// biom
 
 ### Lint fixes
 
-A fix may not change behaviour. `forEach` callbacks get a block body, `?.` before a type assertion becomes `!` in tests, two variables get a type, and one local variable in a test gets another name. Loops that advance in their condition and the `export {}` that makes a test file a module are suppressed. Warnings and notes stay as they are.
+A fix may not change behaviour. `forEach` callbacks get a block body, `?.` before a type assertion becomes `!` in tests, two variables get a type, and one local variable in a test gets another name. A cast to `any` that is not needed is removed. Loops that advance in their condition and the `export {}` that makes a test file a module are suppressed. Warnings and notes stay as they are.
 
 ### Commits
 
