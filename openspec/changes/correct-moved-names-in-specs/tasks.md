@@ -4,7 +4,7 @@ Run commands from the repository root. Edit nothing between `## Requirements` an
 
 ## 1. Text outside requirements
 
-- [ ] 1.1 Replace the line under "Implementation Notes" in `openspec/specs/lore-editor-ui/spec.md` as `design.md` states. Verify that `git diff -U0 -- openspec/specs` shows one hunk with one line removed and one line added.
+- [x] 1.1 Replace the line under "Implementation Notes" in `openspec/specs/lore-editor-ui/spec.md` as `design.md` states. Verify that `git diff -U0 -- openspec/specs` shows one hunk with one line removed and one line added.
 
 ## 2. Acceptance
 
