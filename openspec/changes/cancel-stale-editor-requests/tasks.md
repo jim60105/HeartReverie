@@ -4,8 +4,8 @@ Follow the code in `design.md`. Run commands from the repository root after `bun
 
 ## 1. Pages
 
-- [ ] 1.1 Add the two tests to `PluginSettingsPage.test.ts` and see both fail. Then change `PluginSettingsPage.vue`. Verify with `bun run test:frontend src/components/__tests__/PluginSettingsPage.test.ts`.
-- [ ] 1.2 Add the test to `TemplateEditorPage.test.ts` and see it fail. Then change `TemplateEditorPage.vue`. Verify with `bun run test:frontend src/components/__tests__/TemplateEditorPage.test.ts`.
+- [ ] 1.1 Apply the part of the patch for the test files. `bun run test:frontend` then reports failures in these three files only: `PluginSettingsPage.route.test.ts`, `PluginSettingsPage.test.ts` and `TemplateEditorPage.test.ts`.
+- [ ] 1.2 Apply the rest of the patch to `router/index.ts`, `PluginSettingsPage.vue` and `TemplateEditorPage.vue`. Verify that `bun run test:frontend` passes, and that `grep -n "pluginName.value" reader-src/src/components/PluginSettingsPage.vue` prints nothing.
 
 ## 2. Acceptance
 
