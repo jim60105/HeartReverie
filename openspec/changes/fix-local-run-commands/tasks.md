@@ -12,11 +12,11 @@ Never read or write `playground/` or `.env` of the original checkout. Never run 
   1. `mkdir -p "$T/core" "$T/pg" "$T/bin" "$T/HeartReverie_Plugins"`, then copy the tracked files with `git ls-files -z | xargs -0 cp --parents -t "$T/core"`. Run `bun install --frozen-lockfile` and `bun run build:reader` in `$T/core`.
   2. `PASSPHRASE=p PLAYGROUND_DIR="$T/pg" timeout 5 "$T/core/scripts/serve.sh" 18941 > "$T/server.log" 2>&1` writes a real startup log. It names `$T/core` as the project.
   3. Create `$T/bin/podman`, a script that runs `cat "$T/server.log"` if its first argument is `logs` and does nothing otherwise, and `$T/bin/bun`, a script that does nothing. Make both executable.
-  4. `PATH="$T/bin:$PATH" "$T/core/scripts/podman-build-run.sh"` prints one line with `Plugins loaded` and one with `listening` under "Waiting for server startup" and exits 0.
+  4. `test "$(PATH="$T/bin:$PATH" command -v podman)" = "$T/bin/podman" && PATH="$T/bin:$PATH" "$T/core/scripts/podman-build-run.sh"` uses only the stubs, prints one line with `Plugins loaded` and one with `listening` under "Waiting for server startup" and exits 0.
 
 ## 2. Quick start
 
-- [ ] 2.1 Change the quick start in `README.md`. Verify it with an image of your own: `podman build -t f1-run:latest .`, then run the block in a new directory under `$T` as a non-root user. Replace only the image with `f1-run:latest`, the name with `f1-run` and the port with `127.0.0.1:18942:8080`. `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-Passphrase: your-passphrase-here' http://127.0.0.1:18942/api/stories/s/n/init` prints `201`, and `playground/s/n/001.md` exists in that directory. The same block without `--userns` fails with `EACCES` in `podman logs f1-run`. Remove the container and the image afterwards.
+- [ ] 2.1 Change the quick start in `README.md`. Verify it with an image of your own: `podman build -t f1-run:latest .`, then run the block in a new directory under `$T` as a non-root user. Replace only the image with `f1-run:latest`, the name with `f1-run` and the port with `127.0.0.1:18942:8080`. `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-Passphrase: your-passphrase-here' http://127.0.0.1:18942/api/stories/s/n/init` prints `201`, and `playground/s/n/001.md` exists in that directory. Then run `podman rm -f f1-run`, and run the block without the `--userns` line in a second new directory under `$T`; `podman logs f1-run` shows `EACCES`. Remove the container and the image afterwards.
 
 ## 3. Acceptance
 
