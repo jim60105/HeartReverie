@@ -8,32 +8,6 @@ When the container runs with an arbitrary UID (as OpenShift does), the effective
 
 ## Requirements
 
-### Requirement: Runtime directory creation permissions
-
-Every `mkdir()` call in the backend that creates directories at runtime MUST include the options `{ recursive: true, mode: 0o775 }` so that created directories are owner-rwx, group-rwx, and other-rx. This ensures directories are group-writable for OpenShift arbitrary UID compatibility.
-
-Affected files:
-- `writer/lib/chat-shared.ts`
-- `writer/routes/chapters.ts`
-- `writer/routes/lore.ts`
-- `writer/routes/prompt.ts`
-
-#### Scenario: mkdir in chat-shared uses mode 0o775
-- **WHEN** `writer/lib/chat-shared.ts` calls `mkdir()` to create a chapter directory
-- **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
-
-#### Scenario: mkdir in chapters route uses mode 0o775
-- **WHEN** `writer/routes/chapters.ts` calls `mkdir()` to ensure a chapter directory exists
-- **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
-
-#### Scenario: mkdir in lore route uses mode 0o775
-- **WHEN** `writer/routes/lore.ts` calls `mkdir()` to create a lore directory
-- **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
-
-#### Scenario: mkdir in prompt route uses mode 0o775
-- **WHEN** `writer/routes/prompt.ts` calls `mkdir()` to create a prompt directory
-- **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
-
 ### Requirement: Process umask is set at startup
 
 The container `CMD` and `scripts/serve.sh` MUST set `umask 0002` at process start, before the server serves requests. The Containerfile SHALL do this through its final-stage `CMD`, and `scripts/serve.sh` SHALL insert a `umask 0002` line after `set -euo pipefail` and before `exec bun …`. Because `mkdir` honours the inherited umask, directories created at runtime with `mkdir({ recursive: true, mode: 0o775 })` keep group-write semantics under OpenShift arbitrary UID + GID 0.
@@ -103,12 +77,56 @@ Library writes that stage a temporary file and rename it over the target SHALL g
 
 ### Requirement: Route file writes ignore the umask
 
-Story initialization, lore passage writes, prompt template writes and the lore files copied by a story branch SHALL leave the written file with mode `0o664` regardless of the process umask, whether or not the file existed before.
+Story initialization, lore passage writes, prompt template writes and the lore files copied by a story branch SHALL leave a file that the server owns with mode `0o664` regardless of the process umask, whether or not the file existed before.
 
 #### Scenario: New file under a restrictive umask
 - **WHEN** a story is initialized, a lore passage or prompt template is created, or a story with lore is branched while the process umask is `0022`
 - **THEN** each written file has mode `0664`
 
 #### Scenario: Existing file with a narrower mode
-- **WHEN** a lore passage or prompt template whose file has mode `0600` is saved again
+- **WHEN** a lore passage or prompt template whose file belongs to the server and has mode `0600` is saved again
 - **THEN** the file has mode `0664`
+
+### Requirement: A failed mode change does not fail a write
+
+Once the content of a story data file is written, a failure to change the file's mode SHALL NOT fail the operation and SHALL be logged as a warning that names the file. A file that already has mode `0o664` SHALL cause neither a mode change nor a warning.
+
+#### Scenario: Writable file of another user with the shared mode
+- **WHEN** a lore passage or the prompt template is saved over a file with mode `0664` that belongs to another UID in the shared group
+- **THEN** the request SHALL succeed, the file SHALL hold the new content, and no warning SHALL be logged
+
+#### Scenario: Writable file of another user with a different mode
+- **WHEN** a lore passage or the prompt template is saved over a file with mode `0666` that belongs to another UID
+- **THEN** the request SHALL succeed, the file SHALL hold the new content, and a warning SHALL name the file
+
+#### Scenario: File that cannot be written
+- **WHEN** a lore passage is saved over a file that the server may not write
+- **THEN** the request SHALL answer 500 and the file SHALL keep its content
+
+### Requirement: Mode of directories created at runtime
+
+Every `mkdir()` call that creates a chapter, lore or prompt directory MUST pass `mode: 0o775` so that created directories are owner-rwx, group-rwx, and other-rx. This ensures directories are group-writable for OpenShift arbitrary UID compatibility.
+
+Affected files:
+- `writer/lib/chat-stream-and-persist.ts`
+- `writer/routes/branch.ts`
+- `writer/routes/chapters.ts`
+- `writer/routes/lore.ts`
+- `writer/routes/prompt.ts`
+- `writer/routes/templates-write.ts`
+
+#### Scenario: mkdir for a streamed chapter uses mode 0o775
+- **WHEN** `writer/lib/chat-stream-and-persist.ts` calls `mkdir()` to create a chapter directory
+- **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
+
+#### Scenario: mkdir in chapters route uses mode 0o775
+- **WHEN** `writer/routes/chapters.ts` calls `mkdir()` to ensure a chapter directory exists
+- **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
+
+#### Scenario: mkdir in lore route uses mode 0o775
+- **WHEN** `writer/routes/lore.ts` calls `mkdir()` to create a lore directory
+- **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
+
+#### Scenario: mkdir in prompt route uses mode 0o775
+- **WHEN** `writer/routes/prompt.ts` calls `mkdir()` to create a prompt directory
+- **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
