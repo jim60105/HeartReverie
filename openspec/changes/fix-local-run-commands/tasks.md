@@ -6,9 +6,9 @@ Never read or write `playground/` or `.env` of the original checkout. Never run 
 
 ## 1. Scripts
 
-- [ ] 1.1 Add `scripts/__tests__/shell-scripts_test.ts` from `design.md`. Verify that `bun test --no-env-file --isolate ./scripts/__tests__/shell-scripts_test.ts` fails in the steps "defaults follow the location of the script" and "values of the caller win".
-- [ ] 1.2 Change `scripts/serve.sh`. Verify that the test from 1.1 passes, that `shellcheck scripts/serve.sh` prints nothing (skip it if `shellcheck` is not installed), and that `grep -n 'HOME' scripts/serve.sh` prints nothing.
-- [ ] 1.3 Change the filter in `scripts/podman-build-run.sh` and the two file modes, and update `AGENTS.md` and `docs/contributing/cli-scripts.md`. Verify the modes with `git ls-files -s scripts/*.sh`: all four are `100755`. Verify the filter with stubs:
+- [x] 1.1 Add `scripts/__tests__/shell-scripts_test.ts` from `design.md`. Verify that `bun test --no-env-file --isolate ./scripts/__tests__/shell-scripts_test.ts` fails in every step, among them "defaults follow the location of the script" and "values of the caller win".
+- [x] 1.2 Change `scripts/serve.sh`. Verify that the test from 1.1 passes, that `shellcheck scripts/serve.sh` prints nothing (skip it if `shellcheck` is not installed), and that `grep -n 'HOME' scripts/serve.sh` prints nothing.
+- [x] 1.3 Change the filter in `scripts/podman-build-run.sh` and the two file modes, and update `AGENTS.md` and `docs/contributing/cli-scripts.md`. Verify the modes with `git ls-files -s scripts/*.sh`: all four are `100755`. Verify the filter with stubs:
   1. `mkdir -p "$T/core" "$T/pg" "$T/bin" "$T/HeartReverie_Plugins"`, then copy the tracked files with `git ls-files -z | xargs -0 cp --parents -t "$T/core"`. Run `bun install --frozen-lockfile` and `bun run build:reader` in `$T/core`.
   2. `PASSPHRASE=p PLAYGROUND_DIR="$T/pg" timeout 5 "$T/core/scripts/serve.sh" 18941 > "$T/server.log" 2>&1` writes a real startup log. It names `$T/core` as the project.
   3. Create `$T/bin/podman`, a script that runs `cat "$T/server.log"` if its first argument is `logs` and does nothing otherwise, and `$T/bin/bun`, a script that does nothing. Make both executable.

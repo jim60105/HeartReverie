@@ -26,12 +26,13 @@ Checked with a local image and rootless Podman: the present `podman run` of `REA
 Replace the lines from `readonly PROJECT_DIR=…` to `export PLUGIN_DIR=…` with:
 
 ```bash
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &> /dev/null && pwd)"
-PROJECT_DIR="$(dirname -- "$SCRIPT_DIR")"
-readonly SCRIPT_DIR PROJECT_DIR
+# Resolve links, so that a link to this script still starts its own checkout.
+SCRIPT_FILE="$(readlink -f -- "${BASH_SOURCE[0]}")"
+PROJECT_DIR="$(dirname -- "$(dirname -- "$SCRIPT_FILE")")"
+readonly SCRIPT_FILE PROJECT_DIR
 
 export PORT="${1:-${PORT:-8080}}"
-if [[ ! "$PORT" =~ ^[0-9]+$ ]] || (( 10#$PORT < 1 || 10#$PORT > 65535 )); then
+if [[ ! "$PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$PORT < 1 || 10#$PORT > 65535 )); then
     echo "❌ Invalid port number: $PORT (must be 1~65535)" >&2
     exit 1
 fi
@@ -48,16 +49,18 @@ In the usage comment, change the port line, add the environment block and one ex
 ```bash
 #   port  Port number to listen on (default: $PORT, then 8080)
 #
-# Environment (each defaults to a path derived from this checkout):
-#   PLAYGROUND_DIR  Story data             (default: <checkout>/playground)
-#   READER_DIR      Built frontend         (default: <checkout>/reader-dist)
-#   PLUGIN_DIR      External plugins, absolute path
+# Environment (absolute paths; the script changes to the checkout first):
+#   PLAYGROUND_DIR  Story data        (default: <checkout>/playground)
+#   READER_DIR      Built frontend    (default: <checkout>/reader-dist)
+#   PLUGIN_DIR      External plugins
 #                   (default: HeartReverie_Plugins beside the checkout)
 #
 # Examples:
 #   …
 #   PLUGIN_DIR=/srv/plugins ./scripts/serve.sh
 ```
+
+The fixed path of today works through a link such as `~/.local/bin/serve`, so the script resolves links to keep that. The absolute path also keeps `CDPATH` out of the lookup. The pattern allows five digits, because `10#$PORT` wraps at 64 bits and would accept 18446744073709559696 as 8080.
 
 An empty variable counts as unset, as in `sync-playground.sh`. A sibling directory that does not exist is no error; the server then loads the built-in plugins only.
 
@@ -100,11 +103,13 @@ async function makeCheckout(script: string, stubs: Record<string, string>) {
   for (const [name, body] of Object.entries(stubs)) {
     await fs.writeFile(join(root, "bin", name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
   }
-  const run = (env: Record<string, string> = {}, args: string[] = []) => {
+  const file = join(project, "scripts", script);
+  const run = (env: Record<string, string> = {}, args: string[] = [], path = file) => {
     const inherited = Object.entries(process.env).filter(([name]) => !PATHS.includes(name));
-    return spawnSync("bash", [join(project, "scripts", script), ...args], {
+    return spawnSync("bash", [path, ...args], {
       cwd: root,
       encoding: "utf8",
+      timeout: 10_000,
       env: {
         ...Object.fromEntries(inherited),
         PATH: `${join(root, "bin")}${delimiter}${process.env.PATH}`,
@@ -112,22 +117,34 @@ async function makeCheckout(script: string, stubs: Record<string, string>) {
       },
     });
   };
-  return { root, project, run };
+  return { root, project, file, run };
 }
 
 test("serve.sh starts the checkout it belongs to", async (t) => {
-  const { root, project, run } = await makeCheckout("serve.sh", {
+  const { root, project, file, run } = await makeCheckout("serve.sh", {
     bun: `printf '%s\\n' "$PWD" "$PORT" "$PLAYGROUND_DIR" "$READER_DIR" "$PLUGIN_DIR" >&2`,
   });
+  const defaults = [
+    project,
+    "8080",
+    join(project, "playground"),
+    join(project, "reader-dist"),
+    join(root, "HeartReverie_Plugins"),
+  ];
   try {
     await t.step("defaults follow the location of the script", () => {
-      assertEquals(run().stderr.trim().split("\n"), [
-        project,
-        "8080",
-        join(project, "playground"),
-        join(project, "reader-dist"),
-        join(root, "HeartReverie_Plugins"),
-      ]);
+      assertEquals(run().stderr.trim().split("\n"), defaults);
+    });
+
+    await t.step("a link to the script starts the same checkout", async () => {
+      const link = join(root, "bin", "serve");
+      await fs.symlink(file, link);
+      assertEquals(run({}, [], link).stderr.trim().split("\n"), defaults);
+    });
+
+    await t.step("empty variables count as unset", () => {
+      const empty = Object.fromEntries(PATHS.map((name) => [name, ""]));
+      assertEquals(run(empty).stderr.trim().split("\n"), defaults);
     });
 
     await t.step("values of the caller win", () => {
@@ -142,9 +159,12 @@ test("serve.sh starts the checkout it belongs to", async (t) => {
     });
 
     await t.step("an invalid port stops the script", () => {
-      const result = run({}, ["70000"]);
-      assertEquals(result.status, 1);
-      assertMatch(result.stderr, /70000/);
+      for (const port of ["0", "70000", "abc", "18446744073709559696"]) {
+        for (const result of [run({}, [port]), run({ PORT: port })]) {
+          assertEquals(result.status, 1);
+          assertMatch(result.stderr, new RegExp(`: ${port} `));
+        }
+      }
     });
   } finally {
     await fs.rm(root, { recursive: true });

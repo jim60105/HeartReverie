@@ -4,7 +4,7 @@
 
 | 腳本 | 類型 | 用途 |
 |------|------|------|
-| `serve.sh` | shell | 以 Bun 啟動後端服務於 `localhost:8080`，可用參數指定其他連接埠。專案路徑固定為 `~/repos/HeartReverie`，外掛路徑固定為 `~/repos/HeartReverie_Plugins`；放在其他位置時請改用 `bun run start` |
+| `serve.sh` | shell | 以 Bun 啟動後端服務於 `localhost:8080`，可用參數或環境變數 `PORT` 指定其他連接埠。預設載入主專案同一層的 `HeartReverie_Plugins`；要改用其他目錄時，請在執行前以絕對路徑設定環境變數 `PLUGIN_DIR`、`PLAYGROUND_DIR` 或 `READER_DIR`。這四個變數寫在 `.env` 裡不會影響此腳本 |
 | `serve-docs.sh` | shell | 以 docsify-cli 啟動文件預覽於 `localhost:3001`，自動 watch 變更 |
 | `podman-build-run.sh` | shell | 重建核心映像與外掛映像，並啟動 `heartreverie` 容器，整合測試流程依此啟動。需要 Linux 主機、Podman、Bun、主專案的 `.env`，以及放在主專案同一層的 `HeartReverie_Plugins` |
 | `sync-playground.sh` | shell | 在本機的 `playground/` 與 Kubernetes Pod 之間同步故事資料 |
