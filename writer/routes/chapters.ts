@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { validateParams } from "../lib/middleware.ts";
 import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
+import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import { atomicWriteChapter, listChapterFiles, readStateDiff } from "../lib/story.ts";
 import { deleteLastChapter } from "../lib/story-chapter-io.ts";
 import {
@@ -329,7 +330,7 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       } catch (err: unknown) {
         if (!isNotFound(err)) throw err;
         await fs.writeFile(filePath, "", { mode: 0o664 });
-        await fs.chmod(filePath, 0o664); // the umask filters the mode above
+        await ensureSharedFileMode(filePath);
         log.info("Story initialized", { op: "write", path: filePath, bytes: 0 });
         return c.json({ message: "Story initialized" }, 201);
       }

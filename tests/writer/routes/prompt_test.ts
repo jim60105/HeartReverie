@@ -17,7 +17,7 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
-import { stub } from "@std/testing/mock";
+import { assertSpyCalls, stub } from "@std/testing/mock";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
@@ -365,6 +365,32 @@ test({
           }
         },
       );
+
+      await t.step("PUT /api/template succeeds when the mode cannot be changed", async () => {
+        await fs.writeFile(promptFile, "old");
+        await fs.chmod(promptFile, 0o666);
+        const chmod = stub(fs, "chmod", () => Promise.reject(new Error("EPERM")));
+        try {
+          const res = await makeRequest(app, "PUT", "/api/template", { content: "new text" });
+          assertEquals(res.status, 200);
+          assertSpyCalls(chmod, 1);
+        } finally {
+          chmod.restore();
+        }
+        assertEquals(await fs.readFile(promptFile, "utf8"), "new text");
+        await fs.rm(promptFile);
+      });
+
+      await t.step("PUT /api/template returns 500 when the write fails", async () => {
+        const write = stub(fs, "writeFile", () => Promise.reject(new Error("disk error")));
+        try {
+          const res = await makeRequest(app, "PUT", "/api/template", { content: "new text" });
+          assertEquals(res.status, 500);
+          assertEquals(res.body.detail, "Failed to save template");
+        } finally {
+          write.restore();
+        }
+      });
 
       await t.step("DELETE /api/template returns 500 on non-NotFound errors", async () => {
         const removeStub = stub(fs, "rm", () => Promise.reject(new Error("permission denied")));

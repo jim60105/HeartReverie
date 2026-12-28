@@ -38,6 +38,7 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import { parse as parseYaml } from "@std/yaml";
 import { createLogger, type Logger } from "./logger.ts";
+import { ensureSharedFileMode } from "./shared-file-mode.ts";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { pruneUsage } from "./usage.ts";
 import type { ChapterEntry, StateDiffPayload } from "../types.ts";
@@ -259,7 +260,7 @@ export async function atomicWriteChapter(
   let renamed = false;
   try {
     await fs.writeFile(tmpPath, content, { mode: 0o664 });
-    await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+    await ensureSharedFileMode(tmpPath);
     await fs.rename(tmpPath, finalPath);
     renamed = true;
   } finally {

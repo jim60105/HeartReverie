@@ -16,6 +16,7 @@
 import fs from "node:fs/promises";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { dirname, join } from "node:path";
+import { ensureSharedFileMode } from "./shared-file-mode.ts";
 import type { LlmConfig, StoryLlmConfigOverrides } from "../types.ts";
 import { REASONING_EFFORTS } from "../types.ts";
 
@@ -207,12 +208,7 @@ export async function writeStoryLlmConfig(
     }
     throw err;
   }
-  // rename preserves tmp permissions; ensure final mode explicitly
-  try {
-    await fs.chmod(filePath, 0o664);
-  } catch {
-    /* not supported on all platforms */
-  }
+  await ensureSharedFileMode(filePath);
   return overrides;
 }
 

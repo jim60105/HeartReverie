@@ -17,6 +17,7 @@ import fs from "node:fs/promises";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { join } from "node:path";
 import { createLogger } from "./logger.ts";
+import { ensureSharedFileMode } from "./shared-file-mode.ts";
 import type { TokenUsageRecord, UsageTotals } from "../types.ts";
 
 /** Filename used for per-story token usage persistence. */
@@ -229,7 +230,7 @@ export async function appendUsage(storyDir: string, record: TokenUsageRecord): P
       const body = `${JSON.stringify(records, null, 2)}\n`;
       const tmpPath = join(storyDir, `.${USAGE_FILENAME}.${crypto.randomUUID()}.tmp`);
       await fs.writeFile(tmpPath, body, { mode: 0o664 });
-      await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+      await ensureSharedFileMode(tmpPath);
       await fs.rename(tmpPath, filePath);
     } catch (err) {
       const msg = errorMessage(err);
@@ -253,7 +254,7 @@ export async function pruneUsage(storyDir: string, keepThroughChapter: number): 
       const body = `${JSON.stringify(kept, null, 2)}\n`;
       const tmpPath = join(storyDir, `.${USAGE_FILENAME}.${crypto.randomUUID()}.tmp`);
       await fs.writeFile(tmpPath, body, { mode: 0o664 });
-      await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+      await ensureSharedFileMode(tmpPath);
       await fs.rename(tmpPath, filePath);
     } catch (err) {
       const msg = errorMessage(err);
@@ -280,7 +281,7 @@ export async function copyUsage(
     await withStoryLock(destDir, async () => {
       const tmpPath = join(destDir, `.${USAGE_FILENAME}.${crypto.randomUUID()}.tmp`);
       await fs.writeFile(tmpPath, body, { mode: 0o664 });
-      await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+      await ensureSharedFileMode(tmpPath);
       await fs.rename(tmpPath, filePath);
     });
   } catch (err) {

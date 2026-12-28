@@ -7,6 +7,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { atomicWriteChapter } from "../../../writer/lib/story-chapter-io.ts";
+import { writeStoryLlmConfig } from "../../../writer/lib/story-config.ts";
 import { appendUsage, buildRecord, copyUsage, pruneUsage } from "../../../writer/lib/usage.ts";
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import {
@@ -69,6 +70,9 @@ test("atomic writes stay group-writable under a restrictive umask", async () => 
     await fs.mkdir(copy);
     await copyUsage(tmp, copy, 1);
     assertEquals(await mode("copy/_usage.json"), 0o664);
+
+    await writeStoryLlmConfig(tmp, { temperature: 0.5 });
+    assertEquals(await mode("_config.json"), 0o664);
   } finally {
     process.umask(previous);
     await fs.rm(tmp, { recursive: true });

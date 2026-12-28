@@ -24,9 +24,11 @@ Every `mkdir()` call that creates a chapter, lore or prompt directory MUST pass 
 
 Affected files:
 - `writer/lib/chat-stream-and-persist.ts`
+- `writer/routes/branch.ts`
 - `writer/routes/chapters.ts`
 - `writer/routes/lore.ts`
 - `writer/routes/prompt.ts`
+- `writer/routes/templates-write.ts`
 
 #### Scenario: mkdir for a streamed chapter uses mode 0o775
 - **WHEN** `writer/lib/chat-stream-and-persist.ts` calls `mkdir()` to create a chapter directory

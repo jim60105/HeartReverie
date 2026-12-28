@@ -33,6 +33,12 @@ export function isAlreadyExists(err: unknown): boolean {
   return errorCode(err) === "EEXIST";
 }
 
+/** Whether a filesystem call failed because the path is a directory. */
+export function isDirectoryError(err: unknown): boolean {
+  const code = errorCode(err);
+  return code === "EISDIR" || code === "ERR_FS_EISDIR"; // the second one is from `fs.rm`
+}
+
 export function problemJson(
   title: string,
   status: number,
