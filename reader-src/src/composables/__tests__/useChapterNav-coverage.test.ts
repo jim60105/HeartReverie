@@ -20,9 +20,9 @@ const routeParams = reactive<Record<string, string | undefined>>({});
 const wsConnected = ref(false);
 const wsAuthenticated = ref(true);
 const wsSend = vi.fn();
-// biome-ignore lint/suspicious/noExplicitAny: test mock holds heterogeneous message payloads
+// biome-ignore lint/suspicious/noExplicitAny: the mock keeps the handlers of several message types in one map
 const wsHandlers = new Map<string, (msg: any) => void>();
-// biome-ignore lint/suspicious/noExplicitAny: test mock signature mirrors the production any-typed handler
+// biome-ignore lint/suspicious/noExplicitAny: the mock keeps the handlers of several message types in one map
 const wsOnMessage = vi.fn((type: string, handler: (msg: any) => void) => {
   wsHandlers.set(type, handler);
   return vi.fn(() => wsHandlers.delete(type));
