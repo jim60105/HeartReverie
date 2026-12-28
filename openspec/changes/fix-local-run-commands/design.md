@@ -176,7 +176,7 @@ test("serve.sh starts the checkout it belongs to", async (t) => {
 
 `README.md`, the command block under 「🚀 快速開始」: insert `mkdir -p playground` as its own line before `podman run`, and `  --userns=keep-id:uid=1000,gid=1000 \` after the `-p` line. Add one sentence below the block:
 
-> `--userns` 這一行讓非 root 使用者執行的 Podman 能寫入 `playground/`；以 root 執行 Podman 或使用 Docker 時請移除。
+> 以非 root 使用者執行 Podman 時，容器需要 `--userns` 這一行才能寫入 `playground/`；以 root 執行 Podman 或使用 Docker 時，請移除這一行。
 
 `AGENTS.md`, project tree:
 
