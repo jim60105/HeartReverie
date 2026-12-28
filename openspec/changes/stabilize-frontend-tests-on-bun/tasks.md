@@ -15,7 +15,7 @@ Follow the contracts in `design.md`. Run commands from the core repository root 
 
 ## 3. Wording corrections
 
-- [ ] 3.1 Correct the two comments and add the changelog entry. Verify that `git grep -nwi five -- writer/lib/chat-llm-fetch.ts tests/writer/lib/chat_llm_fetch_idle_test.ts` prints nothing, and compare the entry with the section 「後端外掛遷移至 Bun」 of `docs/plugin-dev/discovery-and-loading.md`.
+- [x] 3.1 Correct the two comments and add the changelog entry. Verify that `git grep -nwi five -- writer/lib/chat-llm-fetch.ts tests/writer/lib/chat_llm_fetch_idle_test.ts` prints nothing, and compare the entry with the section 「後端外掛遷移至 Bun」 of `docs/plugin-dev/discovery-and-loading.md`.
 
 ## 4. Acceptance
 

@@ -236,8 +236,8 @@ export async function performLlmFetch(args: {
     if (apiKey) {
       headers["Authorization"] = `Bearer ${apiKey}`;
     }
-    // `timeout` is specific to Bun, which otherwise ends a request after five
-    // minutes of silence. A slow model may need longer; `signal` still aborts.
+    // `timeout` is specific to Bun, which otherwise ends a request after about
+    // six minutes of silence. A slow model may need longer; `signal` still aborts.
     const init: RequestInit & { readonly timeout: false } = {
       method: "POST",
       headers,
