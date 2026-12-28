@@ -8,8 +8,8 @@ Run commands from the repository root. Edit nothing between `## Requirements` an
 
 ## 2. Acceptance
 
-- [ ] 2.1 Archive this change on trial in a scratch clone outside the repository that contains the edit of 1.1: `openspec archive correct-moved-names-in-specs --yes`, then `openspec validate --all --strict` passes there.
-- [ ] 2.2 In that clone, this command prints nothing:
+- [x] 2.1 Archive this change on trial in a scratch clone outside the repository that contains the edit of 1.1: `openspec archive correct-moved-names-in-specs --yes`, then `openspec validate --all --strict` passes there.
+- [x] 2.2 In that clone, this command prints nothing:
 
   ```bash
   git grep -nE 'docs/(deployment|plugin-system|prompt-template)/|plugin-loader\.js|server\.js|state-patches|plugin_prompts|threshold-lord|`reader/`|src/views/|styles/plugins/|components/TemplateEditor\.vue|"effort": "xhigh"' -- openspec/specs ':!openspec/specs/docs-site' ':!openspec/specs/containerization' ':!openspec/specs/gitignore-config'
