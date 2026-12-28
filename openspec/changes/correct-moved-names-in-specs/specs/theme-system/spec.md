@@ -11,19 +11,9 @@ The CSS files of the built-in plugins under `plugins/` SHALL take text, border a
 - **THEN** it SHALL do so with `var()` on a theme property
 - **AND** a theme switch SHALL change that colour unless the reader chose an own one in the plugin settings
 
-## MODIFIED Requirements
-
-### Requirement: Reader components reference only declared host-palette variables across all colour families
+### Requirement: Reader styles use only properties that the theme declares
 
 Every CSS rule in the reader tree SHALL reference only custom properties declared in `reader-src/src/styles/theme.css`, across every host-palette family. The reader declares zero component-local variables today; a future legitimate one SHALL update the catch-all scenario to enumerate it. Colours without a host-palette token SHALL be inlined literally rather than wrapped in `var(--undeclared-name, literal-fallback)`.
-
-#### Scenario: PluginSettingsPage dropdown panel uses declared backgrounds
-
-- **WHEN** `reader-src/src/components/PluginSettingsPage.vue` is searched for `var(--bg-secondary` or `var(--bg-hover` or `var(--bg-primary` or `var(--bg-tertiary`
-- **THEN** zero matches SHALL be found
-- **AND** the `.dropdown-options` rule SHALL use `var(--item-bg, #2a2a2a)` for its background
-- **AND** the `.dropdown-option:hover` and `.dropdown-option.highlighted` rules SHALL use `var(--btn-hover-bg, #3a3a3a)` for their backgrounds
-- **AND** the rendered dropdown-options panel SHALL track the active theme: switching themes updates the panel and hover backgrounds without a page reload
 
 #### Scenario: PromptPreview message card and role badge use declared or inlined backgrounds
 
@@ -78,3 +68,7 @@ Every CSS rule in the reader tree SHALL reference only custom properties declare
 ### Requirement: Plugin stylesheets use theme variables instead of hardcoded colours
 **Reason**: It fixes the stylesheets of the `status` and `options` plugins, which are not part of this repository.
 **Migration**: "Built-in plugin stylesheets take colours from the theme" keeps the rule for the plugins of this repository.
+
+### Requirement: Reader components reference only declared host-palette variables across all colour families
+**Reason**: It excludes a directory and searches another that do not exist, and requires rules for a dropdown that is no longer part of `PluginSettingsPage.vue`.
+**Migration**: "Reader styles use only properties that the theme declares" keeps everything else.

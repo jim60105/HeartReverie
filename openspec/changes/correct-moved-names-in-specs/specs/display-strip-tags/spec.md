@@ -4,7 +4,7 @@
 
 ### Requirement: Declarative frontend strip tag support
 
-The plugin system SHALL support an optional `displayStripTags` string array in `plugin.json`, formatted like `promptStripTags`: a plain tag name SHALL be auto-wrapped as the case-insensitive pattern `<tagName>[\s\S]*?</tagName>`, and a string starting with `/` SHALL be parsed as a regex with its flags. `usePlugins()` SHALL compile all loaded plugins' patterns into one combined regex and expose typed `applyDisplayStrip`.
+The plugin system SHALL support an optional `displayStripTags` string array in `plugin.json`, formatted like `promptStripTags`: a plain tag name SHALL be auto-wrapped as the case-insensitive pattern `<tagName>[\s\S]*?</tagName>`, and a string starting with `/` SHALL be parsed as a regex. `usePlugins()` SHALL compile all loaded plugins' patterns into one combined regex and expose typed `applyDisplayStrip`.
 
 #### Scenario: Plain tag name in displayStripTags
 - **WHEN** a plugin declares `"displayStripTags": ["disclaimer"]` in its `plugin.json`

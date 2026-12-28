@@ -4,7 +4,7 @@
 
 ### Requirement: Parameters declared by plugins
 
-`PluginManager.getParameters()` SHALL return the core template variables with `source: "core"`, followed by the `parameters` that the loaded plugins declare in their manifests, each with the plugin name as `source`. A variable that only a plugin provides SHALL NOT appear as a core parameter.
+`PluginManager.getParameters()` SHALL return the core template variables with `source: "core"`, followed by the `parameters` and the `promptFragments` variables that the loaded plugins declare in their manifests, each with the plugin name as `source`. A variable that only a plugin provides SHALL NOT appear as a core parameter.
 
 #### Scenario: Plugin declares a parameter
 - **WHEN** a loaded plugin named `mood` declares the parameter `mood_level` and `getParameters()` is called
@@ -13,10 +13,10 @@
 
 ### Requirement: Error suggestions know plugin variables
 
-When a template references an undefined variable, the suggestion of `buildVentoError()` SHALL consider the core variables, the prompt variables and dynamic variables of the loaded plugins, and the lore variables of the story. The fixed list in `writer/lib/errors.ts` SHALL contain core variables only.
+When `buildVentoError()` receives an error that names an undefined variable, its suggestion SHALL consider the core variables, the prompt variables and dynamic variables of the loaded plugins, and the lore variables of the story. The fixed list in `writer/lib/errors.ts` SHALL contain core variables only.
 
 #### Scenario: Typo in the name of a plugin variable
-- **WHEN** a loaded plugin provides the variable `mood_level` and rendering fails because `mood_levle` is not defined
+- **WHEN** a loaded plugin provides the variable `mood_level` and `buildVentoError()` receives the error `Variable 'mood_levle' is not defined`
 - **THEN** the error SHALL suggest `mood_level`
 
 ## MODIFIED Requirements

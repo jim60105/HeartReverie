@@ -4,7 +4,7 @@
 
 ### Requirement: Variables of the system prompt template
 
-The system prompt template (`system.md`) SHALL receive these variables from the server: `previous_context` (array of strings), `user_input` (string), `isFirstRound` (boolean), `plugin_fragments` (array of strings), `series_name` and `story_name` (strings), `lore_all` (string), dynamic `lore_<tag>` (string, one per unique tag), `lore_tags` (string[]), and plugin-provided dynamic variables from `getDynamicVariables()`.
+The system prompt template (`system.md`) SHALL receive these variables from the server: `previous_context` (array of strings), `user_input` (string), `isFirstRound` (boolean), `plugin_fragments` (array of strings), `series_name` and `story_name` (strings), `lore_all` (string), dynamic `lore_<tag>` (string, one per unique tag), `lore_tags` (string[]), the `promptFragments` variables of enabled plugins, and dynamic variables from their `getDynamicVariables()`.
 
 #### Scenario: All variables passed to template
 - **WHEN** the system prompt is rendered
@@ -33,11 +33,11 @@ The system prompt template (`system.md`) SHALL receive these variables from the 
 - **AND** the global summary element SHALL concatenate all extracted chapter summaries in chronological order
 
 #### Scenario: plugin_fragments contains plugin contributions
-- **WHEN** loaded plugins declare `promptFragments` without a `variable`
+- **WHEN** enabled plugins declare `promptFragments` without a `variable`
 - **THEN** `plugin_fragments` SHALL contain the text of every such fragment, ordered by priority
 
 #### Scenario: plugin_fragments is empty when no plugins contribute
-- **WHEN** no loaded plugin declares such a fragment
+- **WHEN** no enabled plugin declares such a fragment
 - **THEN** `plugin_fragments` SHALL be an empty array
 
 #### Scenario: series_name available in template context
@@ -72,7 +72,7 @@ The system prompt template (`system.md`) SHALL receive these variables from the 
 
 ### Requirement: Structure of the system prompt template
 
-The `system.md` template SHALL use Vento syntax to control all prompt structure: iterating `previous_context` into `<previous_context>` tags and conditionally rendering `<start_hints>` when `isFirstRound` is `true`. It SHALL produce the complete `messages` array sent upstream via `{{ message <role> }}` blocks, SHALL inject world-building through lore variables, and SHALL render plugin fragments in a delimited injection section.
+The `system.md` template SHALL use Vento syntax to control all prompt structure: iterating `previous_context` into `<previous_context>` tags and conditionally rendering `<start_hints>` when `isFirstRound` is `true`. It SHALL produce the complete `messages` array sent upstream via `{{ message <role> }}` blocks, SHALL inject world-building through lore variables, and SHALL render plugin fragments in an injection section.
 
 #### Scenario: Previous context rendering
 - **WHEN** `previous_context` contains chapter entries
@@ -161,7 +161,7 @@ The `system.md` template SHALL use Vento syntax to control all prompt structure:
 
 ### Requirement: Core prompt sections MUST NOT be extracted into plugins
 
-The `system.md` template defines the system's identity as a Traditional Chinese interactive fiction engine. Its formatting rules, language instructions, game instructions, and writing guidelines SHALL remain hardcoded in `system.md` and MUST NOT be extracted into plugins. Only optional/creative-direction sections (think-before-reply, start-hints) MAY be extracted into plugins.
+The `system.md` template defines the system's identity as a Traditional Chinese interactive fiction engine. Its formatting rules, language instructions, game instructions, and writing guidelines SHALL remain hardcoded in `system.md` and MUST NOT be extracted into plugins. Of the prose in `system.md`, only optional/creative-direction sections (think-before-reply, start-hints) MAY be extracted into plugins.
 
 #### Scenario: System functions without plugins
 - **WHEN** `plugins/` directory does not exist or contains no plugins

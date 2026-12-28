@@ -10,6 +10,7 @@ The main specs still describe plugins that moved to the plugin repository, files
 - Plugins: requirements that fix the content of `state`, `status`, `options` and `threshold-lord` go. What they say about the core stays, under names that do not mention those plugins.
 - `writer-backend`: the default of `LLM_REASONING_EFFORT` is `medium`, as in the code and in `env-example`.
 - `vento-prompt-template`: the variable is `plugin_fragments` and holds strings. The spec names it `plugin_prompts` today.
+- `plugin-hooks`, `plugin-core`, `helm-chart` and `theme-system`: statements in the same requirements that contradict the code and the documentation follow them, such as the context of `prompt-assembly` handlers and the route `/js/utils.js`.
 - `docs-site`: the requirement for the wording of the README goes. People review that text.
 
 Behaviour stays as it is. Plugin names that only serve as an example of an external plugin stay.
