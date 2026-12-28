@@ -57,7 +57,7 @@ podman run -d \
 echo ""
 echo "=== Waiting for server startup ==="
 sleep 3
-podman logs "$CONTAINER_NAME" 2>&1 | grep -E "Loaded|listening"
+podman logs "$CONTAINER_NAME" 2>&1 | grep -E "Plugins loaded|listening"
 
 echo ""
 echo "✅ Container '$CONTAINER_NAME' running on http://localhost:${PORT}"

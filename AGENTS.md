@@ -9,7 +9,7 @@
 ```
 system.md                 # Main Vento prompt template (entry point for LLM system prompt)
 scripts/
-  serve.sh                # Dev startup script (sets umask 0002, execs bun; expects the checkout in ~/repos/HeartReverie)
+  serve.sh                # Dev startup script (sets umask 0002, execs bun)
   podman-build-run.sh     # Mandatory container-verification helper (build + run + tail logs)
   coverage.ts             # LCOV merge / summary / gate CLI used by `bun run coverage:*`
   vue-tsc.ts              # Runs vue-tsc on Bun; executed directly by Bun, vue-tsc checks no .vue file and reports success
@@ -175,7 +175,7 @@ bun run start             # Starts the plain-HTTP server at http://localhost:808
 
 The runtime is [Bun](https://bun.sh/) 1.4.4 or later.
 
-`./scripts/serve.sh [port]` starts the same server with `umask 0002`, but it always uses the checkouts `~/repos/HeartReverie` and `~/repos/HeartReverie_Plugins` and overrides `PLUGIN_DIR`, `PLAYGROUND_DIR` and `READER_DIR`.
+`./scripts/serve.sh [port]` starts the same server with `umask 0002` and loads the external plugins of `HeartReverie_Plugins` beside the checkout. `PORT`, `PLUGIN_DIR`, `PLAYGROUND_DIR` and `READER_DIR` from the calling environment win over its defaults. The same names in `.env` have no effect here, because the script exports its defaults before the server reads the file.
 
 HeartReverie speaks plain HTTP only. For production, terminate TLS at an upstream reverse proxy or Kubernetes Ingress controller.
 

@@ -36,12 +36,16 @@ LLM_API_KEY=your-api-key-here
 PASSPHRASE=your-passphrase-here
 EOF
 
+mkdir -p playground
 podman run -d --name heartreverie \
   -p 8080:8080 \
+  --userns=keep-id:uid=1000,gid=1000 \
   --env-file .env \
   -v ./playground:/app/playground:z \
   ghcr.io/jim60105/heartreverie:latest
 ```
+
+以非 root 使用者執行 Podman 時，容器需要 `--userns` 這一行才能寫入 `playground/`；以 root 執行 Podman 或使用 Docker 時，請移除這一行。
 
 預設於 `http://localhost:8080` 提供純 HTTP 服務，若需要 TLS 請在上游反向代理或 Ingress controller 終結。
 

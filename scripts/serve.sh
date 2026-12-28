@@ -22,11 +22,18 @@
 #   serve.sh [port]
 #
 # Arguments:
-#   port  Port number to listen on (default: 8080)
+#   port  Port number to listen on (default: $PORT, then 8080)
+#
+# Environment (absolute paths; the script changes to the checkout first):
+#   PLAYGROUND_DIR  Story data        (default: <checkout>/playground)
+#   READER_DIR      Built frontend    (default: <checkout>/reader-dist)
+#   PLUGIN_DIR      External plugins
+#                   (default: HeartReverie_Plugins beside the checkout)
 #
 # Examples:
 #   ./scripts/serve.sh        # Serve on http://localhost:8080
 #   ./scripts/serve.sh 9000   # Serve on http://localhost:9000
+#   PLUGIN_DIR=/srv/plugins ./scripts/serve.sh
 
 set -euo pipefail
 # umask 0002 is load-bearing: matches the container's `sh -c` CMD shim so
@@ -34,21 +41,20 @@ set -euo pipefail
 # group-writable (mkdir honours the inherited process umask).
 umask 0002
 
-readonly PROJECT_DIR="$HOME/repos/HeartReverie"
-readonly PLUGINS_DIR="$HOME/repos/HeartReverie_Plugins"
+# Resolve links, so that a link to this script still starts its own checkout.
+SCRIPT_FILE="$(readlink -f -- "${BASH_SOURCE[0]}")"
+PROJECT_DIR="$(dirname -- "$(dirname -- "$SCRIPT_FILE")")"
+readonly SCRIPT_FILE PROJECT_DIR
 
-# Validate port number if provided
-if [[ -n "${1:-}" ]]; then
-    if [[ ! "$1" =~ ^[0-9]+$ ]] || (( 10#$1 < 1 || 10#$1 > 65535 )); then
-        echo "❌ Invalid port number: $1 (must be 1~65535)" >&2
-        exit 1
-    fi
+export PORT="${1:-${PORT:-8080}}"
+if [[ ! "$PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$PORT < 1 || 10#$PORT > 65535 )); then
+    echo "❌ Invalid port number: $PORT (must be 1~65535)" >&2
+    exit 1
 fi
 
-export PORT="${1:-8080}"
-export PLAYGROUND_DIR="${PROJECT_DIR}/playground"
-export READER_DIR="${PROJECT_DIR}/reader-dist"
-export PLUGIN_DIR="${PLUGINS_DIR}"
+export PLAYGROUND_DIR="${PLAYGROUND_DIR:-${PROJECT_DIR}/playground}"
+export READER_DIR="${READER_DIR:-${PROJECT_DIR}/reader-dist}"
+export PLUGIN_DIR="${PLUGIN_DIR:-$(dirname -- "$PROJECT_DIR")/HeartReverie_Plugins}"
 
 echo "🚀 Story writer starting on http://localhost:${PORT}"
 echo "   Project: ${PROJECT_DIR}"
@@ -67,8 +73,8 @@ if [[ ! -d node_modules ]]; then
 fi
 
 # The server still starts without them, but plugins that need them do not load.
-if [[ -f "${PLUGINS_DIR}/package.json" && ! -d "${PLUGINS_DIR}/node_modules" ]]; then
-    echo "⚠️  Plugin packages are not installed: run \"bun install\" in ${PLUGINS_DIR}" >&2
+if [[ -f "${PLUGIN_DIR}/package.json" && ! -d "${PLUGIN_DIR}/node_modules" ]]; then
+    echo "⚠️  Plugin packages are not installed: run \"bun install\" in ${PLUGIN_DIR}" >&2
 fi
 
 exec bun --no-install --no-env-file writer/server.ts
