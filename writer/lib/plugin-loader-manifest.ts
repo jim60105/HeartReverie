@@ -89,10 +89,9 @@ export async function parseManifestFile(
   }
 
   if (manifest.displayName.trim().length === 0) {
-    log.warn(
-      "Plugin 'displayName' field is empty or whitespace-only — skipping",
-      { dir: pluginDir },
-    );
+    log.warn("Plugin 'displayName' field is empty or whitespace-only — skipping", {
+      dir: pluginDir,
+    });
     return null;
   }
 

@@ -9,11 +9,7 @@ const allTags = ref<string[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
 
-function buildScopeUrl(
-  scope: string,
-  series?: string,
-  story?: string,
-): string {
+function buildScopeUrl(scope: string, series?: string, story?: string): string {
   if (scope === "global") return "/api/lore/global";
   if (scope === "series") {
     return `/api/lore/series/${encodeURIComponent(series!)}`;
@@ -59,10 +55,9 @@ async function readPassage(
   story?: string,
 ): Promise<LorePassageData> {
   const base = buildScopeUrl(scope, series, story);
-  return apiFetchJson<LorePassageData>(
-    `${base}/${encodeURIComponent(path)}`,
-    { errorMessage: "Failed to read passage" },
-  );
+  return apiFetchJson<LorePassageData>(`${base}/${encodeURIComponent(path)}`, {
+    errorMessage: "Failed to read passage",
+  });
 }
 
 async function writePassage(

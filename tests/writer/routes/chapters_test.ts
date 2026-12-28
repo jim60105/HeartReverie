@@ -95,11 +95,7 @@ test({
 
     try {
       await t.step("GET /api/stories/:series/:name/chapters lists chapters", async () => {
-        const res = await makeRequest(
-          app,
-          "GET",
-          "/api/stories/series1/story1/chapters",
-        );
+        const res = await makeRequest(app, "GET", "/api/stories/series1/story1/chapters");
         assertEquals(res.status, 200);
         assertEquals(res.body, [1, 2]);
       });
@@ -109,11 +105,7 @@ test({
           join(storyDir, "001-state-diff.yaml"),
           "entries:\n  - category: location\n    item: city\n    before: old\n    after: new\n",
         );
-        const res = await makeRequest(
-          app,
-          "GET",
-          "/api/stories/series1/story1/chapters/1",
-        );
+        const res = await makeRequest(app, "GET", "/api/stories/series1/story1/chapters/1");
         assertEquals(res.status, 200);
         assertEquals(res.body.number, 1);
         assertEquals(res.body.content, "Chapter 1 content");
@@ -123,11 +115,7 @@ test({
       await t.step(
         "GET /api/stories/:series/:name/chapters/:number returns 404 for nonexistent",
         async () => {
-          const res = await makeRequest(
-            app,
-            "GET",
-            "/api/stories/series1/story1/chapters/99",
-          );
+          const res = await makeRequest(app, "GET", "/api/stories/series1/story1/chapters/99");
           assertEquals(res.status, 404);
         },
       );
@@ -169,20 +157,12 @@ test({
       await t.step(
         "DELETE /api/stories/:series/:name/chapters/last deletes last chapter",
         async () => {
-          const res = await makeRequest(
-            app,
-            "DELETE",
-            "/api/stories/series1/story1/chapters/last",
-          );
+          const res = await makeRequest(app, "DELETE", "/api/stories/series1/story1/chapters/last");
           assertEquals(res.status, 200);
           assertEquals(res.body.deleted, 2);
 
           // Verify chapter 2 was actually deleted
-          const listRes = await makeRequest(
-            app,
-            "GET",
-            "/api/stories/series1/story1/chapters",
-          );
+          const listRes = await makeRequest(app, "GET", "/api/stories/series1/story1/chapters");
           assertEquals(listRes.body, [1]);
         },
       );
@@ -453,12 +433,9 @@ test({
         await fs.mkdir(editDir, { recursive: true });
         await fs.writeFile(join(editDir, "001.md"), "original");
 
-        const res = await makeRequest(
-          app,
-          "PUT",
-          "/api/stories/edit/story/chapters/1",
-          { content: "rewritten" },
-        );
+        const res = await makeRequest(app, "PUT", "/api/stories/edit/story/chapters/1", {
+          content: "rewritten",
+        });
         assertEquals(res.status, 200);
         assertEquals(res.body.number, 1);
         assertEquals(res.body.content, "rewritten");
@@ -482,12 +459,9 @@ test({
           await fs.writeFile(join(editDir, "003-state-diff.yaml"), "diff: remove");
           await fs.writeFile(join(editDir, "current-status.yaml"), "status: remove");
 
-          const res = await makeRequest(
-            app,
-            "PUT",
-            "/api/stories/edit-cache/story/chapters/2",
-            { content: "chapter 2 edited" },
-          );
+          const res = await makeRequest(app, "PUT", "/api/stories/edit-cache/story/chapters/2", {
+            content: "chapter 2 edited",
+          });
           assertEquals(res.status, 200);
           assertEquals(res.body.number, 2);
           assertEquals(res.body.content, "chapter 2 edited");
@@ -513,29 +487,20 @@ test({
       await t.step("PUT chapter returns 404 for non-existent chapter", async () => {
         const editDir = join(tmpDir, "edit2", "story2");
         await fs.mkdir(editDir, { recursive: true });
-        const res = await makeRequest(
-          app,
-          "PUT",
-          "/api/stories/edit2/story2/chapters/5",
-          { content: "x" },
-        );
+        const res = await makeRequest(app, "PUT", "/api/stories/edit2/story2/chapters/5", {
+          content: "x",
+        });
         assertEquals(res.status, 404);
       });
 
       await t.step("PUT chapter returns 400 for invalid number", async () => {
-        const res = await makeRequest(
-          app,
-          "PUT",
-          "/api/stories/edit/story/chapters/0",
-          { content: "x" },
-        );
+        const res = await makeRequest(app, "PUT", "/api/stories/edit/story/chapters/0", {
+          content: "x",
+        });
         assertEquals(res.status, 400);
-        const res2 = await makeRequest(
-          app,
-          "PUT",
-          "/api/stories/edit/story/chapters/-1",
-          { content: "x" },
-        );
+        const res2 = await makeRequest(app, "PUT", "/api/stories/edit/story/chapters/-1", {
+          content: "x",
+        });
         assertEquals(res2.status, 400);
       });
 
@@ -543,12 +508,9 @@ test({
         const editDir = join(tmpDir, "edit3", "story3");
         await fs.mkdir(editDir, { recursive: true });
         await fs.writeFile(join(editDir, "001.md"), "x");
-        const res = await makeRequest(
-          app,
-          "PUT",
-          "/api/stories/edit3/story3/chapters/1",
-          { content: 123 } as unknown as Record<string, unknown>,
-        );
+        const res = await makeRequest(app, "PUT", "/api/stories/edit3/story3/chapters/1", {
+          content: 123,
+        } as unknown as Record<string, unknown>);
         assertEquals(res.status, 400);
       });
 
@@ -585,12 +547,9 @@ test({
         await fs.writeFile(join(editDir, "001.md"), "x");
         markGenerationActive("edit4", "story4");
         try {
-          const res = await makeRequest(
-            app,
-            "PUT",
-            "/api/stories/edit4/story4/chapters/1",
-            { content: "y" },
-          );
+          const res = await makeRequest(app, "PUT", "/api/stories/edit4/story4/chapters/1", {
+            content: "y",
+          });
           assertEquals(res.status, 409);
         } finally {
           clearGenerationActive("edit4", "story4");
@@ -712,12 +671,9 @@ test({
 
           await firstHoldsLockPromise;
           // While the first PUT is parked holding the lock, fire the second.
-          const second = await makeRequest(
-            app,
-            "PUT",
-            "/api/stories/concedit/story/chapters/1",
-            { content: "SECOND" },
-          );
+          const second = await makeRequest(app, "PUT", "/api/stories/concedit/story/chapters/1", {
+            content: "SECOND",
+          });
           releaseFirst();
           const firstRes = await firstPromise;
           await firstRes.body?.cancel();
@@ -748,12 +704,9 @@ test({
           assertEquals(missing.status, 404);
 
           // If the lock leaked, this would return 409. It must succeed.
-          const ok = await makeRequest(
-            app,
-            "PUT",
-            "/api/stories/lockrelease/story/chapters/1",
-            { content: "EDITED" },
-          );
+          const ok = await makeRequest(app, "PUT", "/api/stories/lockrelease/story/chapters/1", {
+            content: "EDITED",
+          });
           assertEquals(ok.status, 200);
           assertEquals(await fs.readFile(join(editDir, "001.md"), "utf8"), "EDITED");
         },
@@ -770,11 +723,7 @@ test({
             const padded = String(n).padStart(3, "0");
             await fs.writeFile(join(dir, `${padded}.md`), `ch${n}`);
           }
-          const res = await makeRequest(
-            app,
-            "DELETE",
-            "/api/stories/rw/story/chapters/after/2",
-          );
+          const res = await makeRequest(app, "DELETE", "/api/stories/rw/story/chapters/after/2");
           assertEquals(res.status, 200);
           assertEquals(res.body.deleted, [3, 4, 5]);
 
@@ -837,11 +786,7 @@ test({
         await fs.writeFile(join(dir, "001.md"), "a");
         await fs.writeFile(join(dir, "002.md"), "b");
 
-        const res = await makeRequest(
-          app,
-          "DELETE",
-          "/api/stories/rw2/story/chapters/after/0",
-        );
+        const res = await makeRequest(app, "DELETE", "/api/stories/rw2/story/chapters/after/0");
         assertEquals(res.status, 200);
         assertEquals(res.body.deleted, [1, 2]);
       });
@@ -850,27 +795,15 @@ test({
         const dir = join(tmpDir, "rw3", "story");
         await fs.mkdir(dir, { recursive: true });
         await fs.writeFile(join(dir, "001.md"), "a");
-        const res = await makeRequest(
-          app,
-          "DELETE",
-          "/api/stories/rw3/story/chapters/after/5",
-        );
+        const res = await makeRequest(app, "DELETE", "/api/stories/rw3/story/chapters/after/5");
         assertEquals(res.status, 200);
         assertEquals(res.body.deleted, []);
       });
 
       await t.step("DELETE after invalid number returns 400", async () => {
-        const res = await makeRequest(
-          app,
-          "DELETE",
-          "/api/stories/rw/story/chapters/after/abc",
-        );
+        const res = await makeRequest(app, "DELETE", "/api/stories/rw/story/chapters/after/abc");
         assertEquals(res.status, 400);
-        const res2 = await makeRequest(
-          app,
-          "DELETE",
-          "/api/stories/rw/story/chapters/after/-1",
-        );
+        const res2 = await makeRequest(app, "DELETE", "/api/stories/rw/story/chapters/after/-1");
         assertEquals(res2.status, 400);
       });
 
@@ -883,11 +816,7 @@ test({
         await fs.writeFile(join(dir, "001.md"), "a");
         markGenerationActive("rw4", "story");
         try {
-          const res = await makeRequest(
-            app,
-            "DELETE",
-            "/api/stories/rw4/story/chapters/after/0",
-          );
+          const res = await makeRequest(app, "DELETE", "/api/stories/rw4/story/chapters/after/0");
           assertEquals(res.status, 409);
         } finally {
           clearGenerationActive("rw4", "story");
@@ -895,11 +824,7 @@ test({
       });
 
       await t.step("DELETE after returns 404 when story missing", async () => {
-        const res = await makeRequest(
-          app,
-          "DELETE",
-          "/api/stories/nope/story/chapters/after/0",
-        );
+        const res = await makeRequest(app, "DELETE", "/api/stories/nope/story/chapters/after/0");
         assertEquals(res.status, 404);
       });
     } finally {

@@ -56,10 +56,7 @@ export interface AppConfig {
 export type SafePathFn = (...segments: string[]) => string | null;
 
 /** Hono middleware handler signature. */
-export type MiddlewareHandler = (
-  c: Context,
-  next: Next,
-) => Promise<Response | void>;
+export type MiddlewareHandler = (c: Context, next: Next) => Promise<Response | void>;
 
 /** Top-level dependency bag passed to createApp and route registrars. */
 export interface AppDeps {

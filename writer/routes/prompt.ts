@@ -64,13 +64,16 @@ export function registerPromptRoutes(
 
       const errors = validateTemplate(content);
       if (errors.length > 0) {
-        return c.json({
-          type: "https://heartreverie.invalid/template-validation",
-          title: "Template Validation Error",
-          status: 422,
-          detail: "Template contains unsafe expressions that cannot be executed",
-          expressions: errors,
-        }, 422);
+        return c.json(
+          {
+            type: "https://heartreverie.invalid/template-validation",
+            title: "Template Validation Error",
+            status: 422,
+            detail: "Template contains unsafe expressions that cannot be executed",
+            expressions: errors,
+          },
+          422,
+        );
       }
 
       await fs.mkdir(dirname(config.PROMPT_FILE), { recursive: true, mode: 0o775 });
@@ -109,86 +112,77 @@ export function registerPromptRoutes(
     return c.json({ ok: true });
   });
 
-  app.post(
-    "/api/stories/:series/:name/preview-prompt",
-    validateParams,
-    async (c) => {
-      let body: Record<string, unknown>;
-      try {
-        body = await c.req.json();
-      } catch (err: unknown) {
-        log.warn(`[POST /api/preview-prompt] Malformed request body: ${errorMessage(err)}`);
-        return c.json(problemJson("Bad Request", 400, "Invalid JSON in request body"), 400);
-      }
-      const message: unknown = body.message;
-      const template: unknown = body.template;
-      if (typeof message !== "string" || message.trim().length === 0) {
-        return c.json(problemJson("Bad Request", 400, "Message required"), 400);
-      }
+  app.post("/api/stories/:series/:name/preview-prompt", validateParams, async (c) => {
+    let body: Record<string, unknown>;
+    try {
+      body = await c.req.json();
+    } catch (err: unknown) {
+      log.warn(`[POST /api/preview-prompt] Malformed request body: ${errorMessage(err)}`);
+      return c.json(problemJson("Bad Request", 400, "Invalid JSON in request body"), 400);
+    }
+    const message: unknown = body.message;
+    const template: unknown = body.template;
+    if (typeof message !== "string" || message.trim().length === 0) {
+      return c.json(problemJson("Bad Request", 400, "Message required"), 400);
+    }
 
-      const series = c.req.param("series")!;
-      const name = c.req.param("name")!;
-      const storyDir = safePath(series, name);
-      if (!storyDir) {
-        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
-      }
+    const series = c.req.param("series")!;
+    const name = c.req.param("name")!;
+    const storyDir = safePath(series, name);
+    if (!storyDir) {
+      return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+    }
 
-      try {
-        // Resolve template: body override > custom file > system.md
-        let templateOverride: string | undefined;
-        if (typeof template === "string") {
-          templateOverride = template;
-        } else {
-          try {
-            const tpl = await readTemplate(config);
-            if (tpl.source === "custom") {
-              templateOverride = tpl.content;
-            }
-          } catch (err: unknown) {
-            if (!isNotFound(err)) {
-              log.error(`[prompt] Template read failed: ${errorMessage(err)}`);
-              return c.json(
-                problemJson("Internal Server Error", 500, "Failed to read prompt template"),
-                500,
-              );
-            }
-            // NotFound → use default rendering
+    try {
+      // Resolve template: body override > custom file > system.md
+      let templateOverride: string | undefined;
+      if (typeof template === "string") {
+        templateOverride = template;
+      } else {
+        try {
+          const tpl = await readTemplate(config);
+          if (tpl.source === "custom") {
+            templateOverride = tpl.content;
           }
+        } catch (err: unknown) {
+          if (!isNotFound(err)) {
+            log.error(`[prompt] Template read failed: ${errorMessage(err)}`);
+            return c.json(
+              problemJson("Internal Server Error", 500, "Failed to read prompt template"),
+              500,
+            );
+          }
+          // NotFound → use default rendering
         }
-
-        const {
-          messages,
-          previousContext,
-          isFirstRound,
-          ventoError,
-        } = await buildPromptFromStory(
-          series,
-          name,
-          storyDir,
-          message,
-          templateOverride,
-        );
-
-        if (ventoError) {
-          return c.json({ type: "vento-error", ...ventoError }, 422);
-        }
-
-        const pluginVars = await pluginManager.getPromptVariables();
-        return c.json({
-          messages,
-          fragments: Object.keys(pluginVars.variables),
-          variables: {
-            scenario: "(loaded)",
-            previous_context: `${previousContext.length} chapters`,
-            user_input: message,
-            isFirstRound,
-          },
-          errors: [],
-        });
-      } catch (err: unknown) {
-        log.error("Preview prompt error", { error: errorMessage(err), path: c.req.path });
-        return c.json(problemJson("Internal Server Error", 500, "Failed to preview prompt"), 500);
       }
-    },
-  );
+
+      const { messages, previousContext, isFirstRound, ventoError } = await buildPromptFromStory(
+        series,
+        name,
+        storyDir,
+        message,
+        templateOverride,
+      );
+
+      if (ventoError) {
+        return c.json({ type: "vento-error", ...ventoError }, 422);
+      }
+
+      const pluginVars = await pluginManager.getPromptVariables();
+      return c.json({
+        messages,
+        fragments: Object.keys(pluginVars.variables),
+        variables: {
+          scenario: "(loaded)",
+          previous_context: `${previousContext.length} chapters`,
+          user_input: message,
+          isFirstRound,
+        },
+        errors: [],
+      });
+    } catch (err: unknown) {
+      log.error("Preview prompt error", { error: errorMessage(err), path: c.req.path });
+      return c.json(problemJson("Internal Server Error", 500, "Failed to preview prompt"), 500);
+    }
+  });
 }

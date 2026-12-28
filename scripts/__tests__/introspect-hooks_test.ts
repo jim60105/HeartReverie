@@ -28,9 +28,13 @@ test({
       assertEquals(code, 0, `non-zero exit; stderr=${stderr}`);
 
       const json = JSON.parse(stdout);
-      for (
-        const k of ["backend", "manifestDeclarations", "stripTags", "pipelineFields", "generatedAt"]
-      ) {
+      for (const k of [
+        "backend",
+        "manifestDeclarations",
+        "stripTags",
+        "pipelineFields",
+        "generatedAt",
+      ]) {
         assert(k in json, `missing key '${k}' in CLI output`);
       }
       assert(!stdout.includes(sentinel), "passphrase sentinel leaked to stdout");

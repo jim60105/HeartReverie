@@ -61,12 +61,14 @@ describe("useChatApi.runPluginPrompt", () => {
     it("dispatches plugin-action:run envelope with correlationId and forwards options", async () => {
       mockWsOnMessageFn.mockImplementation(() => vi.fn());
       const api = await getApi();
-      void api.runPluginPrompt("state", "state-recompute.md", {
-        series: "S",
-        name: "T",
-        append: true,
-        appendTag: "UpdateVariable",
-      }).catch(() => {});
+      void api
+        .runPluginPrompt("state", "state-recompute.md", {
+          series: "S",
+          name: "T",
+          append: true,
+          appendTag: "UpdateVariable",
+        })
+        .catch(() => {});
 
       expect(mockWsSendFn).toHaveBeenCalledTimes(1);
       const sent = mockWsSendFn.mock.calls[0]![0] as Record<string, unknown>;
@@ -84,11 +86,13 @@ describe("useChatApi.runPluginPrompt", () => {
     it("omits appendTag on the WS envelope when append:true with no appendTag", async () => {
       mockWsOnMessageFn.mockImplementation(() => vi.fn());
       const api = await getApi();
-      void api.runPluginPrompt("sd-webui-image-gen", "image-design.md", {
-        series: "S",
-        name: "T",
-        append: true,
-      }).catch(() => {});
+      void api
+        .runPluginPrompt("sd-webui-image-gen", "image-design.md", {
+          series: "S",
+          name: "T",
+          append: true,
+        })
+        .catch(() => {});
 
       expect(mockWsSendFn).toHaveBeenCalledTimes(1);
       const sent = mockWsSendFn.mock.calls[0]![0] as Record<string, unknown>;
@@ -100,10 +104,12 @@ describe("useChatApi.runPluginPrompt", () => {
     it("includes appendTag on the WS envelope when explicitly provided", async () => {
       mockWsOnMessageFn.mockImplementation(() => vi.fn());
       const api = await getApi();
-      void api.runPluginPrompt("state", "x.md", {
-        append: true,
-        appendTag: "X",
-      }).catch(() => {});
+      void api
+        .runPluginPrompt("state", "x.md", {
+          append: true,
+          appendTag: "X",
+        })
+        .catch(() => {});
 
       const sent = mockWsSendFn.mock.calls[0]![0] as Record<string, unknown>;
       expect(sent.appendTag).toBe("X");
@@ -111,12 +117,10 @@ describe("useChatApi.runPluginPrompt", () => {
 
     it("streams plugin-action:delta into streamingContent and resolves on :done", async () => {
       const handlers: Record<string, (msg: unknown) => void> = {};
-      mockWsOnMessageFn.mockImplementation(
-        (type: string, h: (msg: unknown) => void) => {
-          handlers[type] = h;
-          return vi.fn();
-        },
-      );
+      mockWsOnMessageFn.mockImplementation((type: string, h: (msg: unknown) => void) => {
+        handlers[type] = h;
+        return vi.fn();
+      });
 
       const api = await getApi();
       const promise = api.runPluginPrompt("p", "x.md");
@@ -155,12 +159,10 @@ describe("useChatApi.runPluginPrompt", () => {
 
     it("rejects when plugin-action:error envelope arrives", async () => {
       const handlers: Record<string, (msg: unknown) => void> = {};
-      mockWsOnMessageFn.mockImplementation(
-        (type: string, h: (msg: unknown) => void) => {
-          handlers[type] = h;
-          return vi.fn();
-        },
-      );
+      mockWsOnMessageFn.mockImplementation((type: string, h: (msg: unknown) => void) => {
+        handlers[type] = h;
+        return vi.fn();
+      });
 
       const api = await getApi();
       const promise = api.runPluginPrompt("p", "x.md");
@@ -180,12 +182,10 @@ describe("useChatApi.runPluginPrompt", () => {
 
     it("regression: runPluginPrompt REJECTS on plugin-action:error with the type slug as error.code", async () => {
       const handlers: Record<string, (msg: unknown) => void> = {};
-      mockWsOnMessageFn.mockImplementation(
-        (type: string, h: (msg: unknown) => void) => {
-          handlers[type] = h;
-          return vi.fn();
-        },
-      );
+      mockWsOnMessageFn.mockImplementation((type: string, h: (msg: unknown) => void) => {
+        handlers[type] = h;
+        return vi.fn();
+      });
 
       const api = await getApi();
       const promise = api.runPluginPrompt("p", "x.md");
@@ -225,12 +225,10 @@ describe("useChatApi.runPluginPrompt", () => {
 
     it("rejects with AbortError on plugin-action:aborted", async () => {
       const handlers: Record<string, (msg: unknown) => void> = {};
-      mockWsOnMessageFn.mockImplementation(
-        (type: string, h: (msg: unknown) => void) => {
-          handlers[type] = h;
-          return vi.fn();
-        },
-      );
+      mockWsOnMessageFn.mockImplementation((type: string, h: (msg: unknown) => void) => {
+        handlers[type] = h;
+        return vi.fn();
+      });
       const api = await getApi();
       const promise = api.runPluginPrompt("p", "x.md");
       const sent = mockWsSendFn.mock.calls[0]![0] as Record<string, unknown>;
@@ -245,12 +243,10 @@ describe("useChatApi.runPluginPrompt", () => {
 
     it("forwards replace: true on the WS envelope and surfaces chapterReplaced from done", async () => {
       const handlers: Record<string, (msg: unknown) => void> = {};
-      mockWsOnMessageFn.mockImplementation(
-        (type: string, h: (msg: unknown) => void) => {
-          handlers[type] = h;
-          return vi.fn();
-        },
-      );
+      mockWsOnMessageFn.mockImplementation((type: string, h: (msg: unknown) => void) => {
+        handlers[type] = h;
+        return vi.fn();
+      });
 
       const api = await getApi();
       const promise = api.runPluginPrompt("polish", "polish-instruction.md", {
@@ -289,12 +285,10 @@ describe("useChatApi.runPluginPrompt", () => {
 
     it("forwards insert: true on the WS envelope and omits append/replace/appendTag", async () => {
       const handlers: Record<string, (msg: unknown) => void> = {};
-      mockWsOnMessageFn.mockImplementation(
-        (type: string, h: (msg: unknown) => void) => {
-          handlers[type] = h;
-          return vi.fn();
-        },
-      );
+      mockWsOnMessageFn.mockImplementation((type: string, h: (msg: unknown) => void) => {
+        handlers[type] = h;
+        return vi.fn();
+      });
 
       const api = await getApi();
       const promise = api.runPluginPrompt("sd-webui-image-gen", "image-design.md", {
@@ -328,12 +322,10 @@ describe("useChatApi.runPluginPrompt", () => {
 
     it("surfaces insert error slugs via rejected promise + error.code", async () => {
       const handlers: Record<string, (msg: unknown) => void> = {};
-      mockWsOnMessageFn.mockImplementation(
-        (type: string, h: (msg: unknown) => void) => {
-          handlers[type] = h;
-          return vi.fn();
-        },
-      );
+      mockWsOnMessageFn.mockImplementation((type: string, h: (msg: unknown) => void) => {
+        handlers[type] = h;
+        return vi.fn();
+      });
 
       const api = await getApi();
       const promise = api.runPluginPrompt("sd-webui-image-gen", "image-design.md", {
@@ -381,7 +373,7 @@ describe("useChatApi.runPluginPrompt", () => {
             status: 200,
             json: () => Promise.resolve(final),
             headers: new Headers(),
-          })
+          }),
         ),
       );
       const api = await getApi();
@@ -419,7 +411,7 @@ describe("useChatApi.runPluginPrompt", () => {
             status: 200,
             json: () => Promise.resolve(final),
             headers: new Headers(),
-          })
+          }),
         ),
       );
       const api = await getApi();
@@ -444,13 +436,11 @@ describe("useChatApi.runPluginPrompt", () => {
             status: 400,
             json: () => Promise.resolve({ detail: "invalid prompt path" }),
             headers: new Headers(),
-          })
+          }),
         ),
       );
       const api = await getApi();
-      await expect(api.runPluginPrompt("p", "../x.md")).rejects.toThrow(
-        /invalid prompt path/,
-      );
+      await expect(api.runPluginPrompt("p", "../x.md")).rejects.toThrow(/invalid prompt path/);
       expect(api.errorMessage.value).toContain("invalid");
       expect(api.isLoading.value).toBe(false);
     });
@@ -471,7 +461,7 @@ describe("useChatApi.runPluginPrompt", () => {
             status: 200,
             json: () => Promise.resolve(final),
             headers: new Headers(),
-          })
+          }),
         ),
       );
       const api = await getApi();
@@ -503,7 +493,7 @@ describe("useChatApi.runPluginPrompt", () => {
             status: 200,
             json: () => Promise.resolve(final),
             headers: new Headers(),
-          })
+          }),
         ),
       );
       const api = await getApi();
@@ -537,7 +527,7 @@ describe("useChatApi.runPluginPrompt", () => {
             status: 200,
             json: () => Promise.resolve(final),
             headers: new Headers(),
-          })
+          }),
         ),
       );
       const api = await getApi();
@@ -566,7 +556,7 @@ describe("useChatApi.runPluginPrompt", () => {
             status: 200,
             json: () => Promise.resolve(final),
             headers: new Headers(),
-          })
+          }),
         ),
       );
       const api = await getApi();

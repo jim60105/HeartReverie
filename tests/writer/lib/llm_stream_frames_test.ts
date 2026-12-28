@@ -36,37 +36,43 @@ test("frames/chat – content and thought-free deltas", () => {
 test("frames/chat – reasoning priority reasoning > reasoning_content > reasoning_details", () => {
   assertEquals(
     parseChatCompletionsFrame({
-      choices: [{
-        delta: {
-          reasoning: "direct",
-          reasoning_content: "content-field",
-          reasoning_details: [{ text: "details" }],
+      choices: [
+        {
+          delta: {
+            reasoning: "direct",
+            reasoning_content: "content-field",
+            reasoning_details: [{ text: "details" }],
+          },
         },
-      }],
+      ],
     }),
     { ...EMPTY, reasoning: "direct", reasoningKind: "text" },
   );
 
   assertEquals(
     parseChatCompletionsFrame({
-      choices: [{
-        delta: { reasoning_content: "deepseek", reasoning_details: [{ text: "details" }] },
-      }],
+      choices: [
+        {
+          delta: { reasoning_content: "deepseek", reasoning_details: [{ text: "details" }] },
+        },
+      ],
     }),
     { ...EMPTY, reasoning: "deepseek", reasoningKind: "text" },
   );
 
   assertEquals(
     parseChatCompletionsFrame({
-      choices: [{
-        delta: {
-          reasoning_details: [
-            { type: "reasoning.text", text: "Counting " },
-            { type: "reasoning.signature", signature: "abc" },
-            { type: "reasoning.text", text: "letters." },
-          ],
+      choices: [
+        {
+          delta: {
+            reasoning_details: [
+              { type: "reasoning.text", text: "Counting " },
+              { type: "reasoning.signature", signature: "abc" },
+              { type: "reasoning.text", text: "letters." },
+            ],
+          },
         },
-      }],
+      ],
     }),
     { ...EMPTY, reasoning: "Counting letters.", reasoningKind: "text" },
   );
@@ -86,29 +92,26 @@ test("frames/chat – reasoning priority reasoning > reasoning_content > reasoni
 });
 
 test("frames/chat – error detection and message rules", () => {
-  assertEquals(
-    parseChatCompletionsFrame({ error: { message: "boom", code: 502 } }),
-    { ...EMPTY, error: "boom" },
-  );
+  assertEquals(parseChatCompletionsFrame({ error: { message: "boom", code: 502 } }), {
+    ...EMPTY,
+    error: "boom",
+  });
   // A code without a message stringifies only when defined.
-  assertEquals(
-    parseChatCompletionsFrame({ error: { code: 429 } }),
-    { ...EMPTY, error: "429" },
-  );
-  assertEquals(
-    parseChatCompletionsFrame({ error: {} }),
-    { ...EMPTY, error: "Mid-stream provider error" },
-  );
+  assertEquals(parseChatCompletionsFrame({ error: { code: 429 } }), { ...EMPTY, error: "429" });
+  assertEquals(parseChatCompletionsFrame({ error: {} }), {
+    ...EMPTY,
+    error: "Mid-stream provider error",
+  });
   // finish_reason: "error" is an error even without an error object.
-  assertEquals(
-    parseChatCompletionsFrame({ choices: [{ finish_reason: "error", delta: {} }] }),
-    { ...EMPTY, error: "Mid-stream provider error" },
-  );
+  assertEquals(parseChatCompletionsFrame({ choices: [{ finish_reason: "error", delta: {} }] }), {
+    ...EMPTY,
+    error: "Mid-stream provider error",
+  });
   // Empty message string falls through to the code.
-  assertEquals(
-    parseChatCompletionsFrame({ error: { message: "", code: "rate_limit" } }),
-    { ...EMPTY, error: "rate_limit" },
-  );
+  assertEquals(parseChatCompletionsFrame({ error: { message: "", code: "rate_limit" } }), {
+    ...EMPTY,
+    error: "rate_limit",
+  });
 });
 
 test("frames/chat – usage mapping with the cost guard", () => {
@@ -135,19 +138,20 @@ test("frames/chat – usage mapping with the cost guard", () => {
 });
 
 test("frames/responses – output text deltas", () => {
-  assertEquals(
-    parseResponsesFrame({ type: "response.output_text.delta", delta: "Hel" }),
-    { ...EMPTY, content: "Hel" },
-  );
+  assertEquals(parseResponsesFrame({ type: "response.output_text.delta", delta: "Hel" }), {
+    ...EMPTY,
+    content: "Hel",
+  });
   assertEquals(parseResponsesFrame({ type: "response.output_text.delta", delta: "" }), EMPTY);
   assertEquals(parseResponsesFrame({ type: "response.output_text.delta", delta: 5 }), EMPTY);
 });
 
 test("frames/responses – reasoning channels and summary separators", () => {
-  assertEquals(
-    parseResponsesFrame({ type: "response.reasoning_text.delta", delta: "raw" }),
-    { ...EMPTY, reasoning: "raw", reasoningKind: "text" },
-  );
+  assertEquals(parseResponsesFrame({ type: "response.reasoning_text.delta", delta: "raw" }), {
+    ...EMPTY,
+    reasoning: "raw",
+    reasoningKind: "text",
+  });
   assertEquals(
     parseResponsesFrame({ type: "response.reasoning_summary_text.delta", delta: "sum" }),
     { ...EMPTY, reasoning: "sum", reasoningKind: "summary" },
@@ -218,15 +222,13 @@ test("frames/responses – error events", () => {
 });
 
 test("frames/responses – unknown events are ignored", () => {
-  for (
-    const event of [
-      { type: "response.created", response: {} },
-      { type: "response.in_progress" },
-      { type: "[DONE]" },
-      {},
-      { type: "response.reasoning_summary_part.done", summary_index: 3 },
-    ]
-  ) {
+  for (const event of [
+    { type: "response.created", response: {} },
+    { type: "response.in_progress" },
+    { type: "[DONE]" },
+    {},
+    { type: "response.reasoning_summary_part.done", summary_index: 3 },
+  ]) {
     assertEquals(parseResponsesFrame(event), EMPTY);
   }
 });

@@ -51,15 +51,9 @@ export interface AtomicWriteResult {
 }
 
 export class PathSafetyError extends Error {
-  readonly code:
-    | "symlink-rejected"
-    | "containment-violation"
-    | "parent-missing";
+  readonly code: "symlink-rejected" | "containment-violation" | "parent-missing";
   constructor(
-    code:
-      | "symlink-rejected"
-      | "containment-violation"
-      | "parent-missing",
+    code: "symlink-rejected" | "containment-violation" | "parent-missing",
     message: string,
   ) {
     super(message);

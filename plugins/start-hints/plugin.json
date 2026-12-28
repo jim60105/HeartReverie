@@ -11,12 +11,8 @@
       "priority": 100
     }
   ],
-  "promptStripTags": [
-    "start_hints"
-  ],
-  "displayStripTags": [
-    "start_hints"
-  ],
+  "promptStripTags": ["start_hints"],
+  "displayStripTags": ["start_hints"],
   "settingsSchema": {
     "type": "object",
     "x-schema-version": 1,

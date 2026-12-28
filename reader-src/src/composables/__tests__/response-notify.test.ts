@@ -18,10 +18,7 @@ import type { NotificationContext, NotifyOptions } from "@/types";
 // @ts-expect-error — plugin is plain JS without types
 import { register } from "../../../../plugins/response-notify/frontend.js";
 
-function makeCtx(
-  event: string,
-  notify: (opts: NotifyOptions) => string,
-): NotificationContext {
+function makeCtx(event: string, notify: (opts: NotifyOptions) => string): NotificationContext {
   return { event, data: {}, notify };
 }
 

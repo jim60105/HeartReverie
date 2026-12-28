@@ -25,12 +25,15 @@
     if (textName) {
       const s = document.createElement("style");
       s.id = "theme-highlight-override";
-      s.textContent = "::highlight(dialogue-quote-straight)," +
+      s.textContent =
+        "::highlight(dialogue-quote-straight)," +
         "::highlight(dialogue-quote-curly)," +
         "::highlight(dialogue-quote-guillemet)," +
         "::highlight(dialogue-quote-corner)," +
         "::highlight(dialogue-quote-corner-half)," +
-        "::highlight(dialogue-quote-book){color:" + textName + "!important}";
+        "::highlight(dialogue-quote-book){color:" +
+        textName +
+        "!important}";
       document.head.appendChild(s);
     }
   } catch (_e) {

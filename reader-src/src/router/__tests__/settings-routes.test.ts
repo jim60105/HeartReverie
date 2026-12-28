@@ -10,24 +10,18 @@ vi.mock("vue-router", () => ({
 
 describe("settings route configuration", () => {
   it("settingsChildren contains the prompt-editor child route", () => {
-    const promptEditor = settingsChildren.find(
-      (r) => r.name === "settings-prompt-editor",
-    );
+    const promptEditor = settingsChildren.find((r) => r.name === "settings-prompt-editor");
     expect(promptEditor).toBeDefined();
     expect(promptEditor!.path).toBe("prompt-editor");
   });
 
   it("prompt-editor route has correct meta title", () => {
-    const promptEditor = settingsChildren.find(
-      (r) => r.name === "settings-prompt-editor",
-    );
+    const promptEditor = settingsChildren.find((r) => r.name === "settings-prompt-editor");
     expect(promptEditor!.meta?.title).toBe("編排器");
   });
 
   it("prompt-editor route has a component defined", () => {
-    const promptEditor = settingsChildren.find(
-      (r) => r.name === "settings-prompt-editor",
-    );
+    const promptEditor = settingsChildren.find((r) => r.name === "settings-prompt-editor");
     expect(promptEditor!.component).toBeDefined();
   });
 

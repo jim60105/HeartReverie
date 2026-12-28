@@ -13,7 +13,7 @@ export function mockFetchJson(body: unknown, status = 200): void {
         json: () => Promise.resolve(body),
         text: () => Promise.resolve(JSON.stringify(body)),
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }
@@ -29,21 +29,21 @@ export function mockFetchText(text: string, status = 200): void {
         json: () => Promise.resolve(JSON.parse(text)),
         text: () => Promise.resolve(text),
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }
 
 /** Create a mock fetch that rejects with a network error. */
 export function mockFetchError(message = "Network error"): void {
-  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error(message))));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.reject(new Error(message))),
+  );
 }
 
 /** Create a mock streaming fetch response with ReadableStream. */
-export function mockFetchStream(
-  chunks: string[],
-  status = 200,
-): void {
+export function mockFetchStream(chunks: string[], status = 200): void {
   const stream = new ReadableStream({
     start(controller) {
       for (const chunk of chunks) {
@@ -60,7 +60,7 @@ export function mockFetchStream(
         status,
         body: stream,
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }

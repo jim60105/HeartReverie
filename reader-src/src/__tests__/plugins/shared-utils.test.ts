@@ -7,10 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 type UtilsModule = {
   escapeHtml: (s: string) => string;
   getPluginSettings: (hooks: unknown) => Record<string, unknown>;
-  createPluginLogger: (
-    context: unknown,
-    tag: string,
-  ) => { info: (...args: unknown[]) => void };
+  createPluginLogger: (context: unknown, tag: string) => { info: (...args: unknown[]) => void };
 };
 
 let utils: UtilsModule;
@@ -75,10 +72,7 @@ describe("createPluginLogger", () => {
   });
 
   it("falls back when context.logger lacks .info", () => {
-    const result = utils.createPluginLogger(
-      { logger: { warn: vi.fn() } },
-      "demo",
-    );
+    const result = utils.createPluginLogger({ logger: { warn: vi.fn() } }, "demo");
     result.info("x");
     expect(infoSpy).toHaveBeenCalledWith("[demo]", "x");
   });

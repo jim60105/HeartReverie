@@ -10,7 +10,7 @@ function mockFetch(status: number) {
         json: () => Promise.resolve({}),
         text: () => Promise.resolve(""),
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }
@@ -88,9 +88,7 @@ describe("useAuth", () => {
   });
 
   it("sessionStorage persistence: restores passphrase on module load", async () => {
-    (sessionStorage.getItem as ReturnType<typeof vi.fn>).mockReturnValue(
-      "restored",
-    );
+    (sessionStorage.getItem as ReturnType<typeof vi.fn>).mockReturnValue("restored");
     const auth = await getUseAuth();
     expect(auth.passphrase.value).toBe("restored");
   });

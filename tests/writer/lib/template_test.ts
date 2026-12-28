@@ -29,24 +29,15 @@ test("validateTemplate", async (t) => {
     });
 
     await t.step("allows for-of loop", () => {
-      assertEquals(
-        validateTemplate("{{ for x of items }}body{{ /for }}"),
-        [],
-      );
+      assertEquals(validateTemplate("{{ for x of items }}body{{ /for }}"), []);
     });
 
     await t.step("allows if condition", () => {
-      assertEquals(
-        validateTemplate("{{ if condition }}body{{ /if }}"),
-        [],
-      );
+      assertEquals(validateTemplate("{{ if condition }}body{{ /if }}"), []);
     });
 
     await t.step("allows pipe filters", () => {
-      assertEquals(
-        validateTemplate("{{ variable |> filter }}"),
-        [],
-      );
+      assertEquals(validateTemplate("{{ variable |> filter }}"), []);
     });
 
     await t.step("rejects includes (file-inclusion vector)", () => {
@@ -55,24 +46,16 @@ test("validateTemplate", async (t) => {
     });
 
     await t.step("allows comments", () => {
-      assertEquals(
-        validateTemplate("{{ # this is a comment }}"),
-        [],
-      );
+      assertEquals(validateTemplate("{{ # this is a comment }}"), []);
     });
 
     await t.step("allows else", () => {
-      assertEquals(
-        validateTemplate("{{ if x }}a{{ else }}b{{ /if }}"),
-        [],
-      );
+      assertEquals(validateTemplate("{{ if x }}a{{ else }}b{{ /if }}"), []);
     });
 
     await t.step("allows Vento whitespace-trim markers on if/var/end tags", () => {
       assertEquals(
-        validateTemplate(
-          "{{- if polish_instruction }}x{{ polish_instruction }}{{- /if }}",
-        ),
+        validateTemplate("{{- if polish_instruction }}x{{ polish_instruction }}{{- /if }}"),
         [],
       );
       assertEquals(validateTemplate("{{ variable -}}"), []);
@@ -94,19 +77,14 @@ test("validateTemplate", async (t) => {
     });
 
     await t.step("rejects constructor chain", () => {
-      const errors = validateTemplate(
-        "{{ constructor.constructor('return this')() }}",
-      );
+      const errors = validateTemplate("{{ constructor.constructor('return this')() }}");
       assertEquals(errors.length, 1);
     });
 
     await t.step("trim-marker stripping does not open a bypass (doubled marker)", () => {
       // A doubled marker leaves a residual `-` so the expression still fails
       // the whitelist — the strip removes only ONE leading/trailing `-`.
-      assertMatch(
-        validateTemplate("{{-- process }}")[0] ?? "",
-        /Unsafe template expression/,
-      );
+      assertMatch(validateTemplate("{{-- process }}")[0] ?? "", /Unsafe template expression/);
     });
 
     await t.step("trim markers do not whitelist member access", () => {
@@ -123,10 +101,7 @@ test("validateTemplate", async (t) => {
     });
 
     await t.step("returns no errors for template with no tags", () => {
-      assertEquals(
-        validateTemplate("Hello world, no template tags here!"),
-        [],
-      );
+      assertEquals(validateTemplate("Hello world, no template tags here!"), []);
     });
   });
 });
@@ -250,8 +225,7 @@ test("createTemplateEngine", async (t) => {
     } as unknown as PluginManager;
     const { renderSystemPrompt } = createTemplateEngine(emptyPluginMgr);
     const result = await renderSystemPrompt("test-series", undefined, {
-      templateOverride:
-        `{{ message "user" }}Fragments:[{{ for f of plugin_fragments }}{{ f }}{{ /for }}]{{ /message }}`,
+      templateOverride: `{{ message "user" }}Fragments:[{{ for f of plugin_fragments }}{{ f }}{{ /for }}]{{ /message }}`,
     });
     assertEquals(result.error, null);
     assertEquals(result.messages, [{ role: "user", content: "Fragments:[]" }]);
@@ -267,8 +241,7 @@ test("createTemplateEngine", async (t) => {
     } as unknown as PluginManager;
     const { renderSystemPrompt } = createTemplateEngine(orderedPluginMgr);
     const result = await renderSystemPrompt("test-series", undefined, {
-      templateOverride:
-        `{{ message "user" }}{{ for f of plugin_fragments }}[{{ f }}]{{ /for }}{{ /message }}`,
+      templateOverride: `{{ message "user" }}{{ for f of plugin_fragments }}[{{ f }}]{{ /for }}{{ /message }}`,
     });
     assertEquals(result.error, null);
     assertEquals(result.messages, [{ role: "user", content: "[AAA][BBB][CCC]" }]);
@@ -277,14 +250,15 @@ test("createTemplateEngine", async (t) => {
   await t.step("series_name and story_name are available in template", async () => {
     const { renderSystemPrompt } = createTemplateEngine(mockPluginManager);
     const result = await renderSystemPrompt("my-series", "my-story", {
-      templateOverride:
-        `{{ message "user" }}Series:{{ series_name }} Story:{{ story_name }}{{ /message }}`,
+      templateOverride: `{{ message "user" }}Series:{{ series_name }} Story:{{ story_name }}{{ /message }}`,
     });
     assertEquals(result.error, null);
-    assertEquals(result.messages, [{
-      role: "user",
-      content: "Series:my-series Story:my-story",
-    }]);
+    assertEquals(result.messages, [
+      {
+        role: "user",
+        content: "Series:my-series Story:my-story",
+      },
+    ]);
   });
 
   await t.step("renderSystemPrompt forwards rich context to getDynamicVariables", async () => {
@@ -434,10 +408,12 @@ test("lore Vento rendering", async (t) => {
       templateOverride: `{{ message "user" }}{{ lore_plain }}{{ /message }}`,
     });
     assertEquals(result.error, null);
-    assertEquals(result.messages, [{
-      role: "user",
-      content: "Plain content no templates",
-    }]);
+    assertEquals(result.messages, [
+      {
+        role: "user",
+        content: "Plain content no templates",
+      },
+    ]);
 
     await fs.rm(join(loreDir, "plain.md"));
   });
@@ -585,11 +561,7 @@ test("lore Vento rendering", async (t) => {
         "{{# a comment #}}",
       ];
       for (const body of corpus) {
-        assertEquals(
-          validateTemplate(body),
-          [],
-          `corpus construct should pass whitelist: ${body}`,
-        );
+        assertEquals(validateTemplate(body), [], `corpus construct should pass whitelist: ${body}`);
       }
     },
   );

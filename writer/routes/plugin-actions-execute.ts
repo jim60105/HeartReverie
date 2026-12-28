@@ -172,12 +172,9 @@ export async function runUnderLock(
     return {
       ok: false,
       aborted: false,
-      problem: problemJson(
-        "Unprocessable Entity",
-        422,
-        "Template rendering error",
-        { ventoError: vErr },
-      ),
+      problem: problemJson("Unprocessable Entity", 422, "Template rendering error", {
+        ventoError: vErr,
+      }),
       status: 422,
     };
   }
@@ -185,11 +182,7 @@ export async function runUnderLock(
     return {
       ok: false,
       aborted: false,
-      problem: problemJson(
-        "Internal Server Error",
-        500,
-        "Failed to generate prompt",
-      ),
+      problem: problemJson("Internal Server Error", 500, "Failed to generate prompt"),
       status: 500,
     };
   }
@@ -215,9 +208,10 @@ export async function runUnderLock(
       // returns `no-chapter` when the story has no chapter file.
       chapterSnapshot: insertSnapshot ?? "",
       paragraphs: insertParagraphs,
-      numberedParagraphs: typeof renderVariables.numbered_paragraphs === "string"
-        ? renderVariables.numbered_paragraphs
-        : "",
+      numberedParagraphs:
+        typeof renderVariables.numbered_paragraphs === "string"
+          ? renderVariables.numbered_paragraphs
+          : "",
     };
   } else {
     writeMode = { kind: "discard" };
@@ -243,11 +237,12 @@ export async function runUnderLock(
   // is a no-op (no write, no chapter change).
   const inserted = isInsert && result.insertedCount > 0;
   const response: PluginRunPromptResponse = {
-    content: writeMode.kind === "append-to-existing-chapter" ||
-        writeMode.kind === "replace-last-chapter" ||
-        (isInsert && inserted)
-      ? (result.chapterContentAfter ?? result.content)
-      : result.content,
+    content:
+      writeMode.kind === "append-to-existing-chapter" ||
+      writeMode.kind === "replace-last-chapter" ||
+      (isInsert && inserted)
+        ? (result.chapterContentAfter ?? result.content)
+        : result.content,
     usage: result.usage,
     // Insert semantically updates the chapter file; set `chapterUpdated: true`
     // for a non-empty insert so existing reload logic keeps working, while

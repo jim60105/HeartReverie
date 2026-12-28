@@ -8,20 +8,12 @@
   "hooks": [
     {
       "stage": "pre-write",
-      "writes": [
-        "preContent"
-      ]
+      "writes": ["preContent"]
     }
   ],
-  "displayStripTags": [
-    "user_message"
-  ],
-  "tags": [
-    "user_message"
-  ],
-  "promptStripTags": [
-    "user_message"
-  ],
+  "displayStripTags": ["user_message"],
+  "tags": ["user_message"],
+  "promptStripTags": ["user_message"],
   "settingsSchema": {
     "type": "object",
     "x-schema-version": 1,

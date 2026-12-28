@@ -185,13 +185,9 @@ test({
       await t.step(
         "WHEN PUT body is invalid JSON THEN returns 400 with bad request problem",
         async () => {
-          const res = await makeRequest(
-            app,
-            "PUT",
-            "/api/series1/story1/config",
-            "{invalid-json",
-            { "Content-Type": "application/json" },
-          );
+          const res = await makeRequest(app, "PUT", "/api/series1/story1/config", "{invalid-json", {
+            "Content-Type": "application/json",
+          });
           assertEquals(res.status, 400);
           assertEquals(res.body?.title, "Bad Request");
           assertEquals(res.body?.detail, "Invalid JSON body");
@@ -230,10 +226,8 @@ test({
       await t.step(
         "WHEN stat throws non-ENOENT on GET THEN returns 500 internal error",
         async () => {
-          const statStub = stub(
-            fs,
-            "stat",
-            () => Promise.reject(new Error("stat failed unexpectedly")),
+          const statStub = stub(fs, "stat", () =>
+            Promise.reject(new Error("stat failed unexpectedly")),
           );
           try {
             const res = await makeRequest(app, "GET", "/api/series1/story1/config");
@@ -248,10 +242,8 @@ test({
       await t.step(
         "WHEN stat throws non-ENOENT on PUT THEN returns 500 internal error",
         async () => {
-          const statStub = stub(
-            fs,
-            "stat",
-            () => Promise.reject(new Error("stat failed unexpectedly")),
+          const statStub = stub(fs, "stat", () =>
+            Promise.reject(new Error("stat failed unexpectedly")),
           );
           try {
             const res = await makeRequest(app, "PUT", "/api/series1/story1/config", {
@@ -320,8 +312,7 @@ test({
         });
         assertEquals(res.status, 400);
         assertEquals(
-          typeof res.body?.detail === "string" &&
-            res.body.detail.includes("reasoningEnabled"),
+          typeof res.body?.detail === "string" && res.body.detail.includes("reasoningEnabled"),
           true,
         );
       });
@@ -332,8 +323,7 @@ test({
         });
         assertEquals(res.status, 400);
         assertEquals(
-          typeof res.body?.detail === "string" &&
-            res.body.detail.includes("reasoningEffort"),
+          typeof res.body?.detail === "string" && res.body.detail.includes("reasoningEffort"),
           true,
         );
       });

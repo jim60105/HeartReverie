@@ -8,19 +8,11 @@
   "hooks": [
     {
       "stage": "frontend-render",
-      "reads": [
-        "text"
-      ],
-      "writes": [
-        "text",
-        "placeholderMap"
-      ]
+      "reads": ["text"],
+      "writes": ["text", "placeholderMap"]
     }
   ],
-  "tags": [
-    "thinking",
-    "think"
-  ],
+  "tags": ["thinking", "think"],
   "displayStripTags": [],
   "backendModule": "./handler.ts",
   "settingsSchema": {

@@ -81,9 +81,10 @@ test("buildPromptFromStory: chapterCount reflects true on-disk total even with >
       options?: RenderOptions,
     ): Promise<RenderResult> => {
       captured = options;
-      return Promise.resolve(
-        { messages: [{ role: "user", content: "rendered" }], error: null } as RenderResult,
-      );
+      return Promise.resolve({
+        messages: [{ role: "user", content: "rendered" }],
+        error: null,
+      } as RenderResult);
     };
 
     const engine = createStoryEngine(
@@ -93,12 +94,7 @@ test("buildPromptFromStory: chapterCount reflects true on-disk total even with >
       hookDispatcherStub,
     );
 
-    const result = await engine.buildPromptFromStory(
-      "series-a",
-      "story-a",
-      storyDir,
-      "user input",
-    );
+    const result = await engine.buildPromptFromStory("series-a", "story-a", storyDir, "user input");
 
     assertEquals(captured?.chapterCount, TOTAL);
     // Prompt history still truncated to last 200 for performance
@@ -126,9 +122,10 @@ test("buildPromptFromStory: _config.json alongside chapters is ignored in listin
       dispatch: (_s: string, ctx: Record<string, unknown>) => Promise.resolve(ctx),
     } as unknown as HookDispatcher;
     const renderSystemPrompt = (): Promise<RenderResult> =>
-      Promise.resolve(
-        { messages: [{ role: "user", content: "rendered" }], error: null } as RenderResult,
-      );
+      Promise.resolve({
+        messages: [{ role: "user", content: "rendered" }],
+        error: null,
+      } as RenderResult);
 
     const engine = createStoryEngine(
       pluginManagerStub,
@@ -161,10 +158,7 @@ test("parseChapterForContinue", async (t) => {
   });
 
   await t.step("<user_message> followed by prose body", () => {
-    const r = parseChapterForContinue(
-      "<user_message>X</user_message>\n\nbody text",
-      stripIdentity,
-    );
+    const r = parseChapterForContinue("<user_message>X</user_message>\n\nbody text", stripIdentity);
     assertEquals(r.userMessageText, "X");
     assertEquals(r.assistantPrefill, "body text");
   });
@@ -182,10 +176,7 @@ test("parseChapterForContinue", async (t) => {
   });
 
   await t.step("case-insensitive open and close tags", () => {
-    const r = parseChapterForContinue(
-      "<USER_MESSAGE>Hi</User_Message>\nbody",
-      stripIdentity,
-    );
+    const r = parseChapterForContinue("<USER_MESSAGE>Hi</User_Message>\nbody", stripIdentity);
     assertEquals(r.userMessageText, "Hi");
     assertEquals(r.assistantPrefill, "body");
   });
@@ -369,10 +360,7 @@ test("buildContinuePromptFromStory: previousContext built from chapters 1..n-1 (
   try {
     await fs.writeFile(`${storyDir}/001.md`, "first chapter prose");
     await fs.writeFile(`${storyDir}/002.md`, "second chapter prose");
-    await fs.writeFile(
-      `${storyDir}/003.md`,
-      "<user_message>q3</user_message>\n\npartial three",
-    );
+    await fs.writeFile(`${storyDir}/003.md`, "<user_message>q3</user_message>\n\npartial three");
     const { pluginManagerStub, hookDispatcherStub, renderSystemPrompt, getCaptured } =
       makeContinueDeps();
     const engine = createStoryEngine(

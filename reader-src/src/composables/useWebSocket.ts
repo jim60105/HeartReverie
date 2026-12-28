@@ -69,7 +69,9 @@ function createConnection(url: string, passphrase: string): void {
   if (ws) {
     try {
       ws.close();
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     ws = null;
   }
 
@@ -176,7 +178,9 @@ function disconnect(): void {
   if (ws) {
     try {
       ws.close();
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     ws = null;
   }
   isConnected.value = false;

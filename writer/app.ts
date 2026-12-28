@@ -64,9 +64,10 @@ interface RateLimitData {
   resetTime: number;
 }
 
-function rateLimiter(
-  { windowMs, limit }: RateLimiterOptions,
-): (c: Context, next: Next) => Promise<Response | void> {
+function rateLimiter({
+  windowMs,
+  limit,
+}: RateLimiterOptions): (c: Context, next: Next) => Promise<Response | void> {
   const hits: Map<string, RateLimitData> = new Map();
 
   setInterval(() => {
@@ -151,9 +152,8 @@ export function createApp(deps: AppDeps): Hono {
   // Auth middleware for API routes (skip public endpoints and WebSocket upgrade)
   app.use("/api/*", async (c, next) => {
     const pathname = new URL(c.req.url).pathname;
-    if (
-      pathname === "/api/themes" || pathname.startsWith("/api/themes/") || pathname === "/api/ws"
-    ) return next();
+    if (pathname === "/api/themes" || pathname.startsWith("/api/themes/") || pathname === "/api/ws")
+      return next();
     return deps.verifyPassphrase(c, next);
   });
 
@@ -218,17 +218,13 @@ export function createApp(deps: AppDeps): Hono {
 
   // Compatibility route: serve legacy /js/utils.js for third-party plugins
   app.get("/js/utils.js", (c) => {
-    const js =
-      `export function escapeHtml(str){return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");}`;
+    const js = `export function escapeHtml(str){return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");}`;
     return c.body(js, 200, { "Content-Type": "application/javascript; charset=utf-8" });
   });
 
   // Serve reader frontend
   const readerRelative = relative(process.cwd(), deps.config.READER_DIR);
-  app.use(
-    "/*",
-    serveStatic({ root: readerRelative }),
-  );
+  app.use("/*", serveStatic({ root: readerRelative }));
 
   return app;
 }

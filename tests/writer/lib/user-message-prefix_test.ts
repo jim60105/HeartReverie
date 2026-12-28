@@ -19,26 +19,17 @@ import { extractLeadingUserMessage } from "../../../writer/lib/user-message-pref
 
 test("extractLeadingUserMessage: captures leading block incl. <=2-break separator", () => {
   const raw = "<user_message>\n玩家輸入\n</user_message>\n\n散文。\n";
-  assertEquals(
-    extractLeadingUserMessage(raw),
-    "<user_message>\n玩家輸入\n</user_message>\n\n",
-  );
+  assertEquals(extractLeadingUserMessage(raw), "<user_message>\n玩家輸入\n</user_message>\n\n");
 });
 
 test("extractLeadingUserMessage: single LF separator captured", () => {
   const raw = "<user_message>\nx\n</user_message>\n散文";
-  assertEquals(
-    extractLeadingUserMessage(raw),
-    "<user_message>\nx\n</user_message>\n",
-  );
+  assertEquals(extractLeadingUserMessage(raw), "<user_message>\nx\n</user_message>\n");
 });
 
 test("extractLeadingUserMessage: no separator (immediately followed by prose)", () => {
   const raw = "<user_message>\nx\n</user_message>散文";
-  assertEquals(
-    extractLeadingUserMessage(raw),
-    "<user_message>\nx\n</user_message>",
-  );
+  assertEquals(extractLeadingUserMessage(raw), "<user_message>\nx\n</user_message>");
 });
 
 test("extractLeadingUserMessage: no block at all returns empty string", () => {
@@ -70,10 +61,7 @@ test("extractLeadingUserMessage: over-long trailing whitespace bounded to 2 brea
   const raw = "<user_message>\nx\n</user_message>\n\n\n   散文";
   // Only the first two line breaks are absorbed; the third break and the
   // indentation belong to the prose body.
-  assertEquals(
-    extractLeadingUserMessage(raw),
-    "<user_message>\nx\n</user_message>\n\n",
-  );
+  assertEquals(extractLeadingUserMessage(raw), "<user_message>\nx\n</user_message>\n\n");
 });
 
 test("extractLeadingUserMessage: uppercase USER_MESSAGE not captured (case-sensitive)", () => {
@@ -83,16 +71,10 @@ test("extractLeadingUserMessage: uppercase USER_MESSAGE not captured (case-sensi
 
 test("extractLeadingUserMessage: CRLF separator captured", () => {
   const raw = "<user_message>\r\nx\r\n</user_message>\r\n\r\n散文";
-  assertEquals(
-    extractLeadingUserMessage(raw),
-    "<user_message>\r\nx\r\n</user_message>\r\n\r\n",
-  );
+  assertEquals(extractLeadingUserMessage(raw), "<user_message>\r\nx\r\n</user_message>\r\n\r\n");
 });
 
 test("extractLeadingUserMessage: open tag with attributes captured", () => {
   const raw = '<user_message data-x="1">\nx\n</user_message>\n\n散文';
-  assertEquals(
-    extractLeadingUserMessage(raw),
-    '<user_message data-x="1">\nx\n</user_message>\n\n',
-  );
+  assertEquals(extractLeadingUserMessage(raw), '<user_message data-x="1">\nx\n</user_message>\n\n');
 });

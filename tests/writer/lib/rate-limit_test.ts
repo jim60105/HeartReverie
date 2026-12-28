@@ -26,10 +26,7 @@ function createRateLimitApp({ windowMs, limit }: { windowMs: number; limit: numb
 }
 
 function makeReq(app: Hono, ip = "127.0.0.1") {
-  return app.fetch(
-    new Request("http://localhost/test"),
-    { remoteAddr: { hostname: ip } },
-  );
+  return app.fetch(new Request("http://localhost/test"), { remoteAddr: { hostname: ip } });
 }
 
 test({

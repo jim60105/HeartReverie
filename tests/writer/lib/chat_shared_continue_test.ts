@@ -287,48 +287,45 @@ test({
       );
 
       // ───────────────────────────────────────────────────────────
-      await t.step(
-        "missing chapter file → ChatError(no-chapter, 400)",
-        async () => {
-          const tmpDir = await makeTempDir({ prefix: "hr_test_continue_notfound_" });
-          try {
-            await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
-            // Deliberately do NOT create 001.md.
+      await t.step("missing chapter file → ChatError(no-chapter, 400)", async () => {
+        const tmpDir = await makeTempDir({ prefix: "hr_test_continue_notfound_" });
+        try {
+          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+          // Deliberately do NOT create 001.md.
 
-            const restore = mockFetchFromChunks(["data: [DONE]\n\n"]);
-            try {
-              const err = await assertRejects(
-                () =>
-                  streamLlmAndPersist({
-                    messages: [
-                      { role: "system", content: "sys" },
-                      { role: "user", content: "q" },
-                    ],
-                    llmConfig: buildConfig(tmpDir).llmDefaults,
-                    series: "s1",
-                    name: "n1",
-                    storyDir: join(tmpDir, "s1", "n1"),
-                    rootDir: "/nonexistent-root",
-                    writeMode: {
-                      kind: "continue-last-chapter",
-                      targetChapterNumber: 1,
-                      existingContent: "anything",
-                    },
-                    hookDispatcher: new HookDispatcher(),
-                    config: buildConfig(tmpDir),
-                  }),
-                ChatError,
-              );
-              assertEquals(err.code, "no-chapter");
-              assertEquals(err.httpStatus, 400);
-            } finally {
-              restore();
-            }
+          const restore = mockFetchFromChunks(["data: [DONE]\n\n"]);
+          try {
+            const err = await assertRejects(
+              () =>
+                streamLlmAndPersist({
+                  messages: [
+                    { role: "system", content: "sys" },
+                    { role: "user", content: "q" },
+                  ],
+                  llmConfig: buildConfig(tmpDir).llmDefaults,
+                  series: "s1",
+                  name: "n1",
+                  storyDir: join(tmpDir, "s1", "n1"),
+                  rootDir: "/nonexistent-root",
+                  writeMode: {
+                    kind: "continue-last-chapter",
+                    targetChapterNumber: 1,
+                    existingContent: "anything",
+                  },
+                  hookDispatcher: new HookDispatcher(),
+                  config: buildConfig(tmpDir),
+                }),
+              ChatError,
+            );
+            assertEquals(err.code, "no-chapter");
+            assertEquals(err.httpStatus, 400);
           } finally {
-            await fs.rm(tmpDir, { recursive: true });
+            restore();
           }
-        },
-      );
+        } finally {
+          await fs.rm(tmpDir, { recursive: true });
+        }
+      });
 
       // ───────────────────────────────────────────────────────────
       await t.step(
@@ -498,7 +495,9 @@ test({
                           const onAbort = () => {
                             try {
                               c.error(sig.reason ?? new DOMException("aborted", "AbortError"));
-                            } catch { /* */ }
+                            } catch {
+                              /* */
+                            }
                           };
                           if (sig.aborted) onAbort();
                           else sig.addEventListener("abort", onAbort, { once: true });
@@ -545,9 +544,12 @@ test({
               // Release the first call so it can finish and clear the lock.
               ctrl.abort();
               try {
-                (firstStreamController as ReadableStreamDefaultController<Uint8Array> | null)
-                  ?.error(new DOMException("aborted", "AbortError"));
-              } catch { /* */ }
+                (
+                  firstStreamController as ReadableStreamDefaultController<Uint8Array> | null
+                )?.error(new DOMException("aborted", "AbortError"));
+              } catch {
+                /* */
+              }
               await first.catch(() => {});
             } finally {
               globalThis.fetch = originalFetch;
@@ -573,8 +575,7 @@ test({
                 reject(new Error("test fetch stub requires signal"));
                 return;
               }
-              const onAbort = () =>
-                reject(sig.reason ?? new DOMException("aborted", "AbortError"));
+              const onAbort = () => reject(sig.reason ?? new DOMException("aborted", "AbortError"));
               if (sig.aborted) {
                 onAbort();
               } else sig.addEventListener("abort", onAbort, { once: true });
@@ -592,9 +593,7 @@ test({
                 Promise.resolve(makePromptResult(original, "seed", "q")),
               signal: ctrl.signal,
             });
-            await new Promise((r) =>
-              setTimeout(r, 5)
-            );
+            await new Promise((r) => setTimeout(r, 5));
             ctrl.abort();
             await assertRejects(() => promise, ChatAbortError);
             // File untouched.

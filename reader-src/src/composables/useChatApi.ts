@@ -84,9 +84,7 @@ interface WsRequestSpec<TDone, TResult> {
  * current-id variable. Every terminal path (done, error, aborted, disconnect,
  * timeout) runs `cleanup()` before its callback.
  */
-function wsRequest<TDone, TResult>(
-  spec: WsRequestSpec<TDone, TResult>,
-): Promise<TResult> {
+function wsRequest<TDone, TResult>(spec: WsRequestSpec<TDone, TResult>): Promise<TResult> {
   const { isConnected, send, onMessage } = useWebSocket();
   // The spec carries dynamic message-type strings, so call the strongly-typed
   // onMessage through a loosened local view; each handler narrows via idField.
@@ -147,13 +145,15 @@ function wsRequest<TDone, TResult>(
     const unsubAborted = subscribe(spec.abortedType, (msg) => {
       if (!matches(msg)) return;
       finish(
-        timedOut ? resolveTimeout : () => {
-          try {
-            resolve(spec.onAborted());
-          } catch (err) {
-            reject(err);
-          }
-        },
+        timedOut
+          ? resolveTimeout
+          : () => {
+              try {
+                resolve(spec.onAborted());
+              } catch (err) {
+                reject(err);
+              }
+            },
       );
     });
     // Single disconnect guard for the in-flight request.
@@ -238,11 +238,7 @@ function abortCurrentRequest(): void {
   }
 }
 
-async function sendMessage(
-  series: string,
-  story: string,
-  message: string,
-): Promise<boolean> {
+async function sendMessage(series: string, story: string, message: string): Promise<boolean> {
   const { isConnected, isAuthenticated } = useWebSocket();
 
   // Dispatch chat:send:before hook BEFORE assigning request ids or issuing
@@ -351,11 +347,7 @@ async function sendMessage(
   }
 }
 
-async function resendMessage(
-  series: string,
-  story: string,
-  message: string,
-): Promise<boolean> {
+async function resendMessage(series: string, story: string, message: string): Promise<boolean> {
   const { isConnected, isAuthenticated } = useWebSocket();
 
   // Dispatch chat:send:before hook BEFORE any network call. Pipeline
@@ -474,10 +466,7 @@ async function resendMessage(
   }
 }
 
-async function continueLastChapter(
-  series: string,
-  story: string,
-): Promise<boolean> {
+async function continueLastChapter(series: string, story: string): Promise<boolean> {
   if (isLoading.value) {
     errorMessage.value = "續寫失敗";
     return false;
@@ -593,9 +582,7 @@ async function runPluginPrompt(
   opts: RunPluginPromptOptions = {},
 ): Promise<RunPluginPromptResult> {
   if (isLoading.value) {
-    throw new Error(
-      "Another request is already in flight; cannot start runPluginPrompt.",
-    );
+    throw new Error("Another request is already in flight; cannot start runPluginPrompt.");
   }
 
   const { isConnected, isAuthenticated } = useWebSocket();
@@ -715,9 +702,10 @@ async function runPluginPrompt(
       // \`HTTP <status>\``. `ApiError.message` is detail-first but falls back to
       // statusText rather than `HTTP <status>`, so derive the message from the
       // structured fields to stay byte-identical.
-      const b = (err.body && typeof err.body === "object")
-        ? err.body as { detail?: unknown; title?: unknown }
-        : undefined;
+      const b =
+        err.body && typeof err.body === "object"
+          ? (err.body as { detail?: unknown; title?: unknown })
+          : undefined;
       const detail = typeof b?.detail === "string" ? b.detail : undefined;
       const message = detail ?? err.title ?? `HTTP ${err.status}`;
       errorMessage.value = message;

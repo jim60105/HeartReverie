@@ -74,7 +74,7 @@ const parser: StreamParser<VentoState> = {
       }
       // Consume up to the next `{{`.
       while (!stream.eol()) {
-        if (stream.peek() === "{" && (stream.string[stream.pos + 1] === "{")) {
+        if (stream.peek() === "{" && stream.string[stream.pos + 1] === "{") {
           break;
         }
         stream.next();
@@ -158,10 +158,7 @@ export const ventoHighlightStyle = HighlightStyle.define([
 ]);
 
 /** Convert a backend diagnostic to a CodeMirror 6 diagnostic. */
-export function toCodeMirrorDiagnostic(
-  view: EditorView,
-  d: Diagnostic,
-): CmDiagnostic {
+export function toCodeMirrorDiagnostic(view: EditorView, d: Diagnostic): CmDiagnostic {
   const doc = view.state.doc;
   const line = Math.max(1, Math.min(d.line || 1, doc.lines));
   const lineInfo = doc.line(line);
@@ -181,9 +178,8 @@ export function toCodeMirrorDiagnostic(
     from,
     to,
     severity: d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info",
-    message: d.message + (
-      d.ruleId === "vento.unsafe-expression" ? `\n${VENTO_FORBIDDEN_HINT}` : ""
-    ),
+    message:
+      d.message + (d.ruleId === "vento.unsafe-expression" ? `\n${VENTO_FORBIDDEN_HINT}` : ""),
     source: d.ruleId,
   };
 }
@@ -194,10 +190,11 @@ export function toCodeMirrorDiagnostic(
  * polled by CodeMirror whenever the document changes; callers should update
  * the underlying ref + call `forceLinting(view)` after each backend round-trip.
  */
-export function ventoLinter(
-  getDiagnostics: () => Diagnostic[],
-): ReturnType<typeof linter> {
-  return linter((view) => {
-    return getDiagnostics().map((d) => toCodeMirrorDiagnostic(view, d));
-  }, { delay: 0 });
+export function ventoLinter(getDiagnostics: () => Diagnostic[]): ReturnType<typeof linter> {
+  return linter(
+    (view) => {
+      return getDiagnostics().map((d) => toCodeMirrorDiagnostic(view, d));
+    },
+    { delay: 0 },
+  );
 }

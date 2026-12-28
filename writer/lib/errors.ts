@@ -122,8 +122,7 @@ export const pluginActionProblems = {
     };
   },
   invalidInsertPayload(
-    detail =
-      "insert response is not a valid JSON insertion envelope { insertions: [{ insertAfterParagraph, text }] }",
+    detail = "insert response is not a valid JSON insertion envelope { insertions: [{ insertAfterParagraph, text }] }",
   ): ProblemDetail {
     return {
       type: "plugin-action:invalid-insert-payload",
@@ -176,9 +175,7 @@ export function buildVentoError(
     return error;
   }
 
-  const varMatch = err.message.match(
-    /(?:Variable|variable) ['"]?(\w+)['"]? (?:is )?not defined/i,
-  );
+  const varMatch = err.message.match(/(?:Variable|variable) ['"]?(\w+)['"]? (?:is )?not defined/i);
   if (varMatch) {
     const missing = varMatch[1]!;
     const allVarNames = Object.keys(knownVariables.variables || {}).concat(
@@ -207,7 +204,7 @@ const MULTI_MESSAGE_TAGS = [
   "multi-message:assembly-corrupt",
 ] as const;
 
-type MultiMessageTag = typeof MULTI_MESSAGE_TAGS[number];
+type MultiMessageTag = (typeof MULTI_MESSAGE_TAGS)[number];
 
 function matchMultiMessageTag(message: string): MultiMessageTag | null {
   for (const tag of MULTI_MESSAGE_TAGS) {
@@ -231,10 +228,7 @@ function multiMessageTitle(tag: MultiMessageTag): string {
   }
 }
 
-function multiMessageSuggestion(
-  tag: MultiMessageTag,
-  message: string,
-): string {
+function multiMessageSuggestion(tag: MultiMessageTag, message: string): string {
   switch (tag) {
     case "multi-message:invalid-role": {
       // Try to surface the offending value in the suggestion.
@@ -275,9 +269,10 @@ export function levenshtein(a: string, b: string): number {
   for (let j = 0; j <= n; j++) dp[0]![j] = j;
   for (let i = 1; i <= m; i++) {
     for (let j = 1; j <= n; j++) {
-      dp[i]![j] = a[i - 1] === b[j - 1]
-        ? dp[i - 1]![j - 1]!
-        : 1 + Math.min(dp[i - 1]![j]!, dp[i]![j - 1]!, dp[i - 1]![j - 1]!);
+      dp[i]![j] =
+        a[i - 1] === b[j - 1]
+          ? dp[i - 1]![j - 1]!
+          : 1 + Math.min(dp[i - 1]![j]!, dp[i]![j - 1]!, dp[i - 1]![j - 1]!);
     }
   }
   return dp[m]![n]!;

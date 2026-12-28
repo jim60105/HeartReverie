@@ -10,9 +10,7 @@ import type {
   StorySwitchContext,
 } from "@/types";
 
-function makeChatCtx(
-  overrides: Partial<ChatSendBeforeContext> = {},
-): ChatSendBeforeContext {
+function makeChatCtx(overrides: Partial<ChatSendBeforeContext> = {}): ChatSendBeforeContext {
   return {
     message: "hello",
     series: "s",
@@ -66,14 +64,22 @@ describe("FrontendHookDispatcher — new stages", () => {
   it("chat:send:before — handler throw is isolated, subsequent handler sees mutated message", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const d = new FrontendHookDispatcher();
-    d.register("chat:send:before", (ctx) => {
-      ctx.message = "partial";
-      throw new Error("boom");
-    }, 1);
+    d.register(
+      "chat:send:before",
+      (ctx) => {
+        ctx.message = "partial";
+        throw new Error("boom");
+      },
+      1,
+    );
     let seen = "";
-    d.register("chat:send:before", (ctx) => {
-      seen = ctx.message;
-    }, 2);
+    d.register(
+      "chat:send:before",
+      (ctx) => {
+        seen = ctx.message;
+      },
+      2,
+    );
     const ctx = makeChatCtx({ message: "orig" });
     d.dispatch("chat:send:before", ctx);
     expect(seen).toBe("partial");

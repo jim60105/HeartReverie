@@ -92,46 +92,33 @@ test({
     try {
       // ── DELETE /chapters/last on existing-but-empty story → 404 (line 144) ──
 
-      await t.step(
-        "DELETE last → 404 when story dir exists but is empty",
-        async () => {
-          const dir = join(tmpDir, "empty-s", "empty-n");
-          await fs.mkdir(dir, { recursive: true });
-          const res = await makeRequest(
-            app,
-            "DELETE",
-            "/api/stories/empty-s/empty-n/chapters/last",
-          );
-          assertEquals(res.status, 404);
-          assertEquals(res.body.detail, "No chapters to delete");
-        },
-      );
+      await t.step("DELETE last → 404 when story dir exists but is empty", async () => {
+        const dir = join(tmpDir, "empty-s", "empty-n");
+        await fs.mkdir(dir, { recursive: true });
+        const res = await makeRequest(app, "DELETE", "/api/stories/empty-s/empty-n/chapters/last");
+        assertEquals(res.status, 404);
+        assertEquals(res.body.detail, "No chapters to delete");
+      });
 
       // ── Malformed state-diff.yaml: batch include=content tolerates it (lines 65-67) ──
 
-      await t.step(
-        "GET chapters?include=content tolerates malformed state-diff.yaml",
-        async () => {
-          const dir = join(tmpDir, "yaml-bad-s", "story");
-          await fs.mkdir(dir, { recursive: true });
-          await fs.writeFile(join(dir, "001.md"), "ch1");
-          await fs.writeFile(
-            join(dir, "001-state-diff.yaml"),
-            "::: not valid yaml :::\n  -- bad",
-          );
-          const res = await makeRequest(
-            app,
-            "GET",
-            "/api/stories/yaml-bad-s/story/chapters?include=content",
-          );
-          assertEquals(res.status, 200);
-          const rows = res.body as unknown as Array<Record<string, unknown>>;
-          assertEquals(rows.length, 1);
-          assertEquals(rows[0]!.number, 1);
-          assertEquals(rows[0]!.content, "ch1");
-          assertEquals(rows[0]!.stateDiff, undefined);
-        },
-      );
+      await t.step("GET chapters?include=content tolerates malformed state-diff.yaml", async () => {
+        const dir = join(tmpDir, "yaml-bad-s", "story");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "ch1");
+        await fs.writeFile(join(dir, "001-state-diff.yaml"), "::: not valid yaml :::\n  -- bad");
+        const res = await makeRequest(
+          app,
+          "GET",
+          "/api/stories/yaml-bad-s/story/chapters?include=content",
+        );
+        assertEquals(res.status, 200);
+        const rows = res.body as unknown as Array<Record<string, unknown>>;
+        assertEquals(rows.length, 1);
+        assertEquals(rows[0]!.number, 1);
+        assertEquals(rows[0]!.content, "ch1");
+        assertEquals(rows[0]!.stateDiff, undefined);
+      });
 
       await t.step(
         "GET chapters?include=content tolerates state-diff.yaml without entries[]",
@@ -139,10 +126,7 @@ test({
           const dir = join(tmpDir, "yaml-noent-s", "story");
           await fs.mkdir(dir, { recursive: true });
           await fs.writeFile(join(dir, "001.md"), "ch1");
-          await fs.writeFile(
-            join(dir, "001-state-diff.yaml"),
-            "wrong_key: 1\n",
-          );
+          await fs.writeFile(join(dir, "001-state-diff.yaml"), "wrong_key: 1\n");
           const res = await makeRequest(
             app,
             "GET",
@@ -156,46 +140,30 @@ test({
 
       // ── Malformed state-diff.yaml on single GET (lines 117-119) ──
 
-      await t.step(
-        "GET single chapter tolerates malformed state-diff.yaml",
-        async () => {
-          const dir = join(tmpDir, "yaml-bad-single", "story");
-          await fs.mkdir(dir, { recursive: true });
-          await fs.writeFile(join(dir, "001.md"), "single-ch");
-          await fs.writeFile(
-            join(dir, "001-state-diff.yaml"),
-            ":: invalid yaml ::",
-          );
-          const res = await makeRequest(
-            app,
-            "GET",
-            "/api/stories/yaml-bad-single/story/chapters/1",
-          );
-          assertEquals(res.status, 200);
-          assertEquals(res.body.content, "single-ch");
-          assertEquals(res.body.stateDiff, undefined);
-        },
-      );
+      await t.step("GET single chapter tolerates malformed state-diff.yaml", async () => {
+        const dir = join(tmpDir, "yaml-bad-single", "story");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "single-ch");
+        await fs.writeFile(join(dir, "001-state-diff.yaml"), ":: invalid yaml ::");
+        const res = await makeRequest(app, "GET", "/api/stories/yaml-bad-single/story/chapters/1");
+        assertEquals(res.status, 200);
+        assertEquals(res.body.content, "single-ch");
+        assertEquals(res.body.stateDiff, undefined);
+      });
 
-      await t.step(
-        "GET single chapter ignores state-diff missing entries field",
-        async () => {
-          const dir = join(tmpDir, "yaml-noent-single", "story");
-          await fs.mkdir(dir, { recursive: true });
-          await fs.writeFile(join(dir, "001.md"), "ch");
-          await fs.writeFile(
-            join(dir, "001-state-diff.yaml"),
-            "foo: bar\n",
-          );
-          const res = await makeRequest(
-            app,
-            "GET",
-            "/api/stories/yaml-noent-single/story/chapters/1",
-          );
-          assertEquals(res.status, 200);
-          assertEquals(res.body.stateDiff, undefined);
-        },
-      );
+      await t.step("GET single chapter ignores state-diff missing entries field", async () => {
+        const dir = join(tmpDir, "yaml-noent-single", "story");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "ch");
+        await fs.writeFile(join(dir, "001-state-diff.yaml"), "foo: bar\n");
+        const res = await makeRequest(
+          app,
+          "GET",
+          "/api/stories/yaml-noent-single/story/chapters/1",
+        );
+        assertEquals(res.status, 200);
+        assertEquals(res.body.stateDiff, undefined);
+      });
 
       // ── PUT chapter: state cleanup loop must skip non-file entries (line 231) ──
 
@@ -209,12 +177,9 @@ test({
           await fs.mkdir(join(dir, "002-state.yaml"), { recursive: true });
           await fs.writeFile(join(dir, "002-state.yaml", "keep"), "k");
 
-          const res = await makeRequest(
-            app,
-            "PUT",
-            "/api/stories/put-subdir/story/chapters/1",
-            { content: "after" },
-          );
+          const res = await makeRequest(app, "PUT", "/api/stories/put-subdir/story/chapters/1", {
+            content: "after",
+          });
           assertEquals(res.status, 200);
           assertEquals(res.body.content, "after");
           // The directory must still exist (was skipped, not removed)
@@ -225,65 +190,51 @@ test({
 
       // ── DELETE /after: state cleanup loop must skip non-file entries (line 310) ──
 
-      await t.step(
-        "DELETE /chapters/after skips non-file entries during cleanup",
-        async () => {
-          const dir = join(tmpDir, "after-subdir", "story");
-          await fs.mkdir(dir, { recursive: true });
-          await fs.writeFile(join(dir, "001.md"), "a");
-          await fs.writeFile(join(dir, "002.md"), "b");
-          // Make a directory whose name parses as a state file but should be skipped
-          await fs.mkdir(join(dir, "003-state.yaml"), { recursive: true });
-          await fs.writeFile(join(dir, "003-state.yaml", "k"), "k");
+      await t.step("DELETE /chapters/after skips non-file entries during cleanup", async () => {
+        const dir = join(tmpDir, "after-subdir", "story");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "a");
+        await fs.writeFile(join(dir, "002.md"), "b");
+        // Make a directory whose name parses as a state file but should be skipped
+        await fs.mkdir(join(dir, "003-state.yaml"), { recursive: true });
+        await fs.writeFile(join(dir, "003-state.yaml", "k"), "k");
 
-          const res = await makeRequest(
-            app,
-            "DELETE",
-            "/api/stories/after-subdir/story/chapters/after/1",
-          );
-          assertEquals(res.status, 200);
-          assertEquals(res.body.deleted, [2]);
-          const stat = await fs.stat(join(dir, "003-state.yaml"));
-          assertEquals(stat.isDirectory(), true);
-        },
-      );
+        const res = await makeRequest(
+          app,
+          "DELETE",
+          "/api/stories/after-subdir/story/chapters/after/1",
+        );
+        assertEquals(res.status, 200);
+        assertEquals(res.body.deleted, [2]);
+        const stat = await fs.stat(join(dir, "003-state.yaml"));
+        assertEquals(stat.isDirectory(), true);
+      });
 
       // ── isGenerationActive guard on PUT and DELETE-after ──
 
-      await t.step(
-        "PUT chapter 409 when generation active (revisited)",
-        async () => {
-          const { markGenerationActive, clearGenerationActive } = await import(
-            "../../../writer/lib/generation-registry.ts"
-          );
-          const dir = join(tmpDir, "lock-s", "lock-n");
-          await fs.mkdir(dir, { recursive: true });
-          await fs.writeFile(join(dir, "001.md"), "x");
-          markGenerationActive("lock-s", "lock-n");
-          try {
-            const res = await makeRequest(
-              app,
-              "PUT",
-              "/api/stories/lock-s/lock-n/chapters/1",
-              { content: "y" },
-            );
-            assertEquals(res.status, 409);
-            assertEquals(
-              res.body.detail,
-              "Generation in progress for this story",
-            );
-          } finally {
-            clearGenerationActive("lock-s", "lock-n");
-          }
-        },
-      );
+      await t.step("PUT chapter 409 when generation active (revisited)", async () => {
+        const { markGenerationActive, clearGenerationActive } = await import(
+          "../../../writer/lib/generation-registry.ts"
+        );
+        const dir = join(tmpDir, "lock-s", "lock-n");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "x");
+        markGenerationActive("lock-s", "lock-n");
+        try {
+          const res = await makeRequest(app, "PUT", "/api/stories/lock-s/lock-n/chapters/1", {
+            content: "y",
+          });
+          assertEquals(res.status, 409);
+          assertEquals(res.body.detail, "Generation in progress for this story");
+        } finally {
+          clearGenerationActive("lock-s", "lock-n");
+        }
+      });
 
       // ── Auth guard on chapters routes ──
 
       await t.step("GET chapters without passphrase → 401", async () => {
-        const res = await app.fetch(
-          new Request("http://localhost/api/stories/x/y/chapters"),
-        );
+        const res = await app.fetch(new Request("http://localhost/api/stories/x/y/chapters"));
         assertEquals(res.status, 401);
       });
 
@@ -310,113 +261,73 @@ test({
         await fs.mkdir(dir, { recursive: true });
         // Create 001.md as a directory so readTextFile fails with non-NotFound
         await fs.mkdir(join(dir, "001.md"));
-        const res = await makeRequest(
-          app,
-          "GET",
-          "/api/stories/rdfail/rdfail/chapters/1",
-        );
+        const res = await makeRequest(app, "GET", "/api/stories/rdfail/rdfail/chapters/1");
         assertEquals(res.status, 500);
         assertEquals(res.body.detail, "Failed to read chapter");
       });
 
-      await t.step(
-        "DELETE last chapter on non-empty directory → 500",
-        async () => {
-          const dir = join(tmpDir, "del500", "del500");
-          await fs.mkdir(dir, { recursive: true });
-          await fs.mkdir(join(dir, "001.md"));
-          await fs.writeFile(join(dir, "001.md", "child"), "x");
-          const res = await makeRequest(
-            app,
-            "DELETE",
-            "/api/stories/del500/del500/chapters/last",
-          );
-          assertEquals(res.status, 500);
-          assertEquals(res.body.detail, "Failed to delete chapter");
-        },
-      );
+      await t.step("DELETE last chapter on non-empty directory → 500", async () => {
+        const dir = join(tmpDir, "del500", "del500");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.mkdir(join(dir, "001.md"));
+        await fs.writeFile(join(dir, "001.md", "child"), "x");
+        const res = await makeRequest(app, "DELETE", "/api/stories/del500/del500/chapters/last");
+        assertEquals(res.status, 500);
+        assertEquals(res.body.detail, "Failed to delete chapter");
+      });
 
       await t.step("PUT chapter over directory path → 500", async () => {
         const dir = join(tmpDir, "put500", "put500");
         await fs.mkdir(dir, { recursive: true });
         await fs.mkdir(join(dir, "001.md"));
-        const res = await makeRequest(
-          app,
-          "PUT",
-          "/api/stories/put500/put500/chapters/1",
-          { content: "new" },
-        );
+        const res = await makeRequest(app, "PUT", "/api/stories/put500/put500/chapters/1", {
+          content: "new",
+        });
         assertEquals(res.status, 500);
         assertEquals(res.body.detail, "Failed to write chapter");
       });
 
-      await t.step(
-        "DELETE rewind on non-empty directory chapter → 500",
-        async () => {
-          const dir = join(tmpDir, "rw500", "rw500");
-          await fs.mkdir(dir, { recursive: true });
-          await fs.writeFile(join(dir, "001.md"), "a");
-          await fs.mkdir(join(dir, "002.md"));
-          await fs.writeFile(join(dir, "002.md", "child"), "b");
-          const res = await makeRequest(
-            app,
-            "DELETE",
-            "/api/stories/rw500/rw500/chapters/after/1",
-          );
-          assertEquals(res.status, 500);
-          assertEquals(res.body.detail, "Failed to delete chapters");
-        },
-      );
+      await t.step("DELETE rewind on non-empty directory chapter → 500", async () => {
+        const dir = join(tmpDir, "rw500", "rw500");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "a");
+        await fs.mkdir(join(dir, "002.md"));
+        await fs.writeFile(join(dir, "002.md", "child"), "b");
+        const res = await makeRequest(app, "DELETE", "/api/stories/rw500/rw500/chapters/after/1");
+        assertEquals(res.status, 500);
+        assertEquals(res.body.detail, "Failed to delete chapters");
+      });
 
-      await t.step(
-        "POST init when dirPath collides with regular file → 500",
-        async () => {
-          // Pre-create the destination as a file so mkdir fails
-          await fs.mkdir(join(tmpDir, "init500"), { recursive: true });
-          await fs.writeFile(
-            join(tmpDir, "init500", "init500"),
-            "blocking-file",
-          );
-          const res = await makeRequest(
-            app,
-            "POST",
-            "/api/stories/init500/init500/init",
-          );
-          assertEquals(res.status, 500);
-          assertEquals(res.body.detail, "Failed to initialize story");
-        },
-      );
+      await t.step("POST init when dirPath collides with regular file → 500", async () => {
+        // Pre-create the destination as a file so mkdir fails
+        await fs.mkdir(join(tmpDir, "init500"), { recursive: true });
+        await fs.writeFile(join(tmpDir, "init500", "init500"), "blocking-file");
+        const res = await makeRequest(app, "POST", "/api/stories/init500/init500/init");
+        assertEquals(res.status, 500);
+        assertEquals(res.body.detail, "Failed to initialize story");
+      });
 
-      await t.step(
-        "PUT chapter when stat fails (parent path is a file) → 500",
-        async () => {
-          await fs.mkdir(join(tmpDir, "stat500"), { recursive: true });
-          await fs.writeFile(join(tmpDir, "stat500", "stat500"), "x");
-          const res = await makeRequest(
-            app,
-            "PUT",
-            "/api/stories/stat500/stat500/chapters/1",
-            { content: "y" },
-          );
-          assertEquals(res.status, 500);
-          assertEquals(res.body.detail, "Failed to stat chapter");
-        },
-      );
+      await t.step("PUT chapter when stat fails (parent path is a file) → 500", async () => {
+        await fs.mkdir(join(tmpDir, "stat500"), { recursive: true });
+        await fs.writeFile(join(tmpDir, "stat500", "stat500"), "x");
+        const res = await makeRequest(app, "PUT", "/api/stories/stat500/stat500/chapters/1", {
+          content: "y",
+        });
+        assertEquals(res.status, 500);
+        assertEquals(res.body.detail, "Failed to stat chapter");
+      });
 
-      await t.step(
-        "DELETE rewind when stat fails (series path is a file) → 500",
-        async () => {
-          const series = "rwstat";
-          await fs.writeFile(join(tmpDir, series), "not a directory");
-          const res = await makeRequest(
-            app,
-            "DELETE",
-            `/api/stories/${series}/rwstat/chapters/after/0`,
-          );
-          assertEquals(res.status, 500);
-          assertEquals(res.body.detail, "Failed to access story");
-        },
-      );
+      await t.step("DELETE rewind when stat fails (series path is a file) → 500", async () => {
+        const series = "rwstat";
+        await fs.writeFile(join(tmpDir, series), "not a directory");
+        const res = await makeRequest(
+          app,
+          "DELETE",
+          `/api/stories/${series}/rwstat/chapters/after/0`,
+        );
+        assertEquals(res.status, 500);
+        assertEquals(res.body.detail, "Failed to access story");
+      });
     } finally {
       if (previousPassphrase === undefined) {
         delete process.env.PASSPHRASE;
@@ -430,7 +341,9 @@ test({
           for (const e of await fs.readdir(p, { withFileTypes: true })) {
             await fixPerms(join(p, e.name));
           }
-        } catch { /* not a dir or already removed */ }
+        } catch {
+          /* not a dir or already removed */
+        }
       };
       await fixPerms(tmpDir);
       await fs.rm(tmpDir, { recursive: true });

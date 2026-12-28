@@ -64,10 +64,7 @@ test("readStateDiff", async (t) => {
     const dir = await makeTempDir();
     try {
       // Tab indentation produces a YAML parse error.
-      await fs.writeFile(
-        join(dir, "002-state-diff.yaml"),
-        "entries:\n\t- broken: [unterminated\n",
-      );
+      await fs.writeFile(join(dir, "002-state-diff.yaml"), "entries:\n\t- broken: [unterminated\n");
       const logger = warnSpy();
       const result = await readStateDiff(dir, 2, logger);
       assertEquals(result, undefined);
@@ -82,10 +79,7 @@ test("readStateDiff", async (t) => {
   await t.step("returns undefined for valid YAML without an entries array", async () => {
     const dir = await makeTempDir();
     try {
-      await fs.writeFile(
-        join(dir, "003-state-diff.yaml"),
-        "summary: nothing here\n",
-      );
+      await fs.writeFile(join(dir, "003-state-diff.yaml"), "summary: nothing here\n");
       const logger = warnSpy();
       const result = await readStateDiff(dir, 3, logger);
       assertEquals(result, undefined);
@@ -98,10 +92,7 @@ test("readStateDiff", async (t) => {
   await t.step("works when no logger is provided", async () => {
     const dir = await makeTempDir();
     try {
-      await fs.writeFile(
-        join(dir, "004-state-diff.yaml"),
-        "entries:\n\t- broken: [unterminated\n",
-      );
+      await fs.writeFile(join(dir, "004-state-diff.yaml"), "entries:\n\t- broken: [unterminated\n");
       const result = await readStateDiff(dir, 4);
       assertEquals(result, undefined);
     } finally {

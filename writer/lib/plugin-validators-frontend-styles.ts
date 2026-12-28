@@ -28,12 +28,7 @@ import type { PluginManifest } from "../types.ts";
 const log = createLogger("plugin");
 
 /** Rejection reason for a raw frontendStyles string entry (sync rules only). */
-type SyntaxRejection =
-  | "not-string"
-  | "not-css"
-  | "absolute"
-  | "traversal"
-  | "invalid-chars";
+type SyntaxRejection = "not-string" | "not-css" | "absolute" | "traversal" | "invalid-chars";
 
 /**
  * Apply the synchronous syntax rules to a raw entry. Returns either a
@@ -92,14 +87,11 @@ async function verifyStyleFileOnDisk(
     // Symlink-safe: verify real path is still within plugin directory.
     const realFile = await fs.realpath(resolvedPath);
     const realPluginDir = await fs.realpath(pluginDir);
-    if (
-      !realFile.startsWith(realPluginDir + sep) &&
-      realFile !== realPluginDir
-    ) {
-      log.warn(
-        "Plugin frontendStyles entry resolves outside plugin directory — skipping",
-        { plugin: manifestName, entry },
-      );
+    if (!realFile.startsWith(realPluginDir + sep) && realFile !== realPluginDir) {
+      log.warn("Plugin frontendStyles entry resolves outside plugin directory — skipping", {
+        plugin: manifestName,
+        entry,
+      });
       return false;
     }
     return true;
@@ -145,10 +137,10 @@ export async function validateFrontendStyles(
     const { normalized } = syntax;
     const resolved = resolve(pluginDir, normalized);
     if (!isPathContained(pluginDir, resolved)) {
-      log.warn(
-        "Plugin frontendStyles entry escapes plugin directory — skipping",
-        { plugin: manifest.name, entry },
-      );
+      log.warn("Plugin frontendStyles entry escapes plugin directory — skipping", {
+        plugin: manifest.name,
+        entry,
+      });
       continue;
     }
     // Deduplicate by resolved path BEFORE the I/O check (matches original).
@@ -165,23 +157,18 @@ export async function validateFrontendStyles(
 }
 
 /** Map a tagged syntax rejection to its corresponding warn-level log message. */
-function logSyntaxRejection(
-  reason: SyntaxRejection,
-  manifestName: string,
-  entry: unknown,
-): void {
+function logSyntaxRejection(reason: SyntaxRejection, manifestName: string, entry: unknown): void {
   switch (reason) {
     case "not-string":
-      log.warn(
-        "Plugin has invalid frontendStyles entry (must be non-empty string) — skipping",
-        { plugin: manifestName },
-      );
+      log.warn("Plugin has invalid frontendStyles entry (must be non-empty string) — skipping", {
+        plugin: manifestName,
+      });
       return;
     case "not-css":
-      log.warn(
-        "Plugin frontendStyles entry does not end with .css — skipping",
-        { plugin: manifestName, entry },
-      );
+      log.warn("Plugin frontendStyles entry does not end with .css — skipping", {
+        plugin: manifestName,
+        entry,
+      });
       return;
     case "absolute":
       log.warn("Plugin frontendStyles entry is an absolute path — skipping", {
@@ -196,10 +183,10 @@ function logSyntaxRejection(
       });
       return;
     case "invalid-chars":
-      log.warn(
-        "Plugin frontendStyles entry contains invalid characters — skipping",
-        { plugin: manifestName, entry },
-      );
+      log.warn("Plugin frontendStyles entry contains invalid characters — skipping", {
+        plugin: manifestName,
+        entry,
+      });
       return;
   }
 }

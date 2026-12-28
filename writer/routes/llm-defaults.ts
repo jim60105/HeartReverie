@@ -30,10 +30,7 @@ import { STORY_LLM_CONFIG_KEYS } from "../lib/story-config.ts";
  * Authentication: this route is registered AFTER the global `/api/*` auth
  * middleware in `createApp`, so callers must present a valid `X-Passphrase`.
  */
-export function registerLlmDefaultsRoutes(
-  app: Hono,
-  deps: Pick<AppDeps, "config">,
-): void {
+export function registerLlmDefaultsRoutes(app: Hono, deps: Pick<AppDeps, "config">): void {
   app.get("/api/llm-defaults", (c) => {
     const src = deps.config.llmDefaults;
     // Build a fresh plain object containing exactly the whitelisted keys.

@@ -43,7 +43,9 @@ export function registerTemplateReadRoutes(app: Hono, deps: AppDeps): void {
         try {
           const stat = await fs.stat(`${deps.config.ROOT_DIR}/system.md`);
           systemSize = stat.size;
-        } catch { /* neither present */ }
+        } catch {
+          /* neither present */
+        }
       }
       entries.push({
         id: "system.md",
@@ -114,10 +116,7 @@ export function registerTemplateReadRoutes(app: Hono, deps: AppDeps): void {
         "prompt-message-body",
       ];
       if (!allowed.includes(kindRaw as TemplateKind)) {
-        return c.json(
-          problemJson("Bad Request", 400, `Invalid kind: ${kindRaw}`),
-          400,
-        );
+        return c.json(problemJson("Bad Request", 400, `Invalid kind: ${kindRaw}`), 400);
       }
       const kind = kindRaw as TemplateKind;
       const series = url.searchParams.get("series") || undefined;
@@ -177,12 +176,11 @@ export function registerTemplateReadRoutes(app: Hono, deps: AppDeps): void {
         // engine would actually render.
         if (parsed.value.kind === "system") {
           try {
-            const fallback = await fs.readFile(
-              `${deps.config.ROOT_DIR}/system.md`,
-              "utf8",
-            );
+            const fallback = await fs.readFile(`${deps.config.ROOT_DIR}/system.md`, "utf8");
             return c.json({ templatePath, source: fallback });
-          } catch { /* fall through to empty */ }
+          } catch {
+            /* fall through to empty */
+          }
         }
         return c.json({ templatePath, source: "" });
       }

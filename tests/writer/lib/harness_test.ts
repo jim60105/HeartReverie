@@ -133,12 +133,10 @@ test({ name: "f", ignore: true, fn: ran("ignored-definition") });
 `,
     );
     assert.equal(status, 0, output);
-    assert.deepEqual([...output.matchAll(/ran:([a-z-]+);/g)].map((m) => m[1]), [
-      "name-fn",
-      "name-options-fn",
-      "definition-fn",
-      "definition",
-    ]);
+    assert.deepEqual(
+      [...output.matchAll(/ran:([a-z-]+);/g)].map((m) => m[1]),
+      ["name-fn", "name-options-fn", "definition-fn", "definition"],
+    );
   });
 });
 

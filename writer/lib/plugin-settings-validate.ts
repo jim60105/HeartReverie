@@ -87,12 +87,14 @@ export async function runValidateAndPrepare(
 
   if (audit?.versionMismatch) {
     return {
-      errors: [{
-        path: "",
-        keyword: "schema_version_mismatch",
-        messageKey: "schema_version_mismatch",
-        params: { plugin: ctx.name },
-      }],
+      errors: [
+        {
+          path: "",
+          keyword: "schema_version_mismatch",
+          messageKey: "schema_version_mismatch",
+          params: { plugin: ctx.name },
+        },
+      ],
       warnings: [],
       finalSettings: {},
       changedPaths: [],
@@ -110,10 +112,7 @@ export async function runValidateAndPrepare(
   let providedChangedPaths: string[] | null = null;
   let malformed = false;
   if (rawChanged !== undefined) {
-    if (
-      !Array.isArray(rawChanged) ||
-      !rawChanged.every((s) => typeof s === "string")
-    ) {
+    if (!Array.isArray(rawChanged) || !rawChanged.every((s) => typeof s === "string")) {
       malformed = true;
     } else {
       providedChangedPaths = rawChanged.slice();
@@ -122,12 +121,14 @@ export async function runValidateAndPrepare(
 
   if (malformed) {
     return {
-      errors: [{
-        path: "_changedPaths",
-        keyword: "type",
-        messageKey: "type",
-        params: { expected: "array<string>" },
-      }],
+      errors: [
+        {
+          path: "_changedPaths",
+          keyword: "type",
+          messageKey: "type",
+          params: { expected: "array<string>" },
+        },
+      ],
       warnings: [],
       finalSettings: {},
       changedPaths: [],
@@ -193,10 +194,10 @@ export async function runValidateAndPrepare(
   if (schema) {
     const opts = pathRoots
       ? {
-        projectRoot,
-        hardcodedPathRoots: pathRoots.display,
-        absolutePathRoots: pathRoots.absolute,
-      }
+          projectRoot,
+          hardcodedPathRoots: pathRoots.display,
+          absolutePathRoots: pathRoots.absolute,
+        }
       : {};
     const { errors } = await validateSchema(schema, stripped, opts);
     allErrors = errors;
@@ -211,13 +212,7 @@ export async function runValidateAndPrepare(
 
   let finalSettings = stripped;
   if (blocking.length === 0) {
-    finalSettings = mergeXLegacy(
-      stripped,
-      diskNoLegacy,
-      xLegacyExisting,
-      schema,
-      audit,
-    );
+    finalSettings = mergeXLegacy(stripped, diskNoLegacy, xLegacyExisting, schema, audit);
   }
 
   return {

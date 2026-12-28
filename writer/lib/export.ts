@@ -162,6 +162,8 @@ function toAsciiFilename(input: string): string {
  * are allowed by `encodeURIComponent` but forbidden in `attr-char`.
  */
 function encodeRfc5987(input: string): string {
-  return encodeURIComponent(input)
-    .replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  return encodeURIComponent(input).replace(
+    /['()*]/g,
+    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
+  );
 }

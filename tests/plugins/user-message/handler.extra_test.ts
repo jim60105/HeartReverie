@@ -31,18 +31,13 @@ const testLogger = createLogger("plugin", {
  */
 function makeRecordingHooks(): {
   hooks: PluginHooks;
-  registered: Array<
-    { stage: HookStage; handler: HookHandler; priority?: number }
-  >;
+  registered: Array<{ stage: HookStage; handler: HookHandler; priority?: number }>;
 } {
-  const registered: Array<
-    { stage: HookStage; handler: HookHandler; priority?: number }
-  > = [];
+  const registered: Array<{ stage: HookStage; handler: HookHandler; priority?: number }> = [];
   const hooks: PluginHooks = {
     register(stage, handler, priorityOrOptions) {
-      const priority = typeof priorityOrOptions === "number"
-        ? priorityOrOptions
-        : priorityOrOptions?.priority;
+      const priority =
+        typeof priorityOrOptions === "number" ? priorityOrOptions : priorityOrOptions?.priority;
       registered.push({ stage, handler, priority });
     },
   };
@@ -50,126 +45,105 @@ function makeRecordingHooks(): {
 }
 
 test("user-message handler — additional coverage", async (t) => {
-  await t.step(
-    "registers exactly one pre-write handler at priority 100",
-    () => {
-      const { hooks, registered } = makeRecordingHooks();
-      register({ hooks, logger: testLogger });
-      assertEquals(registered.length, 1);
-      assertEquals(registered[0]!.stage, "pre-write");
-      assertEquals(registered[0]!.priority, 100);
-    },
-  );
+  await t.step("registers exactly one pre-write handler at priority 100", () => {
+    const { hooks, registered } = makeRecordingHooks();
+    register({ hooks, logger: testLogger });
+    assertEquals(registered.length, 1);
+    assertEquals(registered[0]!.stage, "pre-write");
+    assertEquals(registered[0]!.priority, 100);
+  });
 
-  await t.step(
-    "falls back to the closure logger when context.logger is missing",
-    async () => {
-      const { hooks, registered } = makeRecordingHooks();
-      register({ hooks, logger: testLogger });
-      const handler = registered[0]!.handler;
-      // No logger present in context — handler must NOT throw and must still
-      // wrap the message correctly via the `?? logger` fallback.
-      const ctx: Record<string, unknown> = {
-        message: "fallback-test",
-        preContent: "",
-      };
-      await handler(ctx);
-      assertEquals(
-        ctx.preContent,
-        "<user_message>\nfallback-test\n</user_message>\n\n",
-      );
-    },
-  );
+  await t.step("falls back to the closure logger when context.logger is missing", async () => {
+    const { hooks, registered } = makeRecordingHooks();
+    register({ hooks, logger: testLogger });
+    const handler = registered[0]!.handler;
+    // No logger present in context — handler must NOT throw and must still
+    // wrap the message correctly via the `?? logger` fallback.
+    const ctx: Record<string, unknown> = {
+      message: "fallback-test",
+      preContent: "",
+    };
+    await handler(ctx);
+    assertEquals(ctx.preContent, "<user_message>\nfallback-test\n</user_message>\n\n");
+  });
 
-  await t.step(
-    "uses context.logger when present (overrides closure logger)",
-    async () => {
-      const { hooks, registered } = makeRecordingHooks();
-      register({ hooks, logger: testLogger });
-      const handler = registered[0]!.handler;
-      // Provide an explicit context.logger to exercise the non-fallback path.
-      const calls: Array<{ level: string; msg: string }> = [];
-      const ctxLogger = {
-        debug: (msg: string) => calls.push({ level: "debug", msg }),
-        info: (msg: string) => calls.push({ level: "info", msg }),
-        warn: (msg: string) => calls.push({ level: "warn", msg }),
-        error: (msg: string) => calls.push({ level: "error", msg }),
-        withContext: () => ctxLogger,
-      };
-      const ctx: Record<string, unknown> = {
-        message: "ctx-logger-test",
-        preContent: "",
-        logger: ctxLogger,
-      };
-      await handler(ctx);
-      assertEquals(
-        ctx.preContent,
-        "<user_message>\nctx-logger-test\n</user_message>\n\n",
-      );
-      // Confirm the per-context logger received the wrap debug log.
-      assertEquals(
-        calls.some((c) => c.level === "debug" && c.msg.includes("Wrapped")),
-        true,
-      );
-    },
-  );
+  await t.step("uses context.logger when present (overrides closure logger)", async () => {
+    const { hooks, registered } = makeRecordingHooks();
+    register({ hooks, logger: testLogger });
+    const handler = registered[0]!.handler;
+    // Provide an explicit context.logger to exercise the non-fallback path.
+    const calls: Array<{ level: string; msg: string }> = [];
+    const ctxLogger = {
+      debug: (msg: string) => calls.push({ level: "debug", msg }),
+      info: (msg: string) => calls.push({ level: "info", msg }),
+      warn: (msg: string) => calls.push({ level: "warn", msg }),
+      error: (msg: string) => calls.push({ level: "error", msg }),
+      withContext: () => ctxLogger,
+    };
+    const ctx: Record<string, unknown> = {
+      message: "ctx-logger-test",
+      preContent: "",
+      logger: ctxLogger,
+    };
+    await handler(ctx);
+    assertEquals(ctx.preContent, "<user_message>\nctx-logger-test\n</user_message>\n\n");
+    // Confirm the per-context logger received the wrap debug log.
+    assertEquals(
+      calls.some((c) => c.level === "debug" && c.msg.includes("Wrapped")),
+      true,
+    );
+  });
 
-  await t.step(
-    "non-string message is treated as empty (skip-wrapping branch)",
-    async () => {
-      const { hooks, registered } = makeRecordingHooks();
-      register({ hooks, logger: testLogger });
-      const handler = registered[0]!.handler;
-      const calls: string[] = [];
-      const ctxLogger = {
-        debug: (msg: string) => calls.push(msg),
-        info: () => {},
-        warn: () => {},
-        error: () => {},
-        withContext: () => ctxLogger,
-      };
-      // `message` is undefined — the `typeof message === "string"` guard fails
-      // and we hit the skip branch. `preContent` must remain untouched.
-      const ctx: Record<string, unknown> = {
-        preContent: "untouched",
-        logger: ctxLogger,
-      };
-      await handler(ctx);
-      assertEquals(ctx.preContent, "untouched");
-      assertEquals(calls.some((m) => m.includes("Skipping")), true);
-    },
-  );
+  await t.step("non-string message is treated as empty (skip-wrapping branch)", async () => {
+    const { hooks, registered } = makeRecordingHooks();
+    register({ hooks, logger: testLogger });
+    const handler = registered[0]!.handler;
+    const calls: string[] = [];
+    const ctxLogger = {
+      debug: (msg: string) => calls.push(msg),
+      info: () => {},
+      warn: () => {},
+      error: () => {},
+      withContext: () => ctxLogger,
+    };
+    // `message` is undefined — the `typeof message === "string"` guard fails
+    // and we hit the skip branch. `preContent` must remain untouched.
+    const ctx: Record<string, unknown> = {
+      preContent: "untouched",
+      logger: ctxLogger,
+    };
+    await handler(ctx);
+    assertEquals(ctx.preContent, "untouched");
+    assertEquals(
+      calls.some((m) => m.includes("Skipping")),
+      true,
+    );
+  });
 
-  await t.step(
-    "numeric message value is treated as non-string and skipped",
-    async () => {
-      const { hooks, registered } = makeRecordingHooks();
-      register({ hooks, logger: testLogger });
-      const handler = registered[0]!.handler;
-      const ctx: Record<string, unknown> = {
-        message: 42,
-        preContent: "",
-      };
-      await handler(ctx);
-      // typeof message === "string" is false → skip path → preContent untouched.
-      assertEquals(ctx.preContent, "");
-    },
-  );
+  await t.step("numeric message value is treated as non-string and skipped", async () => {
+    const { hooks, registered } = makeRecordingHooks();
+    register({ hooks, logger: testLogger });
+    const handler = registered[0]!.handler;
+    const ctx: Record<string, unknown> = {
+      message: 42,
+      preContent: "",
+    };
+    await handler(ctx);
+    // typeof message === "string" is false → skip path → preContent untouched.
+    assertEquals(ctx.preContent, "");
+  });
 
-  await t.step(
-    "preserves a pre-existing preContent on the empty-message skip path",
-    async () => {
-      const { hooks, registered } = makeRecordingHooks();
-      register({ hooks, logger: testLogger });
-      const handler = registered[0]!.handler;
-      // Earlier hook already wrote something into preContent — the user-message
-      // handler must NOT clobber it when message is empty.
-      const ctx: Record<string, unknown> = {
-        message: "",
-        preContent: "<other>\nprior\n</other>\n",
-      };
-      await handler(ctx);
-      assertEquals(ctx.preContent, "<other>\nprior\n</other>\n");
-    },
-  );
+  await t.step("preserves a pre-existing preContent on the empty-message skip path", async () => {
+    const { hooks, registered } = makeRecordingHooks();
+    register({ hooks, logger: testLogger });
+    const handler = registered[0]!.handler;
+    // Earlier hook already wrote something into preContent — the user-message
+    // handler must NOT clobber it when message is empty.
+    const ctx: Record<string, unknown> = {
+      message: "",
+      preContent: "<other>\nprior\n</other>\n",
+    };
+    await handler(ctx);
+    assertEquals(ctx.preContent, "<other>\nprior\n</other>\n");
+  });
 });

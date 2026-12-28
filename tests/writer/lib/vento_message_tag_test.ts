@@ -132,9 +132,7 @@ test("vento-message-tag: whitespace-only between blocks discarded", async () => 
 });
 
 test("vento-message-tag: top-level text auto-roled to system", async () => {
-  const r = await render(
-    `Prefix {{ message "user" }}live{{ /message }} Suffix`,
-  );
+  const r = await render(`Prefix {{ message "user" }}live{{ /message }} Suffix`);
   assertEquals(r.error, null);
   assertEquals(r.messages, [
     { role: "system", content: "Prefix" },
@@ -203,8 +201,7 @@ test("vento-message-tag: for-loop emits one message per iteration", async () => 
   } as unknown as PluginManager;
   const { renderSystemPrompt } = createTemplateEngine(mgr);
   const r = await renderSystemPrompt("s", "n", {
-    templateOverride:
-      `{{ for entry of items }}{{ message "user" }}{{ entry }}{{ /message }}{{ /for }}`,
+    templateOverride: `{{ for entry of items }}{{ message "user" }}{{ entry }}{{ /message }}{{ /for }}`,
     userInput: "x",
   });
   assertEquals(r.error, null);
@@ -383,11 +380,7 @@ test("vento-message-tag: splitRenderedMessages direct unit tests", async (t) => 
       { role: "user", content: "A" },
       { role: "assistant", content: "B" },
     ];
-    const out = splitRenderedMessages(
-      `${sentinel(0)}${sentinel(1)}`,
-      nonce,
-      buffer,
-    );
+    const out = splitRenderedMessages(`${sentinel(0)}${sentinel(1)}`, nonce, buffer);
     assertEquals(out, [
       { role: "user", content: "A" },
       { role: "assistant", content: "B" },
@@ -529,10 +522,7 @@ test("vento-message-tag: SSTI whitelist accepts and rejects per spec", async (t)
   });
 
   await t.step("accepts identifier-role opening tag", () => {
-    assertEquals(
-      validateTemplate(`{{ message dynamic_role }}body{{ /message }}`),
-      [],
-    );
+    assertEquals(validateTemplate(`{{ message dynamic_role }}body{{ /message }}`), []);
   });
 
   await t.step("accepts /message closer", () => {
@@ -584,9 +574,7 @@ test("vento-message-tag: SSTI whitelist accepts and rejects per spec", async (t)
     assert(validateTemplate(`{{ __messageState }}`).length > 0);
     assert(validateTemplate(`{{ __messageState |> toString }}`).length > 0);
     assert(validateTemplate(`{{ message __messageState }}`).length > 0);
-    assert(
-      validateTemplate(`{{ for x of __messageState }}body{{ /for }}`).length > 0,
-    );
+    assert(validateTemplate(`{{ for x of __messageState }}body{{ /for }}`).length > 0);
     assert(validateTemplate(`{{ if __messageState }}body{{ /if }}`).length > 0);
     assert(validateTemplate(`{{ __foo.bar }}`).length > 0);
     assert(validateTemplate(`{{ __messageState[0] }}`).length > 0);
@@ -601,9 +589,7 @@ test("vento-message-tag: SSTI edge cases (trim markers, single quotes)", () => {
   // frontend parser, which has always treated them as ordinary tags. This is
   // required by the bundled polish plugin's `polish-instruction.md`, which
   // uses `{{- if polish_instruction }}` for byte-for-byte conditional output.
-  const trimErrs = validateTemplate(
-    `{{- message "user" -}}x{{- /message -}}`,
-  );
+  const trimErrs = validateTemplate(`{{- message "user" -}}x{{- /message -}}`);
   assertEquals(trimErrs, []);
 
   // Single-quoted role literal is NOT in the whitelist (only double quotes).

@@ -40,11 +40,7 @@
  * length, the parent path is emitted; otherwise per-index diffs. When a key
  * is present in only one side, the path of that key is emitted.
  */
-export function computeDeepDiff(
-  a: unknown,
-  b: unknown,
-  prefix: string = "",
-): string[] {
+export function computeDeepDiff(a: unknown, b: unknown, prefix: string = ""): string[] {
   if (Object.is(a, b)) return [];
   const out: string[] = [];
 
@@ -118,14 +114,14 @@ export function unionPaths(a: string[], b: string[]): string[] {
  * object-property paths are inspected (mirrors the frontend semantics).
  * Returns paths in dotted form (e.g. `details`, `nested.detail`).
  */
-export function computeHiddenPaths(
-  schema: unknown,
-  value: unknown,
-  prefix = "",
-): string[] {
+export function computeHiddenPaths(schema: unknown, value: unknown, prefix = ""): string[] {
   if (
-    !schema || typeof schema !== "object" || Array.isArray(schema) ||
-    !value || typeof value !== "object" || Array.isArray(value)
+    !schema ||
+    typeof schema !== "object" ||
+    Array.isArray(schema) ||
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value)
   ) {
     return [];
   }
@@ -169,10 +165,7 @@ export function computeHiddenPaths(
 /**
  * Filter out paths that are at or under any of the `hidden` paths.
  */
-export function excludeHiddenFromDiff(
-  diffPaths: string[],
-  hidden: readonly string[],
-): string[] {
+export function excludeHiddenFromDiff(diffPaths: string[], hidden: readonly string[]): string[] {
   if (hidden.length === 0) return diffPaths;
   return diffPaths.filter((p) => !isPathInScope(p, hidden));
 }
@@ -186,9 +179,11 @@ export function isPathInScope(errPath: string, scope: readonly string[]): boolea
   for (const s of scope) {
     if (errPath === s) return true;
     if (
-      errPath.length > s.length && errPath.startsWith(s) &&
+      errPath.length > s.length &&
+      errPath.startsWith(s) &&
       (errPath[s.length] === "." || errPath[s.length] === "[")
-    ) return true;
+    )
+      return true;
   }
   return false;
 }

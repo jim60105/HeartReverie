@@ -176,9 +176,8 @@ export async function consumeLlmStream(args: {
       }
       if (typeof raw !== "object" || raw === null) return;
 
-      const frame = transport === "responses"
-        ? parseResponsesFrame(raw)
-        : parseChatCompletionsFrame(raw);
+      const frame =
+        transport === "responses" ? parseResponsesFrame(raw) : parseChatCompletionsFrame(raw);
 
       if (frame.error !== null) {
         const latencyMs = Math.round(performance.now() - llmStartTime);
@@ -205,8 +204,8 @@ export async function consumeLlmStream(args: {
         frame.reasoningKind !== null && frame.reasoningKind === reasoningKindLock
           ? frame.reasoning
           : "";
-      const isChapterWritingMode = writeMode.kind === "write-new-chapter" ||
-        writeMode.kind === "continue-last-chapter";
+      const isChapterWritingMode =
+        writeMode.kind === "write-new-chapter" || writeMode.kind === "continue-last-chapter";
       if (reasoningText.length > 0 && isChapterWritingMode) {
         if (!inThinkBlock) {
           await writeFile("<think>\n");

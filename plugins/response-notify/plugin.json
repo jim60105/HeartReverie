@@ -40,11 +40,7 @@
       },
       "notifyLevel": {
         "type": "string",
-        "enum": [
-          "info",
-          "success",
-          "warning"
-        ],
+        "enum": ["info", "success", "warning"],
         "default": "success",
         "title": "通知樣式",
         "description": "選擇通知顯示的樣式：一般訊息、成功、或警示。"

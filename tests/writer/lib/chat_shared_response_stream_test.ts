@@ -236,20 +236,25 @@ test({
       const tmpDir = await makeTempDir({ prefix: "rs-compose-" });
       try {
         const hd = new HookDispatcher();
-        hd.register("response-stream", (ctx) => {
-          ctx.chunk = (ctx.chunk as string).toUpperCase();
-          return Promise.resolve();
-        }, 10);
-        hd.register("response-stream", (ctx) => {
-          ctx.chunk = "<" + (ctx.chunk as string) + ">";
-          return Promise.resolve();
-        }, 20);
+        hd.register(
+          "response-stream",
+          (ctx) => {
+            ctx.chunk = (ctx.chunk as string).toUpperCase();
+            return Promise.resolve();
+          },
+          10,
+        );
+        hd.register(
+          "response-stream",
+          (ctx) => {
+            ctx.chunk = "<" + (ctx.chunk as string) + ">";
+            return Promise.resolve();
+          },
+          20,
+        );
         const result = await runChat(tmpDir, {
           hookDispatcher: hd,
-          chunks: [
-            'data: {"choices":[{"delta":{"content":"hello"}}]}\n\n',
-            "data: [DONE]\n\n",
-          ],
+          chunks: ['data: {"choices":[{"delta":{"content":"hello"}}]}\n\n', "data: [DONE]\n\n"],
         });
         assertEquals(result.content, "<HELLO>");
       } finally {
@@ -289,13 +294,21 @@ test({
       try {
         const deltas: string[] = [];
         const hd = new HookDispatcher();
-        hd.register("response-stream", (_ctx) => {
-          throw new Error("boom");
-        }, 10);
-        hd.register("response-stream", (ctx) => {
-          ctx.chunk = "[" + (ctx.chunk as string) + "]";
-          return Promise.resolve();
-        }, 20);
+        hd.register(
+          "response-stream",
+          (_ctx) => {
+            throw new Error("boom");
+          },
+          10,
+        );
+        hd.register(
+          "response-stream",
+          (ctx) => {
+            ctx.chunk = "[" + (ctx.chunk as string) + "]";
+            return Promise.resolve();
+          },
+          20,
+        );
         const result = await runChat(tmpDir, {
           hookDispatcher: hd,
           onDelta: (d) => deltas.push(d),
@@ -350,10 +363,7 @@ test({
         });
         const result = await runChat(tmpDir, {
           hookDispatcher: hd,
-          chunks: [
-            'data: {"choices":[{"delta":{"content":"abc"}}]}\n\n',
-            "data: [DONE]\n\n",
-          ],
+          chunks: ['data: {"choices":[{"delta":{"content":"abc"}}]}\n\n', "data: [DONE]\n\n"],
         });
         assertEquals(result.chapter, 1);
         const written = await fs.readFile(join(tmpDir, "s1", "n1", "001.md"), "utf8");

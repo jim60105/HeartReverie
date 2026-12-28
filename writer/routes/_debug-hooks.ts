@@ -23,10 +23,7 @@ const HEARTBEAT_INTERVAL_MS = 30_000;
  * `/api/_debug/hooks/stream`. Both sit under `/api/*` so they inherit
  * the passphrase middleware configured in `app.ts`.
  */
-export function registerDebugHookRoutes(
-  app: Hono,
-  dispatcher: HookDispatcher,
-): void {
+export function registerDebugHookRoutes(app: Hono, dispatcher: HookDispatcher): void {
   // ── GET /api/_debug/hooks — aggregate stats over ring buffer ───
   app.get("/api/_debug/hooks", (c) => {
     const buffer = dispatcher.getMetricsBuffer();
@@ -61,9 +58,7 @@ export function registerDebugHookRoutes(
     for (const [stage, metrics] of stageGroups) {
       const durations = metrics.map((m) => m.durationMs).sort((a, b) => a - b);
       const count = durations.length;
-      const avgMs = Math.round(
-        (durations.reduce((s, d) => s + d, 0) / count) * 100,
-      ) / 100;
+      const avgMs = Math.round((durations.reduce((s, d) => s + d, 0) / count) * 100) / 100;
       const p50Ms = durations[Math.floor(count * 0.5)] ?? 0;
       const p95Ms = durations[Math.floor(count * 0.95)] ?? 0;
       const serialCount = metrics.reduce((s, m) => s + m.serialCount, 0);
@@ -152,7 +147,7 @@ export function registerDebugHookRoutes(
       headers: {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
+        Connection: "keep-alive",
       },
     });
   });

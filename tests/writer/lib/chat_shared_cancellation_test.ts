@@ -108,7 +108,9 @@ function controllableFetchStub(): {
             const onAbort = () => {
               try {
                 c.error(sig.reason ?? new DOMException("aborted", "AbortError"));
-              } catch { /* already closed */ }
+              } catch {
+                /* already closed */
+              }
             };
             if (sig.aborted) onAbort();
             else sig.addEventListener("abort", onAbort, { once: true });
@@ -141,9 +143,10 @@ async function readLlmLog(path: string): Promise<Array<Record<string, unknown>>>
   } catch {
     return [];
   }
-  return text.split("\n").filter((l) => l.length > 0).map((l) =>
-    JSON.parse(l) as Record<string, unknown>
-  );
+  return text
+    .split("\n")
+    .filter((l) => l.length > 0)
+    .map((l) => JSON.parse(l) as Record<string, unknown>);
 }
 
 async function withInitLogger(llmLogPath: string, fn: () => Promise<void>): Promise<void> {
@@ -197,9 +200,7 @@ test({
               signal: ctrl.signal,
             });
             // Yield to let executeChat enter the fetch.
-            await new Promise((r) =>
-              setTimeout(r, 5)
-            );
+            await new Promise((r) => setTimeout(r, 5));
             ctrl.abort();
             try {
               await assertRejects(() => promise, ChatAbortError);

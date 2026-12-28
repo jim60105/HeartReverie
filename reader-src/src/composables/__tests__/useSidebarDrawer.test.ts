@@ -49,7 +49,10 @@ describe("useSidebarDrawer", () => {
     afterEachUnregister.mockReset();
     mockRouter.afterEach.mockClear();
     mql = createMockMql(true); // start mobile
-    vi.stubGlobal("matchMedia", vi.fn(() => mql));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => mql),
+    );
     (window as unknown as { matchMedia: () => MockMql }).matchMedia = () => mql;
   });
 
@@ -64,12 +67,16 @@ describe("useSidebarDrawer", () => {
         api = useSidebarDrawer();
         return () =>
           h("div", [
-            h("button", {
-              ref: (el) => {
-                api!.triggerRef.value = el as HTMLElement;
+            h(
+              "button",
+              {
+                ref: (el) => {
+                  api!.triggerRef.value = el as HTMLElement;
+                },
+                class: "trigger",
               },
-              class: "trigger",
-            }, "toggle"),
+              "toggle",
+            ),
             h(
               "aside",
               {

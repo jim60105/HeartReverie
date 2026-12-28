@@ -56,10 +56,7 @@ async function makeRequest(
   return { status: res.status, body: parsed as Record<string, unknown> | null };
 }
 
-function makeDeps(
-  tmpDir: string,
-  buildContinuePromptFromStory: BuildContinuePromptFn,
-): AppDeps {
+function makeDeps(tmpDir: string, buildContinuePromptFromStory: BuildContinuePromptFn): AppDeps {
   return {
     config: {
       READER_DIR: "/nonexistent-reader",
@@ -230,13 +227,15 @@ test({
         const tmpDir = await makeTempDir({ prefix: "hr_test_route_continue_nc_" });
         try {
           await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
-          const app = createApp(makeDeps(tmpDir, () => {
-            throw new ContinuePromptError(
-              "no-chapter",
-              "Cannot continue: no existing chapter file",
-              400,
-            );
-          }));
+          const app = createApp(
+            makeDeps(tmpDir, () => {
+              throw new ContinuePromptError(
+                "no-chapter",
+                "Cannot continue: no existing chapter file",
+                400,
+              );
+            }),
+          );
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat/continue", {});
           assertEquals(res.status, 400);
           assertEquals(res.body!.title, "Bad Request");
@@ -251,13 +250,15 @@ test({
         const tmpDir = await makeTempDir({ prefix: "hr_test_route_continue_no_" });
         try {
           await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
-          const app = createApp(makeDeps(tmpDir, () => {
-            throw new ContinuePromptError(
-              "no-content",
-              "Latest chapter has no content to continue",
-              400,
-            );
-          }));
+          const app = createApp(
+            makeDeps(tmpDir, () => {
+              throw new ContinuePromptError(
+                "no-content",
+                "Latest chapter has no content to continue",
+                400,
+              );
+            }),
+          );
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat/continue", {});
           assertEquals(res.status, 400);
           assertMatch(String(res.body!.detail), /no content/i);
@@ -273,21 +274,24 @@ test({
           await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
           await fs.writeFile(join(tmpDir, "s1", "n1", "001.md"), "x");
 
-          const app = createApp(makeDeps(tmpDir, () =>
-            Promise.resolve({
-              messages: [],
-              ventoError: {
-                message: "syntax error",
-                file: "prompt.vto",
-                line: 3,
-                column: 5,
-                snippet: "{{ broken }}",
-              },
-              targetChapterNumber: 1,
-              existingContent: "x",
-              userMessageText: "",
-              assistantPrefill: "",
-            } as unknown as ContinuePromptResult)));
+          const app = createApp(
+            makeDeps(tmpDir, () =>
+              Promise.resolve({
+                messages: [],
+                ventoError: {
+                  message: "syntax error",
+                  file: "prompt.vto",
+                  line: 3,
+                  column: 5,
+                  snippet: "{{ broken }}",
+                },
+                targetChapterNumber: 1,
+                existingContent: "x",
+                userMessageText: "",
+                assistantPrefill: "",
+              } as unknown as ContinuePromptResult),
+            ),
+          );
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat/continue", {});
           assertEquals(res.status, 422);
           assertEquals((res.body as Record<string, unknown>).type, "vento-error");

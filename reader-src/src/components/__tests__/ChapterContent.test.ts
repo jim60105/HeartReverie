@@ -126,8 +126,14 @@ describe("ChapterContent", () => {
     mockState.notifyRenderInvalidatedMock.mockClear();
     mockState.loadFromBackendMock.mockClear();
     mockState.routerPushMock.mockClear();
-    vi.stubGlobal("confirm", vi.fn(() => true));
-    vi.stubGlobal("prompt", vi.fn(() => "new-branch"));
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => true),
+    );
+    vi.stubGlobal(
+      "prompt",
+      vi.fn(() => "new-branch"),
+    );
   });
 
   afterEach(() => {
@@ -182,7 +188,10 @@ describe("ChapterContent", () => {
   });
 
   it("asks confirmation before rewind and aborts on cancel", async () => {
-    vi.stubGlobal("confirm", vi.fn(() => false));
+    vi.stubGlobal(
+      "confirm",
+      vi.fn(() => false),
+    );
     const wrapper = mountComponent();
 
     await wrapper.findAll("button")[1]!.trigger("click");
@@ -208,7 +217,10 @@ describe("ChapterContent", () => {
   it("shows fallback error messages for non-Error failures", async () => {
     mockState.rewindAfterMock.mockRejectedValueOnce("x");
     mockState.branchFromMock.mockRejectedValueOnce("x");
-    vi.stubGlobal("prompt", vi.fn(() => " "));
+    vi.stubGlobal(
+      "prompt",
+      vi.fn(() => " "),
+    );
 
     const wrapper = mountComponent();
     await wrapper.findAll("button")[1]!.trigger("click");
@@ -305,9 +317,7 @@ describe("ChapterContent", () => {
     const wrapper = mountComponent();
     await flushPromises();
     await nextTick();
-    const readyCalls = dispatchSpy.mock.calls.filter(
-      (c) => c[0] === "chapter:dom:ready",
-    );
+    const readyCalls = dispatchSpy.mock.calls.filter((c) => c[0] === "chapter:dom:ready");
     expect(readyCalls.length).toBeGreaterThanOrEqual(1);
     const ctx = readyCalls[0]![1] as {
       container: HTMLElement;
@@ -316,15 +326,11 @@ describe("ChapterContent", () => {
     expect(ctx.container).toBe(wrapper.find(".chapter-content").element);
     expect(ctx.chapterIndex).toBe(0);
 
-    const before = dispatchSpy.mock.calls.filter(
-      (c) => c[0] === "chapter:dom:ready",
-    ).length;
+    const before = dispatchSpy.mock.calls.filter((c) => c[0] === "chapter:dom:ready").length;
     mockState.renderEpochRef.value += 1;
     await flushPromises();
     await nextTick();
-    const after = dispatchSpy.mock.calls.filter(
-      (c) => c[0] === "chapter:dom:ready",
-    ).length;
+    const after = dispatchSpy.mock.calls.filter((c) => c[0] === "chapter:dom:ready").length;
     expect(after).toBeGreaterThan(before);
     dispatchSpy.mockRestore();
   });
@@ -338,9 +344,7 @@ describe("ChapterContent", () => {
     await wrapper.findAll("button")[0]!.trigger("click");
     await flushPromises();
     await nextTick();
-    const readyCalls = dispatchSpy.mock.calls.filter(
-      (c) => c[0] === "chapter:dom:ready",
-    );
+    const readyCalls = dispatchSpy.mock.calls.filter((c) => c[0] === "chapter:dom:ready");
     expect(readyCalls.length).toBe(0);
     dispatchSpy.mockRestore();
   });
@@ -352,9 +356,7 @@ describe("ChapterContent", () => {
     const container = wrapper.find(".chapter-content").element;
     const dispatchSpy = vi.spyOn(frontendHooks, "dispatch");
     wrapper.unmount();
-    const disposeCalls = dispatchSpy.mock.calls.filter(
-      (c) => c[0] === "chapter:dom:dispose",
-    );
+    const disposeCalls = dispatchSpy.mock.calls.filter((c) => c[0] === "chapter:dom:dispose");
     expect(disposeCalls.length).toBe(1);
     const ctx = disposeCalls[0]![1] as {
       container: HTMLElement;

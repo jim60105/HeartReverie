@@ -30,12 +30,7 @@ const ROOT_DIR = new URL("../../../", import.meta.url).pathname;
 
 async function mkEngine() {
   const hd = new HookDispatcher();
-  const pm = new PluginManager(
-    await makeTempDir(),
-    undefined,
-    hd,
-    await makeTempDir(),
-  );
+  const pm = new PluginManager(await makeTempDir(), undefined, hd, await makeTempDir());
   await pm.init();
   return { hd, pm, ventoEnv: createTemplateEngine(pm).ventoEnv };
 }
@@ -53,20 +48,21 @@ function makeDeps(overrides: Partial<any> = {}): AppDeps {
     safePath: overrides.safePath ?? ((...s: string[]) => join("/tmp", ...s)),
     pluginManager: pm,
     hookDispatcher: new HookDispatcher(),
-    buildPromptFromStory: overrides.buildPromptFromStory ??
+    buildPromptFromStory:
+      overrides.buildPromptFromStory ??
       (async (
         _series: string,
         _name: string,
         _storyDir: string,
         _message: string,
         _template?: string,
-      ): Promise<BuildPromptResult> => ({
-        messages: [{ role: "user", content: "ok" }],
-        // deno-lint-ignore no-explicit-any
-      } as any)),
-    buildContinuePromptFromStory: (async () => ({})) as unknown as AppDeps[
-      "buildContinuePromptFromStory"
-    ],
+      ): Promise<BuildPromptResult> =>
+        ({
+          messages: [{ role: "user", content: "ok" }],
+          // deno-lint-ignore no-explicit-any
+        }) as any),
+    buildContinuePromptFromStory:
+      (async () => ({})) as unknown as AppDeps["buildContinuePromptFromStory"],
     verifyPassphrase: (async () => {}) as unknown as AppDeps["verifyPassphrase"],
     templateEngine: null,
     // deno-lint-ignore no-explicit-any

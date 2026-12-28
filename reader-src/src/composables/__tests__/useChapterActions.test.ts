@@ -71,9 +71,9 @@ describe("useChapterActions", () => {
   });
 
   it("rewindAfter sends DELETE and parses deleted array", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ deleted: [2, 3] }), { status: 200 }),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ deleted: [2, 3] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const { rewindAfter } = useChapterActions();
@@ -87,10 +87,9 @@ describe("useChapterActions", () => {
 
   it("branchFrom sends POST with fromChapter and optional newName", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ series: "s", name: "alt", copiedChapters: [1, 2] }),
-        { status: 201 },
-      ),
+      new Response(JSON.stringify({ series: "s", name: "alt", copiedChapters: [1, 2] }), {
+        status: 201,
+      }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -103,10 +102,9 @@ describe("useChapterActions", () => {
 
   it("branchFrom omits newName when not provided", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ series: "s", name: "auto", copiedChapters: [1] }),
-        { status: 201 },
-      ),
+      new Response(JSON.stringify({ series: "s", name: "auto", copiedChapters: [1] }), {
+        status: 201,
+      }),
     );
     vi.stubGlobal("fetch", fetchMock);
 

@@ -29,9 +29,7 @@ panel-bg = "#123456"
 text-main = "rgba(0, 0, 0, 1)"
 `;
 
-async function withTmpDir(
-  fn: (dir: string) => Promise<void>,
-): Promise<void> {
+async function withTmpDir(fn: (dir: string) => Promise<void>): Promise<void> {
   const dir = await makeTempDir();
   try {
     await fn(dir);
@@ -233,10 +231,7 @@ text-main = "#000"
 
 test("themes: rejects missing/non-string id", async () => {
   await withTmpDir(async (dir) => {
-    await fs.writeFile(
-      `${dir}/no-id.toml`,
-      `label = "No ID"\n[palette]\ntext-main = "#000"\n`,
-    );
+    await fs.writeFile(`${dir}/no-id.toml`, `label = "No ID"\n[palette]\ntext-main = "#000"\n`);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 0);
     assertEquals(result.skipped, 1);
@@ -257,10 +252,7 @@ test("themes: rejects non-kebab-case id", async () => {
 
 test("themes: rejects missing label", async () => {
   await withTmpDir(async (dir) => {
-    await fs.writeFile(
-      `${dir}/no-label.toml`,
-      `id = "no-label"\n[palette]\ntext-main = "#000"\n`,
-    );
+    await fs.writeFile(`${dir}/no-label.toml`, `id = "no-label"\n[palette]\ntext-main = "#000"\n`);
     const result = await loadThemes(dir);
     assertEquals(result.loaded, 0);
     assertEquals(result.skipped, 1);
@@ -326,10 +318,7 @@ test("themes: loadThemes rethrows non-NotFound directory errors", async () => {
 
 test("themes: refreshThemes delegates to loadThemes", async () => {
   await withTmpDir(async (dir) => {
-    await fs.writeFile(
-      `${dir}/refresh-me.toml`,
-      VALID_TOML.replace(/test-theme/g, "refresh-me"),
-    );
+    await fs.writeFile(`${dir}/refresh-me.toml`, VALID_TOML.replace(/test-theme/g, "refresh-me"));
     const result = await refreshThemes(dir);
     assertEquals(result.loaded, 1);
     assertExists(getTheme("refresh-me"));

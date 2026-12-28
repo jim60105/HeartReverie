@@ -18,29 +18,35 @@
 import { escapeHtml, getPluginSettings } from "../_shared/utils.js";
 
 export function register(hooks) {
-  hooks.register("frontend-render", (context) => {
-    const settings = getPluginSettings(hooks);
-    if (settings.enabled === false) return;
+  hooks.register(
+    "frontend-render",
+    (context) => {
+      const settings = getPluginSettings(hooks);
+      if (settings.enabled === false) return;
 
-    const defaultCollapsed = settings.defaultCollapsed !== false;
-    const completeSummaryLabel = typeof settings.completeSummaryLabel === "string"
-      ? settings.completeSummaryLabel
-      : "思考過程";
-    const streamingSummaryLabel = typeof settings.streamingSummaryLabel === "string"
-      ? settings.streamingSummaryLabel
-      : "思考中...";
+      const defaultCollapsed = settings.defaultCollapsed !== false;
+      const completeSummaryLabel =
+        typeof settings.completeSummaryLabel === "string"
+          ? settings.completeSummaryLabel
+          : "思考過程";
+      const streamingSummaryLabel =
+        typeof settings.streamingSummaryLabel === "string"
+          ? settings.streamingSummaryLabel
+          : "思考中...";
 
-    const result = extractThinkingBlocks(
-      context.text,
-      defaultCollapsed,
-      completeSummaryLabel,
-      streamingSummaryLabel,
-    );
-    context.text = result.text;
-    for (const block of result.blocks) {
-      context.placeholderMap.set(block.placeholder, block.html);
-    }
-  }, 30);
+      const result = extractThinkingBlocks(
+        context.text,
+        defaultCollapsed,
+        completeSummaryLabel,
+        streamingSummaryLabel,
+      );
+      context.text = result.text;
+      for (const block of result.blocks) {
+        context.placeholderMap.set(block.placeholder, block.html);
+      }
+    },
+    30,
+  );
 }
 
 /**

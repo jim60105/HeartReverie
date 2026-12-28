@@ -15,11 +15,13 @@
 
 import { __resetNotificationStateForTests, useNotification } from "@/composables/useNotification";
 
-function installNotificationStub(options: {
-  permission?: NotificationPermission;
-  throwOnConstruct?: boolean;
-  requestImpl?: () => Promise<NotificationPermission>;
-} = {}) {
+function installNotificationStub(
+  options: {
+    permission?: NotificationPermission;
+    throwOnConstruct?: boolean;
+    requestImpl?: () => Promise<NotificationPermission>;
+  } = {},
+) {
   const ctor = vi.fn(function NotificationMock(title: string) {
     if (options.throwOnConstruct) {
       throw new Error(`failed:${title}`);

@@ -26,7 +26,7 @@ function mockFetch(body: unknown, status = 200) {
         status,
         json: () => Promise.resolve(body),
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }
@@ -48,14 +48,13 @@ describe("useChatApi — chat:send:before hook", () => {
   });
 
   it("HTTP fallback uses hook-transformed message in POST body", async () => {
-    const fetchMock = vi.fn(
-      (_url: unknown, _init?: unknown) =>
-        Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve({}),
-          headers: new Headers(),
-        }),
+    const fetchMock = vi.fn((_url: unknown, _init?: unknown) =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({}),
+        headers: new Headers(),
+      }),
     );
     vi.stubGlobal("fetch", fetchMock);
 

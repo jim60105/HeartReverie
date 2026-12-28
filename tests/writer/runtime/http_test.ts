@@ -40,10 +40,13 @@ test({
       const app = new Hono();
       app.use("*", rateLimiter({ windowMs: 60_000, limit: 1 }));
       app.get("/", (c) => c.text("ok"));
-      const server = serveHttp((req, env) => {
-        seen.push(env.remoteAddr.hostname);
-        return app.fetch(req, env);
-      }, { port: 0, hostname: "::" });
+      const server = serveHttp(
+        (req, env) => {
+          seen.push(env.remoteAddr.hostname);
+          return app.fetch(req, env);
+        },
+        { port: 0, hostname: "::" },
+      );
       const overSocket = async () => {
         const res = await fetch(`http://127.0.0.1:${server.port}/`);
         await res.body?.cancel();
@@ -64,11 +67,14 @@ test({
     });
 
     await t.step("a handler may stay silent for longer than ten seconds", async () => {
-      const server = serveHttp(async () => {
-        // Bun's default limit of ten seconds only takes effect after twelve.
-        await new Promise((resolve) => setTimeout(resolve, 15_000));
-        return new Response("finished");
-      }, { port: 0 });
+      const server = serveHttp(
+        async () => {
+          // Bun's default limit of ten seconds only takes effect after twelve.
+          await new Promise((resolve) => setTimeout(resolve, 15_000));
+          return new Response("finished");
+        },
+        { port: 0 },
+      );
       try {
         const res = await fetch(`http://127.0.0.1:${server.port}/`);
         assertEquals([res.status, await res.text()], [200, "finished"]);
@@ -92,12 +98,15 @@ test({
     await t.step("a client disconnect aborts the request signal", async () => {
       const received = Promise.withResolvers<AbortSignal>();
       const aborted = Promise.withResolvers<void>();
-      const server = serveHttp(async (req) => {
-        req.signal.addEventListener("abort", () => aborted.resolve());
-        received.resolve(req.signal);
-        await aborted.promise;
-        return new Response("too late");
-      }, { port: 0 });
+      const server = serveHttp(
+        async (req) => {
+          req.signal.addEventListener("abort", () => aborted.resolve());
+          received.resolve(req.signal);
+          await aborted.promise;
+          return new Response("too late");
+        },
+        { port: 0 },
+      );
       const socket = net.connect(server.port, "127.0.0.1");
       const timer = setTimeout(
         () => aborted.reject(new Error("request signal was not aborted")),

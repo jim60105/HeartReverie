@@ -84,16 +84,13 @@ export function detectConflicts(
     }
     for (const [field, writers] of writersByField) {
       const pluginSet = new Set(writers.map((w) => w.plugin).filter(Boolean));
-      if (
-        pluginSet.size >= 2 && !isPipelineField(stage, field, pipelineFields)
-      ) {
+      if (pluginSet.size >= 2 && !isPipelineField(stage, field, pipelineFields)) {
         out.push({
           kind: "C1-multi-write",
           stage,
           field,
           plugins: [...pluginSet] as string[],
-          message:
-            `Stage '${stage}' field '${field}' written by ${pluginSet.size} plugins outside the pipeline allowlist`,
+          message: `Stage '${stage}' field '${field}' written by ${pluginSet.size} plugins outside the pipeline allowlist`,
         });
       }
     }
@@ -101,13 +98,14 @@ export function detectConflicts(
     // C2: stale-read — reader runs before a writer on same field, different plugin
     for (const reader of handlers) {
       for (const f of reader.reads ?? []) {
-        const writersAfter = handlers.filter((w) =>
-          w !== reader &&
-          (w.writes ?? []).includes(f) &&
-          w.priority > reader.priority &&
-          w.plugin !== undefined &&
-          reader.plugin !== undefined &&
-          w.plugin !== reader.plugin
+        const writersAfter = handlers.filter(
+          (w) =>
+            w !== reader &&
+            (w.writes ?? []).includes(f) &&
+            w.priority > reader.priority &&
+            w.plugin !== undefined &&
+            reader.plugin !== undefined &&
+            w.plugin !== reader.plugin,
         );
         if (writersAfter.length === 0) continue;
         for (const writer of writersAfter) {
@@ -117,8 +115,7 @@ export function detectConflicts(
             field: f,
             plugins: [reader.plugin ?? "", writer.plugin ?? ""].filter(Boolean),
             priorities: [reader.priority, writer.priority],
-            message:
-              `Stage '${stage}': '${reader.plugin}' reads '${f}' at priority ${reader.priority} before '${writer.plugin}' writes at priority ${writer.priority}`,
+            message: `Stage '${stage}': '${reader.plugin}' reads '${f}' at priority ${reader.priority} before '${writer.plugin}' writes at priority ${writer.priority}`,
           });
         }
       }
@@ -138,8 +135,7 @@ export function detectConflicts(
           stage,
           plugins: plugins as string[],
           priorities: [priority],
-          message:
-            `Stage '${stage}': ${plugins.length} plugins share priority ${priority} (order non-deterministic)`,
+          message: `Stage '${stage}': ${plugins.length} plugins share priority ${priority} (order non-deterministic)`,
         });
       }
     }
@@ -151,8 +147,7 @@ export function detectConflicts(
           kind: "C4-runtime-error",
           stage,
           plugins: [h.plugin],
-          message:
-            `Stage '${stage}': handler from '${h.plugin}' has thrown ${h.errorCount} time(s) since last restart`,
+          message: `Stage '${stage}': handler from '${h.plugin}' has thrown ${h.errorCount} time(s) since last restart`,
         });
       }
     }

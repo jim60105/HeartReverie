@@ -29,16 +29,11 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-function cloneSettings(
-  settings: Record<string, unknown>,
-): Record<string, unknown> {
+function cloneSettings(settings: Record<string, unknown>): Record<string, unknown> {
   return structuredClone(settings) as Record<string, unknown>;
 }
 
-export function updatePluginSettings(
-  name: string,
-  settings: Record<string, unknown>,
-): void {
+export function updatePluginSettings(name: string, settings: Record<string, unknown>): void {
   pluginSettingsStore.set(name, cloneSettings(settings));
   settingsRevision.value++;
 }
@@ -56,7 +51,7 @@ function subscribeSettingsChanged(): void {
 
     const plugin = plugins.value.find((p) => p.name === name);
     const hasRenderContrib = plugin
-      ? (plugin.hasFrontendModule || (plugin.displayStripTags?.length ?? 0) > 0)
+      ? plugin.hasFrontendModule || (plugin.displayStripTags?.length ?? 0) > 0
       : true;
 
     if (hasRenderContrib) {
@@ -67,15 +62,14 @@ function subscribeSettingsChanged(): void {
         // plugins re-walk the existing chapter and re-apply. Use the
         // notification-only helper so the v-html DOM is NOT remounted
         // (which would snap the scroll position).
-        void import("@/composables/useChapterNav").then(({ useChapterNav }) => {
-          const { notifyRenderInvalidated } = useChapterNav();
-          notifyRenderInvalidated();
-        }).catch((err: unknown) => {
-          console.warn(
-            "Failed to re-render after plugin settings change:",
-            errorMessage(err),
-          );
-        });
+        void import("@/composables/useChapterNav")
+          .then(({ useChapterNav }) => {
+            const { notifyRenderInvalidated } = useChapterNav();
+            notifyRenderInvalidated();
+          })
+          .catch((err: unknown) => {
+            console.warn("Failed to re-render after plugin settings change:", errorMessage(err));
+          });
       }, 50);
     }
   });
@@ -143,9 +137,7 @@ function injectPluginStyles(pluginList: PluginDescriptor[]): void {
     for (const href of p.frontendStyles) {
       if (typeof href !== "string" || href.length === 0) continue;
       // Deduplicate by comparing href attribute directly (avoids querySelector injection)
-      const existing = Array.from(
-        document.head.querySelectorAll('link[rel="stylesheet"]'),
-      );
+      const existing = Array.from(document.head.querySelectorAll('link[rel="stylesheet"]'));
       if (existing.some((el) => el.getAttribute("href") === href)) continue;
 
       const link = document.createElement("link");
@@ -159,27 +151,22 @@ function injectPluginStyles(pluginList: PluginDescriptor[]): void {
 }
 
 async function doInit(): Promise<void> {
-  const pluginList = await apiFetchJson<PluginDescriptor[]>(
-    "/api/plugins",
-    { errorMessage: "Failed to fetch /api/plugins" },
-  );
+  const pluginList = await apiFetchJson<PluginDescriptor[]>("/api/plugins", {
+    errorMessage: "Failed to fetch /api/plugins",
+  });
   for (const plugin of pluginList) {
     if (plugin.settings && typeof plugin.settings === "object") {
       updatePluginSettings(plugin.name, plugin.settings);
     } else if (plugin.hasSettings) {
       try {
-        const settingsRes = await apiFetch(
-          `/api/plugins/${plugin.name}/settings`,
-          { throwOnError: false },
-        );
+        const settingsRes = await apiFetch(`/api/plugins/${plugin.name}/settings`, {
+          throwOnError: false,
+        });
         if (settingsRes.ok) {
           updatePluginSettings(plugin.name, await settingsRes.json());
         }
       } catch (err: unknown) {
-        console.warn(
-          `Failed to hydrate plugin settings for ${plugin.name}:`,
-          errorMessage(err),
-        );
+        console.warn(`Failed to hydrate plugin settings for ${plugin.name}:`, errorMessage(err));
       }
     }
   }
@@ -198,11 +185,8 @@ async function doInit(): Promise<void> {
     return new Proxy(frontendHooks, {
       get(target, prop, receiver) {
         if (prop === "register" || prop === "on") {
-          return (
-            stage: HookStage,
-            handler: HookHandler<unknown>,
-            priority?: number,
-          ) => target.register(stage, handler, priority, originPluginName);
+          return (stage: HookStage, handler: HookHandler<unknown>, priority?: number) =>
+            target.register(stage, handler, priority, originPluginName);
         }
         if (prop === "getSettings") {
           return (otherName?: string) => getPluginSettingsSync(otherName ?? originPluginName);
@@ -216,17 +200,13 @@ async function doInit(): Promise<void> {
   // failures so we can fail the overall init and keep pluginsReady false.
   const results = await Promise.allSettled(
     frontendPlugins.map(async (p) => {
-      const mod = await import(
-        /* @vite-ignore */ `/plugins/${p.name}/frontend.js`
-      );
+      const mod = await import(/* @vite-ignore */ `/plugins/${p.name}/frontend.js`);
       if (typeof mod.register === "function") {
         // Honor async register() functions so plugins that load resources
         // before registering handlers complete before pluginsReady flips.
         const getSettings = (otherName?: string) => getPluginSettingsSync(otherName ?? p.name);
         const { notify } = useNotification();
-        await Promise.resolve(
-          mod.register(makePluginHooksProxy(p.name), { getSettings, notify }),
-        );
+        await Promise.resolve(mod.register(makePluginHooksProxy(p.name), { getSettings, notify }));
       }
     }),
   );
@@ -278,10 +258,7 @@ async function initPlugins(): Promise<void> {
       await doInit();
       pluginsReady.value = true;
     } catch (err) {
-      console.warn(
-        "Plugin initialization failed:",
-        err instanceof Error ? err.message : err,
-      );
+      console.warn("Plugin initialization failed:", err instanceof Error ? err.message : err);
       try {
         const { notify } = useNotification();
         notify({

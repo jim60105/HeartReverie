@@ -22,9 +22,9 @@ describe("apiFetch", () => {
   });
 
   it("injects auth headers", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("{}", { status: 200 }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 200 }));
 
     await apiFetch("/api/test");
 
@@ -34,9 +34,9 @@ describe("apiFetch", () => {
   });
 
   it("merges caller headers over auth headers", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("{}", { status: 200 }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 200 }));
 
     await apiFetch("/api/test", {
       headers: { "Content-Type": "application/json", "X-Passphrase": "override" },
@@ -49,9 +49,9 @@ describe("apiFetch", () => {
   });
 
   it("accepts Headers instance as caller headers", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("{}", { status: 200 }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 200 }));
 
     await apiFetch("/api/test", {
       headers: new Headers({ "Content-Type": "application/json" }),
@@ -80,26 +80,22 @@ describe("apiFetch", () => {
   });
 
   it("uses errorMessage fallback when body has no detail", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("{}", { status: 500 }),
-    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 500 }));
 
     await expect(apiFetch("/api/test", { errorMessage: "boom" })).rejects.toThrow("boom");
   });
 
   it("returns response on error when throwOnError=false", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("{}", { status: 404 }),
-    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 404 }));
 
     const res = await apiFetch("/api/test", { throwOnError: false });
     expect(res.status).toBe(404);
   });
 
   it("passes method, body, and signal through to fetch", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("{}", { status: 200 }),
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 200 }));
     const controller = new AbortController();
 
     await apiFetch("/api/test", {
@@ -139,9 +135,9 @@ describe("apiFetch", () => {
       }),
     );
 
-    await expect(
-      apiFetch("/api/test", { errorMessage: "from-caller" }),
-    ).rejects.toThrow("from-body");
+    await expect(apiFetch("/api/test", { errorMessage: "from-caller" })).rejects.toThrow(
+      "from-body",
+    );
   });
 
   it("falls back to statusText when neither detail nor errorMessage is provided", async () => {
@@ -161,9 +157,7 @@ describe("apiFetch", () => {
       }),
     );
 
-    await expect(
-      apiFetch("/api/test", { errorMessage: "boom" }),
-    ).rejects.toThrow("boom");
+    await expect(apiFetch("/api/test", { errorMessage: "boom" })).rejects.toThrow("boom");
   });
 
   it("throws a structured ApiError carrying status/type/message on a problem body", async () => {
@@ -236,8 +230,6 @@ describe("apiFetchJson", () => {
       new Response(JSON.stringify({ detail: "not found" }), { status: 404 }),
     );
 
-    await expect(
-      apiFetchJson<{ ok: boolean }>("/api/test"),
-    ).rejects.toThrow("not found");
+    await expect(apiFetchJson<{ ok: boolean }>("/api/test")).rejects.toThrow("not found");
   });
 });

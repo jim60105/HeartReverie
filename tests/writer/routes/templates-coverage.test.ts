@@ -46,7 +46,9 @@ async function makeRequest(
   let parsed: unknown = null;
   try {
     parsed = await res.json();
-  } catch { /* not JSON */ }
+  } catch {
+    /* not JSON */
+  }
   return {
     status: res.status,
     body: parsed as Record<string, unknown>,
@@ -126,7 +128,9 @@ async function cleanup(...dirs: string[]) {
   for (const d of dirs) {
     try {
       await fs.rm(d, { recursive: true });
-    } catch { /* already gone */ }
+    } catch {
+      /* already gone */
+    }
   }
 }
 
@@ -271,11 +275,7 @@ test({
       });
 
       await t.step("GET /api/templates/source — unrecognised prefix → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "GET",
-          "/api/templates/source?templatePath=bogus:foo",
-        );
+        const res = await makeRequest(app, "GET", "/api/templates/source?templatePath=bogus:foo");
         assertEquals(res.status, 400);
       });
 
@@ -987,11 +987,7 @@ test({
     const { app, tmpDir, pluginsDir } = await buildApp();
     try {
       await t.step("variables — kind=plugin-fragment", async () => {
-        const res = await makeRequest(
-          app,
-          "GET",
-          "/api/templates/variables?kind=plugin-fragment",
-        );
+        const res = await makeRequest(app, "GET", "/api/templates/variables?kind=plugin-fragment");
         assertEquals(res.status, 200);
         assertExists(res.body.variables);
       });

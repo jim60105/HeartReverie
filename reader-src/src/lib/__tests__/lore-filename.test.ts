@@ -18,9 +18,7 @@ describe("deriveLoreFilename", () => {
   });
 
   it("collapses whitespace runs to a single dash", () => {
-    expect(deriveLoreFilename("Alice  In   Wonderland", "x.md")).toBe(
-      "Alice-In-Wonderland.md",
-    );
+    expect(deriveLoreFilename("Alice  In   Wonderland", "x.md")).toBe("Alice-In-Wonderland.md");
   });
 
   it("replaces forbidden filesystem chars with dash", () => {

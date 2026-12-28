@@ -33,8 +33,10 @@ require.extensions[".js"] = (module, filename) => {
   if (!/[\\/]typescript[\\/]lib[\\/]tsc\.js$/.test(filename)) return loadJs(module, filename);
   const source = fs.readFileSync(filename, "utf8");
   patched = source.includes("proxyCreateProgram");
-  (module as NodeJS.Module & { _compile(source: string, filename: string): void })
-    ._compile(source, filename);
+  (module as NodeJS.Module & { _compile(source: string, filename: string): void })._compile(
+    source,
+    filename,
+  );
 };
 
 // The compiler ends the process by itself, so this cannot be checked after it.

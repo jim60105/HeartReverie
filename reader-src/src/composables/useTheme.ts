@@ -5,9 +5,7 @@ import { apiFetch, apiFetchJson } from "@/lib/api";
 const STORAGE_KEY_ID = "heartReverie.themeId";
 const STORAGE_KEY_CACHE_PREFIX = "heartReverie.themeCache.";
 
-const currentThemeId = ref<string>(
-  localStorage.getItem(STORAGE_KEY_ID) || "default",
-);
+const currentThemeId = ref<string>(localStorage.getItem(STORAGE_KEY_ID) || "default");
 const themes = ref<Array<{ id: string; label: string }>>([]);
 
 function applyHighlightOverride(color: string): void {
@@ -18,7 +16,8 @@ function applyHighlightOverride(color: string): void {
     style.id = id;
     document.head.appendChild(style);
   }
-  style.textContent = "::highlight(dialogue-quote-straight)," +
+  style.textContent =
+    "::highlight(dialogue-quote-straight)," +
     "::highlight(dialogue-quote-curly)," +
     "::highlight(dialogue-quote-guillemet)," +
     "::highlight(dialogue-quote-corner)," +
@@ -46,27 +45,21 @@ function applyTheme(theme: ThemePayload): void {
 
 async function listThemes(): Promise<void> {
   try {
-    themes.value = await apiFetchJson<Array<{ id: string; label: string }>>(
-      "/api/themes",
-    );
-  } catch { /* Network or non-2xx — leave empty */ }
+    themes.value = await apiFetchJson<Array<{ id: string; label: string }>>("/api/themes");
+  } catch {
+    /* Network or non-2xx — leave empty */
+  }
 }
 
 async function selectTheme(id: string): Promise<void> {
   try {
-    const res = await apiFetch(
-      `/api/themes/${encodeURIComponent(id)}`,
-      { throwOnError: false },
-    );
+    const res = await apiFetch(`/api/themes/${encodeURIComponent(id)}`, { throwOnError: false });
     if (res.ok) {
       const theme: ThemePayload = await res.json();
       applyTheme(theme);
       currentThemeId.value = id;
       localStorage.setItem(STORAGE_KEY_ID, id);
-      localStorage.setItem(
-        STORAGE_KEY_CACHE_PREFIX + id,
-        JSON.stringify(theme),
-      );
+      localStorage.setItem(STORAGE_KEY_CACHE_PREFIX + id, JSON.stringify(theme));
     } else if (res.status === 404) {
       // Stale id — fall back to default (guard against recursion)
       localStorage.removeItem(STORAGE_KEY_ID);
@@ -75,7 +68,9 @@ async function selectTheme(id: string): Promise<void> {
         await selectTheme("default");
       }
     }
-  } catch { /* Network error — keep current */ }
+  } catch {
+    /* Network error — keep current */
+  }
 }
 
 async function applyOnMount(): Promise<void> {

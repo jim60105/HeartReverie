@@ -117,9 +117,7 @@ export class PluginSettingsService {
     const entry = this.#plugins.get(name);
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
 
-    const schema = entry.manifest.settingsSchema as
-      | Record<string, unknown>
-      | undefined;
+    const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
     const audit = this.#settingsAudit.get(name);
 
     if (audit?.versionMismatch) {
@@ -149,9 +147,7 @@ export class PluginSettingsService {
     const entry = this.#plugins.get(name);
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
     const audit = this.#settingsAudit.get(name);
-    const schema = entry.manifest.settingsSchema as
-      | Record<string, unknown>
-      | undefined;
+    const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
 
     if (audit?.versionMismatch) {
       return {
@@ -169,10 +165,10 @@ export class PluginSettingsService {
       const roots = this.#getEffectivePathRootsForPlugin(name);
       const opts = roots
         ? {
-          projectRoot: this.#projectRoot(),
-          hardcodedPathRoots: roots.display,
-          absolutePathRoots: roots.absolute,
-        }
+            projectRoot: this.#projectRoot(),
+            hardcodedPathRoots: roots.display,
+            absolutePathRoots: roots.absolute,
+          }
         : {};
       const { errors } = await validateSchema(schema, merged, opts);
       legacyWarnings = errors;
@@ -196,10 +192,7 @@ export class PluginSettingsService {
    * preserved on `throw` so existing call sites that catch by substring keep
    * working until they migrate to the new structured envelope.
    */
-  async saveSettings(
-    name: string,
-    settings: Record<string, unknown>,
-  ): Promise<void> {
+  async saveSettings(name: string, settings: Record<string, unknown>): Promise<void> {
     const result = await this.validateAndPrepare(name, settings);
     if (result.errors.length > 0) {
       throw new Error(
@@ -223,9 +216,7 @@ export class PluginSettingsService {
     const entry = this.#plugins.get(name);
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
     const audit = this.#settingsAudit.get(name);
-    const schema = entry.manifest.settingsSchema as
-      | Record<string, unknown>
-      | undefined;
+    const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
     const onDisk = await this.#readDiskConfig(name);
     return runValidateAndPrepare(body, {
       name,
@@ -242,20 +233,14 @@ export class PluginSettingsService {
    * Persist a validated settings object to disk. Caller is responsible for
    * having invoked {@link validateAndPrepare} first.
    */
-  async commit(
-    name: string,
-    finalSettings: Record<string, unknown>,
-  ): Promise<void> {
+  async commit(name: string, finalSettings: Record<string, unknown>): Promise<void> {
     const entry = this.#plugins.get(name);
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
 
     const configDir = join(this.#playgroundDir, "_plugins", name);
     await fs.mkdir(configDir, { recursive: true });
     const configPath = join(configDir, "config.json");
-    await fs.writeFile(
-      configPath,
-      JSON.stringify(finalSettings, null, 2) + "\n",
-    );
+    await fs.writeFile(configPath, JSON.stringify(finalSettings, null, 2) + "\n");
     log.debug("Plugin settings saved", { plugin: name });
   }
 
@@ -264,9 +249,7 @@ export class PluginSettingsService {
    * (used for `format: "path"` validation and the `schema-meta` endpoint).
    * Returns `null` for plugins without a `settingsSchema`.
    */
-  getEffectivePathRoots(
-    name: string,
-  ): { display: string[]; absolute: string[] } | null {
+  getEffectivePathRoots(name: string): { display: string[]; absolute: string[] } | null {
     return this.#getEffectivePathRootsForPlugin(name);
   }
 
@@ -293,9 +276,7 @@ export class PluginSettingsService {
     return dirname(this.#playgroundDir);
   }
 
-  #getEffectivePathRootsForPlugin(
-    name: string,
-  ): { display: string[]; absolute: string[] } | null {
+  #getEffectivePathRootsForPlugin(name: string): { display: string[]; absolute: string[] } | null {
     const entry = this.#plugins.get(name);
     if (!entry?.manifest.settingsSchema) return null;
     const display = getHardcodedPathRoots(name);
@@ -304,18 +285,11 @@ export class PluginSettingsService {
   }
 
   async #readDiskConfig(name: string): Promise<Record<string, unknown>> {
-    const configPath = join(
-      this.#playgroundDir,
-      "_plugins",
-      name,
-      "config.json",
-    );
+    const configPath = join(this.#playgroundDir, "_plugins", name, "config.json");
     try {
       const raw = await fs.readFile(configPath, "utf8");
       const parsed: unknown = JSON.parse(raw);
-      if (
-        typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ) {
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
         return parsed as Record<string, unknown>;
       }
     } catch (err: unknown) {

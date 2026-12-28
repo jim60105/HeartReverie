@@ -58,9 +58,7 @@ export class PluginManager {
   #settings: PluginSettingsService;
   #dynamicVarProviders: Map<
     string,
-    (
-      context: DynamicVariableContext,
-    ) => Promise<Record<string, unknown>> | Record<string, unknown>
+    (context: DynamicVariableContext) => Promise<Record<string, unknown>> | Record<string, unknown>
   > = new Map();
 
   #loader: PluginLoader;
@@ -81,11 +79,7 @@ export class PluginManager {
     this.#externalDir = externalDir || null;
     this.#hookDispatcher = hookDispatcher;
     this.#playgroundDir = playgroundDir;
-    this.#settings = new PluginSettingsService(
-      this.#plugins,
-      this.#settingsAudit,
-      playgroundDir,
-    );
+    this.#settings = new PluginSettingsService(this.#plugins, this.#settingsAudit, playgroundDir);
     this.#loader = new PluginLoader(
       this.#plugins,
       this.#settingsAudit,
@@ -111,10 +105,9 @@ export class PluginManager {
     // Scan external plugins (override built-in on name collision)
     if (this.#externalDir) {
       if (!isAbsolute(this.#externalDir)) {
-        log.warn(
-          "PLUGIN_DIR must be an absolute path — skipping external plugins",
-          { path: this.#externalDir },
-        );
+        log.warn("PLUGIN_DIR must be an absolute path — skipping external plugins", {
+          path: this.#externalDir,
+        });
       } else {
         await this.#loader.scanDir(this.#externalDir, "external");
       }
@@ -218,9 +211,8 @@ export class PluginManager {
    * Returns { variables: { name: content, ... }, fragments: [content, ...] }
    */
   async getPromptVariables(): Promise<PromptVariables> {
-    return await promptVarsGetPromptVariables(
-      this.#plugins,
-      (name) => this.getPluginSettings(name),
+    return await promptVarsGetPromptVariables(this.#plugins, (name) =>
+      this.getPluginSettings(name),
     );
   }
 
@@ -228,9 +220,7 @@ export class PluginManager {
    * Collect dynamic template variables from all plugins that export getDynamicVariables().
    * Collision policy: core vars are rejected; first-loaded plugin wins for inter-plugin conflicts.
    */
-  async getDynamicVariables(
-    context: DynamicVariableContext,
-  ): Promise<Record<string, unknown>> {
+  async getDynamicVariables(context: DynamicVariableContext): Promise<Record<string, unknown>> {
     const { variables } = await this.getDynamicVariablesWithWarnings(context);
     return variables;
   }
@@ -241,16 +231,12 @@ export class PluginManager {
    * editor's variable catalog so the UI can surface a named warning per
    * failing plugin without aborting the whole catalog.
    */
-  async getDynamicVariablesWithWarnings(
-    context: DynamicVariableContext,
-  ): Promise<{
+  async getDynamicVariablesWithWarnings(context: DynamicVariableContext): Promise<{
     variables: Record<string, unknown>;
     warnings: Array<{ pluginName: string; message: string }>;
   }> {
-    return await promptVarsGetDynamicWithWarnings(
-      this.#dynamicVarProviders,
-      context,
-      (name) => this.getPluginSettings(name),
+    return await promptVarsGetDynamicWithWarnings(this.#dynamicVarProviders, context, (name) =>
+      this.getPluginSettings(name),
     );
   }
 
@@ -353,20 +339,16 @@ export class PluginManager {
    * Returns route registrar info for all plugins that export `registerRoutes`.
    * Called by app.ts route wiring to mount plugin-specific HTTP routes.
    */
-  getPluginRouteRegistrars(): Array<
-    {
+  getPluginRouteRegistrars(): Array<{
+    name: string;
+    registerRoutes: NonNullable<PluginEntry["registerRoutes"]>;
+    dir: string;
+  }> {
+    const registrars: Array<{
       name: string;
       registerRoutes: NonNullable<PluginEntry["registerRoutes"]>;
       dir: string;
-    }
-  > {
-    const registrars: Array<
-      {
-        name: string;
-        registerRoutes: NonNullable<PluginEntry["registerRoutes"]>;
-        dir: string;
-      }
-    > = [];
+    }> = [];
     for (const [name, entry] of this.#plugins) {
       if (entry.registerRoutes) {
         registrars.push({
@@ -393,9 +375,7 @@ export class PluginManager {
     return this.#settings.getSettings(name);
   }
 
-  getPluginSettingsForResponse(
-    name: string,
-  ): Promise<{
+  getPluginSettingsForResponse(name: string): Promise<{
     settings: Record<string, unknown>;
     legacyWarnings: ValidationError[];
     schemaVersionMismatch: boolean;
@@ -403,10 +383,7 @@ export class PluginManager {
     return this.#settings.getSettingsForResponse(name);
   }
 
-  savePluginSettings(
-    name: string,
-    settings: Record<string, unknown>,
-  ): Promise<void> {
+  savePluginSettings(name: string, settings: Record<string, unknown>): Promise<void> {
     return this.#settings.saveSettings(name, settings);
   }
 
@@ -425,16 +402,11 @@ export class PluginManager {
     return this.#settings.validateAndPrepare(name, body);
   }
 
-  commitPluginSettings(
-    name: string,
-    finalSettings: Record<string, unknown>,
-  ): Promise<void> {
+  commitPluginSettings(name: string, finalSettings: Record<string, unknown>): Promise<void> {
     return this.#settings.commit(name, finalSettings);
   }
 
-  getEffectivePathRoots(
-    name: string,
-  ): { display: string[]; absolute: string[] } | null {
+  getEffectivePathRoots(name: string): { display: string[]; absolute: string[] } | null {
     return this.#settings.getEffectivePathRoots(name);
   }
 

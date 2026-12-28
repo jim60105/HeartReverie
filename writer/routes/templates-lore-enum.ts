@@ -72,7 +72,9 @@ export async function enumerateAllLore(
       let sizeBytes = 0;
       try {
         sizeBytes = (await fs.stat(top)).size;
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
       out.push({
         id: meta.tp,
         label: meta.label,

@@ -64,9 +64,7 @@ describe("useLastReadingRoute", () => {
 
   it("is a no-op when given a /settings/ child path (preserves previous reading capture)", () => {
     const { lastReadingRoute, recordReadingRoute } = useLastReadingRoute();
-    recordReadingRoute(
-      makeRoute({ path: "/storyA", name: "story", params: { series: "storyA" } }),
-    );
+    recordReadingRoute(makeRoute({ path: "/storyA", name: "story", params: { series: "storyA" } }));
     const before = lastReadingRoute.value;
     recordReadingRoute(makeRoute({ path: "/settings/llm", name: "settings-llm" }));
     expect(lastReadingRoute.value).toEqual(before);
@@ -98,9 +96,7 @@ describe("useLastReadingRoute", () => {
   it("overwrites the ref when called repeatedly with different non-settings routes (newest wins)", () => {
     const { lastReadingRoute, recordReadingRoute } = useLastReadingRoute();
     recordReadingRoute(makeRoute({ path: "/", name: "home" }));
-    recordReadingRoute(
-      makeRoute({ path: "/storyA", name: "story", params: { series: "storyA" } }),
-    );
+    recordReadingRoute(makeRoute({ path: "/storyA", name: "story", params: { series: "storyA" } }));
     expect(lastReadingRoute.value).toMatchObject({
       name: "story",
       params: { series: "storyA" },
@@ -109,9 +105,7 @@ describe("useLastReadingRoute", () => {
 
   it("captures unnamed routes via path fallback (no fullPath string)", () => {
     const { lastReadingRoute, recordReadingRoute } = useLastReadingRoute();
-    recordReadingRoute(
-      makeRoute({ path: "/some/unnamed/path", query: { y: "2" }, hash: "" }),
-    );
+    recordReadingRoute(makeRoute({ path: "/some/unnamed/path", query: { y: "2" }, hash: "" }));
     expect(lastReadingRoute.value).toEqual({
       path: "/some/unnamed/path",
       query: { y: "2" },

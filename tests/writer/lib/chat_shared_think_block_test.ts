@@ -293,7 +293,9 @@ test({
                   const onAbort = () => {
                     try {
                       c.error(sig.reason ?? new DOMException("aborted", "AbortError"));
-                    } catch { /* */ }
+                    } catch {
+                      /* */
+                    }
                   };
                   if (sig.aborted) onAbort();
                   else sig.addEventListener("abort", onAbort, { once: true });
@@ -489,9 +491,10 @@ test({
             // Yield microtasks so logger flush completes.
             for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5));
             const text1 = await fs.readFile(llmLogPath, "utf8");
-            const lines1 = text1.split("\n").filter((l) => l.length > 0).map((l) =>
-              JSON.parse(l) as Record<string, unknown>
-            );
+            const lines1 = text1
+              .split("\n")
+              .filter((l) => l.length > 0)
+              .map((l) => JSON.parse(l) as Record<string, unknown>);
             const success = lines1.find((e) => {
               const data = e.data as Record<string, unknown> | undefined;
               return data?.type === "response" && data?.aborted !== true;
@@ -513,9 +516,10 @@ test({
             );
             for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 5));
             const text2 = await fs.readFile(llmLogPath, "utf8");
-            const lines2 = text2.split("\n").filter((l) => l.length > 0).map((l) =>
-              JSON.parse(l) as Record<string, unknown>
-            );
+            const lines2 = text2
+              .split("\n")
+              .filter((l) => l.length > 0)
+              .map((l) => JSON.parse(l) as Record<string, unknown>);
             const noContent = lines2.find((e) => {
               const data = e.data as Record<string, unknown> | undefined;
               return data?.errorCode === "no-content";

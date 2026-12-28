@@ -133,18 +133,9 @@ test({
             cap.restore();
           }
           const headers = cap.captured.headers!;
-          assertEquals(
-            headers.get("HTTP-Referer"),
-            "https://github.com/jim60105/HeartReverie",
-          );
-          assertEquals(
-            headers.get("X-OpenRouter-Title"),
-            "HeartReverie",
-          );
-          assertEquals(
-            headers.get("X-OpenRouter-Categories"),
-            "roleplay,creative-writing",
-          );
+          assertEquals(headers.get("HTTP-Referer"), "https://github.com/jim60105/HeartReverie");
+          assertEquals(headers.get("X-OpenRouter-Title"), "HeartReverie");
+          assertEquals(headers.get("X-OpenRouter-Categories"), "roleplay,creative-writing");
           // existing headers still present
           assertEquals(headers.get("Content-Type"), "application/json");
           assertEquals(headers.get("Authorization"), "Bearer k");
@@ -181,18 +172,9 @@ test({
               cap.restore();
             }
             const headers = cap.captured.headers!;
-            assertEquals(
-              headers.get("HTTP-Referer"),
-              "https://github.com/jim60105/HeartReverie",
-            );
-            assertEquals(
-              headers.get("X-OpenRouter-Title"),
-              "HeartReverie",
-            );
-            assertEquals(
-              headers.get("X-OpenRouter-Categories"),
-              "roleplay,creative-writing",
-            );
+            assertEquals(headers.get("HTTP-Referer"), "https://github.com/jim60105/HeartReverie");
+            assertEquals(headers.get("X-OpenRouter-Title"), "HeartReverie");
+            assertEquals(headers.get("X-OpenRouter-Categories"), "roleplay,creative-writing");
           } finally {
             await fs.rm(tmpDir, { recursive: true });
           }

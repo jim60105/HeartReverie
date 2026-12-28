@@ -53,7 +53,7 @@ export function registerImageRoutes(app: Hono, deps: Pick<AppDeps, "safePath">):
 
     try {
       // readFile allocates a buffer of its own, so it is never a SharedArrayBuffer view.
-      const file = await fs.readFile(imagePath) as Uint8Array<ArrayBuffer>;
+      const file = (await fs.readFile(imagePath)) as Uint8Array<ArrayBuffer>;
       return new Response(file, {
         headers: {
           "Content-Type": contentType,

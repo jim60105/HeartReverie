@@ -39,8 +39,8 @@ const HELPER_DOCS: Record<VentoHelper, string> = {
 };
 
 const SOURCE_BADGE: Record<VariableEntry["source"], string> = {
-  "core": "core",
-  "lore": "lore",
+  core: "core",
+  lore: "lore",
   "plugin-fragment": "plugin-fragment",
   "plugin-dynamic": "plugin-dynamic",
   "plugin-parameter": "plugin-parameter",
@@ -74,9 +74,7 @@ function variableCompletions(catalog: VariableEntry[]): Completion[] {
  * a getter (so the editor can swap the catalog on file selection without
  * rebuilding the entire `EditorState`).
  */
-export function ventoCompletionSource(
-  getVariables: () => VariableEntry[],
-): CompletionSource {
+export function ventoCompletionSource(getVariables: () => VariableEntry[]): CompletionSource {
   return (ctx: CompletionContext): CompletionResult | null => {
     const lineText = ctx.state.doc.lineAt(ctx.pos).text;
     const colInLine = ctx.pos - ctx.state.doc.lineAt(ctx.pos).from;
@@ -93,7 +91,7 @@ export function ventoCompletionSource(
       // Match identifier prefix after `|>` (allow whitespace then word chars).
       const after = tagSlice.slice(pipeIdx + 2);
       const m = /([A-Za-z_$][\w$]*)?$/.exec(after);
-      const word = m ? m[1] ?? "" : "";
+      const word = m ? (m[1] ?? "") : "";
       const from = ctx.pos - word.length;
       if (!ctx.explicit && word.length === 0) return null;
       return {
@@ -106,7 +104,7 @@ export function ventoCompletionSource(
     // Variable context: typed identifier prefix after `{{` or `{{-`.
     const afterOpen = tagSlice.replace(/^\{\{-?\s*/, "");
     const m = /([A-Za-z_$][\w$]*)?$/.exec(afterOpen);
-    const word = m ? m[1] ?? "" : "";
+    const word = m ? (m[1] ?? "") : "";
     if (!ctx.explicit && word.length === 0 && !/\{\{-?\s*$/.test(before)) {
       return null;
     }

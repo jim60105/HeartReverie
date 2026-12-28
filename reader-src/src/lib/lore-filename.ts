@@ -44,10 +44,7 @@ export function isValidSeriesOrStoryName(value: string): boolean {
  * `.md`. Returns `fallback` (already including the `.md` suffix) when the
  * derived stem is empty.
  */
-export function deriveLoreFilename(
-  displayName: string,
-  fallback: string,
-): string {
+export function deriveLoreFilename(displayName: string, fallback: string): string {
   const norm = (displayName ?? "").normalize("NFC");
   let s = norm.replace(FORBIDDEN, "-");
   s = s.replace(/\s+/g, "-");

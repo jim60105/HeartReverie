@@ -34,18 +34,14 @@ test("parseInsertEnvelope", async (t) => {
   });
 
   await t.step("accepts a json code fence and strips one outer layer", () => {
-    const fenced = "```json\n" +
-      '{"insertions":[{"insertAfterParagraph":0,"text":"a"}]}' +
-      "\n```";
+    const fenced = "```json\n" + '{"insertions":[{"insertAfterParagraph":0,"text":"a"}]}' + "\n```";
     const entries = parseInsertEnvelope(fenced);
     assertEquals(entries.length, 1);
     assertEquals(entries[0]!.text, "a");
   });
 
   await t.step("accepts a bare ``` fence", () => {
-    const fenced = "```\n" +
-      '{"insertions":[{"insertAfterParagraph":1,"text":"b"}]}' +
-      "\n```";
+    const fenced = "```\n" + '{"insertions":[{"insertAfterParagraph":1,"text":"b"}]}' + "\n```";
     const entries = parseInsertEnvelope(fenced);
     assertEquals(entries[0]!.text, "b");
   });
@@ -55,10 +51,7 @@ test("parseInsertEnvelope", async (t) => {
   });
 
   await t.step("accepts same-line fenced JSON", () => {
-    assertEquals(
-      parseInsertEnvelope('```json {"insertions":[]} ```'),
-      [],
-    );
+    assertEquals(parseInsertEnvelope('```json {"insertions":[]} ```'), []);
     assertEquals(
       parseInsertEnvelope('```{"insertions":[{"insertAfterParagraph":1,"text":"z"}]}```'),
       [{ insertAfterParagraph: 1, text: "z" }],
@@ -66,10 +59,7 @@ test("parseInsertEnvelope", async (t) => {
   });
 
   await t.step("rejects non-JSON prose", () => {
-    const err = assertThrows(
-      () => parseInsertEnvelope("對不起，我無法完成此任務。"),
-      ChatError,
-    );
+    const err = assertThrows(() => parseInsertEnvelope("對不起，我無法完成此任務。"), ChatError);
     assertEquals((err as ChatError).code, "insert-invalid-payload");
   });
 
@@ -105,29 +95,20 @@ test("resolveInsertions + applyInsertions", async (t) => {
   const paras = splitChapterParagraphs(raw, null);
 
   await t.step("insert after a middle paragraph", () => {
-    const resolved = resolveInsertions(
-      [{ insertAfterParagraph: 2, text: "X" }],
-      paras,
-    );
+    const resolved = resolveInsertions([{ insertAfterParagraph: 2, text: "X" }], paras);
     const out = applyInsertions(raw, resolved);
     assertEquals(out, "甲。\n\n乙。\n\nX\n\n丙。\n\n丁。");
   });
 
   await t.step("insert at the top (K=0)", () => {
-    const resolved = resolveInsertions(
-      [{ insertAfterParagraph: 0, text: "TOP" }],
-      paras,
-    );
+    const resolved = resolveInsertions([{ insertAfterParagraph: 0, text: "TOP" }], paras);
     const out = applyInsertions(raw, resolved);
     assertEquals(out, "TOP\n\n甲。\n\n乙。\n\n丙。\n\n丁。");
   });
 
   await t.step("text spliced byte-for-byte (internal newlines preserved)", () => {
     const text = "<imgthink>line1\nline2</imgthink>\n<image>【A】### p ### n ### nl ###</image>";
-    const resolved = resolveInsertions(
-      [{ insertAfterParagraph: 1, text }],
-      paras,
-    );
+    const resolved = resolveInsertions([{ insertAfterParagraph: 1, text }], paras);
     const out = applyInsertions(raw, resolved);
     assert(out.includes(text), "exact text substring preserved");
     assert(!out.includes("\n\n\n"), "no more than two consecutive newlines at joins");
@@ -135,11 +116,7 @@ test("resolveInsertions + applyInsertions", async (t) => {
 
   await t.step("out-of-range index throws (no partial)", () => {
     const err = assertThrows(
-      () =>
-        resolveInsertions(
-          [{ insertAfterParagraph: 9, text: "X" }],
-          paras,
-        ),
+      () => resolveInsertions([{ insertAfterParagraph: 9, text: "X" }], paras),
       ChatError,
     );
     assertEquals((err as ChatError).code, "insert-out-of-range");
@@ -176,10 +153,7 @@ test("resolveInsertions + applyInsertions", async (t) => {
 
   await t.step("zero-paragraph chapter accepts only K=0", () => {
     const empty: ReturnType<typeof splitChapterParagraphs> = [];
-    const resolved = resolveInsertions(
-      [{ insertAfterParagraph: 0, text: "X" }],
-      empty,
-    );
+    const resolved = resolveInsertions([{ insertAfterParagraph: 0, text: "X" }], empty);
     assertEquals(resolved[0]!.offset, 0);
     assertThrows(
       () => resolveInsertions([{ insertAfterParagraph: 1, text: "X" }], empty),
@@ -197,7 +171,7 @@ test("resolveInsertions + applyInsertions", async (t) => {
     assert(out.startsWith("<imgthink>hidden</imgthink>"));
     assert(
       out.includes("X\n\n第一段。") ||
-        out.includes("X") && out.indexOf("X") < out.indexOf("第一段。"),
+        (out.includes("X") && out.indexOf("X") < out.indexOf("第一段。")),
     );
     assert(out.indexOf("X") > out.indexOf("</imgthink>"));
   });

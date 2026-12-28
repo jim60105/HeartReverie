@@ -74,8 +74,9 @@ export function useSidebarDrawer(): UseSidebarDrawerReturn {
   function getFocusables(): HTMLElement[] {
     const root = drawerRef.value;
     if (!root) return [];
-    return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-      .filter((el) => !el.hasAttribute("disabled") && el.tabIndex !== -1);
+    return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+      (el) => !el.hasAttribute("disabled") && el.tabIndex !== -1,
+    );
   }
 
   function onKeydownTrap(event: KeyboardEvent) {
@@ -84,9 +85,9 @@ export function useSidebarDrawer(): UseSidebarDrawerReturn {
     if (focusables.length === 0) return;
     const first = focusables[0]!;
     const last = focusables[focusables.length - 1]!;
-    const active = (typeof document !== "undefined" ? document.activeElement : null) as
-      | HTMLElement
-      | null;
+    const active = (
+      typeof document !== "undefined" ? document.activeElement : null
+    ) as HTMLElement | null;
 
     if (event.shiftKey) {
       if (active === first || !active || !drawerRef.value?.contains(active)) {

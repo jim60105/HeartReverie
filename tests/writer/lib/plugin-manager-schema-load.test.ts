@@ -53,16 +53,12 @@ test("plugin-manager schema-load audit", async (t) => {
 
   try {
     await t.step("missing x-schema-version: auto-migrates with warn once", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p1",
-        {
-          settingsSchema: {
-            type: "object",
-            properties: { a: { type: "string" } },
-          },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p1", {
+        settingsSchema: {
+          type: "object",
+          properties: { a: { type: "string" } },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p1"), true);
@@ -70,24 +66,19 @@ test("plugin-manager schema-load audit", async (t) => {
     });
 
     await t.step("x-schema-version=2: mismatch marker set, plugin still loads", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p2",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 2,
-            properties: { a: { type: "string", default: "hello" } },
-          },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p2", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 2,
+          properties: { a: { type: "string", default: "hello" } },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p2"), true);
       assert(pm.isSchemaVersionMismatch("p2"));
       // GET returns defaults
-      const { settings, schemaVersionMismatch } = await pm
-        .getPluginSettingsForResponse("p2");
+      const { settings, schemaVersionMismatch } = await pm.getPluginSettingsForResponse("p2");
       assertEquals(schemaVersionMismatch, true);
       assertEquals(settings, { a: "hello" });
       // PUT returns 409
@@ -97,231 +88,187 @@ test("plugin-manager schema-load audit", async (t) => {
     });
 
     await t.step("x-show-when: non-sibling field is rejected", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p3",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              mode: { type: "string" },
-              detail: {
-                type: "string",
-                "x-show-when": { field: "doesNotExist", equals: "x" },
-              },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p3", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            mode: { type: "string" },
+            detail: {
+              type: "string",
+              "x-show-when": { field: "doesNotExist", equals: "x" },
             },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p3"), false);
     });
 
     await t.step("x-show-when: sibling reference is accepted", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p3b",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              mode: { type: "string", enum: ["a", "b"] },
-              detail: {
-                type: "string",
-                "x-show-when": { field: "mode", equals: "b" },
-              },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p3b", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            mode: { type: "string", enum: ["a", "b"] },
+            detail: {
+              type: "string",
+              "x-show-when": { field: "mode", equals: "b" },
             },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p3b"), true);
     });
 
     await t.step("x-show-when: zero or multiple operators are rejected", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p4",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              mode: { type: "string" },
-              detail: {
-                type: "string",
-                "x-show-when": { field: "mode", equals: "x", in: ["y", "z"] },
-              },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p4", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            mode: { type: "string" },
+            detail: {
+              type: "string",
+              "x-show-when": { field: "mode", equals: "x", in: ["y", "z"] },
             },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p4"), false);
     });
 
     await t.step("x-show-when overlapping with 'required' is rejected", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p5",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            required: ["detail"],
-            properties: {
-              mode: { type: "string" },
-              detail: {
-                type: "string",
-                "x-show-when": { field: "mode", equals: "b" },
-              },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p5", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          required: ["detail"],
+          properties: {
+            mode: { type: "string" },
+            detail: {
+              type: "string",
+              "x-show-when": { field: "mode", equals: "b" },
             },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p5"), false);
     });
 
     await t.step("x-previous-names: non-string-array is rejected", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p6",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              newName: { type: "string", "x-previous-names": "oldName" },
-            },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p6", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            newName: { type: "string", "x-previous-names": "oldName" },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p6"), false);
     });
 
     await t.step("x-previous-names: cannot include current name", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p7",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              newName: { type: "string", "x-previous-names": ["newName"] },
-            },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p7", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            newName: { type: "string", "x-previous-names": ["newName"] },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p7"), false);
     });
 
     await t.step("x-previous-names: collision between two properties is rejected", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p8",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              a: { type: "string", "x-previous-names": ["shared"] },
-              b: { type: "string", "x-previous-names": ["shared"] },
-            },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p8", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            a: { type: "string", "x-previous-names": ["shared"] },
+            b: { type: "string", "x-previous-names": ["shared"] },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p8"), false);
     });
 
     await t.step("x-previous-names: valid setup accepted", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p9",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              newName: { type: "string", "x-previous-names": ["oldName"] },
-            },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p9", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            newName: { type: "string", "x-previous-names": ["oldName"] },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p9"), true);
     });
 
     await t.step("x-path-roots: non-string-array is rejected", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p10",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              p: { type: "string", format: "path", "x-path-roots": "string-not-array" },
-            },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p10", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            p: { type: "string", format: "path", "x-path-roots": "string-not-array" },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p10"), false);
     });
 
     await t.step("x-path-roots: empty intersection is rejected", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p11",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              p: { type: "string", format: "path", "x-path-roots": ["/etc/"] },
-            },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p11", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            p: { type: "string", format: "path", "x-path-roots": ["/etc/"] },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p11"), false);
     });
 
     await t.step("x-path-roots: narrowing subset accepted", async () => {
-      const { pluginsDir, playgroundDir } = await makePluginDirs(
-        tmpRoot,
-        "p12",
-        {
-          settingsSchema: {
-            type: "object",
-            "x-schema-version": 1,
-            properties: {
-              p: {
-                type: "string",
-                format: "path",
-                "x-path-roots": ["playground/lore/"],
-              },
+      const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "p12", {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: {
+            p: {
+              type: "string",
+              format: "path",
+              "x-path-roots": ["playground/lore/"],
             },
           },
         },
-      );
+      });
       const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
       await pm.init();
       assertEquals(pm.hasSettingsSchema("p12"), true);
@@ -335,8 +282,7 @@ test("plugin-manager schema-load audit", async (t) => {
 });
 
 test("real HeartReverie_Plugins manifests load cleanly (task 12.2)", async () => {
-  const pluginsDir = new URL("../../../../HeartReverie_Plugins", import.meta.url)
-    .pathname;
+  const pluginsDir = new URL("../../../../HeartReverie_Plugins", import.meta.url).pathname;
 
   // Skip when sibling plugin repo is not present (e.g., standalone CI checkout).
   try {
@@ -354,22 +300,14 @@ test("real HeartReverie_Plugins manifests load cleanly (task 12.2)", async () =>
 
   try {
     installLegacySpecifiers(fileURLToPath(new URL("../../..", import.meta.url)));
-    const pm = new PluginManager(
-      pluginsDir,
-      undefined,
-      new HookDispatcher(),
-      playgroundDir,
-    );
+    const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
     await pm.init();
     // Enumerate every directory that ships a plugin.json with settingsSchema.
     const schemaBearing: string[] = [];
     for (const entry of await fs.readdir(pluginsDir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       try {
-        const txt = await fs.readFile(
-          join(pluginsDir, entry.name, "plugin.json"),
-          "utf8",
-        );
+        const txt = await fs.readFile(join(pluginsDir, entry.name, "plugin.json"), "utf8");
         const m = JSON.parse(txt);
         if (m && m.settingsSchema) schemaBearing.push(m.name ?? entry.name);
       } catch {

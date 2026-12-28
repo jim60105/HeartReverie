@@ -25,7 +25,10 @@ export interface MountWidgetOpts {
   };
 }
 
-export function mountWidget(Widget: Component, opts: MountWidgetOpts): {
+export function mountWidget(
+  Widget: Component,
+  opts: MountWidgetOpts,
+): {
   wrapper: VueWrapper;
   emitted: () => unknown[][] | undefined;
 } {

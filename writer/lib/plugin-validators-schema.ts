@@ -26,14 +26,10 @@ export function extractSchemaDefaults(
 ): Record<string, unknown> {
   if (!schema || typeof schema !== "object") return {};
   const properties = schema.properties;
-  if (
-    !properties || typeof properties !== "object" || Array.isArray(properties)
-  ) return {};
+  if (!properties || typeof properties !== "object" || Array.isArray(properties)) return {};
 
   const defaults: Record<string, unknown> = {};
-  for (
-    const [key, prop] of Object.entries(properties as Record<string, unknown>)
-  ) {
+  for (const [key, prop] of Object.entries(properties as Record<string, unknown>)) {
     if (prop && typeof prop === "object" && !Array.isArray(prop)) {
       const propObj = prop as Record<string, unknown>;
       if ("default" in propObj) {

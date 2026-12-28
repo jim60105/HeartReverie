@@ -68,10 +68,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
     version: "1.0.0",
   };
   if (opts.stripTags) manifest.promptStripTags = opts.stripTags;
-  await fs.writeFile(
-    join(pluginDir, "plugin.json"),
-    JSON.stringify(manifest),
-  );
+  await fs.writeFile(join(pluginDir, "plugin.json"), JSON.stringify(manifest));
   await fs.writeFile(
     join(pluginDir, "prompts", "design.md"),
     opts.promptContent ??
@@ -110,10 +107,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
     },
   } as unknown as AppConfig;
 
-  await fs.writeFile(
-    join(tmpDir, "system.md"),
-    '{{ message "user" }}\nSystem.\n{{ /message }}',
-  );
+  await fs.writeFile(join(tmpDir, "system.md"), '{{ message "user" }}\nSystem.\n{{ /message }}');
 
   const hookDispatcher = new HookDispatcher();
   const pluginManager = new PluginManager(
@@ -154,7 +148,9 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
   const cleanup = async () => {
     try {
       await fs.rm(tmpDir, { recursive: true });
-    } catch { /* best-effort */ }
+    } catch {
+      /* best-effort */
+    }
     for (const [k, v] of Object.entries(previousEnv)) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
@@ -167,16 +163,13 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 const originalFetch = globalThis.fetch;
 
 function mockLLMFetch(content: string): void {
-  globalThis.fetch = (async (
-    url: string | URL | Request,
-    opts?: RequestInit,
-  ) => {
+  globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
     if (typeof url === "string" && url.includes("chat/completions")) {
       const sse = [
         `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
-        `data: ${
-          JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
-        }\n\n`,
+        `data: ${JSON.stringify({
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        })}\n\n`,
         `data: [DONE]\n\n`,
       ];
       return new Response(
@@ -211,7 +204,9 @@ async function callRoute(
   let parsed: unknown = null;
   try {
     parsed = await res.json();
-  } catch { /* not JSON */ }
+  } catch {
+    /* not JSON */
+  }
   return { status: res.status, body: parsed };
 }
 
@@ -503,9 +498,10 @@ test({
             sawPlugin = ctx.pluginName as string;
             sawNumbered = ctx.numberedParagraphs as string;
             // The LLM returned a flat array; the handler assembles the envelope.
-            const arr = JSON.parse(ctx.rawResponse as string) as Array<
-              { insertAfterParagraph: number; title: string }
-            >;
+            const arr = JSON.parse(ctx.rawResponse as string) as Array<{
+              insertAfterParagraph: number;
+              title: string;
+            }>;
             ctx.envelope = JSON.stringify({
               insertions: arr.map((o) => ({
                 insertAfterParagraph: o.insertAfterParagraph,
@@ -536,23 +532,20 @@ test({
       },
     );
 
-    await t.step(
-      "no insert-transform handler falls back to parsing the raw response",
-      async () => {
-        const { app, storyDir, cleanup } = await makeScenario();
-        try {
-          // No handler registered; raw response IS a valid envelope.
-          mockLLMFetch('{"insertions":[{"insertAfterParagraph":1,"text":"RAW"}]}');
-          const res = await callRoute(app, { ...baseReq, insert: true });
-          assertEquals(res.status, 200);
-          const ch = await fs.readFile(join(storyDir, "001.md"), "utf8");
-          assertTrue(ch.includes("甲。\n\nRAW\n\n乙。"), ch);
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+    await t.step("no insert-transform handler falls back to parsing the raw response", async () => {
+      const { app, storyDir, cleanup } = await makeScenario();
+      try {
+        // No handler registered; raw response IS a valid envelope.
+        mockLLMFetch('{"insertions":[{"insertAfterParagraph":1,"text":"RAW"}]}');
+        const res = await callRoute(app, { ...baseReq, insert: true });
+        assertEquals(res.status, 200);
+        const ch = await fs.readFile(join(storyDir, "001.md"), "utf8");
+        assertTrue(ch.includes("甲。\n\nRAW\n\n乙。"), ch);
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
     await t.step(
       "throwing insert-transform handler aborts with chapter unchanged + no post-response",
@@ -595,10 +588,7 @@ test({
           mockLLMFetch('[{"insertAfterParagraph":1,"title":"x"}]');
           const res = await callRoute(app, { ...baseReq, insert: true });
           assertEquals(res.status, 422);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:invalid-insert-payload",
-          );
+          assertEquals((res.body as { type: string }).type, "plugin-action:invalid-insert-payload");
           assertEquals(await fs.readFile(join(storyDir, "001.md"), "utf8"), before);
         } finally {
           globalThis.fetch = originalFetch;

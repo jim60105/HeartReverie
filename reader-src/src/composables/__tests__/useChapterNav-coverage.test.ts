@@ -115,10 +115,7 @@ describe("useChapterNav coverage branches", () => {
   }
 
   it("loadFromBackend handles empty chapter list and starts polling fallback", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(chapterListResponse([])),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(chapterListResponse([])));
 
     const nav = await getNav();
     await nav.loadFromBackend("series-a", "story-a");
@@ -267,15 +264,16 @@ describe("useChapterNav coverage branches", () => {
     const nav = await getNav();
     await nav.loadFromBackend("series-a", "story-a");
 
-    const firstPollFn = (setInterval as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
-      ?.[0] as () => Promise<void>;
+    const firstPollFn = (setInterval as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as () => Promise<void>;
     expect(firstPollFn).toBeTypeOf("function");
 
     await firstPollFn();
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const hadBackoffInterval = (setInterval as unknown as ReturnType<typeof vi.fn>).mock.calls
-      .some((call) => call[1] === 6000);
+    const hadBackoffInterval = (setInterval as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
+      (call) => call[1] === 6000,
+    );
     expect(hadBackoffInterval).toBe(true);
   });
 
@@ -290,8 +288,8 @@ describe("useChapterNav coverage branches", () => {
     const nav = await getNav();
     await nav.loadFromBackend("series-a", "story-a");
 
-    const pollFn = (setInterval as unknown as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as () =>
-      Promise<void>;
+    const pollFn = (setInterval as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0]?.[0] as () => Promise<void>;
     expect(pollFn).toBeTypeOf("function");
     await pollFn();
 

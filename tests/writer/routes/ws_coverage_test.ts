@@ -37,18 +37,13 @@ import type { AppConfig, AppDeps } from "../../../writer/types.ts";
 const originalFetch = globalThis.fetch;
 
 function mockLLMSuccess(content: string): void {
-  globalThis.fetch = (async (
-    url: string | URL | Request,
-    opts?: RequestInit,
-  ) => {
+  globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
     if (typeof url === "string" && url.includes("chat/completions")) {
       const sse = [
         `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
-        `data: ${
-          JSON.stringify({
-            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-          })
-        }\n\n`,
+        `data: ${JSON.stringify({
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        })}\n\n`,
         `data: [DONE]\n\n`,
       ];
       return new Response(
@@ -141,10 +136,7 @@ test({
       },
     } as unknown as AppConfig;
 
-    await fs.writeFile(
-      join(tmpDir, "system.md"),
-      '{{ message "user" }}\nSystem.\n{{ /message }}',
-    );
+    await fs.writeFile(join(tmpDir, "system.md"), '{{ message "user" }}\nSystem.\n{{ /message }}');
 
     const hookDispatcher = new HookDispatcher();
     const pluginManager = new PluginManager(
@@ -187,79 +179,78 @@ test({
     try {
       // ── plugin-action:run / :abort ──
 
-      await t.step(
-        "plugin-action:run with non-string correlationId is rejected",
-        async () => {
-          const ws = await openWs(port);
-          await authenticate(ws);
-          ws.send(JSON.stringify({
+      await t.step("plugin-action:run with non-string correlationId is rejected", async () => {
+        const ws = await openWs(port);
+        await authenticate(ws);
+        ws.send(
+          JSON.stringify({
             type: "plugin-action:run",
             // missing correlationId
             pluginName: "tester",
-          }));
-          const msg = await readMessage(ws);
-          assertEquals(msg.type, "error");
-          assertEquals(msg.detail, "Invalid plugin-action:run parameters");
-          ws.close();
-          await waitForClose(ws);
-        },
-      );
+          }),
+        );
+        const msg = await readMessage(ws);
+        assertEquals(msg.type, "error");
+        assertEquals(msg.detail, "Invalid plugin-action:run parameters");
+        ws.close();
+        await waitForClose(ws);
+      });
 
-      await t.step(
-        "plugin-action:run with non-string pluginName is rejected",
-        async () => {
-          const ws = await openWs(port);
-          await authenticate(ws);
-          ws.send(JSON.stringify({
+      await t.step("plugin-action:run with non-string pluginName is rejected", async () => {
+        const ws = await openWs(port);
+        await authenticate(ws);
+        ws.send(
+          JSON.stringify({
             type: "plugin-action:run",
             correlationId: "c1",
             pluginName: 99,
-          }));
-          const msg = await readMessage(ws);
-          assertEquals(msg.type, "error");
-          ws.close();
-          await waitForClose(ws);
-        },
-      );
+          }),
+        );
+        const msg = await readMessage(ws);
+        assertEquals(msg.type, "error");
+        ws.close();
+        await waitForClose(ws);
+      });
 
-      await t.step(
-        "plugin-action:run with unknown plugin emits plugin-action:error",
-        async () => {
-          const ws = await openWs(port);
-          await authenticate(ws);
-          ws.send(JSON.stringify({
+      await t.step("plugin-action:run with unknown plugin emits plugin-action:error", async () => {
+        const ws = await openWs(port);
+        await authenticate(ws);
+        ws.send(
+          JSON.stringify({
             type: "plugin-action:run",
             correlationId: "c-unknown",
             pluginName: "ghost",
             series: "s1",
             name: "n1",
             promptFile: "prompts/summary.md",
-          }));
-          const msg = await readUntilType(ws, "plugin-action:error", 5, 3000);
-          assertEquals(msg.correlationId, "c-unknown");
-          const problem = msg.problem as { type: string; status: number };
-          assertEquals(problem.type, "plugin-action:unknown-plugin");
-          assertEquals(problem.status, 404);
-          ws.close();
-          await waitForClose(ws);
-        },
-      );
+          }),
+        );
+        const msg = await readUntilType(ws, "plugin-action:error", 5, 3000);
+        assertEquals(msg.correlationId, "c-unknown");
+        const problem = msg.problem as { type: string; status: number };
+        assertEquals(problem.type, "plugin-action:unknown-plugin");
+        assertEquals(problem.status, 404);
+        ws.close();
+        await waitForClose(ws);
+      });
 
       await t.step(
         "plugin-action:run append with explicit null appendTag emits invalid-append-tag error",
         async () => {
           const ws = await openWs(port);
           await authenticate(ws);
-          ws.send(JSON.stringify({
-            type: "plugin-action:run",
-            correlationId: "c-null-tag",
-            pluginName: "tester",
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/summary.md",
-            append: true,
-            appendTag: null,
-          }));
+          ws.send(
+            JSON.stringify({
+              type: "plugin-action:run",
+              correlationId: "c-null-tag",
+              pluginName: "tester",
+              series: "s1",
+              name: "n1",
+              promptFile: "prompts/summary.md",
+              append: true,
+              appendTag: null,
+            }),
+          );
           const msg = await readUntilType(ws, "plugin-action:error", 5, 3000);
           assertEquals(msg.correlationId, "c-null-tag");
           const problem = msg.problem as { type: string; status: number };
@@ -275,16 +266,18 @@ test({
         async () => {
           const ws = await openWs(port);
           await authenticate(ws);
-          ws.send(JSON.stringify({
-            type: "plugin-action:run",
-            correlationId: "c-null-replace",
-            pluginName: "tester",
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/summary.md",
-            replace: true,
-            appendTag: null,
-          }));
+          ws.send(
+            JSON.stringify({
+              type: "plugin-action:run",
+              correlationId: "c-null-replace",
+              pluginName: "tester",
+              series: "s1",
+              name: "n1",
+              promptFile: "prompts/summary.md",
+              replace: true,
+              appendTag: null,
+            }),
+          );
           const msg = await readUntilType(ws, "plugin-action:error", 5, 3000);
           assertEquals(msg.correlationId, "c-null-replace");
           const problem = msg.problem as { type: string; status: number };
@@ -300,16 +293,18 @@ test({
         async () => {
           const ws = await openWs(port);
           await authenticate(ws);
-          ws.send(JSON.stringify({
-            type: "plugin-action:run",
-            correlationId: "c-insert-append",
-            pluginName: "tester",
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/summary.md",
-            insert: true,
-            append: true,
-          }));
+          ws.send(
+            JSON.stringify({
+              type: "plugin-action:run",
+              correlationId: "c-insert-append",
+              pluginName: "tester",
+              series: "s1",
+              name: "n1",
+              promptFile: "prompts/summary.md",
+              insert: true,
+              append: true,
+            }),
+          );
           const msg = await readUntilType(ws, "plugin-action:error", 5, 3000);
           assertEquals(msg.correlationId, "c-insert-append");
           const problem = msg.problem as { type: string; status: number };
@@ -327,21 +322,18 @@ test({
           await authenticate(ws);
           try {
             mockLLMSuccess("RESULT");
-            ws.send(JSON.stringify({
-              type: "plugin-action:run",
-              correlationId: "c-ok",
-              pluginName: "tester",
-              series: "s1",
-              name: "n1",
-              promptFile: "prompts/summary.md",
-              append: false,
-            }));
-            const delta = await readUntilType(
-              ws,
-              "plugin-action:delta",
-              5,
-              3000,
+            ws.send(
+              JSON.stringify({
+                type: "plugin-action:run",
+                correlationId: "c-ok",
+                pluginName: "tester",
+                series: "s1",
+                name: "n1",
+                promptFile: "prompts/summary.md",
+                append: false,
+              }),
             );
+            const delta = await readUntilType(ws, "plugin-action:delta", 5, 3000);
             assertEquals(delta.correlationId, "c-ok");
             assertEquals(typeof delta.chunk, "string");
             const done = await readUntilType(ws, "plugin-action:done", 5, 3000);
@@ -364,26 +356,25 @@ test({
           await authenticate(ws);
           try {
             mockLLMSuccess("<image>x</image>\n\nprose\n\n<image>y</image>");
-            ws.send(JSON.stringify({
-              type: "plugin-action:run",
-              correlationId: "c-tagless",
-              pluginName: "tester",
-              series: "s1",
-              name: "n1",
-              promptFile: "prompts/summary.md",
-              append: true,
-              // No appendTag → tagless append.
-            }));
+            ws.send(
+              JSON.stringify({
+                type: "plugin-action:run",
+                correlationId: "c-tagless",
+                pluginName: "tester",
+                series: "s1",
+                name: "n1",
+                promptFile: "prompts/summary.md",
+                append: true,
+                // No appendTag → tagless append.
+              }),
+            );
             const done = await readUntilType(ws, "plugin-action:done", 5, 3000);
             assertEquals(done.correlationId, "c-tagless");
             assertEquals(done.chapterUpdated, true);
             assertEquals(done.appendedTag, null);
             const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
             // Verbatim append: no wrapper element, both <image> blocks intact.
-            assertEquals(
-              chapter,
-              "WSBASE\n\n<image>x</image>\n\nprose\n\n<image>y</image>\n",
-            );
+            assertEquals(chapter, "WSBASE\n\n<image>x</image>\n\nprose\n\n<image>y</image>\n");
           } finally {
             globalThis.fetch = originalFetch;
             ws.close();
@@ -401,28 +392,27 @@ test({
           await authenticate(ws);
           try {
             mockLLMHangThenAbort();
-            ws.send(JSON.stringify({
-              type: "plugin-action:run",
-              correlationId: "c-abort",
-              pluginName: "tester",
-              series: "s1",
-              name: "n1",
-              promptFile: "prompts/summary.md",
-              append: true,
-              appendTag: "Marker",
-            }));
+            ws.send(
+              JSON.stringify({
+                type: "plugin-action:run",
+                correlationId: "c-abort",
+                pluginName: "tester",
+                series: "s1",
+                name: "n1",
+                promptFile: "prompts/summary.md",
+                append: true,
+                appendTag: "Marker",
+              }),
+            );
             // Allow the server to register the AbortController in its map.
             await new Promise((r) => setTimeout(r, 80));
-            ws.send(JSON.stringify({
-              type: "plugin-action:abort",
-              correlationId: "c-abort",
-            }));
-            const aborted = await readUntilType(
-              ws,
-              "plugin-action:aborted",
-              8,
-              4000,
+            ws.send(
+              JSON.stringify({
+                type: "plugin-action:abort",
+                correlationId: "c-abort",
+              }),
             );
+            const aborted = await readUntilType(ws, "plugin-action:aborted", 8, 4000);
             assertEquals(aborted.correlationId, "c-abort");
             const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
             assertEquals(chapter, "PRISTINE\n");
@@ -444,7 +434,9 @@ test({
           try {
             await readMessage(ws, 400);
             gotMessage = true;
-          } catch { /* expected timeout */ }
+          } catch {
+            /* expected timeout */
+          }
           assertEquals(gotMessage, false);
           ws.close();
           await waitForClose(ws);
@@ -456,15 +448,19 @@ test({
         async () => {
           const ws = await openWs(port);
           await authenticate(ws);
-          ws.send(JSON.stringify({
-            type: "plugin-action:abort",
-            correlationId: "does-not-exist",
-          }));
+          ws.send(
+            JSON.stringify({
+              type: "plugin-action:abort",
+              correlationId: "does-not-exist",
+            }),
+          );
           let gotMessage = false;
           try {
             await readMessage(ws, 400);
             gotMessage = true;
-          } catch { /* expected */ }
+          } catch {
+            /* expected */
+          }
           assertEquals(gotMessage, false);
           ws.close();
           await waitForClose(ws);
@@ -473,208 +469,176 @@ test({
 
       // ── subscribe re-binding ──
 
-      await t.step(
-        "subscribe replaces previous subscription on the same socket",
-        async () => {
-          const subSeriesA = join(playgroundDir, "sub-A", "story");
-          const subSeriesB = join(playgroundDir, "sub-B", "story");
-          await fs.mkdir(subSeriesA, { recursive: true });
-          await fs.mkdir(subSeriesB, { recursive: true });
-          await fs.writeFile(join(subSeriesA, "001.md"), "A1");
-          await fs.writeFile(join(subSeriesB, "001.md"), "B1");
+      await t.step("subscribe replaces previous subscription on the same socket", async () => {
+        const subSeriesA = join(playgroundDir, "sub-A", "story");
+        const subSeriesB = join(playgroundDir, "sub-B", "story");
+        await fs.mkdir(subSeriesA, { recursive: true });
+        await fs.mkdir(subSeriesB, { recursive: true });
+        await fs.writeFile(join(subSeriesA, "001.md"), "A1");
+        await fs.writeFile(join(subSeriesB, "001.md"), "B1");
 
-          const ws = await openWs(port);
-          await authenticate(ws);
-          try {
-            ws.send(
-              JSON.stringify({
-                type: "subscribe",
-                series: "sub-A",
-                story: "story",
-              }),
-            );
-            const firstUpdate = await readUntilType(
-              ws,
-              "chapters:updated",
-              5,
-              3000,
-            );
-            assertEquals(firstUpdate.series, "sub-A");
+        const ws = await openWs(port);
+        await authenticate(ws);
+        try {
+          ws.send(
+            JSON.stringify({
+              type: "subscribe",
+              series: "sub-A",
+              story: "story",
+            }),
+          );
+          const firstUpdate = await readUntilType(ws, "chapters:updated", 5, 3000);
+          assertEquals(firstUpdate.series, "sub-A");
 
-            // Re-subscribe to a different story; the old interval must be replaced.
-            ws.send(
-              JSON.stringify({
-                type: "subscribe",
-                series: "sub-B",
-                story: "story",
-              }),
-            );
-            const secondUpdate = await readUntilType(
-              ws,
-              "chapters:updated",
-              8,
-              3000,
-            );
-            assertEquals(secondUpdate.series, "sub-B");
-          } finally {
-            ws.close();
-            await waitForClose(ws);
-          }
-        },
-      );
+          // Re-subscribe to a different story; the old interval must be replaced.
+          ws.send(
+            JSON.stringify({
+              type: "subscribe",
+              series: "sub-B",
+              story: "story",
+            }),
+          );
+          const secondUpdate = await readUntilType(ws, "chapters:updated", 8, 3000);
+          assertEquals(secondUpdate.series, "sub-B");
+        } finally {
+          ws.close();
+          await waitForClose(ws);
+        }
+      });
 
       // ── server-side cleanup on socket close ──
 
-      await t.step(
-        "closing the socket mid-generation aborts the upstream chat fetch",
-        async () => {
-          let abortedReason: unknown = null;
-          globalThis.fetch = ((
-            url: string | URL | Request,
-            opts?: RequestInit,
-          ) => {
-            if (typeof url === "string" && url.includes("chat/completions")) {
-              const sig = opts?.signal as AbortSignal | undefined;
-              return new Promise<Response>((_resolve, reject) => {
-                const onAbort = () => {
-                  abortedReason = sig?.reason ?? "aborted";
-                  reject(
-                    sig?.reason ?? new DOMException("aborted", "AbortError"),
-                  );
-                };
-                if (sig?.aborted) onAbort();
-                else sig?.addEventListener("abort", onAbort, { once: true });
-              });
-            }
-            return originalFetch(url as string, opts);
-          }) as typeof fetch;
-          const ws = await openWs(port);
-          await authenticate(ws);
-          try {
-            ws.send(JSON.stringify({
+      await t.step("closing the socket mid-generation aborts the upstream chat fetch", async () => {
+        let abortedReason: unknown = null;
+        globalThis.fetch = ((url: string | URL | Request, opts?: RequestInit) => {
+          if (typeof url === "string" && url.includes("chat/completions")) {
+            const sig = opts?.signal as AbortSignal | undefined;
+            return new Promise<Response>((_resolve, reject) => {
+              const onAbort = () => {
+                abortedReason = sig?.reason ?? "aborted";
+                reject(sig?.reason ?? new DOMException("aborted", "AbortError"));
+              };
+              if (sig?.aborted) onAbort();
+              else sig?.addEventListener("abort", onAbort, { once: true });
+            });
+          }
+          return originalFetch(url as string, opts);
+        }) as typeof fetch;
+        const ws = await openWs(port);
+        await authenticate(ws);
+        try {
+          ws.send(
+            JSON.stringify({
               type: "chat:send",
               id: "cleanup-1",
               series: "s1",
               story: "n1",
               message: "hi",
-            }));
-            // Wait for the upstream fetch to actually be in-flight.
-            const start = performance.now();
-            while (abortedReason === null && performance.now() - start < 1000) {
-              await new Promise((r) => setTimeout(r, 20));
-              if (Object.keys({}).length === 999) break;
-            }
-            ws.close();
-            // Allow the cleanup() handler to run.
-            const closeStart = performance.now();
-            while (
-              abortedReason === null && performance.now() - closeStart < 1500
-            ) {
-              await new Promise((r) => setTimeout(r, 25));
-            }
-            assertTrue(
-              abortedReason !== null,
-              "expected upstream fetch to be aborted",
-            );
-          } finally {
-            globalThis.fetch = originalFetch;
+            }),
+          );
+          // Wait for the upstream fetch to actually be in-flight.
+          const start = performance.now();
+          while (abortedReason === null && performance.now() - start < 1000) {
+            await new Promise((r) => setTimeout(r, 20));
+            if (Object.keys({}).length === 999) break;
           }
-        },
-      );
+          ws.close();
+          // Allow the cleanup() handler to run.
+          const closeStart = performance.now();
+          while (abortedReason === null && performance.now() - closeStart < 1500) {
+            await new Promise((r) => setTimeout(r, 25));
+          }
+          assertTrue(abortedReason !== null, "expected upstream fetch to be aborted");
+        } finally {
+          globalThis.fetch = originalFetch;
+        }
+      });
 
       // ── onError event handler ──
 
-      await t.step(
-        "onError cleanup handler is invoked when the socket errors",
-        async () => {
-          // Trigger an error by abruptly terminating the underlying TCP stream.
-          // Hono's WebSocket handler routes the resulting low-level event to
-          // `onError`, which delegates to `cleanup()`. We can't easily observe
-          // this from the client side, but we can verify the connection is
-          // closed without deadlocking the server.
-          const ws = await openWs(port);
-          await authenticate(ws);
-          // Send an oversized buffer to force a transport-level error on some
-          // implementations; if the platform tolerates it, simply close.
-          try {
-            ws.send("x".repeat(200_000));
-          } catch { /* ignore */ }
-          ws.close();
-          await waitForClose(ws);
-        },
-      );
+      await t.step("onError cleanup handler is invoked when the socket errors", async () => {
+        // Trigger an error by abruptly terminating the underlying TCP stream.
+        // Hono's WebSocket handler routes the resulting low-level event to
+        // `onError`, which delegates to `cleanup()`. We can't easily observe
+        // this from the client side, but we can verify the connection is
+        // closed without deadlocking the server.
+        const ws = await openWs(port);
+        await authenticate(ws);
+        // Send an oversized buffer to force a transport-level error on some
+        // implementations; if the platform tolerates it, simply close.
+        try {
+          ws.send("x".repeat(200_000));
+        } catch {
+          /* ignore */
+        }
+        ws.close();
+        await waitForClose(ws);
+      });
 
       // ── chat:send happy path (chat:done branch) ──
 
-      await t.step(
-        "chat:send completes with chat:done including usage payload",
-        async () => {
-          const ws = await openWs(port);
-          await authenticate(ws);
-          try {
-            // mockLLMSuccess emits a usage SSE chunk with prompt_tokens=1,
-            // completion_tokens=1, total_tokens=2 → the server MUST surface a
-            // populated TokenUsageRecord. Lock the exact wire shape.
-            mockLLMSuccess("MESSAGE");
-            ws.send(JSON.stringify({
+      await t.step("chat:send completes with chat:done including usage payload", async () => {
+        const ws = await openWs(port);
+        await authenticate(ws);
+        try {
+          // mockLLMSuccess emits a usage SSE chunk with prompt_tokens=1,
+          // completion_tokens=1, total_tokens=2 → the server MUST surface a
+          // populated TokenUsageRecord. Lock the exact wire shape.
+          mockLLMSuccess("MESSAGE");
+          ws.send(
+            JSON.stringify({
               type: "chat:send",
               id: "req-done",
               series: "s1",
               story: "n1",
               message: "ping",
-            }));
-            const done = await readUntilType(ws, "chat:done", 8, 4000);
-            assertEquals(done.id, "req-done");
-            const usage = done.usage as
-              | {
+            }),
+          );
+          const done = await readUntilType(ws, "chat:done", 8, 4000);
+          assertEquals(done.id, "req-done");
+          const usage = done.usage as
+            | {
                 promptTokens: number;
                 completionTokens: number;
                 totalTokens: number;
               }
-              | null
-              | undefined;
-            // Upstream returned a usage block — record must be a populated object,
-            // not null/undefined.
-            assertTrue(
-              usage !== null && usage !== undefined,
-              "expected usage record",
-            );
-            assertEquals(typeof usage!.promptTokens, "number");
-            assertEquals(typeof usage!.completionTokens, "number");
-            assertEquals(typeof usage!.totalTokens, "number");
-            assertTrue(Number.isFinite(usage!.promptTokens));
-            assertTrue(Number.isFinite(usage!.completionTokens));
-            assertTrue(Number.isFinite(usage!.totalTokens));
-            assertEquals(usage!.promptTokens, 1);
-            assertEquals(usage!.completionTokens, 1);
-            assertEquals(usage!.totalTokens, 2);
-          } finally {
-            globalThis.fetch = originalFetch;
-            ws.close();
-            await waitForClose(ws);
-          }
-        },
-      );
+            | null
+            | undefined;
+          // Upstream returned a usage block — record must be a populated object,
+          // not null/undefined.
+          assertTrue(usage !== null && usage !== undefined, "expected usage record");
+          assertEquals(typeof usage!.promptTokens, "number");
+          assertEquals(typeof usage!.completionTokens, "number");
+          assertEquals(typeof usage!.totalTokens, "number");
+          assertTrue(Number.isFinite(usage!.promptTokens));
+          assertTrue(Number.isFinite(usage!.completionTokens));
+          assertTrue(Number.isFinite(usage!.totalTokens));
+          assertEquals(usage!.promptTokens, 1);
+          assertEquals(usage!.completionTokens, 1);
+          assertEquals(usage!.totalTokens, 2);
+        } finally {
+          globalThis.fetch = originalFetch;
+          ws.close();
+          await waitForClose(ws);
+        }
+      });
 
       // ── verifyWsPassphrase: empty PASSPHRASE ──
 
-      await t.step(
-        "WebSocket auth fails with auth:error when PASSPHRASE is unset",
-        async () => {
-          const previous = process.env.PASSPHRASE;
-          try {
-            delete process.env.PASSPHRASE;
-            const ws = await openWs(port);
-            ws.send(JSON.stringify({ type: "auth", passphrase: "anything" }));
-            const msg = await readMessage(ws);
-            assertEquals(msg.type, "auth:error");
-            const closeEvt = await waitForClose(ws);
-            assertEquals(closeEvt.code, 4001);
-          } finally {
-            if (previous !== undefined) process.env.PASSPHRASE = previous;
-          }
-        },
-      );
+      await t.step("WebSocket auth fails with auth:error when PASSPHRASE is unset", async () => {
+        const previous = process.env.PASSPHRASE;
+        try {
+          delete process.env.PASSPHRASE;
+          const ws = await openWs(port);
+          ws.send(JSON.stringify({ type: "auth", passphrase: "anything" }));
+          const msg = await readMessage(ws);
+          assertEquals(msg.type, "auth:error");
+          const closeEvt = await waitForClose(ws);
+          assertEquals(closeEvt.code, 4001);
+        } finally {
+          if (previous !== undefined) process.env.PASSPHRASE = previous;
+        }
+      });
 
       // ── plugin-action generic catch (lines 409-416) ──
 
@@ -707,15 +671,17 @@ test({
           try {
             const ws = await openWs(altServer.port);
             await authenticate(ws);
-            ws.send(JSON.stringify({
-              type: "plugin-action:run",
-              correlationId: "boom-1",
-              pluginName: "tester",
-              series: "s1",
-              story: "n1",
-              promptFile: "prompts/summary.md",
-              mode: "discard",
-            }));
+            ws.send(
+              JSON.stringify({
+                type: "plugin-action:run",
+                correlationId: "boom-1",
+                pluginName: "tester",
+                series: "s1",
+                story: "n1",
+                promptFile: "prompts/summary.md",
+                mode: "discard",
+              }),
+            );
             const msg = await readUntilType(ws, "plugin-action:error", 5, 3000);
             assertEquals(msg.correlationId, "boom-1");
             const problem = msg.problem as { status: number; detail: string };
@@ -731,30 +697,31 @@ test({
 
       // ── subscribe over a non-existent dir (fs.readdir error path) ──
 
-      await t.step(
-        "subscribe to non-existent story dir is silently tolerated",
-        async () => {
-          const ws = await openWs(port);
-          await authenticate(ws);
-          try {
-            ws.send(JSON.stringify({
+      await t.step("subscribe to non-existent story dir is silently tolerated", async () => {
+        const ws = await openWs(port);
+        await authenticate(ws);
+        try {
+          ws.send(
+            JSON.stringify({
               type: "subscribe",
               series: "ghost-series",
               story: "ghost-story",
-            }));
-            // Polling should not produce any error frame; wait briefly.
-            let gotError = false;
-            try {
-              const msg = await readMessage(ws, 1500);
-              if (msg.type === "error") gotError = true;
-            } catch { /* timeout expected */ }
-            assertEquals(gotError, false);
-          } finally {
-            ws.close();
-            await waitForClose(ws);
+            }),
+          );
+          // Polling should not produce any error frame; wait briefly.
+          let gotError = false;
+          try {
+            const msg = await readMessage(ws, 1500);
+            if (msg.type === "error") gotError = true;
+          } catch {
+            /* timeout expected */
           }
-        },
-      );
+          assertEquals(gotError, false);
+        } finally {
+          ws.close();
+          await waitForClose(ws);
+        }
+      });
     } finally {
       await server.shutdown();
       await fs.rm(tmpDir, { recursive: true }).catch(() => {});

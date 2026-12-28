@@ -169,9 +169,8 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
         model: llmConfig.model,
         reqLog,
         llmLog,
-        fallbackStatuses: transport === "responses" && !isLast
-          ? RESPONSES_UNSUPPORTED_STATUSES
-          : undefined,
+        fallbackStatuses:
+          transport === "responses" && !isLast ? RESPONSES_UNSUPPORTED_STATUSES : undefined,
       });
       if (i > 0) recordChatCompletionsFallback(endpoints, llmConfig.model);
       served = { apiResponse, transport, url };

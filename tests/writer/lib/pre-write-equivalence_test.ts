@@ -95,10 +95,7 @@ test("6.5 Pre-write equivalence integration fixture", async (t) => {
         const result = await hd.dispatch("pre-write", ctx);
 
         assertStrictEquals(result, ctx);
-        assertEquals(
-          result.preContent,
-          "<user_message>fixture-test-content</user_message>",
-        );
+        assertEquals(result.preContent, "<user_message>fixture-test-content</user_message>");
 
         // Now dispatch post-response on the same dispatcher to exercise
         // the parallel path — this should not interfere with pre-write results
@@ -119,14 +116,22 @@ test("6.5 Pre-write equivalence integration fixture", async (t) => {
       const hd = new HookDispatcher();
 
       // First handler (priority 50): sets base content
-      hd.register("pre-write", async (context) => {
-        context.preContent = "<user_message>fixture-test-content</user_message>";
-      }, 50);
+      hd.register(
+        "pre-write",
+        async (context) => {
+          context.preContent = "<user_message>fixture-test-content</user_message>";
+        },
+        50,
+      );
 
       // Second handler (priority 100): appends metadata
-      hd.register("pre-write", async (context) => {
-        context.preContent = (context.preContent as string) + "\n<metadata>extra</metadata>";
-      }, 100);
+      hd.register(
+        "pre-write",
+        async (context) => {
+          context.preContent = (context.preContent as string) + "\n<metadata>extra</metadata>";
+        },
+        100,
+      );
 
       // Parallel handler on another stage
       hd.register(

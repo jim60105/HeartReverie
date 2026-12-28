@@ -12,10 +12,7 @@ import { resolve } from "node:path";
 
 declare const process: { cwd(): string };
 
-const sfc = readFileSync(
-  resolve(process.cwd(), "src/components/ToolsLayout.vue"),
-  "utf8",
-);
+const sfc = readFileSync(resolve(process.cwd(), "src/components/ToolsLayout.vue"), "utf8");
 
 function extractBlock(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

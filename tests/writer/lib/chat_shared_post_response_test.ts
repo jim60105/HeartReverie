@@ -114,10 +114,7 @@ function fullUsageChunks(): string[] {
 }
 
 function noUsageChunks(): string[] {
-  return [
-    'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
-    "data: [DONE]\n\n",
-  ];
+  return ['data: {"choices":[{"delta":{"content":"hi"}}]}\n\n', "data: [DONE]\n\n"];
 }
 
 function buildPromptStub() {

@@ -18,10 +18,9 @@ async function fetchSeries(): Promise<void> {
 }
 
 async function fetchStories(series: string): Promise<void> {
-  storyList.value = await apiFetchJson<string[]>(
-    `/api/stories/${encodeURIComponent(series)}`,
-    { errorMessage: "Failed to load stories" },
-  );
+  storyList.value = await apiFetchJson<string[]>(`/api/stories/${encodeURIComponent(series)}`, {
+    errorMessage: "Failed to load stories",
+  });
 }
 
 async function createStory(series: string, name: string): Promise<void> {

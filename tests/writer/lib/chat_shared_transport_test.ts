@@ -124,7 +124,7 @@ function stubUrlMap(handlers: Record<string, () => Response>): StubbedFetch {
     requests.push({
       url: target,
       headers: new Headers(init?.headers),
-      body: rawBody ? JSON.parse(rawBody) as Record<string, unknown> : {},
+      body: rawBody ? (JSON.parse(rawBody) as Record<string, unknown>) : {},
     });
     const handler = handlers[target];
     if (!handler) return Promise.reject(new TypeError(`unexpected fetch: ${target}`));
@@ -331,7 +331,10 @@ test({
           ChatError,
         );
         assertEquals(error.httpStatus, 401);
-        assertEquals(stub.requests.map((r) => r.url), [RESPONSES_URL, CHAT_URL]);
+        assertEquals(
+          stub.requests.map((r) => r.url),
+          [RESPONSES_URL, CHAT_URL],
+        );
       } finally {
         stub.restore();
         resetLlmTransportCache();
@@ -400,9 +403,7 @@ test({
         // The failed attempt must not poison the capability cache.
         const retry = stubUrlMap({
           [RESPONSES_URL]: () =>
-            sseResponse(responsesChunks([
-              { type: "response.output_text.delta", delta: "direct" },
-            ])),
+            sseResponse(responsesChunks([{ type: "response.output_text.delta", delta: "direct" }])),
           [CHAT_URL]: () => sseResponse(chatChunks("chat")),
         });
         try {
@@ -440,17 +441,19 @@ test({
       });
       const stub = stubUrlMap({
         [RESPONSES_URL]: () =>
-          sseResponse(responsesChunks([
-            { type: "response.created", response: {} },
-            { type: "response.output_text.delta", delta: "Hello " },
-            { type: "response.output_text.delta", delta: "world" },
-            {
-              type: "response.completed",
-              response: {
-                usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+          sseResponse(
+            responsesChunks([
+              { type: "response.created", response: {} },
+              { type: "response.output_text.delta", delta: "Hello " },
+              { type: "response.output_text.delta", delta: "world" },
+              {
+                type: "response.completed",
+                response: {
+                  usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+                },
               },
-            },
-          ])),
+            ]),
+          ),
         [CHAT_URL]: () => sseResponse(chatChunks("should not be used")),
       });
       try {
@@ -485,13 +488,15 @@ test({
       const tmpDir = await makeStoryDir("transport-summary-");
       const stub = stubUrlMap({
         [RESPONSES_URL]: () =>
-          sseResponse(responsesChunks([
-            { type: "response.reasoning_summary_part.added", summary_index: 0 },
-            { type: "response.reasoning_summary_text.delta", delta: "Think" },
-            { type: "response.reasoning_summary_part.added", summary_index: 1 },
-            { type: "response.reasoning_summary_text.delta", delta: "Deep" },
-            { type: "response.output_text.delta", delta: "answer" },
-          ])),
+          sseResponse(
+            responsesChunks([
+              { type: "response.reasoning_summary_part.added", summary_index: 0 },
+              { type: "response.reasoning_summary_text.delta", delta: "Think" },
+              { type: "response.reasoning_summary_part.added", summary_index: 1 },
+              { type: "response.reasoning_summary_text.delta", delta: "Deep" },
+              { type: "response.output_text.delta", delta: "answer" },
+            ]),
+          ),
       });
       try {
         const result = await executeChat({
@@ -522,13 +527,15 @@ test({
         const tmpDir = await makeStoryDir("transport-summary-marker-first-");
         const stub = stubUrlMap({
           [RESPONSES_URL]: () =>
-            sseResponse(responsesChunks([
-              // summary_index > 0 with no preceding summary text: the marker is
-              // itself the first non-null reasoning kind, so it wins the lock.
-              { type: "response.reasoning_summary_part.added", summary_index: 1 },
-              { type: "response.reasoning_text.delta", delta: "raw-reasoning" },
-              { type: "response.output_text.delta", delta: "answer" },
-            ])),
+            sseResponse(
+              responsesChunks([
+                // summary_index > 0 with no preceding summary text: the marker is
+                // itself the first non-null reasoning kind, so it wins the lock.
+                { type: "response.reasoning_summary_part.added", summary_index: 1 },
+                { type: "response.reasoning_text.delta", delta: "raw-reasoning" },
+                { type: "response.output_text.delta", delta: "answer" },
+              ]),
+            ),
         });
         try {
           const result = await executeChat({
@@ -604,7 +611,10 @@ test({
           ChatError,
         );
         assertEquals(error.httpStatus, 404);
-        assertEquals(stub.requests.map((r) => r.url), [RESPONSES_URL]);
+        assertEquals(
+          stub.requests.map((r) => r.url),
+          [RESPONSES_URL],
+        );
       } finally {
         stub.restore();
         resetLlmTransportCache();
@@ -656,10 +666,12 @@ test({
       const tmpDir = await makeStoryDir("transport-stream-error-");
       const stub = stubUrlMap({
         [RESPONSES_URL]: () =>
-          sseResponse(responsesChunks([
-            { type: "response.output_text.delta", delta: "partial" },
-            { type: "error", code: "server_error", message: "upstream died" },
-          ])),
+          sseResponse(
+            responsesChunks([
+              { type: "response.output_text.delta", delta: "partial" },
+              { type: "error", code: "server_error", message: "upstream died" },
+            ]),
+          ),
         [CHAT_URL]: () => sseResponse(chatChunks("never")),
       });
       try {

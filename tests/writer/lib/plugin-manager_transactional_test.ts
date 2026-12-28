@@ -88,10 +88,11 @@ test("PluginManager — transactional registration", async (t) => {
         // dispatcher must have no handlers for the stage
         assertEquals(Object.keys(hd.introspect()).length, 0);
         assertTrue(
-          errorStub.calls.some((c) =>
-            String(c.args[0]).includes("Failed to load backend module") ||
-            String(c.args[0]).includes("manifest") ||
-            String(c.args[0]).includes("declaredOnly")
+          errorStub.calls.some(
+            (c) =>
+              String(c.args[0]).includes("Failed to load backend module") ||
+              String(c.args[0]).includes("manifest") ||
+              String(c.args[0]).includes("declaredOnly"),
           ),
         );
       },
@@ -148,11 +149,14 @@ test("PluginManager — transactional registration", async (t) => {
       await pm.init();
       assertEquals(pm.getPlugins().length, 0);
       assertTrue(
-        warnStub.calls.concat(errorStub.calls).some((c) =>
-          String(c.args[0]).toLowerCase().includes("strip-tags") ||
-          String(c.args[0]).toLowerCase().includes("promptstriptags") ||
-          String(c.args[0]).toLowerCase().includes("displaystriptags")
-        ),
+        warnStub.calls
+          .concat(errorStub.calls)
+          .some(
+            (c) =>
+              String(c.args[0]).toLowerCase().includes("strip-tags") ||
+              String(c.args[0]).toLowerCase().includes("promptstriptags") ||
+              String(c.args[0]).toLowerCase().includes("displaystriptags"),
+          ),
       );
     });
 
@@ -166,10 +170,7 @@ test("PluginManager — transactional registration", async (t) => {
           name: "dup-plugin",
           displayName: "dup-plugin",
           version: "1.0.0",
-          hooks: [
-            { stage: "post-response" },
-            { stage: "post-response" },
-          ],
+          hooks: [{ stage: "post-response" }, { stage: "post-response" }],
         }),
       );
 

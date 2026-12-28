@@ -58,10 +58,7 @@ export interface ChapterParagraph {
  * returns a `/.../gi` pattern). When `null`, the raw content is returned
  * unchanged (it is already its own mask).
  */
-export function buildMaskedView(
-  rawContent: string,
-  stripRegex: RegExp | null,
-): string {
+export function buildMaskedView(rawContent: string, stripRegex: RegExp | null): string {
   if (stripRegex === null) return rawContent;
   // Defensive: operate on a fresh global clone so we never mutate the
   // caller's lastIndex and always sweep the whole string.
@@ -148,10 +145,6 @@ export function splitChapterParagraphs(
  * number and its display text, entries separated by a blank line. Returns the
  * empty string for a zero-paragraph chapter.
  */
-export function renderNumberedParagraphs(
-  paragraphs: readonly ChapterParagraph[],
-): string {
-  return paragraphs
-    .map((p) => `「${p.index}」 ${p.text}`)
-    .join("\n\n");
+export function renderNumberedParagraphs(paragraphs: readonly ChapterParagraph[]): string {
+  return paragraphs.map((p) => `「${p.index}」 ${p.text}`).join("\n\n");
 }

@@ -78,9 +78,7 @@ describe("PromptEditorMessageCard", () => {
         card: makeCard({ body: "ABCD" }),
         isFirst: false,
         isLast: false,
-        catalogVariables: [
-          { name: "user_input", source: "core", type: "string" },
-        ],
+        catalogVariables: [{ name: "user_input", source: "core", type: "string" }],
       },
       attachTo: document.body,
     });

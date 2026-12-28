@@ -81,20 +81,7 @@ export function createStoryEngine(
         extraVariables,
         correlationId,
       ),
-    buildContinuePromptFromStory: (
-      series,
-      name,
-      storyDir,
-      template,
-      correlationId,
-    ) =>
-      buildContinuePromptFromStory(
-        deps,
-        series,
-        name,
-        storyDir,
-        template,
-        correlationId,
-      ),
+    buildContinuePromptFromStory: (series, name, storyDir, template, correlationId) =>
+      buildContinuePromptFromStory(deps, series, name, storyDir, template, correlationId),
   };
 }

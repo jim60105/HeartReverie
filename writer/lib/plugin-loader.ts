@@ -87,18 +87,14 @@ export interface PluginEntry {
    * files it will serve as executable JavaScript.
    */
   readonly validatedImports: string[];
-  registerRoutes?: (
-    context: PluginRouteContext,
-  ) => void | Promise<void>;
+  registerRoutes?: (context: PluginRouteContext) => void | Promise<void>;
 }
 
 export type DynamicVarProvider = (
   context: DynamicVariableContext,
 ) => Promise<Record<string, unknown>> | Record<string, unknown>;
 
-export type GetSettingsFn = (
-  name: string,
-) => Promise<Record<string, unknown>>;
+export type GetSettingsFn = (name: string) => Promise<Record<string, unknown>>;
 
 /** Defensive: name must not contain path separators, NUL, or `..`. */
 export function isValidPluginName(name: unknown): name is string {
@@ -180,12 +176,7 @@ export class PluginLoader {
       const pluginDir = join(dir, entry.name);
       const manifestPath = join(pluginDir, "plugin.json");
 
-      const manifest = await parseManifestFile(
-        pluginDir,
-        manifestPath,
-        entry.name,
-        log,
-      );
+      const manifest = await parseManifestFile(pluginDir, manifestPath, entry.name, log);
       if (manifest === null) continue;
 
       // Log override when external plugin replaces built-in
@@ -199,16 +190,10 @@ export class PluginLoader {
       }
 
       // Validate and normalize frontendStyles
-      const validatedStyles = await validateFrontendStyles(
-        manifest,
-        pluginDir,
-      );
+      const validatedStyles = await validateFrontendStyles(manifest, pluginDir);
 
       // Validate and normalize frontendImports (allowlist for /plugins/:p/:path.js)
-      const validatedImports = await validateFrontendImports(
-        manifest,
-        pluginDir,
-      );
+      const validatedImports = await validateFrontendImports(manifest, pluginDir);
 
       // Validate and normalize actionButtons
       const validatedActionButtons = validateActionButtons(manifest);
@@ -247,10 +232,7 @@ export class PluginLoader {
    * removed entirely from `#plugins` and `#dynamicVarProviders`.
    */
   async loadBackendModule(name: string, entry: PluginEntry): Promise<void> {
-    const modulePath: string = resolve(
-      entry.dir,
-      entry.manifest.backendModule!,
-    );
+    const modulePath: string = resolve(entry.dir, entry.manifest.backendModule!);
 
     if (!isPathContained(entry.dir, modulePath)) {
       log.warn("Plugin backendModule escapes plugin directory — skipping", {
@@ -266,10 +248,7 @@ export class PluginLoader {
     const eventSubscriberUnsubs = new Set<() => void>();
 
     try {
-      const mod = await import("file://" + modulePath) as Record<
-        string,
-        unknown
-      >;
+      const mod = (await import("file://" + modulePath)) as Record<string, unknown>;
       const registerFn = mod.register || mod.default;
 
       if (typeof registerFn === "function") {
@@ -288,9 +267,7 @@ export class PluginLoader {
           logger: pluginLogger,
           getSettings: () => this.#getSettings(name),
         };
-        await (registerFn as (
-          ctx: PluginRegisterContext,
-        ) => void | Promise<void>)(context);
+        await (registerFn as (ctx: PluginRegisterContext) => void | Promise<void>)(context);
 
         // Strict declare-vs-register cross-check for parallel-dispatch stages.
         verifyHookDeclarationsMatch(name, entry.manifest, stagedStages);
@@ -322,16 +299,12 @@ export class PluginLoader {
       }
 
       if (hasDynVars) {
-        this.#dynamicVarProviders.set(
-          name,
-          mod.getDynamicVariables as DynamicVarProvider,
-        );
+        this.#dynamicVarProviders.set(name, mod.getDynamicVariables as DynamicVarProvider);
       }
 
       // Store registerRoutes function reference if exported
       if (typeof mod.registerRoutes === "function") {
-        entry.registerRoutes = mod
-          .registerRoutes as PluginEntry["registerRoutes"];
+        entry.registerRoutes = mod.registerRoutes as PluginEntry["registerRoutes"];
         log.debug("Plugin exports registerRoutes", { plugin: name });
       }
     } catch (err: unknown) {

@@ -23,23 +23,16 @@ import type { AppDeps } from "../types.ts";
  * Register `GET /api/stories/:series/:name/usage` — returns the persisted
  * token usage records for a story plus computed totals.
  */
-export function registerUsageRoutes(
-  app: Hono,
-  deps: Pick<AppDeps, "safePath">,
-): void {
+export function registerUsageRoutes(app: Hono, deps: Pick<AppDeps, "safePath">): void {
   const { safePath } = deps;
 
-  app.get(
-    "/api/stories/:series/:name/usage",
-    validateParams,
-    async (c) => {
-      const storyDir = safePath(c.req.param("series")!, c.req.param("name")!);
-      if (!storyDir) {
-        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
-      }
-      const records = await readUsage(storyDir);
-      const totals = computeTotals(records);
-      return c.json({ records, totals });
-    },
-  );
+  app.get("/api/stories/:series/:name/usage", validateParams, async (c) => {
+    const storyDir = safePath(c.req.param("series")!, c.req.param("name")!);
+    if (!storyDir) {
+      return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+    }
+    const records = await readUsage(storyDir);
+    const totals = computeTotals(records);
+    return c.json({ records, totals });
+  });
 }

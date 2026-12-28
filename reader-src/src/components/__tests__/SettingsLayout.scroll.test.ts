@@ -14,10 +14,7 @@ import { resolve } from "node:path";
 
 declare const process: { cwd(): string };
 
-const sfc = readFileSync(
-  resolve(process.cwd(), "src/components/SettingsLayout.vue"),
-  "utf8",
-);
+const sfc = readFileSync(resolve(process.cwd(), "src/components/SettingsLayout.vue"), "utf8");
 
 function extractBlock(selector: string): string {
   // Selector must appear as the start of a rule (possibly the first selector

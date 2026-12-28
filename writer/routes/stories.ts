@@ -31,10 +31,7 @@ export function registerStoriesRoutes(app: Hono, deps: Pick<AppDeps, "safePath" 
       const entries = await fs.readdir(config.PLAYGROUND_DIR, { withFileTypes: true });
       const dirs = entries
         .filter(
-          (e) =>
-            e.isDirectory() &&
-            !e.name.startsWith(".") &&
-            !isReservedDirectoryName(e.name),
+          (e) => e.isDirectory() && !e.name.startsWith(".") && !isReservedDirectoryName(e.name),
         )
         .map((e) => e.name);
       return c.json(dirs);
@@ -55,8 +52,8 @@ export function registerStoriesRoutes(app: Hono, deps: Pick<AppDeps, "safePath" 
     try {
       const entries = await fs.readdir(dirPath, { withFileTypes: true });
       const dirs = entries
-        .filter((e) =>
-          e.isDirectory() && !e.name.startsWith(".") && !isReservedDirectoryName(e.name)
+        .filter(
+          (e) => e.isDirectory() && !e.name.startsWith(".") && !isReservedDirectoryName(e.name),
         )
         .map((e) => e.name);
       return c.json(dirs);

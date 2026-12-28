@@ -135,9 +135,7 @@ export interface CatalogResult {
  * Each plugin's `getDynamicVariables()` is wrapped in try/catch — on throw a
  * warnings[] entry naming the plugin is returned and other plugins continue.
  */
-export async function buildVariableCatalog(
-  opts: CatalogBuildOptions,
-): Promise<CatalogResult> {
+export async function buildVariableCatalog(opts: CatalogBuildOptions): Promise<CatalogResult> {
   const warnings: string[] = [];
   const helpers: VariableRef[] = VENTO_HELPERS.map((h) => ({
     name: h,
@@ -174,10 +172,8 @@ export async function buildVariableCatalog(
     const fragVars = await opts.pluginManager.getPromptVariables();
     for (const [name, meta] of Object.entries(fragVars.metadata ?? {})) {
       // When scoping for a specific plugin fragment, exclude *other* plugins' fragment vars
-      if (
-        opts.kind === "plugin-fragment" && opts.pluginName &&
-        meta.plugin !== opts.pluginName
-      ) continue;
+      if (opts.kind === "plugin-fragment" && opts.pluginName && meta.plugin !== opts.pluginName)
+        continue;
       out.push({
         name,
         type: "string",
@@ -187,9 +183,7 @@ export async function buildVariableCatalog(
       });
     }
   } catch (err: unknown) {
-    warnings.push(
-      `pluginManager.getPromptVariables() failed: ${errorMessage(err)}`,
-    );
+    warnings.push(`pluginManager.getPromptVariables() failed: ${errorMessage(err)}`);
   }
 
   if (opts.series && opts.story) {
@@ -218,8 +212,8 @@ async function collectDynamicVars(
   if (!opts.series || !opts.story) return [];
   const out: VariableRef[] = [];
   try {
-    const { variables, warnings: pluginWarnings } = await opts.pluginManager
-      .getDynamicVariablesWithWarnings({
+    const { variables, warnings: pluginWarnings } =
+      await opts.pluginManager.getDynamicVariablesWithWarnings({
         series: opts.series,
         name: opts.story,
         storyDir: "",
@@ -230,9 +224,7 @@ async function collectDynamicVars(
         chapterCount: 0,
       });
     for (const w of pluginWarnings) {
-      warnings.push(
-        `plugin '${w.pluginName}' getDynamicVariables() failed: ${w.message}`,
-      );
+      warnings.push(`plugin '${w.pluginName}' getDynamicVariables() failed: ${w.message}`);
     }
     for (const [key, value] of Object.entries(variables)) {
       out.push({
@@ -254,11 +246,7 @@ async function collectLoreVars(
 ): Promise<VariableRef[]> {
   if (!opts.series) return [];
   try {
-    const resolution = await resolveLoreVariables(
-      opts.playgroundDir,
-      opts.series,
-      opts.story,
-    );
+    const resolution = await resolveLoreVariables(opts.playgroundDir, opts.series, opts.story);
     return Object.keys(resolution.variables)
       .filter((k) => k.startsWith("lore_"))
       .map((name) => ({

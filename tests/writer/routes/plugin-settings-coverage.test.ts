@@ -53,17 +53,9 @@ async function setupApp(
   await fs.mkdir(configDir, { recursive: true });
   const configPath = join(configDir, "config.json");
   if (initialConfig) {
-    await fs.writeFile(
-      configPath,
-      JSON.stringify(initialConfig, null, 2) + "\n",
-    );
+    await fs.writeFile(configPath, JSON.stringify(initialConfig, null, 2) + "\n");
   }
-  const pm = new PluginManager(
-    pluginsDir,
-    undefined,
-    new HookDispatcher(),
-    playgroundDir,
-  );
+  const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
   await pm.init();
   const app = new Hono();
   registerPluginSettingsRoutes(app, { pluginManager: pm });
@@ -77,12 +69,7 @@ async function setupEmptyApp(): Promise<Hono> {
   const playgroundDir = join(root, "playground");
   await fs.mkdir(pluginsDir, { recursive: true });
   await fs.mkdir(playgroundDir, { recursive: true });
-  const pm = new PluginManager(
-    pluginsDir,
-    undefined,
-    new HookDispatcher(),
-    playgroundDir,
-  );
+  const pm = new PluginManager(pluginsDir, undefined, new HookDispatcher(), playgroundDir);
   await pm.init();
   const app = new Hono();
   registerPluginSettingsRoutes(app, { pluginManager: pm });
@@ -98,9 +85,7 @@ test("plugin-settings coverage – unknown plugin 404s", async (t) => {
     const app = await setupEmptyApp();
 
     await t.step("GET /settings returns 404 for unknown plugin", async () => {
-      const res = await app.fetch(
-        new Request("http://localhost/api/plugins/ghost/settings"),
-      );
+      const res = await app.fetch(new Request("http://localhost/api/plugins/ghost/settings"));
       assertEquals(res.status, 404);
       const body = await res.json();
       assertEquals(body.status, 404);
@@ -164,10 +149,10 @@ test("plugin-settings coverage – malformed JSON body → 400", async (t) => {
   const errorStub = stub(console, "error", () => {});
 
   try {
-    const { app } = await setupApp(
-      "json-test",
-      { type: "object", properties: { a: { type: "string" } } },
-    );
+    const { app } = await setupApp("json-test", {
+      type: "object",
+      properties: { a: { type: "string" } },
+    });
 
     await t.step("PUT with unparseable JSON returns 400", async () => {
       const res = await app.fetch(
@@ -326,10 +311,7 @@ test("plugin-settings coverage – GET /settings with legacy warnings", async (t
         );
         assertEquals(res.status, 200);
         const body = await res.json();
-        assert(
-          Array.isArray(body["x-legacy-warnings"]),
-          "x-legacy-warnings should be present",
-        );
+        assert(Array.isArray(body["x-legacy-warnings"]), "x-legacy-warnings should be present");
         assert(body["x-legacy-warnings"].length > 0);
       },
     );
@@ -345,9 +327,7 @@ test("plugin-settings coverage – GET /settings with legacy warnings", async (t
         },
         { count: 5 },
       );
-      const res = await app.fetch(
-        new Request("http://localhost/api/plugins/no-legacy/settings"),
-      );
+      const res = await app.fetch(new Request("http://localhost/api/plugins/no-legacy/settings"));
       assertEquals(res.status, 200);
       const body = await res.json();
       assertEquals(body["x-legacy-warnings"], undefined);
@@ -406,15 +386,12 @@ test("plugin-settings coverage – POST /validate returns 200 for valid + invali
   const errorStub = stub(console, "error", () => {});
 
   try {
-    const { app } = await setupApp(
-      "validate-mixed",
-      {
-        type: "object",
-        properties: {
-          age: { type: "integer", minimum: 0 },
-        },
+    const { app } = await setupApp("validate-mixed", {
+      type: "object",
+      properties: {
+        age: { type: "integer", minimum: 0 },
       },
-    );
+    });
 
     await t.step("POST /validate with valid data returns empty errors", async () => {
       const res = await app.fetch(
@@ -459,10 +436,10 @@ test("plugin-settings coverage – reader-only guard on settings-schema", async 
       const prev = process.env.HEARTREVERIE_READER_ONLY;
       process.env.HEARTREVERIE_READER_ONLY = "1";
       try {
-        const { app } = await setupApp(
-          "ro-schema",
-          { type: "object", properties: { a: { type: "string" } } },
-        );
+        const { app } = await setupApp("ro-schema", {
+          type: "object",
+          properties: { a: { type: "string" } },
+        });
         const res = await app.fetch(
           new Request("http://localhost/api/plugins/ro-schema/settings-schema"),
         );
@@ -479,10 +456,10 @@ test("plugin-settings coverage – reader-only guard on settings-schema", async 
       const prev = process.env.HEARTREVERIE_READER_ONLY;
       delete process.env.HEARTREVERIE_READER_ONLY;
       try {
-        const { app } = await setupApp(
-          "wr-schema",
-          { type: "object", properties: { a: { type: "string" } } },
-        );
+        const { app } = await setupApp("wr-schema", {
+          type: "object",
+          properties: { a: { type: "string" } },
+        });
         const res = await app.fetch(
           new Request("http://localhost/api/plugins/wr-schema/settings-schema"),
         );
@@ -537,10 +514,10 @@ test("plugin-settings coverage – PUT with empty body (no Content-Type)", async
 
   try {
     await t.step("PUT with empty body triggers JSON parse error → 400", async () => {
-      const { app } = await setupApp(
-        "empty-body",
-        { type: "object", properties: { a: { type: "string" } } },
-      );
+      const { app } = await setupApp("empty-body", {
+        type: "object",
+        properties: { a: { type: "string" } },
+      });
       const res = await app.fetch(
         new Request("http://localhost/api/plugins/empty-body/settings", {
           method: "PUT",

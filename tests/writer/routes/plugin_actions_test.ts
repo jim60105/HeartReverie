@@ -110,10 +110,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 
   // Provide a system.md so renderSystemPrompt has a fallback (we override
   // per-call, but the existence check is still cheap).
-  await fs.writeFile(
-    join(tmpDir, "system.md"),
-    '{{ message "user" }}\nSystem.\n{{ /message }}',
-  );
+  await fs.writeFile(join(tmpDir, "system.md"), '{{ message "user" }}\nSystem.\n{{ /message }}');
 
   const hookDispatcher = new HookDispatcher();
   const pluginManager = new PluginManager(
@@ -169,9 +166,9 @@ function mockLLMFetch(content: string) {
     if (typeof url === "string" && url.includes("chat/completions")) {
       const sse = [
         `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
-        `data: ${
-          JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
-        }\n\n`,
+        `data: ${JSON.stringify({
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        })}\n\n`,
         `data: [DONE]\n\n`,
       ];
       return new Response(
@@ -399,10 +396,7 @@ test({
         assertEquals(body.appendedTag, null);
         const chapter = await fs.readFile(join(tmpDir, "play", "s1", "n1", "001.md"), "utf8");
         // Verbatim append: no wrapper element added, both <image> blocks intact.
-        assertEquals(
-          chapter,
-          "BASE\n\n<image>a</image>\n\nprose\n\n<image>b</image>\n",
-        );
+        assertEquals(chapter, "BASE\n\n<image>a</image>\n\nprose\n\n<image>b</image>\n");
         assertTrue(!chapter.includes("<null>"), "no synthetic wrapper element");
       } finally {
         globalThis.fetch = originalFetch;

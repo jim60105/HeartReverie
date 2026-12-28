@@ -50,7 +50,7 @@ describe("useChapterNav", () => {
           status: 200,
           json: () => Promise.resolve([]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
   });
@@ -133,14 +133,12 @@ describe("useChapterNav", () => {
 
   it("loadFromBackend calls fetch", async () => {
     // Mock fetch to return batch chapter response
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve([{ number: 1, content: "chapter 1 text" }]),
-        headers: new Headers(),
-      });
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve([{ number: 1, content: "chapter 1 text" }]),
+      headers: new Headers(),
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const nav = await getNav();
@@ -164,14 +162,12 @@ describe("useChapterNav", () => {
   describe("WebSocket integration", () => {
     it("subscribe on loadFromBackend when WS connected", async () => {
       mockWsIsConnected.value = true;
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve([{ number: 1, content: "ch1" }]),
-          headers: new Headers(),
-        });
+      const fetchMock = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve([{ number: 1, content: "ch1" }]),
+        headers: new Headers(),
+      });
       vi.stubGlobal("fetch", fetchMock);
 
       const nav = await getNav();
@@ -188,14 +184,12 @@ describe("useChapterNav", () => {
 
     it("polling does not start when WS is connected", async () => {
       mockWsIsConnected.value = true;
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve([{ number: 1, content: "ch1" }]),
-          headers: new Headers(),
-        });
+      const fetchMock = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve([{ number: 1, content: "ch1" }]),
+        headers: new Headers(),
+      });
       vi.stubGlobal("fetch", fetchMock);
 
       const nav = await getNav();

@@ -11,19 +11,13 @@
       "priority": 800
     }
   ],
-  "promptStripTags": [
-    "chapter_summary"
-  ],
-  "displayStripTags": [
-    "chapter_summary"
-  ],
+  "promptStripTags": ["chapter_summary"],
+  "displayStripTags": ["chapter_summary"],
   "backendModule": "./handler.ts",
   "hooks": [
     {
       "stage": "prompt-assembly",
-      "writes": [
-        "previousContext"
-      ]
+      "writes": ["previousContext"]
     }
   ],
   "settingsSchema": {

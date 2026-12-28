@@ -215,7 +215,7 @@ export function warnIfHeterogeneousConcurrency(
   const declaredValues = mismatches
     .flatMap((m) => [m.throttlerValue, m.slowedValue])
     .filter((v): v is number => typeof v === "number");
-  const effective = declaredValues.length > 0 ? Math.min(...declaredValues) : nc ?? "unbounded";
+  const effective = declaredValues.length > 0 ? Math.min(...declaredValues) : (nc ?? "unbounded");
 
   // Dedup by throttler-plugin so the same peer is not cited twice.
   const throttlerCites = new Map<string, number | undefined>();
@@ -248,19 +248,15 @@ export function warnIfHeterogeneousConcurrency(
   const newDecl = `concurrency=${fmt(newEntry.concurrency)}`;
   let roleSentence: string;
   if (newIsThrottler && !newIsSlowed) {
-    roleSentence =
-      `This plugin declared ${newDecl} which will throttle the entire '${stage}' parallel bucket.`;
+    roleSentence = `This plugin declared ${newDecl} which will throttle the entire '${stage}' parallel bucket.`;
   } else if (newIsSlowed && !newIsThrottler) {
-    roleSentence =
-      `This plugin declared ${newDecl}, but existing peer(s) with a lower concurrency cap will throttle the entire '${stage}' parallel bucket — including this registration.`;
+    roleSentence = `This plugin declared ${newDecl}, but existing peer(s) with a lower concurrency cap will throttle the entire '${stage}' parallel bucket — including this registration.`;
   } else {
-    roleSentence =
-      `This plugin declared ${newDecl}; it both throttles some peers and is throttled by others — collectively these caps throttle the entire '${stage}' parallel bucket.`;
+    roleSentence = `This plugin declared ${newDecl}; it both throttles some peers and is throttled by others — collectively these caps throttle the entire '${stage}' parallel bucket.`;
   }
-  const message =
-    `${roleSentence} Effective concurrency for this stage is now capped at ${effective}. Other plugins in this bucket (e.g. ${
-      peerSample[0]
-    }) declared ${fmt(peerSample[1])}. Throttlers: ${throttlersList}.`;
+  const message = `${roleSentence} Effective concurrency for this stage is now capped at ${effective}. Other plugins in this bucket (e.g. ${
+    peerSample[0]
+  }) declared ${fmt(peerSample[1])}. Throttlers: ${throttlersList}.`;
 
   const payload = {
     plugin: newPluginLabel,

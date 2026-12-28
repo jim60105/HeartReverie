@@ -93,8 +93,7 @@ export interface RenderOptions {
  * is empty and `error` carries an RFC 9457-shaped `VentoError`.
  */
 export type RenderResult =
-  | { messages: ChatMessage[]; error: null }
-  | { messages: []; error: VentoError };
+  { messages: ChatMessage[]; error: null } | { messages: []; error: VentoError };
 
 /**
  * Result of `buildPromptFromStory()`. The legacy `prompt: string` field has

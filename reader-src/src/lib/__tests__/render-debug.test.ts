@@ -66,10 +66,7 @@ describe("renderDebug", () => {
   });
 
   it("swallows errors thrown by localStorage access", () => {
-    const original = Object.getOwnPropertyDescriptor(
-      globalThis,
-      "localStorage",
-    );
+    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
       get() {

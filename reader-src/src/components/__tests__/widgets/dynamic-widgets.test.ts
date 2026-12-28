@@ -26,17 +26,18 @@ describe("SelectWidget", () => {
   });
 
   it("fetches dynamic options from x-options-url", async () => {
-    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
-      ({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          options: [
-            { value: "x", label: "Apple" },
-            { value: "y", label: "Banana" },
-          ],
-        }),
-      }) as unknown as Response
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            options: [
+              { value: "x", label: "Apple" },
+              { value: "y", label: "Banana" },
+            ],
+          }),
+        }) as unknown as Response,
     );
     vi.stubGlobal("fetch", fetchMock);
     try {
@@ -93,16 +94,17 @@ describe("MultiSelectWidget", () => {
   });
 
   it("loads options from items.x-options-url", async () => {
-    const fetchMock = vi.fn(async () =>
-      ({
-        ok: true,
-        json: async () => ({
-          options: [
-            { value: "x", label: "X" },
-            { value: "y", label: "Y" },
-          ],
-        }),
-      }) as unknown as Response
+    const fetchMock = vi.fn(
+      async () =>
+        ({
+          ok: true,
+          json: async () => ({
+            options: [
+              { value: "x", label: "X" },
+              { value: "y", label: "Y" },
+            ],
+          }),
+        }) as unknown as Response,
     );
     vi.stubGlobal("fetch", fetchMock);
     try {

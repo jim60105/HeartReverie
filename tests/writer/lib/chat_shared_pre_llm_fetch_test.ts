@@ -77,7 +77,9 @@ function mockFetchCapture(captured: CapturedFetch[]): () => void {
       let parsed: Record<string, unknown> = {};
       try {
         parsed = JSON.parse(bodyRaw);
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
       captured.push({ url, body: parsed });
       return Promise.resolve(
         new Response(

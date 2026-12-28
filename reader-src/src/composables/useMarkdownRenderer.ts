@@ -45,7 +45,7 @@ function dispatchChapterRenderAfter(
   const originalEntries = tokens.map((tok) => ({
     ref: tok,
     type: tok.type,
-    content: tok.type === "html" ? tok.content : null as string | null,
+    content: tok.type === "html" ? tok.content : (null as string | null),
   }));
 
   const ctx: ChapterRenderAfterContext = { tokens, rawMarkdown, options };
@@ -61,19 +61,15 @@ function dispatchChapterRenderAfter(
     const original = originalEntries.find((e) => e.ref === tok);
     const isNew = !original;
     const wasMutatedToHtml = original !== undefined && original.type !== "html";
-    const contentChanged = original !== undefined &&
-      original.type === "html" &&
-      original.content !== tok.content;
+    const contentChanged =
+      original !== undefined && original.type === "html" && original.content !== tok.content;
     if (isNew || wasMutatedToHtml || contentChanged) {
       tok.content = sanitizeHtml(tok.content);
     }
   }
 }
 
-function renderChapter(
-  rawMarkdown: string,
-  options: RenderOptions = {},
-): RenderToken[] {
+function renderChapter(rawMarkdown: string, options: RenderOptions = {}): RenderToken[] {
   renderDebug("chapter-render-dispatched", {
     frontendRenderHandlers: frontendHooks.getHandlerCount("frontend-render"),
     chapterRenderAfterHandlers: frontendHooks.getHandlerCount("chapter:render:after"),

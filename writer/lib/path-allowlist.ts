@@ -22,21 +22,14 @@ import { isPathContained } from "./path-safety.ts";
  * authoritative and SHALL be exposed verbatim from `GET /settings/schema-meta`.
  */
 export function getHardcodedPathRoots(pluginName: string): string[] {
-  return [
-    "playground/lore/",
-    "playground/chapters/",
-    `playground/_plugins/${pluginName}/`,
-  ];
+  return ["playground/lore/", "playground/chapters/", `playground/_plugins/${pluginName}/`];
 }
 
 /**
  * Resolve a display root (e.g. `"playground/lore/"`) to an absolute filesystem
  * path under `projectRoot`.
  */
-export function resolveDisplayRoot(
-  projectRoot: string,
-  display: string,
-): string {
+export function resolveDisplayRoot(projectRoot: string, display: string): string {
   return resolve(projectRoot, display);
 }
 
@@ -125,10 +118,7 @@ export async function validatePathValue(
       // Root does not exist on disk: do a lexical containment check fallback.
       absRoot = root;
     }
-    if (
-      realParent === absRoot ||
-      isPathContained(absRoot, realParent)
-    ) {
+    if (realParent === absRoot || isPathContained(absRoot, realParent)) {
       return { ok: true };
     }
   }
@@ -140,10 +130,7 @@ export async function validatePathValue(
  * Resolve a `<pluginName>`-templated display root list to absolute filesystem
  * paths under `projectRoot`. Returned in the same order.
  */
-export function resolveDisplayRoots(
-  displays: readonly string[],
-  projectRoot: string,
-): string[] {
+export function resolveDisplayRoots(displays: readonly string[], projectRoot: string): string[] {
   return displays.map((d) => {
     let trimmed = d;
     if (trimmed.endsWith("/") || trimmed.endsWith(sep)) {

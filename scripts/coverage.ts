@@ -75,10 +75,7 @@ if (command === "merge") {
     fs.readFile(backendPath, "utf8"),
     fs.readFile(frontendPath, "utf8"),
   ]);
-  await fs.writeFile(
-    outputPath,
-    `${normalizeLcov(backendLcov)}${normalizeLcov(frontendLcov)}`,
-  );
+  await fs.writeFile(outputPath, `${normalizeLcov(backendLcov)}${normalizeLcov(frontendLcov)}`);
   console.log(`Merged LCOV report written to ${outputPath}`);
   process.exit(0);
 }

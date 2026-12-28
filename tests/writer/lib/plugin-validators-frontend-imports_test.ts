@@ -7,10 +7,7 @@ import { makeTempDir, test } from "../../_support/harness.ts";
 import { validateFrontendImports } from "../../../writer/lib/plugin-validators-frontend-imports.ts";
 import type { PluginManifest } from "../../../writer/types.ts";
 
-function manifest(
-  frontendImports: unknown,
-  name = "test-plugin",
-): PluginManifest {
+function manifest(frontendImports: unknown, name = "test-plugin"): PluginManifest {
   return {
     name,
     displayName: name,
@@ -35,10 +32,7 @@ test("validateFrontendImports: returns [] when field is undefined", async () => 
 test("validateFrontendImports: returns [] when field is not an array", async () => {
   const dir = await makeTempDir();
   try {
-    const result = await validateFrontendImports(
-      manifest("frontend.js" as unknown),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest("frontend.js" as unknown), dir);
     assertEquals(result, []);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -49,10 +43,7 @@ test("validateFrontendImports: accepts existing sibling .js and normalizes ./ pr
   const dir = await makeTempDir();
   try {
     await fs.writeFile(join(dir, "helper.js"), "export {};");
-    const result = await validateFrontendImports(
-      manifest(["./helper.js"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["./helper.js"]), dir);
     assertEquals(result, ["helper.js"]);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -63,10 +54,7 @@ test("validateFrontendImports: deduplicates equivalent entries", async () => {
   const dir = await makeTempDir();
   try {
     await fs.writeFile(join(dir, "helper.js"), "export {};");
-    const result = await validateFrontendImports(
-      manifest(["./helper.js", "helper.js"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["./helper.js", "helper.js"]), dir);
     assertEquals(result, ["helper.js"]);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -77,10 +65,7 @@ test("validateFrontendImports: rejects non-.js entries", async () => {
   const dir = await makeTempDir();
   try {
     await fs.writeFile(join(dir, "evil.html"), "<html>");
-    const result = await validateFrontendImports(
-      manifest(["evil.html", "frontend.mjs"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["evil.html", "frontend.mjs"]), dir);
     assertEquals(result, []);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -90,10 +75,7 @@ test("validateFrontendImports: rejects non-.js entries", async () => {
 test("validateFrontendImports: rejects absolute paths", async () => {
   const dir = await makeTempDir();
   try {
-    const result = await validateFrontendImports(
-      manifest(["/etc/passwd.js"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["/etc/passwd.js"]), dir);
     assertEquals(result, []);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -103,10 +85,7 @@ test("validateFrontendImports: rejects absolute paths", async () => {
 test("validateFrontendImports: rejects parent-traversal '..'", async () => {
   const dir = await makeTempDir();
   try {
-    const result = await validateFrontendImports(
-      manifest(["../escape.js"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["../escape.js"]), dir);
     assertEquals(result, []);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -117,12 +96,7 @@ test("validateFrontendImports: rejects backslash, hash, question, percent charac
   const dir = await makeTempDir();
   try {
     const result = await validateFrontendImports(
-      manifest([
-        "dir\\helper.js",
-        "helper.js#frag",
-        "helper.js?q=1",
-        "helper%2ejs",
-      ]),
+      manifest(["dir\\helper.js", "helper.js#frag", "helper.js?q=1", "helper%2ejs"]),
       dir,
     );
     assertEquals(result, []);
@@ -134,10 +108,7 @@ test("validateFrontendImports: rejects backslash, hash, question, percent charac
 test("validateFrontendImports: rejects dotfile segments", async () => {
   const dir = await makeTempDir();
   try {
-    const result = await validateFrontendImports(
-      manifest([".hidden.js", "sub/.env.js"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest([".hidden.js", "sub/.env.js"]), dir);
     assertEquals(result, []);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -147,10 +118,7 @@ test("validateFrontendImports: rejects dotfile segments", async () => {
 test("validateFrontendImports: rejects entries that do not exist on disk", async () => {
   const dir = await makeTempDir();
   try {
-    const result = await validateFrontendImports(
-      manifest(["missing.js"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["missing.js"]), dir);
     assertEquals(result, []);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -161,10 +129,7 @@ test("validateFrontendImports: rejects entries that resolve to a directory", asy
   const dir = await makeTempDir();
   try {
     await fs.mkdir(join(dir, "subdir.js"));
-    const result = await validateFrontendImports(
-      manifest(["subdir.js"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["subdir.js"]), dir);
     assertEquals(result, []);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -183,10 +148,7 @@ test("validateFrontendImports: rejects symlinks that escape the plugin directory
       // Symlink may be unsupported in the test environment — skip.
       return;
     }
-    const result = await validateFrontendImports(
-      manifest(["link.js"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["link.js"]), dir);
     assertEquals(result, []);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -199,10 +161,7 @@ test("validateFrontendImports: nested subdirectory .js is accepted", async () =>
   try {
     await fs.mkdir(join(dir, "sub"));
     await fs.writeFile(join(dir, "sub", "helper.js"), "export {};");
-    const result = await validateFrontendImports(
-      manifest(["sub/helper.js"]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["sub/helper.js"]), dir);
     assertEquals(result, ["sub/helper.js"]);
   } finally {
     await fs.rm(dir, { recursive: true });
@@ -212,10 +171,7 @@ test("validateFrontendImports: nested subdirectory .js is accepted", async () =>
 test("validateFrontendImports: rejects empty string entry", async () => {
   const dir = await makeTempDir();
   try {
-    const result = await validateFrontendImports(
-      manifest(["", null, 42]),
-      dir,
-    );
+    const result = await validateFrontendImports(manifest(["", null, 42]), dir);
     assertEquals(result, []);
   } finally {
     await fs.rm(dir, { recursive: true });

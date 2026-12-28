@@ -48,12 +48,7 @@ export interface ListTemplatesResponse {
 }
 
 export type VariableSource =
-  | "core"
-  | "lore"
-  | "plugin-fragment"
-  | "plugin-dynamic"
-  | "vento-helper"
-  | "plugin-parameter";
+  "core" | "lore" | "plugin-fragment" | "plugin-dynamic" | "vento-helper" | "plugin-parameter";
 
 export interface VariableEntry {
   name: string;
@@ -160,20 +155,13 @@ export class TemplateApiError extends ApiError {
   readonly expressions?: string[];
 
   constructor(err: ApiError) {
-    const b = (err.body && typeof err.body === "object")
-      ? err.body as Record<string, unknown>
-      : undefined;
+    const b =
+      err.body && typeof err.body === "object" ? (err.body as Record<string, unknown>) : undefined;
     const detail = typeof b?.detail === "string" ? b.detail : undefined;
     const expressions = Array.isArray(b?.expressions)
       ? b.expressions.filter((x): x is string => typeof x === "string")
       : undefined;
-    super(
-      detail ?? err.title ?? `HTTP ${err.status}`,
-      err.status,
-      err.type,
-      err.title,
-      err.body,
-    );
+    super(detail ?? err.title ?? `HTTP ${err.status}`, err.status, err.type, err.title, err.body);
     this.detail = detail;
     this.expressions = expressions;
   }
@@ -192,7 +180,7 @@ async function templateFetchJson<T>(
 ): Promise<T> {
   try {
     const res = await apiFetch(input, init);
-    return await res.json() as T;
+    return (await res.json()) as T;
   } catch (err: unknown) {
     if (err instanceof ApiError) throw new TemplateApiError(err);
     throw err;

@@ -66,9 +66,7 @@ export function validateTemplate(templateStr: string): string[] {
     // index access, etc.).
     const identifiers = expr.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? [];
     if (identifiers.some((id) => id.startsWith("__"))) {
-      errors.push(
-        `Unsafe template expression at position ${match.index}: {{ ${expr} }}`,
-      );
+      errors.push(`Unsafe template expression at position ${match.index}: {{ ${expr} }}`);
       continue;
     }
 
@@ -90,9 +88,7 @@ export function validateTemplate(templateStr: string): string[] {
     if (/^[a-zA-Z_]\w*(\s*\|>\s*[a-zA-Z_]\w*)+$/.test(expr)) continue;
     // Include: disallowed — potential file-inclusion vector in user templates
 
-    errors.push(
-      `Unsafe template expression at position ${match.index}: {{ ${expr} }}`,
-    );
+    errors.push(`Unsafe template expression at position ${match.index}: {{ ${expr} }}`);
   }
 
   return errors;
@@ -145,8 +141,8 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
       }
     }
 
-    const systemTemplate: string = templateOverride ||
-      (await fs.readFile(systemTemplatePath, "utf8"));
+    const systemTemplate: string =
+      templateOverride || (await fs.readFile(systemTemplatePath, "utf8"));
 
     // Resolve lore: raw passages + first-pass variables (snapshot for rendering context)
     const loreResolution = await resolveLoreVariables(PLAYGROUND_DIR, series, story);
@@ -293,8 +289,11 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
       }
       assertHasUserMessage(messages);
       const latencyMs = Math.round(performance.now() - startTime);
-      const variableCount = Object.keys(loreVars).length +
-        Object.keys(renderedPluginVariables).length + Object.keys(dynamicVars).length + 4;
+      const variableCount =
+        Object.keys(loreVars).length +
+        Object.keys(renderedPluginVariables).length +
+        Object.keys(dynamicVars).length +
+        4;
       const roleCounts: Record<ChatMessage["role"], number> = { system: 0, user: 0, assistant: 0 };
       for (const m of messages) roleCounts[m.role]++;
       log.info("Template rendered successfully", {

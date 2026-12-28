@@ -55,11 +55,7 @@ export async function runPluginActionWithDeps(
   args: PluginActionRequestArgs,
   deps: Pick<
     AppDeps,
-    | "config"
-    | "safePath"
-    | "hookDispatcher"
-    | "pluginManager"
-    | "buildPromptFromStory"
+    "config" | "safePath" | "hookDispatcher" | "pluginManager" | "buildPromptFromStory"
   >,
 ): Promise<PluginActionOutcome> {
   const preflight = await runPreflight(args, deps);
@@ -137,11 +133,7 @@ export async function runPluginActionWithDeps(
     return {
       ok: false,
       aborted: false,
-      problem: problemJson(
-        "Internal Server Error",
-        500,
-        "Plugin action failed",
-      ),
+      problem: problemJson("Internal Server Error", 500, "Plugin action failed"),
       status: 500,
     };
   } finally {
@@ -156,11 +148,7 @@ export function registerPluginActionRoutes(
   app: Hono,
   deps: Pick<
     AppDeps,
-    | "config"
-    | "safePath"
-    | "hookDispatcher"
-    | "pluginManager"
-    | "buildPromptFromStory"
+    "config" | "safePath" | "hookDispatcher" | "pluginManager" | "buildPromptFromStory"
   >,
 ): void {
   app.post("/api/plugins/:pluginName/run-prompt", async (c) => {
@@ -169,13 +157,8 @@ export function registerPluginActionRoutes(
     try {
       body = await c.req.json();
     } catch (err: unknown) {
-      log.warn(
-        `[POST /api/plugins/run-prompt] Malformed request body: ${errorMessage(err)}`,
-      );
-      return c.json(
-        problemJson("Bad Request", 400, "Invalid JSON in request body"),
-        400,
-      );
+      log.warn(`[POST /api/plugins/run-prompt] Malformed request body: ${errorMessage(err)}`);
+      return c.json(problemJson("Bad Request", 400, "Invalid JSON in request body"), 400);
     }
     const controller = new AbortController();
     // Tie the AbortController to the request's underlying connection.
@@ -201,9 +184,7 @@ export function registerPluginActionRoutes(
     }
     if (wantReplace && body.appendTag !== undefined) {
       return c.json(
-        pluginActionProblems.invalidReplaceCombo(
-          "replace mode cannot be combined with appendTag",
-        ),
+        pluginActionProblems.invalidReplaceCombo("replace mode cannot be combined with appendTag"),
         400,
       );
     }
@@ -216,10 +197,10 @@ export function registerPluginActionRoutes(
     const resolvedMode = wantInsert
       ? "insert-into-chapter"
       : wantAppend
-      ? "append-to-existing-chapter"
-      : wantReplace
-      ? "replace-last-chapter"
-      : "discard";
+        ? "append-to-existing-chapter"
+        : wantReplace
+          ? "replace-last-chapter"
+          : "discard";
 
     const outcome = await runPluginActionWithDeps(
       {
@@ -242,11 +223,7 @@ export function registerPluginActionRoutes(
     }
     if (outcome.aborted) {
       return c.json(
-        problemJson(
-          "Client Closed Request",
-          499,
-          "Generation aborted by client",
-        ),
+        problemJson("Client Closed Request", 499, "Generation aborted by client"),
         499 as 400,
       );
     }

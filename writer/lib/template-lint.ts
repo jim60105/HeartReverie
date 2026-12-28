@@ -55,12 +55,7 @@ export interface Diagnostic {
 }
 
 export type VariableSource =
-  | "core"
-  | "lore"
-  | "plugin-fragment"
-  | "plugin-dynamic"
-  | "plugin-parameter"
-  | "vento-helper";
+  "core" | "lore" | "plugin-fragment" | "plugin-dynamic" | "plugin-parameter" | "vento-helper";
 
 export interface VariableRef {
   readonly name: string;
@@ -70,11 +65,7 @@ export interface VariableRef {
   readonly description?: string;
 }
 
-export type TemplateKind =
-  | "system"
-  | "plugin-fragment"
-  | "lore"
-  | "prompt-message-body";
+export type TemplateKind = "system" | "plugin-fragment" | "lore" | "prompt-message-body";
 
 // Re-exports for stable public surface.
 export {
@@ -118,14 +109,15 @@ export async function lintTemplate(opts: LintOptions): Promise<Diagnostic[]> {
   const diagnostics: Diagnostic[] = [];
 
   if (source.length > TEMPLATE_LINT_MAX_LENGTH) {
-    return [{
-      ruleId: "vento.long-template",
-      severity: "error",
-      line: 1,
-      column: 1,
-      message:
-        `Template exceeds ${TEMPLATE_LINT_MAX_LENGTH} characters (${source.length}) — refusing to parse`,
-    }];
+    return [
+      {
+        ruleId: "vento.long-template",
+        severity: "error",
+        line: 1,
+        column: 1,
+        message: `Template exceeds ${TEMPLATE_LINT_MAX_LENGTH} characters (${source.length}) — refusing to parse`,
+      },
+    ];
   }
 
   // 1. SSTI whitelist
@@ -172,9 +164,7 @@ export async function lintTemplate(opts: LintOptions): Promise<Diagnostic[]> {
         story: opts.story,
         pluginName: opts.pluginName,
       });
-      diagnostics.push(
-        ...checkUnknownVariables(ast, source, catalog.variables),
-      );
+      diagnostics.push(...checkUnknownVariables(ast, source, catalog.variables));
     } catch (err: unknown) {
       log.warn("Variable catalog build failed during lint", {
         templatePath: opts.templatePath,

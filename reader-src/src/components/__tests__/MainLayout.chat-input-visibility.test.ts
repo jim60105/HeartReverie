@@ -117,7 +117,10 @@ describe("MainLayout chat-input visibility (real useChapterNav)", () => {
   });
 
   it("repro A — single-chapter story loaded after cold mount renders ChatInput", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(1)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(1)))),
+    );
 
     const { wrapper, nav, ChatInput } = await mountWithRealNav();
     // Cold mount: no backend mode → no chat input.
@@ -130,7 +133,10 @@ describe("MainLayout chat-input visibility (real useChapterNav)", () => {
   });
 
   it("repro B1 — goToLast on a multi-chapter story after cold mount renders ChatInput", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(3)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(3)))),
+    );
 
     const { wrapper, nav, ChatInput } = await mountWithRealNav();
     expect(wrapper.findComponent(ChatInput).exists()).toBe(false);
@@ -146,7 +152,10 @@ describe("MainLayout chat-input visibility (real useChapterNav)", () => {
   });
 
   it("repro B2 — deeplink start, goToLast after pre-loaded backend renders ChatInput", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(3)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(3)))),
+    );
 
     // Pre-load BEFORE mount, simulating the deeplink path where backend mode is
     // already true when MainLayout first paints.
@@ -193,7 +202,10 @@ describe("MainLayout chat-input visibility (real useChapterNav)", () => {
   });
 
   it("syncRoute:false direct load — bypassing router navigation still renders ChatInput", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonRes(chapters(1)))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonRes(chapters(1)))),
+    );
 
     const { wrapper, nav, ChatInput } = await mountWithRealNav();
     expect(wrapper.findComponent(ChatInput).exists()).toBe(false);

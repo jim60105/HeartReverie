@@ -24,7 +24,7 @@ function mockFetchOnce(body: unknown, status = 200) {
         status,
         json: () => Promise.resolve(body),
         headers: new Headers(),
-      })
+      }),
     ),
   );
 }
@@ -86,16 +86,17 @@ describe("usePlugins readiness gate", () => {
 
   it("concurrent initPlugins() calls share one in-flight promise", async () => {
     let resolveFetch!: (v: unknown) => void;
-    const fetchMock = vi.fn(() =>
-      new Promise((resolve) => {
-        resolveFetch = (body) =>
-          resolve({
-            ok: true,
-            status: 200,
-            json: () => Promise.resolve(body),
-            headers: new Headers(),
-          });
-      })
+    const fetchMock = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = (body) =>
+            resolve({
+              ok: true,
+              status: 200,
+              json: () => Promise.resolve(body),
+              headers: new Headers(),
+            });
+        }),
     );
     vi.stubGlobal("fetch", fetchMock);
 

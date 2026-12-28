@@ -1,9 +1,7 @@
 import { FrontendHookDispatcher } from "@/lib/plugin-hooks";
 import type { FrontendRenderContext, RenderOptions } from "@/types";
 
-function makeContext(
-  overrides: Partial<FrontendRenderContext> = {},
-): FrontendRenderContext {
+function makeContext(overrides: Partial<FrontendRenderContext> = {}): FrontendRenderContext {
   return {
     text: "",
     placeholderMap: new Map(),

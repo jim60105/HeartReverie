@@ -89,9 +89,7 @@ describe("usePluginActions", () => {
   }
 
   it("returns no buttons when no plugins declared any", async () => {
-    pluginsRef.value = [
-      { name: "p1", hasFrontendModule: true } as PluginDescriptor,
-    ];
+    pluginsRef.value = [{ name: "p1", hasFrontendModule: true } as PluginDescriptor];
     const api = await getApi();
     expect(api.actionButtons.value).toEqual([]);
   });
@@ -119,12 +117,7 @@ describe("usePluginActions", () => {
     const api = await getApi();
     const ids = api.actionButtons.value.map((b) => `${b.pluginName}:${b.id}`);
     // priority 50 first; then priority-100 sorted by plugin name then decl order
-    expect(ids).toEqual([
-      "a-plugin:a1",
-      "a-plugin:a2",
-      "z-plugin:z1",
-      "z-plugin:z2",
-    ]);
+    expect(ids).toEqual(["a-plugin:a1", "a-plugin:a2", "z-plugin:z1", "z-plugin:z2"]);
   });
 
   it("visibility: non-last chapter shows backend-only only", async () => {
@@ -259,9 +252,7 @@ describe("usePluginActions", () => {
     ] as PluginDescriptor[];
 
     // Seed the shared chat-input singleton for the active story (series-a/story-a).
-    const { useChatInput, __resetChatInputForTests } = await import(
-      "@/composables/useChatInput"
-    );
+    const { useChatInput, __resetChatInputForTests } = await import("@/composables/useChatInput");
     __resetChatInputForTests();
     const chatInput = useChatInput();
     chatInput.syncToStory("series-a", "story-a");

@@ -44,8 +44,9 @@ describe("LoreEditor", () => {
     await flushPromises();
 
     expect(mockReadPassage).toHaveBeenCalledWith("story", "a.md", "s", "t");
-    expect((wrapper.find('input[placeholder="example.md"]').element as HTMLInputElement).value)
-      .toBe("a.md");
+    expect(
+      (wrapper.find('input[placeholder="example.md"]').element as HTMLInputElement).value,
+    ).toBe("a.md");
     expect((wrapper.find("textarea.mock-vento-editor").element as HTMLTextAreaElement).value).toBe(
       "內文",
     );

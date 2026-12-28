@@ -36,7 +36,7 @@ describe("useChapterNav — chapterCount & latestChapterIsEmpty", () => {
           status: 200,
           json: () => Promise.resolve([]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
   });
@@ -75,17 +75,13 @@ describe("useChapterNav — chapterCount & latestChapterIsEmpty", () => {
 
   it("latestChapterIsEmpty: only empty <user_message></user_message> → true", async () => {
     const nav = await getNav();
-    nav.chapters.value = [
-      { number: 1, content: "<user_message>   </user_message>\n\n" },
-    ];
+    nav.chapters.value = [{ number: 1, content: "<user_message>   </user_message>\n\n" }];
     expect(nav.latestChapterIsEmpty.value).toBe(true);
   });
 
   it("latestChapterIsEmpty: <user_message> with body → false", async () => {
     const nav = await getNav();
-    nav.chapters.value = [
-      { number: 1, content: "<user_message>hello</user_message>" },
-    ];
+    nav.chapters.value = [{ number: 1, content: "<user_message>hello</user_message>" }];
     expect(nav.latestChapterIsEmpty.value).toBe(false);
   });
 
@@ -97,9 +93,7 @@ describe("useChapterNav — chapterCount & latestChapterIsEmpty", () => {
 
   it("latestChapterIsEmpty: case-insensitive <USER_MESSAGE> recognised", async () => {
     const nav = await getNav();
-    nav.chapters.value = [
-      { number: 1, content: "<USER_MESSAGE></USER_MESSAGE>   " },
-    ];
+    nav.chapters.value = [{ number: 1, content: "<USER_MESSAGE></USER_MESSAGE>   " }];
     expect(nav.latestChapterIsEmpty.value).toBe(true);
   });
 

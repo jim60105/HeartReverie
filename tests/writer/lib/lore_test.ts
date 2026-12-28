@@ -116,14 +116,7 @@ test("parseFrontmatter", async (t) => {
   });
 
   await t.step("handles empty content after frontmatter", () => {
-    const raw = [
-      "---",
-      "tags: [x]",
-      "priority: 1",
-      "enabled: true",
-      "---",
-      "",
-    ].join("\n");
+    const raw = ["---", "tags: [x]", "priority: 1", "enabled: true", "---", ""].join("\n");
     const { frontmatter, content } = parseFrontmatter(raw);
     assertEquals(frontmatter.tags, ["x"]);
     assertEquals(frontmatter.priority, 1);
@@ -355,16 +348,12 @@ test("filterByTag", async (t) => {
   });
 
   await t.step("tag not present → empty result", () => {
-    const passages = [
-      makePassage({ effectiveTags: ["x"] }),
-    ];
+    const passages = [makePassage({ effectiveTags: ["x"] })];
     assertEquals(filterByTag(passages, "missing").length, 0);
   });
 
   await t.step("case-insensitive matching", () => {
-    const passages = [
-      makePassage({ effectiveTags: ["hero"] }),
-    ];
+    const passages = [makePassage({ effectiveTags: ["hero"] })];
     assertEquals(filterByTag(passages, "Hero").length, 1);
   });
 });
@@ -413,10 +402,7 @@ test("sortPassages", async (t) => {
 
 test("concatenateContent", async (t) => {
   await t.step("joins multiple passages with separator", () => {
-    const passages = [
-      makePassage({ content: "AAA" }),
-      makePassage({ content: "BBB" }),
-    ];
+    const passages = [makePassage({ content: "AAA" }), makePassage({ content: "BBB" })];
     assertEquals(concatenateContent(passages), "AAA\n\n---\n\nBBB");
   });
 
@@ -439,14 +425,7 @@ test("collectPassagesFromScope", async (t) => {
       await writePassageFile(
         loreDir,
         "hero.md",
-        [
-          "---",
-          "tags: [character]",
-          "priority: 1",
-          "enabled: true",
-          "---",
-          "The hero.",
-        ].join("\n"),
+        ["---", "tags: [character]", "priority: 1", "enabled: true", "---", "The hero."].join("\n"),
       );
 
       const passages = await collectPassagesFromScope(loreDir, "global");
@@ -493,12 +472,7 @@ test("collectPassagesFromScope", async (t) => {
       await writePassageFile(
         loreDir,
         "off.md",
-        [
-          "---",
-          "enabled: false",
-          "---",
-          "Disabled.",
-        ].join("\n"),
+        ["---", "enabled: false", "---", "Disabled."].join("\n"),
       );
 
       const passages = await collectPassagesFromScope(loreDir, "global");
@@ -646,40 +620,21 @@ test("resolveLoreVariables", async (t) => {
       await writePassageFile(
         join(tmpDir, "_lore"),
         "world.md",
-        [
-          "---",
-          "tags: [world]",
-          "priority: 10",
-          "enabled: true",
-          "---",
-          "World lore.",
-        ].join("\n"),
+        ["---", "tags: [world]", "priority: 10", "enabled: true", "---", "World lore."].join("\n"),
       );
 
       await writePassageFile(
         join(tmpDir, "fantasy", "_lore"),
         "magic.md",
-        [
-          "---",
-          "tags: [magic]",
-          "priority: 5",
-          "enabled: true",
-          "---",
-          "Magic system.",
-        ].join("\n"),
+        ["---", "tags: [magic]", "priority: 5", "enabled: true", "---", "Magic system."].join("\n"),
       );
 
       await writePassageFile(
         join(tmpDir, "fantasy", "quest", "_lore"),
         "quest.md",
-        [
-          "---",
-          "tags: [quest]",
-          "priority: 1",
-          "enabled: true",
-          "---",
-          "Quest details.",
-        ].join("\n"),
+        ["---", "tags: [quest]", "priority: 1", "enabled: true", "---", "Quest details."].join(
+          "\n",
+        ),
       );
 
       const { variables: vars } = await resolveLoreVariables(tmpDir, "fantasy", "quest");

@@ -118,17 +118,15 @@ test("responses body – null token cap omits max_output_tokens", () => {
 
 test("responses body – Chat-Completions-only keys are absent", () => {
   const body = buildResponsesRequestBody(BASE_CONFIG, MESSAGES, false);
-  for (
-    const key of [
-      "messages",
-      "max_completion_tokens",
-      "repetition_penalty",
-      "min_p",
-      "top_a",
-      "usage",
-      "stream_options",
-    ]
-  ) {
+  for (const key of [
+    "messages",
+    "max_completion_tokens",
+    "repetition_penalty",
+    "min_p",
+    "top_a",
+    "usage",
+    "stream_options",
+  ]) {
     assert(!(key in body), `expected ${key} to be absent from the Responses body`);
   }
 });
@@ -258,15 +256,16 @@ test("performLlmFetch – an already-aborted signal wins over the fallback", asy
 });
 
 test("performLlmFetch – a 2xx with a body is returned untouched", async () => {
-  const stub = stubFetch(() =>
-    new Response(
-      new ReadableStream({
-        start(controller) {
-          controller.close();
-        },
-      }),
-      { status: 200 },
-    )
+  const stub = stubFetch(
+    () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.close();
+          },
+        }),
+        { status: 200 },
+      ),
   );
   try {
     const response = await performLlmFetch({

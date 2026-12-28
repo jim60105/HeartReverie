@@ -43,7 +43,9 @@ async function makeRequest(
   let parsed: unknown = null;
   try {
     parsed = await res.json();
-  } catch { /* not JSON */ }
+  } catch {
+    /* not JSON */
+  }
   return {
     status: res.status,
     body: parsed as Record<string, unknown>,
@@ -77,14 +79,15 @@ async function buildApp() {
     safePath,
     pluginManager: pm,
     hookDispatcher: hd,
-    buildPromptFromStory: async () => ({
-      messages: [{ role: "user" as const, content: "x" }],
-      previousContext: [],
-      isFirstRound: true,
-      ventoError: null,
-      chapterFiles: [],
-      chapters: [],
-    } as BuildPromptResult),
+    buildPromptFromStory: async () =>
+      ({
+        messages: [{ role: "user" as const, content: "x" }],
+        previousContext: [],
+        isFirstRound: true,
+        ventoError: null,
+        chapterFiles: [],
+        chapters: [],
+      }) as BuildPromptResult,
     buildContinuePromptFromStory: (async () => ({
       messages: [],
       ventoError: null,
@@ -179,8 +182,8 @@ test({
         const diagnostics = res.body.diagnostics as Array<{ ruleId: string; message: string }>;
         // "user" inside the message tag's string literal must not produce an unknown-variable warning
         assert(
-          !diagnostics.some((d) =>
-            d.ruleId === "vento.unknown-variable" && d.message.includes("user")
+          !diagnostics.some(
+            (d) => d.ruleId === "vento.unknown-variable" && d.message.includes("user"),
           ),
         );
       });
@@ -243,7 +246,9 @@ test({
         await fs.writeFile(realFile, "original");
         try {
           await fs.rm(link);
-        } catch { /* noop */ }
+        } catch {
+          /* noop */
+        }
         await fs.symlink(realFile, link);
         // The system.md path is fixed by config; instead, try to write a lore entry that we'll symlink.
         const loreDir = join(tmpDir, "_lore");
@@ -253,7 +258,9 @@ test({
         await fs.writeFile(realLore, "orig");
         try {
           await fs.rm(linkLore);
-        } catch { /* noop */ }
+        } catch {
+          /* noop */
+        }
         await fs.symlink(realLore, linkLore);
 
         const res = await makeRequest(app, "PUT", "/api/templates", {

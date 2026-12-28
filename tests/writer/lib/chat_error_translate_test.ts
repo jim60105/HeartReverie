@@ -72,10 +72,7 @@ test("translateChatError", async (t) => {
   });
 
   await t.step("unexpected: non-ChatError → 500 with fallbackDetail", () => {
-    const result = translateChatError(
-      new Error("kaboom"),
-      "Failed to process chat request",
-    );
+    const result = translateChatError(new Error("kaboom"), "Failed to process chat request");
     if (result.kind !== "unexpected") throw new Error(`expected unexpected, got ${result.kind}`);
     assertEquals(result.status, 500);
     assertEquals(result.problem.title, "Internal Server Error");

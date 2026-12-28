@@ -28,115 +28,98 @@ import type { AppDeps } from "../types.ts";
 
 const log = createLogger("file");
 
-export function registerStoryConfigRoutes(
-  app: Hono,
-  deps: Pick<AppDeps, "safePath">,
-): void {
+export function registerStoryConfigRoutes(app: Hono, deps: Pick<AppDeps, "safePath">): void {
   const { safePath } = deps;
 
   // GET /api/:series/:name/config — read per-story LLM overrides
-  app.get(
-    "/api/:series/:name/config",
-    validateParams,
-    async (c) => {
-      const storyDir = safePath(c.req.param("series")!, c.req.param("name")!);
-      if (!storyDir) {
-        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+  app.get("/api/:series/:name/config", validateParams, async (c) => {
+    const storyDir = safePath(c.req.param("series")!, c.req.param("name")!);
+    if (!storyDir) {
+      return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+    }
+    // Verify story directory exists (consistent with PUT behaviour)
+    try {
+      const stat = await fs.stat(storyDir);
+      if (!stat.isDirectory()) {
+        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
       }
-      // Verify story directory exists (consistent with PUT behaviour)
-      try {
-        const stat = await fs.stat(storyDir);
-        if (!stat.isDirectory()) {
-          return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-        }
-      } catch (err) {
-        if (isNotFound(err)) {
-          return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-        }
-        const message = errorMessage(err);
-        log.error(`[GET /api/:series/:name/config] ${message}`);
-        return c.json(
-          problemJson("Internal Server Error", 500, "Failed to stat story directory"),
-          500,
-        );
+    } catch (err) {
+      if (isNotFound(err)) {
+        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
       }
-      try {
-        const overrides = await readStoryLlmConfig(storyDir);
-        return c.json(overrides);
-      } catch (err) {
-        if (err instanceof StoryConfigValidationError) {
-          return c.json(problemJson("Unprocessable Entity", 422, err.message), 422);
-        }
-        const message = errorMessage(err);
-        log.error(`[GET /api/:series/:name/config] ${message}`);
-        return c.json(
-          problemJson("Internal Server Error", 500, "Failed to read story config"),
-          500,
-        );
+      const message = errorMessage(err);
+      log.error(`[GET /api/:series/:name/config] ${message}`);
+      return c.json(
+        problemJson("Internal Server Error", 500, "Failed to stat story directory"),
+        500,
+      );
+    }
+    try {
+      const overrides = await readStoryLlmConfig(storyDir);
+      return c.json(overrides);
+    } catch (err) {
+      if (err instanceof StoryConfigValidationError) {
+        return c.json(problemJson("Unprocessable Entity", 422, err.message), 422);
       }
-    },
-  );
+      const message = errorMessage(err);
+      log.error(`[GET /api/:series/:name/config] ${message}`);
+      return c.json(problemJson("Internal Server Error", 500, "Failed to read story config"), 500);
+    }
+  });
 
   // PUT /api/:series/:name/config — persist per-story LLM overrides
-  app.put(
-    "/api/:series/:name/config",
-    validateParams,
-    async (c) => {
-      const series = c.req.param("series")!;
-      const name = c.req.param("name")!;
-      const storyDir = safePath(series, name);
-      if (!storyDir) {
-        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
-      }
+  app.put("/api/:series/:name/config", validateParams, async (c) => {
+    const series = c.req.param("series")!;
+    const name = c.req.param("name")!;
+    const storyDir = safePath(series, name);
+    if (!storyDir) {
+      return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+    }
 
-      // Require the story directory to already exist — PUT must not implicitly create a story.
-      try {
-        const stat = await fs.stat(storyDir);
-        if (!stat.isDirectory()) {
-          return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-        }
-      } catch (err) {
-        if (isNotFound(err)) {
-          return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-        }
-        const message = errorMessage(err);
-        log.error(`[PUT /api/:series/:name/config] ${message}`);
-        return c.json(
-          problemJson("Internal Server Error", 500, "Failed to stat story directory"),
-          500,
-        );
+    // Require the story directory to already exist — PUT must not implicitly create a story.
+    try {
+      const stat = await fs.stat(storyDir);
+      if (!stat.isDirectory()) {
+        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
       }
+    } catch (err) {
+      if (isNotFound(err)) {
+        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
+      }
+      const message = errorMessage(err);
+      log.error(`[PUT /api/:series/:name/config] ${message}`);
+      return c.json(
+        problemJson("Internal Server Error", 500, "Failed to stat story directory"),
+        500,
+      );
+    }
 
-      let body: unknown;
-      try {
-        body = await c.req.json();
-      } catch {
-        return c.json(problemJson("Bad Request", 400, "Invalid JSON body"), 400);
-      }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json(problemJson("Bad Request", 400, "Invalid JSON body"), 400);
+    }
 
-      try {
-        const persisted = await writeStoryLlmConfig(storyDir, body);
-        log.info("Story config written", {
-          op: "write",
-          series,
-          story: name,
-          fieldCount: Object.keys(persisted).length,
-        });
-        return c.json(persisted);
-      } catch (err) {
-        if (err instanceof StoryConfigValidationError) {
-          return c.json(problemJson("Bad Request", 400, err.message), 400);
-        }
-        if (err instanceof StoryConfigNotFoundError) {
-          return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-        }
-        const message = errorMessage(err);
-        log.error(`[PUT /api/:series/:name/config] ${message}`);
-        return c.json(
-          problemJson("Internal Server Error", 500, "Failed to write story config"),
-          500,
-        );
+    try {
+      const persisted = await writeStoryLlmConfig(storyDir, body);
+      log.info("Story config written", {
+        op: "write",
+        series,
+        story: name,
+        fieldCount: Object.keys(persisted).length,
+      });
+      return c.json(persisted);
+    } catch (err) {
+      if (err instanceof StoryConfigValidationError) {
+        return c.json(problemJson("Bad Request", 400, err.message), 400);
       }
-    },
-  );
+      if (err instanceof StoryConfigNotFoundError) {
+        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
+      }
+      const message = errorMessage(err);
+      log.error(`[PUT /api/:series/:name/config] ${message}`);
+      return c.json(problemJson("Internal Server Error", 500, "Failed to write story config"), 500);
+    }
+  });
 }

@@ -75,9 +75,13 @@ const RESERVED_NAMES = new Set([
 function isValidName(name: string): boolean {
   if (!name || name.length > MAX_NAME_LEN) return false;
   if (
-    name === "." || name.includes("..") || name.includes("/") || name.includes("\\") ||
+    name === "." ||
+    name.includes("..") ||
+    name.includes("/") ||
+    name.includes("\\") ||
     name.includes("\0")
-  ) return false;
+  )
+    return false;
   if (RESERVED_NAMES.has(name.toUpperCase())) return false;
   return true;
 }
@@ -123,7 +127,9 @@ function validateBody(
     return { ok: false, reason: "lastReadAt must be a valid ISO 8601 date" };
   }
   if (
-    "selectionAnchor" in obj && obj.selectionAnchor !== null && obj.selectionAnchor !== undefined
+    "selectionAnchor" in obj &&
+    obj.selectionAnchor !== null &&
+    obj.selectionAnchor !== undefined
   ) {
     if (!isValidAnchor(obj.selectionAnchor)) {
       return { ok: false, reason: "selectionAnchor is invalid or fields exceed 32 chars" };

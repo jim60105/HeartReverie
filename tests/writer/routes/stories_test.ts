@@ -166,10 +166,8 @@ test({
       await t.step(
         "WHEN readdir throws non-ENOENT on GET /api/stories/:series THEN returns 500",
         async () => {
-          const readDirStub = stub(
-            fs,
-            "readdir",
-            () => Promise.reject(new Error("disk read error")),
+          const readDirStub = stub(fs, "readdir", () =>
+            Promise.reject(new Error("disk read error")),
           );
           try {
             const res = await makeRequest(app, "GET", "/api/stories/scifi");

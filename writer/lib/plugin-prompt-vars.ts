@@ -64,9 +64,7 @@ export type DynamicVarProvider = (
   context: DynamicVariableContext,
 ) => Promise<Record<string, unknown>> | Record<string, unknown>;
 
-export type GetSettingsFn = (
-  name: string,
-) => Promise<Record<string, unknown>>;
+export type GetSettingsFn = (name: string) => Promise<Record<string, unknown>>;
 
 /** Core template variable names that plugins must not override. */
 const CORE_TEMPLATE_VARS = new Set<string>([
@@ -99,10 +97,10 @@ export async function validatePluginFragments(
       if (!frag.file) continue;
       const filePath = resolve(entry.dir, frag.file);
       if (!isPathContained(entry.dir, filePath)) {
-        log.error(
-          "Plugin fragment path escapes plugin directory — removing plugin",
-          { plugin: name, file: frag.file },
-        );
+        log.error("Plugin fragment path escapes plugin directory — removing plugin", {
+          plugin: name,
+          file: frag.file,
+        });
         toRemove.push(name);
         break;
       }
@@ -111,20 +109,22 @@ export async function validatePluginFragments(
       try {
         source = await fs.readFile(filePath, "utf8");
       } catch (err: unknown) {
-        log.error(
-          "Plugin fragment file unreadable during SSTI validation — removing plugin",
-          { plugin: name, file: frag.file, error: errorMessage(err) },
-        );
+        log.error("Plugin fragment file unreadable during SSTI validation — removing plugin", {
+          plugin: name,
+          file: frag.file,
+          error: errorMessage(err),
+        });
         toRemove.push(name);
         break;
       }
 
       const errors = validateTemplate(source);
       if (errors.length > 0) {
-        log.error(
-          "Plugin fragment failed SSTI validation — removing plugin",
-          { plugin: name, file: frag.file, expressions: errors },
-        );
+        log.error("Plugin fragment failed SSTI validation — removing plugin", {
+          plugin: name,
+          file: frag.file,
+          expressions: errors,
+        });
         toRemove.push(name);
         break;
       }
@@ -187,14 +187,11 @@ export async function getPromptVariables(
       // remains active for its other fragments.
       const ssti = validateTemplate(content);
       if (ssti.length > 0) {
-        log.warn(
-          "Plugin fragment failed SSTI revalidation — skipping fragment",
-          {
-            plugin: manifest.name,
-            file: frag.file,
-            expressions: ssti,
-          },
-        );
+        log.warn("Plugin fragment failed SSTI revalidation — skipping fragment", {
+          plugin: manifest.name,
+          file: frag.file,
+          expressions: ssti,
+        });
         continue;
       }
 
@@ -257,10 +254,10 @@ export async function getDynamicVariablesWithWarnings(
           continue;
         }
         if (key in result) {
-          log.warn(
-            "Plugin dynamic variable conflicts with earlier plugin — using first value",
-            { plugin: pluginName, key },
-          );
+          log.warn("Plugin dynamic variable conflicts with earlier plugin — using first value", {
+            plugin: pluginName,
+            key,
+          });
           continue;
         }
         result[key] = value;
@@ -283,9 +280,7 @@ export async function getDynamicVariablesWithWarnings(
  * contents read). Disabled plugins are NOT filtered here — the editor
  * surfaces every declared fragment regardless of enabled state.
  */
-export function enumerateFragmentRefs(
-  plugins: ReadonlyMap<string, PromptVarsEntry>,
-): Array<{
+export function enumerateFragmentRefs(plugins: ReadonlyMap<string, PromptVarsEntry>): Array<{
   plugin: string;
   pluginDisplayName: string;
   file: string;
@@ -320,9 +315,7 @@ export function enumerateFragmentRefs(
  * present) followed by per-plugin `parameters[]` entries and prompt-
  * fragment variables.
  */
-export function getParameters(
-  plugins: ReadonlyMap<string, PromptVarsEntry>,
-): ParameterInfo[] {
+export function getParameters(plugins: ReadonlyMap<string, PromptVarsEntry>): ParameterInfo[] {
   const params: ParameterInfo[] = [
     {
       name: "previous_context",

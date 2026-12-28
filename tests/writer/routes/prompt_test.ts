@@ -367,11 +367,7 @@ test({
       );
 
       await t.step("DELETE /api/template returns 500 on non-NotFound errors", async () => {
-        const removeStub = stub(
-          fs,
-          "rm",
-          () => Promise.reject(new Error("permission denied")),
-        );
+        const removeStub = stub(fs, "rm", () => Promise.reject(new Error("permission denied")));
         try {
           const res = await makeRequest(app, "DELETE", "/api/template");
           assertEquals(res.status, 500);
@@ -396,12 +392,9 @@ test({
 
       await t.step("POST preview-prompt returns rendered prompt", async () => {
         await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/s1/n1/preview-prompt",
-          { message: "Hello world" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/s1/n1/preview-prompt", {
+          message: "Hello world",
+        });
         assertEquals(res.status, 200);
         assertEquals(res.body.messages, [
           { role: "system", content: "rendered system prompt" },
@@ -455,34 +448,24 @@ test({
         } as AppDeps);
 
         await fs.mkdir(join(tmpDir, "s2", "n2"), { recursive: true });
-        const res = await makeRequest(
-          appCapture,
-          "POST",
-          "/api/stories/s2/n2/preview-prompt",
-          { message: "test", template: "custom override" },
-        );
+        const res = await makeRequest(appCapture, "POST", "/api/stories/s2/n2/preview-prompt", {
+          message: "test",
+          template: "custom override",
+        });
         assertEquals(res.status, 200);
         assertEquals(capturedTemplate, "custom override");
       });
 
       await t.step("POST preview-prompt returns 400 for empty message", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/s1/n1/preview-prompt",
-          { message: "" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/s1/n1/preview-prompt", {
+          message: "",
+        });
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Message required");
       });
 
       await t.step("POST preview-prompt returns 400 for missing message", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/s1/n1/preview-prompt",
-          {},
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/s1/n1/preview-prompt", {});
         assertEquals(res.status, 400);
       });
 
@@ -522,12 +505,9 @@ test({
           templateEngine: null,
           verifyPassphrase,
         } as AppDeps);
-        const res = await makeRequest(
-          appVento,
-          "POST",
-          "/api/stories/s1/n1/preview-prompt",
-          { message: "test" },
-        );
+        const res = await makeRequest(appVento, "POST", "/api/stories/s1/n1/preview-prompt", {
+          message: "test",
+        });
         assertEquals(res.status, 422);
         assertEquals(res.body.type, "vento-error");
       });
@@ -565,23 +545,17 @@ test({
           verifyPassphrase,
         } as AppDeps);
 
-        const res = await makeRequest(
-          appThrow,
-          "POST",
-          "/api/stories/s1/n1/preview-prompt",
-          { message: "test" },
-        );
+        const res = await makeRequest(appThrow, "POST", "/api/stories/s1/n1/preview-prompt", {
+          message: "test",
+        });
         assertEquals(res.status, 500);
         assertEquals(res.body.detail, "Failed to preview prompt");
       });
 
       await t.step("POST preview-prompt returns 400 for path traversal", async () => {
-        const res = await makeRequest(
-          app,
-          "POST",
-          "/api/stories/te..st/n1/preview-prompt",
-          { message: "test" },
-        );
+        const res = await makeRequest(app, "POST", "/api/stories/te..st/n1/preview-prompt", {
+          message: "test",
+        });
         assertEquals(res.status, 400);
       });
     } finally {

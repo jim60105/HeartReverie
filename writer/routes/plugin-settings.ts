@@ -35,10 +35,7 @@ function isReaderOnly(): boolean {
  */
 function readerOnlyGuard(c: Context): Response | null {
   if (isReaderOnly()) {
-    return c.json(
-      problemJson("Not Found", 404, "Plugin settings unavailable in reader mode"),
-      404,
-    );
+    return c.json(problemJson("Not Found", 404, "Plugin settings unavailable in reader mode"), 404);
   }
   return null;
 }
@@ -55,13 +52,9 @@ export function registerPluginSettingsRoutes(
 
     const name = c.req.param("name");
     if (!pluginManager.hasSettingsSchema(name)) {
-      return c.json(
-        problemJson("Not Found", 404, "Plugin has no settings"),
-        404,
-      );
+      return c.json(problemJson("Not Found", 404, "Plugin has no settings"), 404);
     }
-    const { settings, legacyWarnings } = await pluginManager
-      .getPluginSettingsForResponse(name);
+    const { settings, legacyWarnings } = await pluginManager.getPluginSettingsForResponse(name);
     const body: Record<string, unknown> = { ...settings };
     if (legacyWarnings.length > 0) {
       body["x-legacy-warnings"] = legacyWarnings;
@@ -76,10 +69,7 @@ export function registerPluginSettingsRoutes(
     const name = c.req.param("name");
     const schema = pluginManager.getPluginSettingsSchema(name);
     if (!schema) {
-      return c.json(
-        problemJson("Not Found", 404, "Plugin has no settings schema"),
-        404,
-      );
+      return c.json(problemJson("Not Found", 404, "Plugin has no settings schema"), 404);
     }
     return c.json(schema);
   });
@@ -90,36 +80,43 @@ export function registerPluginSettingsRoutes(
 
     const name = c.req.param("name");
     if (!pluginManager.hasSettingsSchema(name)) {
-      return c.json(
-        problemJson("Not Found", 404, "Plugin has no settings"),
-        404,
-      );
+      return c.json(problemJson("Not Found", 404, "Plugin has no settings"), 404);
     }
 
     let body: unknown;
     try {
       body = await c.req.json();
     } catch {
-      return c.json({
-        errors: [{
-          path: "",
-          keyword: "type",
-          messageKey: "type",
-          params: { expected: "object" },
-        }],
-        warnings: [],
-      }, 400);
+      return c.json(
+        {
+          errors: [
+            {
+              path: "",
+              keyword: "type",
+              messageKey: "type",
+              params: { expected: "object" },
+            },
+          ],
+          warnings: [],
+        },
+        400,
+      );
     }
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
-      return c.json({
-        errors: [{
-          path: "",
-          keyword: "type",
-          messageKey: "type",
-          params: { expected: "object" },
-        }],
-        warnings: [],
-      }, 400);
+      return c.json(
+        {
+          errors: [
+            {
+              path: "",
+              keyword: "type",
+              messageKey: "type",
+              params: { expected: "object" },
+            },
+          ],
+          warnings: [],
+        },
+        400,
+      );
     }
 
     const result = await pluginManager.validateAndPreparePluginSettings(
@@ -132,10 +129,13 @@ export function registerPluginSettingsRoutes(
     }
 
     if (result.errors.length > 0) {
-      return c.json({
-        errors: result.errors,
-        warnings: result.warnings,
-      }, 400);
+      return c.json(
+        {
+          errors: result.errors,
+          warnings: result.warnings,
+        },
+        400,
+      );
     }
 
     await pluginManager.commitPluginSettings(name, result.finalSettings);
@@ -154,10 +154,7 @@ export function registerPluginSettingsRoutes(
 
     const name = c.req.param("name");
     if (!pluginManager.hasSettingsSchema(name)) {
-      return c.json(
-        problemJson("Not Found", 404, "Plugin has no settings"),
-        404,
-      );
+      return c.json(problemJson("Not Found", 404, "Plugin has no settings"), 404);
     }
 
     let body: unknown;
@@ -165,23 +162,27 @@ export function registerPluginSettingsRoutes(
       body = await c.req.json();
     } catch {
       return c.json({
-        errors: [{
-          path: "",
-          keyword: "type",
-          messageKey: "type",
-          params: { expected: "object" },
-        }],
+        errors: [
+          {
+            path: "",
+            keyword: "type",
+            messageKey: "type",
+            params: { expected: "object" },
+          },
+        ],
         warnings: [],
       });
     }
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return c.json({
-        errors: [{
-          path: "",
-          keyword: "type",
-          messageKey: "type",
-          params: { expected: "object" },
-        }],
+        errors: [
+          {
+            path: "",
+            keyword: "type",
+            messageKey: "type",
+            params: { expected: "object" },
+          },
+        ],
         warnings: [],
       });
     }
@@ -203,10 +204,7 @@ export function registerPluginSettingsRoutes(
 
     const name = c.req.param("name");
     if (!pluginManager.hasSettingsSchema(name)) {
-      return c.json(
-        problemJson("Not Found", 404, "Plugin has no settings"),
-        404,
-      );
+      return c.json(problemJson("Not Found", 404, "Plugin has no settings"), 404);
     }
     const version = pluginManager.getSchemaVersion(name);
     return c.json({

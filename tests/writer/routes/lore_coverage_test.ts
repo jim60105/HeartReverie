@@ -81,10 +81,7 @@ function buildApp(playgroundDir: string): Hono {
   } as AppDeps);
 }
 
-const okBody = (
-  fmOverride: Record<string, unknown> = {},
-  content: unknown = "body",
-) => ({
+const okBody = (fmOverride: Record<string, unknown> = {}, content: unknown = "body") => ({
   frontmatter: { tags: [], priority: 0, enabled: true, ...fmOverride },
   content,
 });
@@ -101,12 +98,7 @@ test({
       // ── isValidPassagePath rejects > 2 segments ────────────────────────
 
       await t.step("PUT with 3-segment passage path → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "PUT",
-          "/api/lore/global/a/b/c.md",
-          okBody(),
-        );
+        const res = await makeRequest(app, "PUT", "/api/lore/global/a/b/c.md", okBody());
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Invalid passage path");
       });
@@ -117,11 +109,7 @@ test({
       });
 
       await t.step("DELETE with 3-segment passage path → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "DELETE",
-          "/api/lore/global/a/b/c.md",
-        );
+        const res = await makeRequest(app, "DELETE", "/api/lore/global/a/b/c.md");
         assertEquals(res.status, 400);
       });
 
@@ -133,10 +121,7 @@ test({
           content: "x",
         });
         assertEquals(res.status, 400);
-        assertEquals(
-          (res.body.detail as string).startsWith("Invalid tags"),
-          true,
-        );
+        assertEquals((res.body.detail as string).startsWith("Invalid tags"), true);
       });
 
       await t.step("PUT with non-string tag entry → 400", async () => {
@@ -177,10 +162,7 @@ test({
           content: "x",
         });
         assertEquals(res.status, 400);
-        assertEquals(
-          (res.body.detail as string).startsWith("Invalid priority"),
-          true,
-        );
+        assertEquals((res.body.detail as string).startsWith("Invalid priority"), true);
       });
 
       await t.step("PUT with non-boolean enabled → 400", async () => {
@@ -189,66 +171,48 @@ test({
           content: "x",
         });
         assertEquals(res.status, 400);
-        assertEquals(
-          (res.body.detail as string).startsWith("Invalid enabled"),
-          true,
-        );
+        assertEquals((res.body.detail as string).startsWith("Invalid enabled"), true);
       });
 
       // ── isValidPassagePath: empty/null path components ─────────────────
 
       await t.step("PUT with non-md extension → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "PUT",
-          "/api/lore/global/notes.txt",
-          okBody(),
-        );
+        const res = await makeRequest(app, "PUT", "/api/lore/global/notes.txt", okBody());
         assertEquals(res.status, 400);
       });
 
       // ── Series/story scope validation paths ────────────────────────────
 
-      await t.step(
-        "PUT story scope with valid params → 201 and creates dirs",
-        async () => {
-          const res = await makeRequest(
-            app,
-            "PUT",
-            "/api/lore/story/seriesA/storyA/note.md",
-            okBody({ tags: ["lore"] }, "story-level note"),
-          );
-          assertEquals(res.status, 201);
-          const onDisk = await fs.readFile(
-            join(tmpDir, "seriesA", "storyA", "_lore", "note.md"),
-            "utf8",
-          );
-          assertEquals(onDisk.includes("story-level note"), true);
-        },
-      );
-
-      await t.step("DELETE story scope happy path → 204", async () => {
+      await t.step("PUT story scope with valid params → 201 and creates dirs", async () => {
         const res = await makeRequest(
           app,
-          "DELETE",
+          "PUT",
           "/api/lore/story/seriesA/storyA/note.md",
+          okBody({ tags: ["lore"] }, "story-level note"),
         );
+        assertEquals(res.status, 201);
+        const onDisk = await fs.readFile(
+          join(tmpDir, "seriesA", "storyA", "_lore", "note.md"),
+          "utf8",
+        );
+        assertEquals(onDisk.includes("story-level note"), true);
+      });
+
+      await t.step("DELETE story scope happy path → 204", async () => {
+        const res = await makeRequest(app, "DELETE", "/api/lore/story/seriesA/storyA/note.md");
         assertEquals(res.status, 204);
       });
 
       // ── GET /api/lore/tags resilience: missing playground ──────────────
 
-      await t.step(
-        "GET /api/lore/tags when playground dir missing → 200 []",
-        async () => {
-          const ghost = await makeTempDir({ prefix: "lore-cov-ghost-" });
-          await fs.rm(ghost, { recursive: true });
-          const ghostApp = buildApp(ghost);
-          const res = await makeRequest(ghostApp, "GET", "/api/lore/tags");
-          assertEquals(res.status, 200);
-          assertEquals(Array.isArray(res.body), true);
-        },
-      );
+      await t.step("GET /api/lore/tags when playground dir missing → 200 []", async () => {
+        const ghost = await makeTempDir({ prefix: "lore-cov-ghost-" });
+        await fs.rm(ghost, { recursive: true });
+        const ghostApp = buildApp(ghost);
+        const res = await makeRequest(ghostApp, "GET", "/api/lore/tags");
+        assertEquals(res.status, 200);
+        assertEquals(Array.isArray(res.body), true);
+      });
 
       // ── GET /api/lore/tags with story scopes containing dotted/underscored siblings ─
 
@@ -289,114 +253,78 @@ test({
 
       // ── enabled=false survives round-trip and shows in list ────────────
 
-      await t.step(
-        "list passages includes disabled entries (no auto-filter)",
-        async () => {
-          await makeRequest(
-            app,
-            "PUT",
-            "/api/lore/global/dis.md",
-            okBody({ enabled: false, tags: ["status"] }, "off"),
-          );
-          const list = await makeRequest(app, "GET", "/api/lore/global");
-          const rows = list.body as unknown as Array<Record<string, unknown>>;
-          const dis = rows.find((r) => r.filename === "dis.md");
-          assertEquals(dis?.enabled, false);
-        },
-      );
+      await t.step("list passages includes disabled entries (no auto-filter)", async () => {
+        await makeRequest(
+          app,
+          "PUT",
+          "/api/lore/global/dis.md",
+          okBody({ enabled: false, tags: ["status"] }, "off"),
+        );
+        const list = await makeRequest(app, "GET", "/api/lore/global");
+        const rows = list.body as unknown as Array<Record<string, unknown>>;
+        const dis = rows.find((r) => r.filename === "dis.md");
+        assertEquals(dis?.enabled, false);
+      });
 
       // ── Malformed YAML frontmatter is tolerated by parseFrontmatter ────
 
-      await t.step(
-        "GET passage with malformed YAML frontmatter → 200",
-        async () => {
-          // Write a passage with broken YAML directly (parseFrontmatter is lenient)
-          await fs.mkdir(join(tmpDir, "_lore"), { recursive: true });
-          await fs.writeFile(
-            join(tmpDir, "_lore", "broken.md"),
-            "---\ntags: [unterminated\n---\nbody after broken yaml",
-          );
-          const res = await makeRequest(
-            app,
-            "GET",
-            "/api/lore/global/broken.md",
-          );
-          // The route returns 200 — parser falls back to defaults on malformed YAML
-          assertEquals(res.status, 200);
-          assertEquals(typeof res.body.content, "string");
-        },
-      );
+      await t.step("GET passage with malformed YAML frontmatter → 200", async () => {
+        // Write a passage with broken YAML directly (parseFrontmatter is lenient)
+        await fs.mkdir(join(tmpDir, "_lore"), { recursive: true });
+        await fs.writeFile(
+          join(tmpDir, "_lore", "broken.md"),
+          "---\ntags: [unterminated\n---\nbody after broken yaml",
+        );
+        const res = await makeRequest(app, "GET", "/api/lore/global/broken.md");
+        // The route returns 200 — parser falls back to defaults on malformed YAML
+        assertEquals(res.status, 200);
+        assertEquals(typeof res.body.content, "string");
+      });
 
       // ── Per-passage route param validators on series/story scopes ──
 
       await t.step("GET series passage with bad series → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "GET",
-          "/api/lore/series/bad..s/p.md",
-        );
+        const res = await makeRequest(app, "GET", "/api/lore/series/bad..s/p.md");
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Invalid parameter: series");
       });
 
       await t.step("GET story passage with bad series → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "GET",
-          "/api/lore/story/bad..s/ok/p.md",
-        );
+        const res = await makeRequest(app, "GET", "/api/lore/story/bad..s/ok/p.md");
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Invalid parameter: series");
       });
 
       await t.step("GET story passage with bad story → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "GET",
-          "/api/lore/story/ok/bad..s/p.md",
-        );
+        const res = await makeRequest(app, "GET", "/api/lore/story/ok/bad..s/p.md");
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Invalid parameter: story");
       });
 
       await t.step("PUT story passage with bad series → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "PUT",
-          "/api/lore/story/bad..s/ok/p.md",
-          { content: "x" },
-        );
+        const res = await makeRequest(app, "PUT", "/api/lore/story/bad..s/ok/p.md", {
+          content: "x",
+        });
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Invalid parameter: series");
       });
 
       await t.step("PUT story passage with bad story → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "PUT",
-          "/api/lore/story/ok/bad..s/p.md",
-          { content: "x" },
-        );
+        const res = await makeRequest(app, "PUT", "/api/lore/story/ok/bad..s/p.md", {
+          content: "x",
+        });
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Invalid parameter: story");
       });
 
       await t.step("DELETE story passage with bad series → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "DELETE",
-          "/api/lore/story/bad..s/ok/p.md",
-        );
+        const res = await makeRequest(app, "DELETE", "/api/lore/story/bad..s/ok/p.md");
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Invalid parameter: series");
       });
 
       await t.step("DELETE story passage with bad story → 400", async () => {
-        const res = await makeRequest(
-          app,
-          "DELETE",
-          "/api/lore/story/ok/bad..s/p.md",
-        );
+        const res = await makeRequest(app, "DELETE", "/api/lore/story/ok/bad..s/p.md");
         assertEquals(res.status, 400);
         assertEquals(res.body.detail, "Invalid parameter: story");
       });
@@ -407,49 +335,33 @@ test({
         const dir = join(tmpDir, "_lore");
         await fs.mkdir(dir, { recursive: true });
         await fs.mkdir(join(dir, "locked.md"));
-        const res = await makeRequest(
-          app,
-          "GET",
-          "/api/lore/global/locked.md",
-        );
+        const res = await makeRequest(app, "GET", "/api/lore/global/locked.md");
         assertEquals(res.status, 500);
         assertEquals(res.body.detail, "Failed to read passage");
       });
 
-      await t.step(
-        "PUT passage when target path is a directory → 500",
-        async () => {
-          const dir = join(tmpDir, "_lore");
-          await fs.mkdir(dir, { recursive: true });
-          await fs.mkdir(join(dir, "wp.md"));
-          const res = await makeRequest(
-            app,
-            "PUT",
-            "/api/lore/global/wp.md",
-            { frontmatter: {}, content: "x" },
-          );
-          assertEquals(res.status, 500);
-          assertEquals(res.body.detail, "Failed to write passage");
-        },
-      );
+      await t.step("PUT passage when target path is a directory → 500", async () => {
+        const dir = join(tmpDir, "_lore");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.mkdir(join(dir, "wp.md"));
+        const res = await makeRequest(app, "PUT", "/api/lore/global/wp.md", {
+          frontmatter: {},
+          content: "x",
+        });
+        assertEquals(res.status, 500);
+        assertEquals(res.body.detail, "Failed to write passage");
+      });
 
-      await t.step(
-        "DELETE passage when path is a non-empty directory → 500",
-        async () => {
-          const dir = join(tmpDir, "_lore");
-          await fs.mkdir(dir, { recursive: true });
-          const path = join(dir, "delme.md");
-          await fs.mkdir(path);
-          await fs.writeFile(join(path, "child"), "x");
-          const res = await makeRequest(
-            app,
-            "DELETE",
-            "/api/lore/global/delme.md",
-          );
-          assertEquals(res.status, 500);
-          assertEquals(res.body.detail, "Failed to delete passage");
-        },
-      );
+      await t.step("DELETE passage when path is a non-empty directory → 500", async () => {
+        const dir = join(tmpDir, "_lore");
+        await fs.mkdir(dir, { recursive: true });
+        const path = join(dir, "delme.md");
+        await fs.mkdir(path);
+        await fs.writeFile(join(path, "child"), "x");
+        const res = await makeRequest(app, "DELETE", "/api/lore/global/delme.md");
+        assertEquals(res.status, 500);
+        assertEquals(res.body.detail, "Failed to delete passage");
+      });
     } finally {
       if (previousPassphrase === undefined) {
         delete process.env.PASSPHRASE;
@@ -461,7 +373,9 @@ test({
         for (const entry of await fs.readdir(tmpDir, { withFileTypes: true })) {
           await fs.chmod(join(tmpDir, entry.name), 0o755).catch(() => {});
         }
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
       await fs.rm(tmpDir, { recursive: true });
     }
   },

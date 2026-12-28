@@ -21,9 +21,13 @@ import { makeTempDir, test } from "../../_support/harness.ts";
 import { registerImageRoutes } from "../../../writer/routes/images.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
 
-async function setupTmpStory(): Promise<
-  { root: string; series: string; story: string; storyDir: string; cleanup: () => Promise<void> }
-> {
+async function setupTmpStory(): Promise<{
+  root: string;
+  series: string;
+  story: string;
+  storyDir: string;
+  cleanup: () => Promise<void>;
+}> {
   const root = await makeTempDir();
   const series = "series-A";
   const story = "story-1";
@@ -345,9 +349,7 @@ test("images: GET image-metadata returns 500 when 'images' is non-array AND chap
     );
     const app = createApp(root);
     const res = await app.fetch(
-      new Request(
-        `http://localhost/api/stories/${series}/${story}/image-metadata?chapter=1`,
-      ),
+      new Request(`http://localhost/api/stories/${series}/${story}/image-metadata?chapter=1`),
     );
     // images.filter is not a function → caught by outer catch → 500
     assertEquals(res.status, 500);

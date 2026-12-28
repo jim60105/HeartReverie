@@ -27,11 +27,7 @@ test("path-allowlist: symlink to outside the root is rejected", async () => {
     const link = join(lore, "escape");
     await fs.symlink(outside, link);
 
-    const res = await validatePathValue(
-      "playground/lore/escape",
-      [lore],
-      tmp,
-    );
+    const res = await validatePathValue("playground/lore/escape", [lore], tmp);
     assertEquals(res.ok, false, "symlink escape must be rejected");
   } finally {
     await fs.rm(tmp, { recursive: true }).catch(() => {});
@@ -45,11 +41,7 @@ test("path-allowlist: non-symlink path under the root is accepted", async () => 
     await fs.mkdir(lore, { recursive: true });
     await fs.writeFile(join(lore, "scene.md"), "x");
 
-    const res = await validatePathValue(
-      "playground/lore/scene.md",
-      [lore],
-      tmp,
-    );
+    const res = await validatePathValue("playground/lore/scene.md", [lore], tmp);
     assertEquals(res.ok, true);
   } finally {
     await fs.rm(tmp, { recursive: true }).catch(() => {});
@@ -67,9 +59,7 @@ test("computeHiddenPaths: x-show-when false hides the field", () => {
       },
     },
   };
-  assertEquals(computeHiddenPaths(schema, { mode: "a", detail: "x" }), [
-    "detail",
-  ]);
+  assertEquals(computeHiddenPaths(schema, { mode: "a", detail: "x" }), ["detail"]);
   assertEquals(computeHiddenPaths(schema, { mode: "b", detail: "x" }), []);
 });
 
@@ -85,10 +75,7 @@ test("computeHiddenPaths: notEquals and in operators", () => {
       },
     },
   };
-  assertEquals(
-    computeHiddenPaths(schema, { mode: "x" }).sort(),
-    ["a", "b"].sort(),
-  );
+  assertEquals(computeHiddenPaths(schema, { mode: "x" }).sort(), ["a", "b"].sort());
   assertEquals(computeHiddenPaths(schema, { mode: "y" }), []);
 });
 

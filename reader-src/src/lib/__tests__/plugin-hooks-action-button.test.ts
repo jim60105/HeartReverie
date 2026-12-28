@@ -17,9 +17,7 @@ import { FrontendHookDispatcher } from "@/lib/plugin-hooks";
 import type { ActionButtonClickContext } from "@/types";
 import { __resetNotificationStateForTests, useNotification } from "@/composables/useNotification";
 
-function makeClickCtx(
-  overrides: Partial<ActionButtonClickContext> = {},
-): ActionButtonClickContext {
+function makeClickCtx(overrides: Partial<ActionButtonClickContext> = {}): ActionButtonClickContext {
   return {
     buttonId: "btn-1",
     pluginName: "plugin-a",
@@ -90,10 +88,7 @@ describe("FrontendHookDispatcher — action-button:click", () => {
       100,
       "plugin-b",
     );
-    await d.dispatch(
-      "action-button:click",
-      makeClickCtx({ pluginName: "plugin-a" }),
-    );
+    await d.dispatch("action-button:click", makeClickCtx({ pluginName: "plugin-a" }));
     expect(seen).toEqual(["a"]);
   });
 
@@ -155,10 +150,7 @@ describe("FrontendHookDispatcher — action-button:click", () => {
       100,
       "plugin-x",
     );
-    await d.dispatch(
-      "action-button:click",
-      makeClickCtx({ pluginName: "plugin-x" }),
-    );
+    await d.dispatch("action-button:click", makeClickCtx({ pluginName: "plugin-x" }));
     expect(invokedFor).toBe("plugin-x");
   });
 });

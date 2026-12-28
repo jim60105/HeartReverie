@@ -287,12 +287,12 @@ export async function performLlmFetch(args: {
       latencyMs,
       errorBody,
     });
-    const truncated = errorBody.length > 2000
-      ? `${errorBody.slice(0, 2000)}…[truncated]`
-      : errorBody;
-    const detailMessage = truncated.length > 0
-      ? `AI service request failed: ${truncated}`
-      : "AI service request failed";
+    const truncated =
+      errorBody.length > 2000 ? `${errorBody.slice(0, 2000)}…[truncated]` : errorBody;
+    const detailMessage =
+      truncated.length > 0
+        ? `AI service request failed: ${truncated}`
+        : "AI service request failed";
     throw new ChatError("llm-api", detailMessage, apiResponse.status);
   }
 

@@ -49,10 +49,7 @@ function escapeRegex(str: string): string {
  * source fragment, or `null` when the entry is invalid. Shared by both
  * {@link getStripTagPatterns} and {@link getCombinedStripTagPatterns}.
  */
-function compileStripTagEntry(
-  tag: unknown,
-  pluginName: string,
-): string | null {
+function compileStripTagEntry(tag: unknown, pluginName: string): string | null {
   if (typeof tag !== "string" || tag.length === 0) return null;
 
   if (tag.startsWith("/")) {
@@ -110,7 +107,9 @@ export function getStripTagDeclarations(
     const inBoth = promptTags.length > 0 && displayTags.length > 0;
     const scope: "prompt+display" | "prompt" | "display" = inBoth
       ? "prompt+display"
-      : (promptTags.length > 0 ? "prompt" : "display");
+      : promptTags.length > 0
+        ? "prompt"
+        : "display";
     out.push({ plugin: manifest.name, tags: allTags, scope });
   }
   return out;
@@ -122,9 +121,7 @@ export function getStripTagDeclarations(
  * "/" are treated as regex pattern strings. Plain strings are auto-wrapped
  * as `<tag>[\s\S]*?</tag>`.
  */
-export function getStripTagPatterns(
-  plugins: ReadonlyMap<string, StripTagsEntry>,
-): RegExp | null {
+export function getStripTagPatterns(plugins: ReadonlyMap<string, StripTagsEntry>): RegExp | null {
   const patterns: string[] = [];
   for (const { manifest } of plugins.values()) {
     if (Array.isArray(manifest.promptStripTags)) {

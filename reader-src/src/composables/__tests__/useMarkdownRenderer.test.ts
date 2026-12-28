@@ -25,7 +25,7 @@ describe("useMarkdownRenderer", () => {
           status: 200,
           json: () => Promise.resolve([]),
           headers: new Headers(),
-        })
+        }),
       ),
     );
   });
@@ -56,9 +56,7 @@ describe("useMarkdownRenderer", () => {
 
   it("does not extract status blocks natively (handled by plugin)", async () => {
     const { renderChapter } = await getRenderer();
-    const tokens = renderChapter(
-      "text <status>基礎: [Alice|勇者|森林|好奇|長劍]</status> more",
-    );
+    const tokens = renderChapter("text <status>基礎: [Alice|勇者|森林|好奇|長劍]</status> more");
     // Status blocks are handled by the plugin's frontend-render hook,
     // not by native extraction. Without the plugin loaded, <status> tags
     // pass through to markdown and end up in html tokens.
@@ -68,18 +66,14 @@ describe("useMarkdownRenderer", () => {
 
   it("does not extract options blocks natively (handled by plugin)", async () => {
     const { renderChapter } = await getRenderer();
-    const tokens = renderChapter(
-      "text <options>1: 前進\n2: 後退</options> more",
-    );
+    const tokens = renderChapter("text <options>1: 前進\n2: 後退</options> more");
     const types = new Set(tokens.map((t) => t.type));
     expect(types.has("options" as never)).toBe(false);
   });
 
   it("does not extract variable blocks natively (handled by plugin)", async () => {
     const { renderChapter } = await getRenderer();
-    const tokens = renderChapter(
-      "text <UpdateVariable>data</UpdateVariable> more",
-    );
+    const tokens = renderChapter("text <UpdateVariable>data</UpdateVariable> more");
     const types = new Set(tokens.map((t) => t.type));
     expect(types.has("variable" as never)).toBe(false);
   });

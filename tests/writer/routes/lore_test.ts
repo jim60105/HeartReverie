@@ -82,12 +82,7 @@ function createTestApp(tmpDir: string): Hono {
   } as AppDeps);
 }
 
-function passageBody(
-  tags: string[] = [],
-  content = "Test content",
-  priority = 0,
-  enabled = true,
-) {
+function passageBody(tags: string[] = [], content = "Test content", priority = 0, enabled = true) {
   return { frontmatter: { tags, priority, enabled }, content };
 }
 
@@ -346,10 +341,7 @@ test({
             reservedPassage,
           );
           await fs.mkdir(join(tmpDir, ".Spotlight-V100", "_lore"), { recursive: true });
-          await fs.writeFile(
-            join(tmpDir, ".Spotlight-V100", "_lore", "x.md"),
-            reservedPassage,
-          );
+          await fs.writeFile(join(tmpDir, ".Spotlight-V100", "_lore", "x.md"), reservedPassage);
           await fs.mkdir(join(tmpDir, ".Trashes", "_lore"), { recursive: true });
           await fs.writeFile(join(tmpDir, ".Trashes", "_lore", "x.md"), reservedPassage);
           await fs.mkdir(join(tmpDir, ".fseventsd", "_lore"), { recursive: true });
@@ -424,8 +416,8 @@ test({
         async () => {
           const res = await makeRequest(app, "GET", "/api/lore/global");
           assertEquals(res.status, 200);
-          const villain = res.body.find((p: Record<string, unknown>) =>
-            p.filename === "villain.md"
+          const villain = res.body.find(
+            (p: Record<string, unknown>) => p.filename === "villain.md",
           );
           assertEquals(villain !== undefined, true);
           // "characters" is the directory-implicit tag
@@ -693,8 +685,8 @@ test({
         assertEquals(readRes.body.frontmatter.enabled, false);
 
         const listRes = await makeRequest(app, "GET", "/api/lore/global");
-        const found = listRes.body.find((p: Record<string, unknown>) =>
-          p.filename === "disabled.md"
+        const found = listRes.body.find(
+          (p: Record<string, unknown>) => p.filename === "disabled.md",
         );
         assertEquals(found.enabled, false);
 

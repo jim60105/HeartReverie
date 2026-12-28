@@ -78,14 +78,10 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
     version: "1.0.0",
   };
   if (opts.stripTags) manifest.promptStripTags = [...opts.stripTags];
-  await fs.writeFile(
-    join(pluginDir, "plugin.json"),
-    JSON.stringify(manifest),
-  );
+  await fs.writeFile(join(pluginDir, "plugin.json"), JSON.stringify(manifest));
   await fs.writeFile(
     join(pluginDir, "prompts", "polish.md"),
-    opts.promptContent ??
-      '{{ message "user" }}\nPolish: {{ draft }}\n{{ /message }}',
+    opts.promptContent ?? '{{ message "user" }}\nPolish: {{ draft }}\n{{ /message }}',
   );
 
   const previousEnv: Record<string, string | undefined> = {
@@ -120,10 +116,7 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
     },
   } as unknown as AppConfig;
 
-  await fs.writeFile(
-    join(tmpDir, "system.md"),
-    '{{ message "user" }}\nSystem.\n{{ /message }}',
-  );
+  await fs.writeFile(join(tmpDir, "system.md"), '{{ message "user" }}\nSystem.\n{{ /message }}');
 
   const hookDispatcher = new HookDispatcher();
   const pluginManager = new PluginManager(
@@ -164,7 +157,9 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
   const cleanup = async () => {
     try {
       await fs.rm(tmpDir, { recursive: true });
-    } catch { /* best-effort */ }
+    } catch {
+      /* best-effort */
+    }
     for (const [k, v] of Object.entries(previousEnv)) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
@@ -177,16 +172,13 @@ async function makeScenario(opts: ScenarioOpts = {}): Promise<{
 const originalFetch = globalThis.fetch;
 
 function mockLLMFetch(content: string): void {
-  globalThis.fetch = (async (
-    url: string | URL | Request,
-    opts?: RequestInit,
-  ) => {
+  globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
     if (typeof url === "string" && url.includes("chat/completions")) {
       const sse = [
         `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
-        `data: ${
-          JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
-        }\n\n`,
+        `data: ${JSON.stringify({
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        })}\n\n`,
         `data: [DONE]\n\n`,
       ];
       return new Response(
@@ -211,17 +203,14 @@ function mockLLMFetch(content: string): void {
  */
 function mockLLMFetchCapturing(content: string): { lastBody: () => string } {
   let captured = "";
-  globalThis.fetch = (async (
-    url: string | URL | Request,
-    opts?: RequestInit,
-  ) => {
+  globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
     if (typeof url === "string" && url.includes("chat/completions")) {
       if (typeof opts?.body === "string") captured = opts.body;
       const sse = [
         `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
-        `data: ${
-          JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
-        }\n\n`,
+        `data: ${JSON.stringify({
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        })}\n\n`,
         `data: [DONE]\n\n`,
       ];
       return new Response(
@@ -258,7 +247,9 @@ async function callRoute(
   let parsed: unknown = null;
   try {
     parsed = await res.json();
-  } catch { /* not JSON */ }
+  } catch {
+    /* not JSON */
+  }
   return { status: res.status, body: parsed };
 }
 
@@ -271,29 +262,23 @@ test({
   fn: async (t) => {
     // ----- Tri-state validator: contradictory combinations -----
 
-    await t.step(
-      "tri-state: (append=true, replace=true) → invalid-replace-combo",
-      async () => {
-        const { app, cleanup } = await makeScenario();
-        try {
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            append: true,
-            replace: true,
-            appendTag: "Tag",
-          });
-          assertEquals(res.status, 400);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:invalid-replace-combo",
-          );
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+    await t.step("tri-state: (append=true, replace=true) → invalid-replace-combo", async () => {
+      const { app, cleanup } = await makeScenario();
+      try {
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          append: true,
+          replace: true,
+          appendTag: "Tag",
+        });
+        assertEquals(res.status, 400);
+        assertEquals((res.body as { type: string }).type, "plugin-action:invalid-replace-combo");
+      } finally {
+        await cleanup();
+      }
+    });
 
     await t.step(
       "tri-state: (replace=true, appendTag present) → invalid-replace-combo",
@@ -308,10 +293,7 @@ test({
             appendTag: "SomeTag",
           });
           assertEquals(res.status, 400);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:invalid-replace-combo",
-          );
+          assertEquals((res.body as { type: string }).type, "plugin-action:invalid-replace-combo");
         } finally {
           await cleanup();
         }
@@ -374,180 +356,159 @@ test({
       },
     );
 
-    await t.step(
-      "tri-state: (append=false, replace=false) → discard mode",
-      async () => {
-        const { app, storyDir, cleanup } = await makeScenario({
-          chapterContent: "ORIGINAL\n",
+    await t.step("tri-state: (append=false, replace=false) → discard mode", async () => {
+      const { app, storyDir, cleanup } = await makeScenario({
+        chapterContent: "ORIGINAL\n",
+      });
+      try {
+        mockLLMFetch("DISCARDED");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          append: false,
         });
-        try {
-          mockLLMFetch("DISCARDED");
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            append: false,
-          });
-          assertEquals(res.status, 200);
-          const body = res.body as {
-            chapterUpdated: boolean;
-            chapterReplaced: boolean;
-            content: string;
-          };
-          assertEquals(body.chapterUpdated, false);
-          assertEquals(body.chapterReplaced, false);
-          assertEquals(body.content, "DISCARDED");
-          // Original chapter untouched
-          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
-          assertEquals(chapter, "ORIGINAL\n");
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 200);
+        const body = res.body as {
+          chapterUpdated: boolean;
+          chapterReplaced: boolean;
+          content: string;
+        };
+        assertEquals(body.chapterUpdated, false);
+        assertEquals(body.chapterReplaced, false);
+        assertEquals(body.content, "DISCARDED");
+        // Original chapter untouched
+        const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
+        assertEquals(chapter, "ORIGINAL\n");
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
     // ----- Replace mode: draft variable injection -----
 
-    await t.step(
-      "replace mode injects last chapter content as 'draft' variable",
-      async () => {
-        const draftContent = "This is the last chapter draft content.";
-        const { app, cleanup } = await makeScenario({
-          chapterContent: draftContent,
-          // The prompt template references {{ draft }} — the LLM mock
-          // will just echo whatever it receives, but we verify the prompt
-          // was accepted (status 200) meaning the draft variable resolved.
-          promptContent: '{{ message "user" }}\nPolish: {{ draft }}\n{{ /message }}',
+    await t.step("replace mode injects last chapter content as 'draft' variable", async () => {
+      const draftContent = "This is the last chapter draft content.";
+      const { app, cleanup } = await makeScenario({
+        chapterContent: draftContent,
+        // The prompt template references {{ draft }} — the LLM mock
+        // will just echo whatever it receives, but we verify the prompt
+        // was accepted (status 200) meaning the draft variable resolved.
+        promptContent: '{{ message "user" }}\nPolish: {{ draft }}\n{{ /message }}',
+      });
+      try {
+        mockLLMFetch("Polished output.");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          replace: true,
         });
-        try {
-          mockLLMFetch("Polished output.");
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            replace: true,
-          });
-          assertEquals(res.status, 200);
-          const body = res.body as { chapterReplaced: boolean };
-          assertEquals(body.chapterReplaced, true);
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 200);
+        const body = res.body as { chapterReplaced: boolean };
+        assertEquals(body.chapterReplaced, true);
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
-    await t.step(
-      "replace mode targets the highest-numbered chapter file",
-      async () => {
-        const { app, storyDir, cleanup } = await makeScenario({
-          chapterContent: null,
-          multipleChapters: {
-            "001.md": "First chapter.\n",
-            "002.md": "Second chapter.\n",
-            "003.md": "Third chapter (latest).\n",
-          },
+    await t.step("replace mode targets the highest-numbered chapter file", async () => {
+      const { app, storyDir, cleanup } = await makeScenario({
+        chapterContent: null,
+        multipleChapters: {
+          "001.md": "First chapter.\n",
+          "002.md": "Second chapter.\n",
+          "003.md": "Third chapter (latest).\n",
+        },
+      });
+      try {
+        mockLLMFetch("Polished third.");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          replace: true,
         });
-        try {
-          mockLLMFetch("Polished third.");
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            replace: true,
-          });
-          assertEquals(res.status, 200);
-          // The third chapter should be replaced (atomicWriteChapter appends \n)
-          const ch3 = await fs.readFile(join(storyDir, "003.md"), "utf8");
-          assertEquals(ch3.trim(), "Polished third.");
-          // Earlier chapters untouched
-          const ch1 = await fs.readFile(join(storyDir, "001.md"), "utf8");
-          assertEquals(ch1, "First chapter.\n");
-          const ch2 = await fs.readFile(join(storyDir, "002.md"), "utf8");
-          assertEquals(ch2, "Second chapter.\n");
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 200);
+        // The third chapter should be replaced (atomicWriteChapter appends \n)
+        const ch3 = await fs.readFile(join(storyDir, "003.md"), "utf8");
+        assertEquals(ch3.trim(), "Polished third.");
+        // Earlier chapters untouched
+        const ch1 = await fs.readFile(join(storyDir, "001.md"), "utf8");
+        assertEquals(ch1, "First chapter.\n");
+        const ch2 = await fs.readFile(join(storyDir, "002.md"), "utf8");
+        assertEquals(ch2, "Second chapter.\n");
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
     // ----- Replace mode: no chapter → error -----
 
-    await t.step(
-      "replace mode with no chapter file returns noChapter error",
-      async () => {
-        const { app, cleanup } = await makeScenario({
-          chapterContent: null,
+    await t.step("replace mode with no chapter file returns noChapter error", async () => {
+      const { app, cleanup } = await makeScenario({
+        chapterContent: null,
+      });
+      try {
+        mockLLMFetch("X");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          replace: true,
         });
-        try {
-          mockLLMFetch("X");
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            replace: true,
-          });
-          assertEquals(res.status, 400);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:no-chapter",
-          );
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 400);
+        assertEquals((res.body as { type: string }).type, "plugin-action:no-chapter");
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
     // ----- Reserved variable collision: 'draft' key in extraVariables -----
 
-    await t.step(
-      "extraVariables with 'draft' key returns extra-variables-collision",
-      async () => {
-        const { app, cleanup } = await makeScenario();
-        try {
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            append: false,
-            extraVariables: { draft: "override attempt" },
-          });
-          assertEquals(res.status, 400);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:extra-variables-collision",
-          );
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+    await t.step("extraVariables with 'draft' key returns extra-variables-collision", async () => {
+      const { app, cleanup } = await makeScenario();
+      try {
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          append: false,
+          extraVariables: { draft: "override attempt" },
+        });
+        assertEquals(res.status, 400);
+        assertEquals(
+          (res.body as { type: string }).type,
+          "plugin-action:extra-variables-collision",
+        );
+      } finally {
+        await cleanup();
+      }
+    });
 
-    await t.step(
-      "extraVariables with 'draft' is rejected even in replace mode",
-      async () => {
-        const { app, cleanup } = await makeScenario();
-        try {
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            replace: true,
-            extraVariables: { draft: "sneaky" },
-          });
-          assertEquals(res.status, 400);
-          assertEquals(
-            (res.body as { type: string }).type,
-            "plugin-action:extra-variables-collision",
-          );
-        } finally {
-          await cleanup();
-        }
-      },
-    );
+    await t.step("extraVariables with 'draft' is rejected even in replace mode", async () => {
+      const { app, cleanup } = await makeScenario();
+      try {
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          replace: true,
+          extraVariables: { draft: "sneaky" },
+        });
+        assertEquals(res.status, 400);
+        assertEquals(
+          (res.body as { type: string }).type,
+          "plugin-action:extra-variables-collision",
+        );
+      } finally {
+        await cleanup();
+      }
+    });
 
     // ----- Response shape -----
 
@@ -614,93 +575,84 @@ test({
     );
 
     // Task 4.2: the LLM request must NOT contain the <user_message> bytes.
-    await t.step(
-      "replace mode keeps <user_message> out of the LLM prompt",
-      async () => {
-        const prefix = "<user_message>\n玩家輸入\n</user_message>\n\n";
-        const { app, cleanup } = await makeScenario({
-          chapterContent: prefix + "原本的散文內容。\n",
-          stripTags: ["user_message"],
+    await t.step("replace mode keeps <user_message> out of the LLM prompt", async () => {
+      const prefix = "<user_message>\n玩家輸入\n</user_message>\n\n";
+      const { app, cleanup } = await makeScenario({
+        chapterContent: prefix + "原本的散文內容。\n",
+        stripTags: ["user_message"],
+      });
+      try {
+        const cap = mockLLMFetchCapturing("潤飾後的散文。");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          replace: true,
         });
-        try {
-          const cap = mockLLMFetchCapturing("潤飾後的散文。");
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            replace: true,
-          });
-          assertEquals(res.status, 200);
-          const sent = cap.lastBody();
-          assertEquals(sent.includes("<user_message>"), false);
-          assertEquals(sent.includes("玩家輸入"), false);
-          // The prose body must still reach the LLM via `draft`.
-          assertStringIncludes(sent, "原本的散文內容。");
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 200);
+        const sent = cap.lastBody();
+        assertEquals(sent.includes("<user_message>"), false);
+        assertEquals(sent.includes("玩家輸入"), false);
+        // The prose body must still reach the LLM via `draft`.
+        assertStringIncludes(sent, "原本的散文內容。");
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
     // Task 4.3: a chapter with NO leading <user_message> block is unchanged
     // (trimmed LLM output + "\n"), byte-for-byte as the pre-change behaviour.
-    await t.step(
-      "replace mode without a leading <user_message> block is unchanged",
-      async () => {
-        const { app, storyDir, cleanup } = await makeScenario({
-          chapterContent: "純散文，沒有任何標籤。\n",
-          stripTags: ["user_message"],
+    await t.step("replace mode without a leading <user_message> block is unchanged", async () => {
+      const { app, storyDir, cleanup } = await makeScenario({
+        chapterContent: "純散文，沒有任何標籤。\n",
+        stripTags: ["user_message"],
+      });
+      try {
+        // trimEnd() is applied (matching the pre-change finaliser); the
+        // result must be byte-for-byte identical to the prior behaviour.
+        mockLLMFetch("潤飾結果。  ");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          replace: true,
         });
-        try {
-          // trimEnd() is applied (matching the pre-change finaliser); the
-          // result must be byte-for-byte identical to the prior behaviour.
-          mockLLMFetch("潤飾結果。  ");
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            replace: true,
-          });
-          assertEquals(res.status, 200);
-          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
-          assertEquals(chapter, "潤飾結果。" + "\n");
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 200);
+        const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
+        assertEquals(chapter, "潤飾結果。" + "\n");
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
     // Task 4.4: a <user_message> block that appears only mid-body is NOT
     // preserved (it is ordinary stripped content; absent from output).
-    await t.step(
-      "replace mode does not preserve a mid-body <user_message> block",
-      async () => {
-        const chapterBody = "開頭散文。\n\n<user_message>\n中段\n</user_message>\n\n結尾散文。\n";
-        const { app, storyDir, cleanup } = await makeScenario({
-          chapterContent: chapterBody,
-          stripTags: ["user_message"],
+    await t.step("replace mode does not preserve a mid-body <user_message> block", async () => {
+      const chapterBody = "開頭散文。\n\n<user_message>\n中段\n</user_message>\n\n結尾散文。\n";
+      const { app, storyDir, cleanup } = await makeScenario({
+        chapterContent: chapterBody,
+        stripTags: ["user_message"],
+      });
+      try {
+        mockLLMFetch("潤飾結果。");
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          replace: true,
         });
-        try {
-          mockLLMFetch("潤飾結果。");
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            replace: true,
-          });
-          assertEquals(res.status, 200);
-          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
-          // No preserved prefix → exactly the trimmed LLM output.
-          assertEquals(chapter, "潤飾結果。" + "\n");
-          assertEquals(chapter.includes("<user_message>"), false);
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 200);
+        const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
+        // No preserved prefix → exactly the trimmed LLM output.
+        assertEquals(chapter, "潤飾結果。" + "\n");
+        assertEquals(chapter.includes("<user_message>"), false);
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
     // Task 4.5: post-response.content and the returned content include the
     // re-prepended <user_message> block.
@@ -734,32 +686,29 @@ test({
 
     // Task 4.5a: preservation is mode-level, not polish-specific. A NON-polish
     // plugin ("rewriter") gets identical <user_message> preservation.
-    await t.step(
-      "replace mode preserves <user_message> for a non-polish plugin",
-      async () => {
-        const prefix = "<user_message>\n玩家輸入\n</user_message>\n\n";
-        const { app, storyDir, cleanup } = await makeScenario({
-          pluginName: "rewriter",
-          chapterContent: prefix + "原稿。\n",
-          stripTags: ["user_message"],
+    await t.step("replace mode preserves <user_message> for a non-polish plugin", async () => {
+      const prefix = "<user_message>\n玩家輸入\n</user_message>\n\n";
+      const { app, storyDir, cleanup } = await makeScenario({
+        pluginName: "rewriter",
+        chapterContent: prefix + "原稿。\n",
+        stripTags: ["user_message"],
+      });
+      try {
+        mockLLMFetch("改寫後。");
+        const res = await callRoute(app, "rewriter", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          replace: true,
         });
-        try {
-          mockLLMFetch("改寫後。");
-          const res = await callRoute(app, "rewriter", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            replace: true,
-          });
-          assertEquals(res.status, 200);
-          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
-          assertEquals(chapter, prefix + "改寫後。" + "\n");
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertEquals(res.status, 200);
+        const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
+        assertEquals(chapter, prefix + "改寫後。" + "\n");
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
 
     // Task 4.6: another leading block precedes <user_message> → NOT preserved
     // (pins the documented byte-0 limitation).
@@ -887,43 +836,35 @@ test({
 
     // Task 4.9: on abort/error the original chapter (incl. its leading
     // <user_message>) remains byte-for-byte unchanged and no write occurs.
-    await t.step(
-      "replace mode leaves original chapter unchanged on LLM error",
-      async () => {
-        const prefix = "<user_message>\n玩家輸入\n</user_message>\n\n";
-        const original = prefix + "原稿。\n";
-        const { app, storyDir, cleanup } = await makeScenario({
-          chapterContent: original,
-          stripTags: ["user_message"],
+    await t.step("replace mode leaves original chapter unchanged on LLM error", async () => {
+      const prefix = "<user_message>\n玩家輸入\n</user_message>\n\n";
+      const original = prefix + "原稿。\n";
+      const { app, storyDir, cleanup } = await makeScenario({
+        chapterContent: original,
+        stripTags: ["user_message"],
+      });
+      try {
+        // Mock an upstream error mid-flight.
+        globalThis.fetch = ((url: string | URL | Request, opts?: RequestInit) => {
+          if (typeof url === "string" && url.includes("chat/completions")) {
+            return Promise.resolve(new Response("upstream boom", { status: 500 }));
+          }
+          return originalFetch(url, opts);
+        }) as typeof fetch;
+        const res = await callRoute(app, "tester", {
+          series: "s1",
+          name: "n1",
+          promptFile: "prompts/polish.md",
+          replace: true,
         });
-        try {
-          // Mock an upstream error mid-flight.
-          globalThis.fetch = ((
-            url: string | URL | Request,
-            opts?: RequestInit,
-          ) => {
-            if (typeof url === "string" && url.includes("chat/completions")) {
-              return Promise.resolve(
-                new Response("upstream boom", { status: 500 }),
-              );
-            }
-            return originalFetch(url, opts);
-          }) as typeof fetch;
-          const res = await callRoute(app, "tester", {
-            series: "s1",
-            name: "n1",
-            promptFile: "prompts/polish.md",
-            replace: true,
-          });
-          assertTrue(res.status >= 400, "Expected an error status");
-          const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
-          assertEquals(chapter, original);
-        } finally {
-          globalThis.fetch = originalFetch;
-          await cleanup();
-        }
-      },
-    );
+        assertTrue(res.status >= 400, "Expected an error status");
+        const chapter = await fs.readFile(join(storyDir, "001.md"), "utf8");
+        assertEquals(chapter, original);
+      } finally {
+        globalThis.fetch = originalFetch;
+        await cleanup();
+      }
+    });
   },
 });
 
@@ -986,9 +927,7 @@ test("polish plugin.json is valid and has correct structure", async () => {
   assertTrue(Array.isArray(manifest.actionButtons));
   assertTrue(manifest.actionButtons.length > 0);
 
-  const polishButton = manifest.actionButtons.find(
-    (btn: { id: string }) => btn.id === "polish",
-  );
+  const polishButton = manifest.actionButtons.find((btn: { id: string }) => btn.id === "polish");
   assertTrue(polishButton !== undefined, "Expected actionButton with id='polish'");
   assertEquals(polishButton.visibleWhen, "last-chapter-backend");
 });
@@ -1011,10 +950,6 @@ test("polish-instruction.md does not contain SFW-violating content", async () =>
   ];
 
   for (const term of forbidden) {
-    assertEquals(
-      lower.includes(term),
-      false,
-      `polish-instruction.md must NOT contain "${term}"`,
-    );
+    assertEquals(lower.includes(term), false, `polish-instruction.md must NOT contain "${term}"`);
   }
 });

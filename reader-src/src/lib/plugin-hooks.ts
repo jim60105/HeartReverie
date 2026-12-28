@@ -17,7 +17,7 @@ import { useNotification } from "@/composables/useNotification";
 
 type ContextMap = {
   "frontend-render": FrontendRenderContext;
-  "notification": NotificationContext;
+  notification: NotificationContext;
   "chat:send:before": ChatSendBeforeContext;
   "chapter:render:after": ChapterRenderAfterContext;
   "chapter:dom:ready": ChapterDomReadyContext;
@@ -97,8 +97,7 @@ export class FrontendHookDispatcher {
     if (
       stage !== "action-button:click" &&
       typeof handler === "function" &&
-      (handler as { constructor?: { name?: string } }).constructor?.name ===
-        "AsyncFunction"
+      (handler as { constructor?: { name?: string } }).constructor?.name === "AsyncFunction"
     ) {
       throw new Error(
         `Frontend hook handler for stage '${stage}'${
@@ -204,10 +203,7 @@ export class FrontendHookDispatcher {
       }
     }
     if (this.#bootMismatches.length > 0) {
-      console.warn(
-        "FrontendHookDispatcher: declare-vs-register mismatches",
-        this.#bootMismatches,
-      );
+      console.warn("FrontendHookDispatcher: declare-vs-register mismatches", this.#bootMismatches);
       try {
         const { notify } = useNotification();
         const names = this.#bootMismatches.map((m) => m.plugin).join(", ");
@@ -229,32 +225,21 @@ export class FrontendHookDispatcher {
   dispatch<S extends HookStage>(
     stage: S,
     context: ContextMap[S],
-  ): S extends "action-button:click" ? Promise<ContextMap[S]>
-    : ContextMap[S];
-  dispatch(
-    stage: HookStage,
-    context: AnyContext,
-  ): AnyContext | Promise<AnyContext> {
+  ): S extends "action-button:click" ? Promise<ContextMap[S]> : ContextMap[S];
+  dispatch(stage: HookStage, context: AnyContext): AnyContext | Promise<AnyContext> {
     const handlers = this.#handlers.get(stage) ?? [];
 
     if (stage === "action-button:click") {
       const clickCtx = context as ContextMap["action-button:click"];
-      const matching = handlers.filter(
-        (h) => h.originPluginName === clickCtx.pluginName,
-      );
+      const matching = handlers.filter((h) => h.originPluginName === clickCtx.pluginName);
       return (async () => {
         for (const entry of matching) {
           try {
-            await Promise.resolve(
-              (entry.handler as (ctx: AnyContext) => unknown)(clickCtx),
-            );
+            await Promise.resolve((entry.handler as (ctx: AnyContext) => unknown)(clickCtx));
           } catch (err) {
             entry.errorCount++;
             const message = errorMessage(err);
-            console.error(
-              `Frontend hook error in 'action-button:click':`,
-              message,
-            );
+            console.error(`Frontend hook error in 'action-button:click':`, message);
             try {
               const { notify } = useNotification();
               notify({
