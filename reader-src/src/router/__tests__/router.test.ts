@@ -24,6 +24,8 @@ vi.mock("@/router", () => ({
 
 describe("router integration with useChapterNav", () => {
   beforeEach(async () => {
+    // Hold the polling interval that loadFromBackend() starts.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     vi.resetModules();
     mockRouteParams.value = {};
     const routerMod = await import("@/router");
@@ -51,6 +53,7 @@ describe("router integration with useChapterNav", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 

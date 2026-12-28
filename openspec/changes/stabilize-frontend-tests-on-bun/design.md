@@ -244,7 +244,7 @@ This is the only edit that reaches users, so it is also checked in the container
 - for contrast, the same pair with the core image from a clean clone of `<base>`, also tagged `:c10` under other names;
 - container `hr-c10` on host port 18081, with a throwaway passphrase, a new empty directory as `/app/playground` and no other mount.
 
-In a browser session of its own, record the requests of a plugin's settings page. Edit a field and leave for a page outside the plugin settings, so that the settings page is gone from the document within 300 ms: no `POST` to `/settings/validate` follows. The base image sends one. Then edit a field and stay: the request is sent and answered. The server log and the browser console show no new errors.
+In a browser session of its own, record the requests of a plugin's settings page. Edit a field and leave for a page outside the plugin settings, so that the settings page is gone from the document within 300 ms: no `POST` to `/settings/validate` follows. The base image sends one to `/api/plugins/undefined/settings/validate`, because the route no longer has a plugin name, and logs a 404. Then edit a field and stay: the request is sent and answered. The server log and the browser console show no new errors.
 
 ### Wording corrections
 

@@ -1,5 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, nextTick } from "vue";
+import { mockFetchJson } from "@/__tests__/setup";
 import SettingsLayout from "@/components/SettingsLayout.vue";
 import { useLastReadingRoute } from "@/composables/useLastReadingRoute";
 import type { RouteLocationNormalizedLoaded } from "vue-router";
@@ -78,6 +79,7 @@ function makeRoute(
 
 describe("SettingsLayout", () => {
   beforeEach(() => {
+    mockFetchJson([]);
     mockRouter.push.mockReset();
     const { clear } = useLastReadingRoute();
     clear();

@@ -97,6 +97,8 @@ async function mountWithRealNav() {
 
 describe("MainLayout chat-input visibility (real useChapterNav)", () => {
   beforeEach(() => {
+    // Hold the polling interval that loadFromBackend() starts.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     vi.resetModules();
     stubSessionStorage();
     mockRouteParams.value = {};
@@ -110,6 +112,7 @@ describe("MainLayout chat-input visibility (real useChapterNav)", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 

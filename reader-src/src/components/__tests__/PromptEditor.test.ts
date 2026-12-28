@@ -79,6 +79,11 @@ vi.mock("@/composables/usePromptEditor", () => ({
   }),
 }));
 
+vi.mock("@/lib/template-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/template-api")>()),
+  getVariables: () => Promise.resolve({ variables: [] }),
+}));
+
 beforeEach(() => {
   cards.value = [];
   rawSource.value = "";

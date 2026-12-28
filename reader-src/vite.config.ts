@@ -40,8 +40,15 @@ export default defineConfig({
   },
   test: {
     environment: "happy-dom",
+    environmentOptions: {
+      happyDOM: {
+        // Plugin stylesheets are only checked as DOM nodes; never download them.
+        settings: { disableCSSFileLoading: true, handleDisabledFileLoadingAsSuccess: true },
+      },
+    },
     include: ["src/**/__tests__/**/*.test.ts"],
     globals: true,
+    setupFiles: ["src/__tests__/no-network.ts"],
     coverage: {
       provider: "v8",
       reportsDirectory: "../coverage/frontend",

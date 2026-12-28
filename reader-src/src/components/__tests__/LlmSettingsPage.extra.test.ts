@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { ref } from "vue";
 import LlmSettingsPage from "@/components/LlmSettingsPage.vue";
 import type { LlmDefaultsResponse, StoryLlmConfig } from "@/types";
@@ -134,8 +134,6 @@ function resetMocks() {
 }
 
 describe("LlmSettingsPage — extra coverage", () => {
-  enableAutoUnmount(afterEach);
-
   beforeEach(() => {
     resetMocks();
   });

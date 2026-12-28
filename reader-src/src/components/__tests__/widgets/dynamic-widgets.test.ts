@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 
 import { flushPromises } from "@vue/test-utils";
+import { mockFetchJson } from "@/__tests__/setup";
 import { mountWidget } from "./_mount-widget";
 import SelectWidget from "@/components/widgets/SelectWidget.vue";
 import MultiSelectWidget from "@/components/widgets/MultiSelectWidget.vue";
@@ -122,6 +123,13 @@ describe("MultiSelectWidget", () => {
 });
 
 describe("ComboboxWidget", () => {
+  beforeEach(() => {
+    mockFetchJson({ options: [] });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("renders datalist and emits typed value", async () => {
     const { wrapper, emitted } = mountWidget(ComboboxWidget, {
       schema: { type: "string", "x-options-url": "/api/opt" },
