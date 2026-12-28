@@ -8,6 +8,7 @@
 import {
   computed,
   markRaw,
+  onBeforeUnmount,
   onMounted,
   provide,
   reactive,
@@ -281,6 +282,10 @@ function scheduleValidate(): void {
     void runValidate();
   }, 300);
 }
+
+onBeforeUnmount(() => {
+  if (validateTimer !== null) clearTimeout(validateTimer);
+});
 
 async function runValidate(): Promise<void> {
   if (!schema.value) return;
