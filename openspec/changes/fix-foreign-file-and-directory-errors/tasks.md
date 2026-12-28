@@ -13,8 +13,8 @@ Follow the code in `design.md`. Run commands from the repository root after `bun
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck && bun run build:reader && bun run test:coverage && bun run fmt:check && bun run lint` passes.
-- [ ] 3.2 Build `f1-files:new` from this branch and `f1-files:base` from a scratch clone of the base commit, and run the container check from `design.md` with both. Compare the output with the expected one. Afterwards remove both images; `podman ps -a` and `podman volume ls` list no `f1-uid` entry.
+- [x] 3.1 `bun run typecheck && bun run build:reader && bun run test:coverage && bun run fmt:check && bun run lint` passes.
+- [x] 3.2 Build `f1-files:new` from this branch and `f1-files:base` from a scratch clone of the base commit, and run the container check from `design.md` with both. Compare the output with the expected one. Afterwards remove both images; `podman ps -a` and `podman volume ls` list no `f1-uid` entry.
 
 ## Workflow follow-up
 
