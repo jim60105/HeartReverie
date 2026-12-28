@@ -2,11 +2,11 @@
 
 ## Why
 
-`bun run test:frontend` exits 1 in about one run out of four although all 1019 tests pass. The failure turns the CI jobs `test` and `coverage` and the workflow `release.yaml` red at random, so it can block a release. Some tests send real HTTP requests to `localhost:3000` and end before the answer arrives; the late error message then collides with the shutdown of the vitest worker.
+`bun run test:frontend` exits 1 in about one run out of four to six although all 1019 tests pass. The failure turns the CI jobs `test` and `coverage` and the workflow `release.yaml` red at random, so it can block a release. Some tests send real HTTP requests to `localhost:3000` and end before the answer arrives; the late error message then collides with the shutdown of the vitest worker.
 
 ## What Changes
 
-- Keep six frontend test files from sending requests by accident, and hold the polling timer in five more.
+- Keep seven frontend test files from sending requests by accident, and hold the polling timer in five more.
 - Add a guard to the frontend suite: a `fetch` that no test mocks is answered locally, never leaves the process, and fails the test file with the method and URL.
 - Unmount every component after its test.
 - Stop the plugin settings page from sending a pending live validation after the user has left the page.

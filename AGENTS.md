@@ -269,6 +269,7 @@ podman run -d --name heartreverie \
 - UI text in Traditional Chinese (zh-TW); comments and code in English
 - Type-check and build with Vite: `bun run build:reader`
 - Test with Vitest: `bun run test:frontend`
+- Mock every request in a frontend test. `reader-src/src/__tests__/no-network.ts` fails a test file that sends one
 
 ### Frontend Technology Stack
 

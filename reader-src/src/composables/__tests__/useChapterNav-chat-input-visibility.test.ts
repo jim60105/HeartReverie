@@ -65,6 +65,8 @@ async function getNav() {
 
 describe("chat-input visibility — reactivity regression", () => {
   beforeEach(() => {
+    // Hold the polling interval that loadFromBackend() starts.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     vi.resetModules();
     stubSessionStorage();
     mockRouteParams.value = {};
@@ -75,6 +77,7 @@ describe("chat-input visibility — reactivity regression", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 

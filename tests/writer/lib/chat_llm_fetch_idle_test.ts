@@ -67,8 +67,8 @@ test("a silent model does not end the upstream request", async () => {
   try {
     const child = join(dir, "child.ts");
     await fs.writeFile(child, CHILD);
-    // Lowers Bun's default limit of five minutes; one second takes effect
-    // after eight.
+    // Lowers Bun's default limit of about six minutes; one second takes
+    // effect after eight.
     const { code, stdout, stderr } = await runScript(child, {
       env: { BUN_CONFIG_HTTP_IDLE_TIMEOUT: "1" },
     });

@@ -227,6 +227,27 @@ describe("PluginSettingsPage", () => {
     expect(body._changedPaths).toContain("greeting");
   });
 
+  it("drops a pending live validation when the page unmounts", async () => {
+    installFetch({
+      schema: {
+        type: "object",
+        properties: { greeting: { type: "string" } },
+      },
+      settings: { greeting: "hi" },
+    });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await wrapper.find("input[type='text']").setValue("changed");
+      expect(vi.getTimerCount()).toBe(1);
+      wrapper.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("renders displayName from /api/plugins in heading and toast (uses slug for API URLs)", async () => {
     const { putCalls } = installFetch({
       schema: {

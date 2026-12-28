@@ -1,4 +1,5 @@
 import { mount } from "@vue/test-utils";
+import { mockFetchJson } from "@/__tests__/setup";
 import PromptEditorPage from "@/components/PromptEditorPage.vue";
 
 vi.mock("@/composables/useChapterNav", () => ({
@@ -45,7 +46,19 @@ vi.mock("@/composables/useAuth", () => ({
   }),
 }));
 
+vi.mock("@/lib/template-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/template-api")>()),
+  getVariables: () => Promise.resolve({ variables: [] }),
+}));
+
 describe("PromptEditorPage", () => {
+  beforeEach(() => {
+    mockFetchJson({ messages: [] });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("renders without crashing", () => {
     const wrapper = mount(PromptEditorPage);
     expect(wrapper.exists()).toBe(true);

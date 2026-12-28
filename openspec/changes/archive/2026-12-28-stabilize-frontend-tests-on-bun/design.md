@@ -2,7 +2,7 @@
 
 ## Context
 
-All numbers were measured on 2026-12-28 in scratch clones of `f52437d` with Bun 1.4.4, vitest 4.1.4 and happy-dom 20.9.0.
+All numbers were measured on 2026-12-28 with Bun 1.4.4, vitest 4.1.4 and happy-dom 20.9.0, in scratch clones of `f52437d` unless stated otherwise. The apply phase measured the unmodified code again at `bbc3c7c`, which differs only in planning files.
 
 ### Cause
 
@@ -44,7 +44,20 @@ Environment `env -i HOME PATH CI=true`, one run at a time per set of CPUs:
 
 Every failure was this error. vitest uses a quieter reporter when it finds the variables of an AI agent such as `CLAUDECODE`; the rate was then 16 of 100. Measurements therefore need the clean environment.
 
-A second reporter that answers each console message one second late makes the race almost certain: the seven `PromptEditor*` files failed in 10 of 10 runs, and in 0 of 10 with this change.
+### Measurements with a slow reporter
+
+A second reporter that answers each console message one second late widens the race. How often the seven `PromptEditor*` files then fail differs from series to series:
+
+| Series, in order | Failed runs without the change |
+| --- | --- |
+| Planning, scratch clone | 10 of 10 (0 of 10 with the change) |
+| Apply, worktree | 0 of 5 |
+| Apply, scratch clone, half of the runs on 4 CPUs | 14 of 20 |
+| Apply, worktree and scratch clone in turns | 1 of 10 and 1 of 10 |
+
+The apply series lie within five minutes on the same machine and the same code. The reason for the change of the rate is unknown. The reporter can therefore show that the race exists, but a few clean runs with it do not show that the race is gone.
+
+The apply phase also ran `test:frontend` in turns without the slow reporter: 1 of 20 failed in the worktree and 6 of 20 in the scratch clone. The two places may differ, but these numbers are too small to tell. All 23 failed runs of the apply phase showed the error above, and each error named `PromptEditor.test.ts`.
 
 ## Goals / Non-Goals
 
@@ -56,14 +69,14 @@ A second reporter that answers each console message one second late makes the ra
 
 ### Fix the tests at the source
 
-The variants ran in turns on 4 CPUs so that load affected all of them equally. "Natural" is the whole suite; "slow reporter" is the test described above.
+The variants ran in turns on 4 CPUs so that load affected all of them equally. "Natural" is the whole suite; "slow reporter" is the test described above. Because its rate changes, a failure in that column shows that the variant is still affected, but a zero shows little. No verdict rests on such a zero.
 
 | Variant | Natural | Slow reporter | Verdict |
 | --- | --- | --- | --- |
 | Present setup | 11 of 60 | 10 of 10 | |
 | **This change**, plain and coverage | 0 of 60 and 0 of 60 | 0 of 10 | chosen |
 | vitest 4.1.12 | 6 of 60 | 5 of 5 | does not contain the fix |
-| vitest 5.1.2 | 13 tests fail in every run | 0 of 5 | a major upgrade; it stops reporting the late message, the requests stay |
+| vitest 5.1.2 | 13 tests fail in every run | 0 of 5 | a major upgrade; it stops reporting the late message (see "Cause"), the requests stay |
 | `--pool=threads` | 0 of 60 | 0 of 5 | probably only makes the race narrower; the requests and the late output stay |
 | `--maxWorkers=1` | 0 of 20 | 5 of 5 | slower, and still open to the race |
 | `--no-isolate` | 37 tests fail | 5 of 5 | breaks the suite |
@@ -72,7 +85,7 @@ The variants ran in turns on 4 CPUs so that load affected all of them equally. "
 | `--disableConsoleIntercept` | 0 of 60 | 0 of 5 | avoids the RPC call; the output loses its test names and the requests stay |
 | Node.js 26 | 8 of 60, and 8 tests fail in every run | 0 of 5 | a second runtime, still affected |
 
-`--pool=threads` and `--disableConsoleIntercept` would keep the exit code clean and still report real errors. They are rejected because the tests would go on sending requests to port 3000 and nothing would stop new ones. Fixing the tests removes the late output itself, and the guard keeps it from coming back.
+In the natural runs `--pool=threads` and `--disableConsoleIntercept` kept the exit code clean, and both still report real errors. They are rejected because the tests would go on sending requests to port 3000 and nothing would stop new ones. Fixing the tests removes the late output itself, and the guard keeps it from coming back.
 
 ### Guard: `reader-src/src/__tests__/no-network.ts`
 
@@ -225,6 +238,14 @@ Add to `PluginSettingsPage.test.ts`, before the test whose name starts with "ren
 
 It fails without the hook. The live specs do not describe this timer, so there is no requirement for it.
 
+This is the only edit that reaches users, so it is also checked in the container. `scripts/podman-build-run.sh` is not usable for that, because it reads the maintainer's `.env` and mounts the real `playground/`. Build both images by hand instead:
+
+- the core image from this branch and the plugin image from a clone of the plugin repository's `master`, both tagged `:c10`;
+- for contrast, the same pair with the core image from a clean clone of `<base>`, also tagged `:c10` under other names;
+- container `hr-c10` on host port 18081, with a throwaway passphrase, a new empty directory as `/app/playground` and no other mount.
+
+In a browser session of its own, record the requests of a plugin's settings page. Edit a field and leave for a page outside the plugin settings, so that the settings page is gone from the document within 300 ms: no `POST` to `/settings/validate` follows. The base image sends one to `/api/plugins/undefined/settings/validate`, because the route no longer has a plugin name, and logs a 404. Then edit a field and stay: the request is sent and answered. The server log and the browser console show no new errors.
+
 ### Wording corrections
 
 - `writer/lib/chat-llm-fetch.ts`: the phrase spans two comment lines above `const init`. Replace them:
@@ -268,29 +289,59 @@ It fails without the hook. The live specs do not describe this timer, so there i
 
 ### Acceptance for an intermittent failure
 
-Three checks complement each other:
+The checks complement each other:
 
-1. **Slow reporter**, ten runs. It fails almost every time without the change, so it shows the effect directly.
-2. **Consecutive clean runs** of the real commands, 50 each. The lowest measured rate was 10 of 60 (95% interval 9% to 28%). If the failure still occurred at only 9%, 50 clean runs in a row would have a probability below 1%; at the measured 17% it is about 0.01%.
-3. **Probes** that must fail, listed in task 4.3. They show that failing tests and unhandled errors still make both commands exit 1.
+1. **The guard** is the direct proof. With the guard and without the edits to the tests, the suite fails in every run and names at least the four files that send requests during their tests (task 2.1). With the edits it passes (task 2.2). This does not depend on timing.
+2. **Alternating runs** of the real commands show the effect on the exit code. One run of the unmodified base commit, the control, and one run of the final code take turns until each has 50 runs per command. Every run of the final code must pass. The control must fail with `EnvironmentTeardownError` at least once per command: the failure rate changes over time, so clean runs count only if the failure could have happened during the same period. If the control never fails for a command, the series says nothing about that command; report that and do not claim it.
+3. **Slow reporter**, ten runs. This is only a supporting check, because its rate without the change was between 0 of 5 and 10 of 10.
+4. **Probes** that must fail, listed in task 4.3. They show that failing tests and unhandled errors still make both commands exit 1.
+
+The control also measures the rate that the 50 clean runs have to be compared with. At the 17% of the earlier series, 50 clean runs in a row would have a probability of about 0.01%; at 5% it would still be about 8%. A control that fails only a few times is therefore weak support; report it as such.
+
+`$PV/base` and `$PV/final` are clean clones of `<base>` and of the final code, each after `bun install --frozen-lockfile`:
 
 ```bash
-run_clean() {
-  local script i
+#!/usr/bin/env bash
+# Usage: PV=<absolute directory> bash alternate.sh > alternate.log
+: "${PV:?set PV to an absolute directory}"
+run_side() { # <base|final> <script> <run>
+  (cd "$PV/$1" && env -i HOME="$HOME" PATH="$PATH" CI=true bun run "$2") \
+    > "$PV/$1-${2//:/-}-$3.log" 2>&1
+}
+alternate() {
+  local script i hits other
   for script in test:frontend test:frontend:coverage; do
+    hits=0 other=0
     for i in $(seq 1 50); do
-      env -i HOME="$HOME" PATH="$PATH" CI=true bun run "$script" > "$PV/${script//:/-}-$i.log" 2>&1 ||
-        { echo "FAIL $script run $i"; return 1; }
+      if ! run_side base "$script" "$i"; then
+        if grep -q EnvironmentTeardownError "$PV/base-${script//:/-}-$i.log"; then
+          hits=$((hits + 1))
+        else
+          other=$((other + 1))
+        fi
+      fi
+      run_side final "$script" "$i" ||
+        { echo "FAIL $script run $i (control so far: $hits of $i)"; return 1; }
     done
-    echo "PASS $script 50/50"
+    echo "$script: final 50/50 passed, control failed $hits/50, other control failures $other"
+    [ "$hits" -gt 0 ] || echo "INCONCLUSIVE $script: the control never failed"
   done
 }
-run_clean
+alternate
 ```
 
-The loop stops at the first failure and never repeats a failed run. Start it in the background from a Bash script, on a machine without other heavy load; with 24 CPUs it takes about seven minutes.
+The script stops at the first failure of the final code and never repeats a failed run. Judge the result by the printed lines and record the commits of both clones. Do not start the series again after a failure. Start it in the background, on a machine without other heavy load; with 24 CPUs it takes about a quarter of an hour.
 
-A trial of this change on 24 CPUs passed all 50 plain and all 50 coverage runs. Fifty clean runs alone only show that the remaining rate is below about 6%. The slow reporter and the guard show that the cause is gone.
+During planning, a trial of this change on 24 CPUs passed 50 plain and 50 coverage runs, without a control. Fifty clean runs alone only show that the remaining rate is below about 6%.
+
+Result of the series in the apply phase, `bbc3c7c` against `e7bf227`, 24 CPUs, twelve minutes:
+
+| Command | Control failed | Final code failed |
+| --- | --- | --- |
+| `test:frontend` | 11 of 50 | 0 of 50 |
+| `test:frontend:coverage` | 11 of 50 | 0 of 50 |
+
+Every failure of the control was `EnvironmentTeardownError` and named `PromptEditor.test.ts`.
 
 `$PV` is the absolute path of a directory outside the repository; set it again in every new shell. It holds the logs and `slow-log-reporter.mjs`:
 

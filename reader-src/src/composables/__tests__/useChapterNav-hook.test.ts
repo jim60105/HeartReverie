@@ -30,6 +30,8 @@ vi.mock("@/composables/useWebSocket", () => ({
 
 describe("useChapterNav — story:switch and chapter:change hooks", () => {
   beforeEach(() => {
+    // Hold the polling interval that loadFromBackend() starts.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     vi.resetModules();
     stubSessionStorage();
     mockRouteParams.value = {};
@@ -37,6 +39,7 @@ describe("useChapterNav — story:switch and chapter:change hooks", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
