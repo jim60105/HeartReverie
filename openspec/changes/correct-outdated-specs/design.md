@@ -5,15 +5,17 @@
 - `plugins/state/` left this repository in commit `0f8786b` (2026-04-15). The `state` plugin in the plugin repository is TypeScript.
 - Hono's `upgradeWebSocket()` passes a request without upgrade headers on, and the fallback for `/api/*` answers `404 Not Found`. The frontend never sends such a request, so the spec changes and not the server.
 - `extractStatusBlocks()`, `parseStatus()`, `renderStatusPanel()`, `extractOptionsBlocks()`, `parseOptions()`, `extractVariableBlocks()`, `renderVariableBlock()` and `renderVentoError()` do not exist in this repository. `escapeHtml()` and `reinjectPlaceholders()` do, with tests in `reader-src/src/lib/__tests__/`.
+- `bun run test` runs the tests in `tests/writer`, `tests/plugins`, `tests/themes`, `scripts/__tests__` and `reader-src/src/**/__tests__/`. There is no `tests/reader/`. `reader-src/vite.config.ts` sets the environment `happy-dom`.
+- `StatusBar.vue` does not exist. The scenarios use `VentoErrorCard.vue` and `ChatInput.vue` as examples. `ChatInput` emits `send`.
 
 ## Goals / Non-Goals
 
-**Goals:** the five specs match the repository.
+**Goals:** the six specs match the repository.
 
 **Non-Goals:**
 
 - Text inside a requirement. The archive step applies the deltas; the implementer does not edit it.
-- `StatusBar.vue` and similar examples in scenarios, and specs outside the five.
+- Specs outside the six. `correct-moved-names-in-specs` covers paths and plugins that moved.
 - Changes to code or tests.
 
 ## Decisions
