@@ -17,7 +17,7 @@ Start after the three changes named under "Batch" in `proposal.md` are merged. U
 ## 3. Acceptance
 
 - [ ] 3.1 `bun install --frozen-lockfile && bun run typecheck && bun run fmt:check && bun run lint` passes.
-- [ ] 3.2 Serve `docs/` with `scripts/serve-docs.sh` on a free port and open the pages `#/plugin-dev/overview` and `#/contributing/openspec` in a browser. Both trees are shown as code blocks and the new link opens the skills directory on GitHub. Stop the server.
+- [ ] 3.2 Serve the pages with `python3 -m http.server 18946 --bind 127.0.0.1 --directory docs` and open `http://127.0.0.1:18946/#/plugin-dev/overview` and `http://127.0.0.1:18946/#/contributing/openspec` in a browser; docsify is loaded from the network. Both trees are shown as code blocks and the new link opens the skills directory on GitHub. Stop the server.
 
 ## Workflow follow-up
 

@@ -94,7 +94,7 @@ Add at the end of `## [Unreleased]`, after the present entries under "Changed":
 ```markdown
 ### Fixed
 
-- **Saving no longer reports an error after a successful write.** When a lore passage or the prompt template belonged to another user ID, as can happen on OpenShift, the server saved the text and then answered with an error because it could not change the file's permissions. It now logs a warning if the file is not writable for the group.
+- **Saving no longer reports an error after a successful write.** When a lore passage or the prompt template belonged to another user ID, as can happen on OpenShift, the server saved the text and then answered with an error because it could not change the file's permissions. It now logs a warning when it cannot set the permissions to 664.
 - **Lore requests for a directory get a clear answer.** Reading or deleting a path that is a directory returns 404, and saving over one returns 409, instead of 500.
 - **The settings of one plugin no longer show errors of another.** Opening another plugin right after an edit could validate the wrong plugin or block its save button. The template editor no longer requests a preview after it is closed.
 - **The quick start works with rootless Podman.** The `podman run` command in the README now creates the story directory and maps your user ID, so the server can write to it.
