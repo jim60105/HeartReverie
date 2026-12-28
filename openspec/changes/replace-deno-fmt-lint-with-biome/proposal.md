@@ -8,9 +8,9 @@
 
 - **BREAKING** for contributors: `bun run fmt`, `fmt:check` and `lint` run Biome 2.6.12.
 - Add `biome.json` and delete `deno.json`.
-- Reformat the tree once, in a commit of its own. A trial changed 321 of 443 files.
+- Reformat the tree once, in a commit of its own. It changes 331 of 463 files.
 - Fix or individually suppress the lint errors Biome reports, and convert `deno-lint-ignore` comments.
-- Remove the Deno setup from the CI and publish workflows.
+- Remove the Deno setup from the CI, publish and Copilot setup workflows.
 
 ## Capabilities
 
@@ -25,7 +25,7 @@ None.
 
 ## Impact
 
-Most source files change in formatting only. Open branches conflict, so land this when no other change is in flight.
+Most source files change in formatting only. A few rules that failed under `deno lint` are warnings in Biome, see `design.md`. Open branches conflict, so land this when no other change is in flight.
 
 ## Batch:
 
