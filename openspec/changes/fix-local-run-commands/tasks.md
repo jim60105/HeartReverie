@@ -20,7 +20,7 @@ Never read or write `playground/` or `.env` of the original checkout. Never run 
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck && bun run test:backend && bun run fmt:check && bun run lint` passes. `git diff --name-only` against the base commit lists only `README.md`, `AGENTS.md`, `docs/contributing/cli-scripts.md`, the four shell scripts, the new test and this change's directory.
+- [x] 3.1 `bun run typecheck && bun run test:backend && bun run fmt:check && bun run lint` passes. `git diff --name-only` against the base commit lists only `README.md`, `AGENTS.md`, `docs/contributing/cli-scripts.md`, the four shell scripts, the new test and this change's directory.
 
 ## Workflow follow-up
 
