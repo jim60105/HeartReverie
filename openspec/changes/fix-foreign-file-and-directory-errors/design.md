@@ -223,22 +223,22 @@ Save as a script outside the repository and run it with an image tag. It uses on
 set -u
 IMG=$1; NAME=f1-uid; VOL=f1-uid-data; PORT=18932
 podman volume create $VOL >/dev/null
-podman run --rm --user 0:0 -v $VOL:/d --entrypoint sh $IMG -c 'umask 0002; mkdir -p /d/_lore /d/_prompts; for m in 664 666; do echo old > /d/_lore/m$m.md; chmod $m /d/_lore/m$m.md; done; echo old > /d/_prompts/system.md; chmod 666 /d/_prompts/system.md; chown -R 1000:0 /d; chmod 775 /d /d/_lore /d/_prompts'
+podman run --rm --user 0:0 -v $VOL:/d --entrypoint sh $IMG -c 'umask 0002; mkdir -p /d/_lore /d/_prompts; for m in 664 666 644; do echo old > /d/_lore/m$m.md; chmod $m /d/_lore/m$m.md; done; echo old > /d/_prompts/system.md; chmod 666 /d/_prompts/system.md; chown -R 1000:0 /d; chmod 775 /d /d/_lore /d/_prompts'
 podman run -d --name $NAME --user 1234:0 -p 127.0.0.1:$PORT:8080 -e PASSPHRASE=p -v $VOL:/app/playground $IMG >/dev/null
 sleep 3
 H='X-Passphrase: p'; J='Content-Type: application/json'; B=http://127.0.0.1:$PORT/api
-for m in 664 666; do curl -s -o /dev/null -w "PUT lore mode $m: %{http_code}\n" -X PUT -H "$H" -H "$J" -d '{"frontmatter":{},"content":"new"}' $B/lore/global/m$m.md; done
+for m in 664 666 644; do curl -s -o /dev/null -w "PUT lore mode $m: %{http_code}\n" -X PUT -H "$H" -H "$J" -d '{"frontmatter":{},"content":"new"}' $B/lore/global/m$m.md; done
 curl -s -o /dev/null -w "PUT template: %{http_code}\n" -X PUT -H "$H" -H "$J" -d '{"content":"new"}' $B/template
 curl -s -o /dev/null -w "POST init: %{http_code}\n" -X POST -H "$H" $B/stories/s/n/init
 curl -s -o /dev/null -w "PUT nested: %{http_code}\n" -X PUT -H "$H" -H "$J" -d '{"frontmatter":{},"content":"new"}' $B/lore/global/dir.md/a.md
 curl -s -o /dev/null -w "DELETE nested: %{http_code}\n" -X DELETE -H "$H" $B/lore/global/dir.md/a.md
 curl -s -o /dev/null -w "DELETE directory: %{http_code}\n" -X DELETE -H "$H" $B/lore/global/dir.md
-podman exec $NAME sh -c 'cd /app/playground; stat -c "%a %u:%g %n" _lore/* _prompts/* s s/n s/n/*; tail -n1 _lore/m666.md _prompts/system.md'
+podman exec $NAME sh -c 'cd /app/playground; stat -c "%a %u:%g %n" _lore/* _prompts/* s s/n s/n/*; tail -n1 _lore/m666.md _lore/m644.md _prompts/system.md'
 podman logs $NAME 2>&1 | grep -E "WARN|ERROR"
 podman rm -f $NAME >/dev/null; podman volume rm $VOL >/dev/null
 ```
 
-Expected with the changed image: `200`, `200`, `200`, `201`, `201`, `204`, `404`. `m664.md`, `m666.md` and `system.md` keep owner and mode, `001.md` has `664 1234:0` and `s/n` has `775 1234:0`, both `tail` outputs end with `new`, and the log has exactly two warnings `Could not make the file group-writable`, for `m666.md` and `system.md`. Other warnings concern `LLM_API_KEY` and the 404. With the unchanged image, the first three and the last request answer `500`.
+Expected with the changed image: `200`, `200`, `500`, `200`, `201`, `201`, `204`, `404`. `m664.md`, `m666.md` and `system.md` keep owner and mode, `001.md` has `664 1234:0` and `s/n` has `775 1234:0`, `m666.md` and `system.md` end with `new` and `m644.md`, which the server may not write, with `old`, and the log has exactly two warnings `Could not make the file group-writable`, for `m666.md` and `system.md`. The one `ERROR` concerns `m644.md`; other warnings concern `LLM_API_KEY` and the failed requests. With the unchanged image, the first four and the last request answer `500`.
 
 ## Risks / Trade-offs
 

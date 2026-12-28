@@ -20,7 +20,7 @@ Once the content of a story data file is written, a failure to change the file's
 
 ### Requirement: Mode of directories created at runtime
 
-Every `mkdir()` call that creates a chapter, lore or prompt directory MUST include the options `{ recursive: true, mode: 0o775 }` so that created directories are owner-rwx, group-rwx, and other-rx. This ensures directories are group-writable for OpenShift arbitrary UID compatibility.
+Every `mkdir()` call that creates a chapter, lore or prompt directory MUST pass `mode: 0o775` so that created directories are owner-rwx, group-rwx, and other-rx. This ensures directories are group-writable for OpenShift arbitrary UID compatibility.
 
 Affected files:
 - `writer/lib/chat-stream-and-persist.ts`
@@ -61,5 +61,5 @@ Story initialization, lore passage writes, prompt template writes and the lore f
 ## REMOVED Requirements
 
 ### Requirement: Runtime directory creation permissions
-**Reason**: It names `writer/lib/chat-shared.ts`, which creates no directory, and covers every `mkdir()` call, although the branch, image and plugin directories are created with other options.
-**Migration**: "Mode of directories created at runtime" states the same rule with the right file.
+**Reason**: It names `writer/lib/chat-shared.ts`, which creates no directory, and covers every `mkdir()` call, although the image and plugin directories are created without a mode.
+**Migration**: "Mode of directories created at runtime" states the rule for story, lore and prompt directories with the right file.
