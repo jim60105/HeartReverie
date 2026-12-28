@@ -15,7 +15,7 @@ The test suite SHALL include component tests for Vue SFCs using `@vue/test-utils
 - **THEN** the component SHALL emit the expected event (e.g., `send`) verifiable via `wrapper.emitted()`
 
 #### Scenario: Composable logic tested in isolation
-- **WHEN** a composable (e.g., `useBackground()`) is tested directly
+- **WHEN** a composable (e.g., `useSidebarDrawer()`) is tested directly
 - **THEN** it SHALL be testable by calling the composable function and asserting on its returned reactive refs and methods
 
 ### Requirement: Vitest is the frontend test runner

@@ -7,6 +7,7 @@
 - `extractStatusBlocks()`, `parseStatus()`, `renderStatusPanel()`, `extractOptionsBlocks()`, `parseOptions()`, `extractVariableBlocks()`, `renderVariableBlock()` and `renderVentoError()` do not exist in this repository. `escapeHtml()` and `reinjectPlaceholders()` do, with tests in `reader-src/src/lib/__tests__/`.
 - `bun run test` runs the tests in `tests/writer`, `tests/plugins`, `tests/themes`, `scripts/__tests__` and `reader-src/src/**/__tests__/`. There is no `tests/reader/`. `reader-src/vite.config.ts` sets the environment `happy-dom`.
 - `StatusBar.vue` does not exist. The scenarios use `VentoErrorCard.vue` and `ChatInput.vue` as examples. `ChatInput` emits `send`.
+- The Vitest configuration collects `src/**/__tests__/**/*.test.ts` only. Some components and composables have no test of their own, so the statement that every source module has a test file goes. Seven backend test files end in `.test.ts` and the others in `_test.ts`; `bun test` runs both.
 
 ## Goals / Non-Goals
 

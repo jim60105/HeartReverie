@@ -18,7 +18,7 @@
 
 ### Requirement: Test file structure mirroring source hierarchy
 
-Test files SHALL mirror the component and composable source hierarchy. Component tests SHALL reside in `reader-src/src/components/__tests__/` or colocated as `*.test.ts` files. Composable tests SHALL reside in `reader-src/src/composables/__tests__/` or colocated as `*.test.ts` files. Utility/parser tests SHALL reside alongside their source files or in a dedicated `__tests__/` directory. Each source module SHALL have a corresponding test file.
+Test files SHALL mirror the component and composable source hierarchy. Component tests SHALL reside in `reader-src/src/components/__tests__/`, composable tests in `reader-src/src/composables/__tests__/`, and tests of utilities in the `__tests__/` directory beside their source files. Vitest SHALL only collect `*.test.ts` files below a `__tests__/` directory.
 
 #### Scenario: Component test file exists for each component
 - **WHEN** a Vue component exists at `reader-src/src/components/ChatInput.vue`
@@ -34,7 +34,7 @@ Test files SHALL mirror the component and composable source hierarchy. Component
 
 ### Requirement: Component tests with mount and shallowMount
 
-Vue component tests SHALL use `@vue/test-utils` `mount()` or `shallowMount()` in the test DOM environment, verifying rendering from props, emitted events with correct payloads, conditional rendering (`v-if`/`v-show`), and slot content where applicable. `shallowMount()` SHALL be preferred for unit tests isolating children, while `mount()` SHALL serve integration tests verifying parent-child interaction.
+Vue component tests SHALL use `@vue/test-utils` `mount()` or `shallowMount()` in the test DOM environment, verifying rendering from props, emitted events with correct payloads, conditional rendering (`v-if`/`v-show`), and slot content where applicable. `shallowMount()` isolates a component from its children, while `mount()` verifies the interaction of parent and child.
 
 #### Scenario: Component renders correctly with props
 - **WHEN** `VentoErrorCard` is mounted with the props `message` and `suggestion`
@@ -50,7 +50,7 @@ Vue component tests SHALL use `@vue/test-utils` `mount()` or `shallowMount()` in
 
 #### Scenario: shallowMount isolates child components
 - **WHEN** `MainLayout` is shallow-mounted
-- **THEN** child components (`AppHeader`, `ContentArea`, `Sidebar`) SHALL be rendered as stubs, not their full implementations
+- **THEN** child components (`AppHeader`, `ContentArea`, `ChatInput`) SHALL be rendered as stubs, not their full implementations
 
 ### Requirement: Frontend tests run on Vitest
 

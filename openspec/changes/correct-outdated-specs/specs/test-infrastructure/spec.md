@@ -11,7 +11,7 @@ The project SHALL include a test runner configuration that supports both backend
 
 ### Requirement: Test file convention
 
-Tests of the backend, the built-in plugins and the themes SHALL reside under `tests/`, mirroring the source directory structure, with the `_test.ts` suffix. Tests of scripts SHALL reside in `scripts/__tests__/`. Frontend tests SHALL use the `.test.ts` suffix in the `__tests__/` directories under `reader-src/src/`.
+Tests of the backend, the built-in plugins and the themes SHALL reside under `tests/`, mirroring the source directory structure, with the `_test.ts` or `.test.ts` suffix. Tests of scripts SHALL reside in `scripts/__tests__/`. Frontend tests SHALL use the `.test.ts` suffix in the `__tests__/` directories under `reader-src/src/`.
 
 #### Scenario: Test file discovery
 - **WHEN** the test runner scans the project
