@@ -235,6 +235,7 @@ function captureTextFragmentAnchor(container) {
   const viewportBottom = viewportTop + globalThis.innerHeight;
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   let node;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition moves to the next text node
   while ((node = walker.nextNode())) {
     const range = document.createRange();
     range.selectNode(node);
@@ -268,6 +269,7 @@ function getPreviousText(container, targetNode) {
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   let result = "";
   let node;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition moves to the next text node
   while ((node = walker.nextNode())) {
     if (node === targetNode) break;
     result += node.textContent || "";
@@ -280,6 +282,7 @@ function findTextFragmentAnchor(container, anchor) {
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   const candidates = [];
   let node;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition moves to the next text node
   while ((node = walker.nextNode())) {
     const text = node.textContent || "";
     const idx = text.indexOf(anchor.textStart);

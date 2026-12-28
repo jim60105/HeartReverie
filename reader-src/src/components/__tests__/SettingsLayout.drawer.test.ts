@@ -66,7 +66,9 @@ function setupMatchMedia(initial: boolean): MockMql {
     matches: initial,
     _fire(m: boolean) {
       this.matches = m;
-      listeners.forEach((cb) => cb({ matches: m }));
+      listeners.forEach((cb) => {
+        cb({ matches: m });
+      });
     },
   };
   const fn = vi.fn(() => ({

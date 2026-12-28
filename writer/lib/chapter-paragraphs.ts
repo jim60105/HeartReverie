@@ -129,6 +129,7 @@ export function splitChapterParagraphs(
     });
   };
 
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
   while ((m = sepRe.exec(masked)) !== null) {
     pushSegment(segStart, m.index);
     segStart = m.index + m[0].length;

@@ -45,6 +45,7 @@ export function validateTemplate(templateStr: string): string[] {
   const errors: string[] = [];
   let match: RegExpExecArray | null;
 
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
   while ((match = tagRegex.exec(templateStr)) !== null) {
     // Strip Vento whitespace-trim markers (`{{-` … `-}}`) before whitelist
     // matching. The leading/trailing `-` only controls surrounding-whitespace

@@ -13,7 +13,9 @@ vi.mock("@/composables/useAuth", () => ({
 
 describe("apiFetch", () => {
   beforeEach(() => {
-    Object.keys(authHeaders).forEach((k) => delete authHeaders[k]);
+    Object.keys(authHeaders).forEach((k) => {
+      delete authHeaders[k];
+    });
     authHeaders["X-Passphrase"] = "secret";
   });
 
@@ -213,7 +215,9 @@ describe("apiFetch", () => {
 
 describe("apiFetchJson", () => {
   beforeEach(() => {
-    Object.keys(authHeaders).forEach((k) => delete authHeaders[k]);
+    Object.keys(authHeaders).forEach((k) => {
+      delete authHeaders[k];
+    });
   });
 
   it("parses JSON body", async () => {

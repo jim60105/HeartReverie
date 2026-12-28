@@ -160,12 +160,16 @@ describe("usePlugins - CSS injection", () => {
   beforeEach(() => {
     vi.resetModules();
     stubSessionStorage();
-    document.head.querySelectorAll("link[data-plugin]").forEach((el) => el.remove());
+    document.head.querySelectorAll("link[data-plugin]").forEach((el) => {
+      el.remove();
+    });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    document.head.querySelectorAll("link[data-plugin]").forEach((el) => el.remove());
+    document.head.querySelectorAll("link[data-plugin]").forEach((el) => {
+      el.remove();
+    });
   });
 
   async function getPlugins() {

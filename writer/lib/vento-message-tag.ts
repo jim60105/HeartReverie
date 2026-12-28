@@ -170,6 +170,7 @@ export function splitRenderedMessages(
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
   while ((match = re.exec(rendered)) !== null) {
     const segment = rendered.slice(lastIndex, match.index);
     if (segment.length > 0 && segment.trim().length > 0) {

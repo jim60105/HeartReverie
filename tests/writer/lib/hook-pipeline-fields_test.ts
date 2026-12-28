@@ -30,7 +30,7 @@ test("PIPELINE_FIELDS — frozen at array and entry level", () => {
     assertTrue(Object.isFrozen(entry));
   }
   assertThrows(() => {
-    // deno-lint-ignore no-explicit-any
+    // biome-ignore lint/suspicious/noExplicitAny: the declared type is read-only, and the test tries to change it anyway
     (PIPELINE_FIELDS as any).push({ stage: "x", field: "y" });
   });
 });

@@ -48,7 +48,7 @@ import { normaliseAppendContent } from "./chat-chapter-io.ts";
 import { streamLlmAndPersist } from "./chat-stream-and-persist.ts";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { readTemplate } from "./prompt-file.ts";
-import type { LlmConfig } from "../types.ts";
+import type { ContinuePromptResult, LlmConfig } from "../types.ts";
 import { resolveStoryLlmConfig, StoryConfigValidationError } from "./story-config.ts";
 import { clearGenerationActive, tryMarkGenerationActive } from "./generation-registry.ts";
 
@@ -288,7 +288,7 @@ export async function executeContinue(options: ContinueOptions): Promise<Continu
   );
   const templateOverride = await resolveTemplateOverride(template, config, log);
 
-  let promptResult;
+  let promptResult: ContinuePromptResult;
   try {
     promptResult = await buildContinuePromptFromStory(
       series,

@@ -328,7 +328,9 @@ export class HookRunner {
     const layers = computeTopoLayers(parallel, this.#log, stage);
     // Map each parallel entry to a stable handlerIndex (dispatch-sorted position).
     const indexOf = new Map<HandlerEntry, number>();
-    parallel.forEach((e, i) => indexOf.set(e, parallelBase + i));
+    parallel.forEach((e, i) => {
+      indexOf.set(e, parallelBase + i);
+    });
 
     // Effective concurrency = min of all declared
     const declaredConcurrencies = parallel

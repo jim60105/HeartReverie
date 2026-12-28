@@ -14,7 +14,7 @@ function manifest(frontendImports: unknown, name = "test-plugin"): PluginManifes
     version: "1.0.0",
     description: "test",
     type: "utility",
-    // deno-lint-ignore no-explicit-any
+    // biome-ignore lint/suspicious/noExplicitAny: the tests pass values that the manifest type forbids
     frontendImports: frontendImports as any,
   } as PluginManifest;
 }

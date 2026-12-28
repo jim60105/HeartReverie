@@ -91,6 +91,7 @@ function collectMatchesInText(text, enabledStylesSet = null) {
     if (enabledStylesSet && !enabledStylesSet.has(suffix)) continue;
     regex.lastIndex = 0;
     let m;
+    // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
     while ((m = regex.exec(text)) !== null) {
       const start = m.index;
       const end = m.index + m[0].length;

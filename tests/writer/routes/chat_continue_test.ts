@@ -333,7 +333,7 @@ test({
             globalThis.fetch = ((url: string | URL | Request, opts?: RequestInit) => {
               if (typeof url === "string" && url.includes("chat/completions")) {
                 sawFetch = true;
-                authSeen = (opts?.headers as Record<string, string>)["Authorization"] !== undefined;
+                authSeen = (opts!.headers as Record<string, string>)["Authorization"] !== undefined;
                 return Promise.resolve(
                   new Response(
                     new ReadableStream({
@@ -381,7 +381,7 @@ test({
             const originalFetch = globalThis.fetch;
             globalThis.fetch = ((url: string | URL | Request, opts?: RequestInit) => {
               if (typeof url === "string" && url.includes("chat/completions")) {
-                authSeen = (opts?.headers as Record<string, string>)["Authorization"] !== undefined;
+                authSeen = (opts!.headers as Record<string, string>)["Authorization"] !== undefined;
                 return Promise.resolve(
                   new Response(
                     new ReadableStream({

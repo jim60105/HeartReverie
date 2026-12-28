@@ -441,7 +441,7 @@ test({
         globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
           if (typeof url === "string" && url.includes("chat/completions")) {
             sawFetch = true;
-            authSeen = (opts?.headers as Record<string, string>)["Authorization"] !== undefined;
+            authSeen = (opts!.headers as Record<string, string>)["Authorization"] !== undefined;
             const sse = [
               `data: ${JSON.stringify({ choices: [{ delta: { content: "ok" } }] })}\n\n`,
               `data: [DONE]\n\n`,
@@ -484,7 +484,7 @@ test({
         let authSeen = false;
         globalThis.fetch = (async (url: string | URL | Request, opts?: RequestInit) => {
           if (typeof url === "string" && url.includes("chat/completions")) {
-            authSeen = (opts?.headers as Record<string, string>)["Authorization"] !== undefined;
+            authSeen = (opts!.headers as Record<string, string>)["Authorization"] !== undefined;
             const sse = [
               `data: ${JSON.stringify({ choices: [{ delta: { content: "ok" } }] })}\n\n`,
               `data: [DONE]\n\n`,

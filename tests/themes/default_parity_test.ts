@@ -29,7 +29,8 @@ test("default.toml palette matches theme.css custom properties", async () => {
   const cssProps = new Map<string, string>();
   // Multi-line aware: match property declarations that may span lines
   const propRegex = /--([\w-]+)\s*:\s*([\s\S]+?)\s*;/g;
-  let match;
+  let match: RegExpExecArray | null;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
   while ((match = propRegex.exec(cssContent)) !== null) {
     // Normalize multi-line values: collapse newlines + leading whitespace into single space
     const value = match[2]!.replace(/\n\s*/g, " ").trim();

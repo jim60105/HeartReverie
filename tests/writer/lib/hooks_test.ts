@@ -1966,7 +1966,7 @@ test("HookDispatcher — register-time throttle warning", async (t) => {
       async () => {},
       { parallel: true, readOnly: true, concurrency: 1 },
       "target",
-      // deno-lint-ignore no-explicit-any
+      // biome-ignore lint/suspicious/noExplicitAny: the double implements only the members the test uses
       baseLogger as any,
     );
     const throttleWarns = captured.filter(

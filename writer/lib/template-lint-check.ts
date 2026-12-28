@@ -105,6 +105,7 @@ export function checkUnknownVariables(
   // pattern: {{ for <ident> of <iter> }}
   const binderRe = /\{\{\s*for\s+([a-zA-Z_]\w*)\s+of\s+([a-zA-Z_]\w*)/g;
   let binderMatch: RegExpExecArray | null;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
   while ((binderMatch = binderRe.exec(source)) !== null) {
     known.add(binderMatch[1]!);
   }
@@ -115,6 +116,7 @@ export function checkUnknownVariables(
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();
   let m: RegExpExecArray | null;
+  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
   while ((m = tagRe.exec(source)) !== null) {
     const raw = m[1]!.trim();
     if (!raw || raw.startsWith("#")) continue;

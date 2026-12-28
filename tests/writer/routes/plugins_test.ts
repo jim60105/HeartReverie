@@ -830,9 +830,9 @@ test({
           assertEquals(inner.status, 200);
           assertEquals(await inner.text(), "inside");
 
-          const escape = await get(`${url}/escape.${ext}`);
-          assertEquals(escape.status, 404);
-          assert(!(await escape.text()).includes("outside"));
+          const escaped = await get(`${url}/escape.${ext}`);
+          assertEquals(escaped.status, 404);
+          assert(!(await escaped.text()).includes("outside"));
         });
       }
     } finally {

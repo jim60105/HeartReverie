@@ -52,7 +52,7 @@ test("translateChatError", async (t) => {
 
   await t.step("chat: unknown code falls back to default title", () => {
     const result = translateChatError(
-      // deno-lint-ignore no-explicit-any -- exercise an unmapped code at runtime
+      // biome-ignore lint/suspicious/noExplicitAny: exercise an unmapped code at runtime
       new ChatError("totally-unknown-code" as any, "boom", 503),
       "fallback",
     );
