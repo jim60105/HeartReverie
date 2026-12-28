@@ -334,6 +334,15 @@ The script stops at the first failure of the final code and never repeats a fail
 
 During planning, a trial of this change on 24 CPUs passed 50 plain and 50 coverage runs, without a control. Fifty clean runs alone only show that the remaining rate is below about 6%.
 
+Result of the series in the apply phase, `bbc3c7c` against `e7bf227`, 24 CPUs, twelve minutes:
+
+| Command | Control failed | Final code failed |
+| --- | --- | --- |
+| `test:frontend` | 11 of 50 | 0 of 50 |
+| `test:frontend:coverage` | 11 of 50 | 0 of 50 |
+
+Every failure of the control was `EnvironmentTeardownError` and named `PromptEditor.test.ts`.
+
 `$PV` is the absolute path of a directory outside the repository; set it again in every new shell. It holds the logs and `slow-log-reporter.mjs`:
 
 ```js

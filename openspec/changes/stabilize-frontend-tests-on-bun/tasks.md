@@ -19,9 +19,9 @@ Follow the contracts in `design.md`. Run commands from the core repository root 
 
 ## 4. Acceptance
 
-- [ ] 4.1 Supporting check: run the command from 1.1 ten times. All ten exit 0. This alone proves little, because the unmodified code also had series without a failure.
-- [ ] 4.2 Run the script under "Acceptance for an intermittent failure" in `design.md`, which alternates the unmodified base commit with the final code. The final code passes 50 of 50 runs of each command, and the control fails at least once for each command. Report both counts. If it prints `FAIL`, stop and report the log of that run. Do not start the series again, and do not change vitest settings to make it pass. If it prints `INCONCLUSIVE`, report that and do not claim the result for that command.
-- [ ] 4.3 Prove that real failures still count. For each row, write the body to `reader-src/src/__tests__/zz-probe.test.ts`, use the clean environment (`env -i HOME PATH CI=true`), run `bun run test:frontend` and `bun run test:frontend:coverage`, and confirm that both exit 1 with the text shown. Delete the file afterwards.
+- [x] 4.1 Supporting check: run the command from 1.1 ten times. All ten exit 0. This alone proves little, because the unmodified code also had series without a failure.
+- [x] 4.2 Run the script under "Acceptance for an intermittent failure" in `design.md`, which alternates the unmodified base commit with the final code. The final code passes 50 of 50 runs of each command, and the control fails at least once for each command. Report both counts. If it prints `FAIL`, stop and report the log of that run. Do not start the series again, and do not change vitest settings to make it pass. If it prints `INCONCLUSIVE`, report that and do not claim the result for that command.
+- [x] 4.3 Prove that real failures still count. For each row, write the body to `reader-src/src/__tests__/zz-probe.test.ts`, use the clean environment (`env -i HOME PATH CI=true`), run `bun run test:frontend` and `bun run test:frontend:coverage`, and confirm that both exit 1 with the text shown. Delete the file afterwards.
 
   | Body | Expected text |
   | --- | --- |
@@ -31,7 +31,7 @@ Follow the contracts in `design.md`. Run commands from the core repository root 
   | `it("probe", () => { void fetch("/api/probe"); });` | `Unmocked network request: GET http://localhost:3000/api/probe` |
   | `afterAll(() => { void fetch("/api/late"); }); it("probe", () => {});` | `Unmocked network request: GET http://localhost:3000/api/late` |
 
-- [ ] 4.4 Run `bun run typecheck && bun run build:reader && bun run test:coverage && bun run fmt:check && bun run lint`. All pass and the coverage gate stays at 85. `git diff --name-only <base>..HEAD -- package.json bun.lock .github` prints nothing. After the last commit `git status --short` is empty.
+- [x] 4.4 Run `bun run typecheck && bun run build:reader && bun run test:coverage && bun run fmt:check && bun run lint`. All pass and the coverage gate stays at 85. `git diff --name-only <base>..HEAD -- package.json bun.lock .github` prints nothing. After the last commit `git status --short` is empty.
 
 ## Workflow follow-up
 
