@@ -5,6 +5,7 @@ import { defineComponent, h, nextTick } from "vue";
 // Stub heavy CodeMirror module — its imports break in happy-dom.
 vi.mock("@/components/VentoCodeEditor.vue", () => ({
   default: defineComponent({
+    name: "VentoCodeEditorStub",
     props: [
       "source",
       "templatePath",
@@ -207,5 +208,54 @@ describe("TemplateEditorPage", () => {
     await flushPromises();
     const toast = notifyMock.mock.calls.find((c) => String(c[0].title).includes("唯讀"));
     expect(toast).toBeTruthy();
+  });
+
+  it("drops a pending preview when the page unmounts", async () => {
+    setupFetch({
+      "GET /api/templates": () =>
+        jsonResponse({
+          entries: [{ templatePath: "system.md", kind: "system", editable: true }],
+        }),
+      "GET /api/templates/variables": () => jsonResponse({ variables: [] }),
+      "GET /api/templates/source": () => jsonResponse({ source: "hello" }),
+      "POST /api/templates/lint": () => jsonResponse({ diagnostics: [] }),
+      "POST /api/templates/preview": () => jsonResponse({ kind: "messages", messages: [] }),
+    });
+    const w = mount(TemplateEditorPage);
+    await flushPromises();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      w.findComponent({ name: "VentoCodeEditorStub" }).vm.$emit("update:source", "changed");
+      expect(vi.getTimerCount()).toBe(1);
+      w.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends no preview when the page unmounts while it waits for the lint answer", async () => {
+    let answerLint: (response: unknown) => void = () => {};
+    const fetchMock = setupFetch({
+      "GET /api/templates": () =>
+        jsonResponse({
+          entries: [{ templatePath: "system.md", kind: "system", editable: true }],
+        }),
+      "GET /api/templates/variables": () => jsonResponse({ variables: [] }),
+      "GET /api/templates/source": () => jsonResponse({ source: "hello" }),
+      "POST /api/templates/lint": () =>
+        new Promise((resolve) => {
+          answerLint = resolve;
+        }),
+      "POST /api/templates/preview": () => jsonResponse({ kind: "messages", messages: [] }),
+    });
+    const sent = (path: string) => fetchMock.mock.calls.filter(([url]) => url === path);
+    const w = mount(TemplateEditorPage);
+    await flushPromises();
+    expect(sent("/api/templates/lint")).toHaveLength(1);
+    w.unmount();
+    answerLint(jsonResponse({ diagnostics: [] }));
+    await flushPromises();
+    expect(sent("/api/templates/preview")).toHaveLength(0);
   });
 });

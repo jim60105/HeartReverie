@@ -49,7 +49,9 @@ export const settingsChildren: RouteRecordRaw[] = [
     path: "plugins/:pluginName",
     name: "settings-plugin",
     component: PluginSettingsPage,
-    props: true,
+    // The key gives each plugin its own page instance, so a timer or a late
+    // response of one plugin cannot change the page of another.
+    props: (route) => ({ key: route.params.pluginName }),
   },
   {
     path: "hook-inspector",

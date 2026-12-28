@@ -16,7 +16,7 @@
 -->
 <script setup lang="ts">
 import { errorMessage } from "@/lib/errors";
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { createPatch } from "diff";
 import TemplateFileTree from "./TemplateFileTree.vue";
 import TemplateEditor from "./VentoCodeEditor.vue";
@@ -175,6 +175,12 @@ function schedulePreview(): void {
   }, 500);
 }
 
+let closed = false;
+onBeforeUnmount(() => {
+  closed = true;
+  if (previewTimer) clearTimeout(previewTimer);
+});
+
 async function runLintAndPreview(): Promise<void> {
   await runLint();
   await runPreview();
@@ -218,7 +224,8 @@ function parseInlineFixture(): Record<string, unknown> | null {
 }
 
 async function runPreview(): Promise<void> {
-  if (!selectedPath.value) return;
+  // A lint answer that arrives after the page is closed ends up here, too.
+  if (closed || !selectedPath.value) return;
   if (errorCount.value > 0) {
     preview.value = null;
     previewError.value = "Lint 有錯誤，預覽已暫停";

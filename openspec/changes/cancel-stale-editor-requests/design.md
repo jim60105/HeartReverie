@@ -12,7 +12,7 @@ Measured in a browser on the base commit: an edit followed by a click on another
 
 **Non-Goals:**
 
-- `runLint()` and `runPreview()` that are already running when the template editor closes. Their results go to a component that no longer renders.
+- `runLint()` and `runPreview()` whose request is already sent when the template editor closes. Their results go to a component that no longer renders.
 - The debounce in `VentoCodeEditor.vue`.
 - A warning about unsaved edits when the user opens another plugin.
 
@@ -21,6 +21,10 @@ Measured in a browser on the base commit: an edit followed by a click on another
 **One page instance per plugin.** The route passes the plugin name as `key`, so Vue unmounts the page of the first plugin and creates a new one. That covers loading, saving, validation and every request that somebody adds later. A check of the plugin name after each `await` was rejected, because every request would need it. The page reads the name once, and `watch(pluginName)` and the reset of the display name go.
 
 **A counter for overtaken validations.** Two validations of the same plugin can still answer in the wrong order.
+
+**A save reports what was sent.** The form stays editable while the save runs. `save()` read the form again after the answer, so an edit made in between reached `plugin-settings:changed` and counted as saved. It now keeps a copy of the sent settings and uses that copy for the event and for the comparison with later edits.
+
+**No preview starts after the template editor closed.** `runLintAndPreview()` waits for the lint answer before it starts the preview. Clearing the timer does not stop that preview, which would carry the last edit, so `runPreview()` also returns when the page is closed.
 
 **The test for the display name moves.** "does not leak the previous plugin's displayName on route change A→B" simulates the reused page with a mocked route. The new file uses the real router and covers the same case in its first test.
 
@@ -36,7 +40,7 @@ git apply --exclude='reader-src/src/components/__tests__/*' "$T/pages.patch"
 
 ```diff
 diff --git a/reader-src/src/components/PluginSettingsPage.vue b/reader-src/src/components/PluginSettingsPage.vue
-index 1b83744..6ed2e29 100644
+index 1b83744..09d275d 100644
 --- a/reader-src/src/components/PluginSettingsPage.vue
 +++ b/reader-src/src/components/PluginSettingsPage.vue
 @@ -31,11 +31,12 @@ import type { ValidationError } from "@/lib/validation-i18n";
@@ -109,8 +113,15 @@ index 1b83744..6ed2e29 100644
    await Promise.all([loadSchema(), loadSettings(), loadSchemaMeta(), loadDisplayName()]);
    loading.value = false;
  }
-@@ -218,7 +215,7 @@ async function save(): Promise<void> {
-       ...settings.value,
+@@ -214,11 +211,13 @@ async function save(): Promise<void> {
+   saving.value = true;
+   generalError.value = "";
+   try {
++    // The form stays editable while the request runs, so keep what was sent.
++    const sent = JSON.parse(JSON.stringify(settings.value)) as Record<string, unknown>;
+     const body = {
+-      ...settings.value,
++      ...sent,
        _changedPaths: computeChangedPaths(),
      };
 -    const res = await apiFetch(`/api/plugins/${pluginName.value}/settings`, {
@@ -118,7 +129,7 @@ index 1b83744..6ed2e29 100644
        method: "PUT",
        headers: { "Content-Type": "application/json" },
        body: JSON.stringify(body),
-@@ -235,12 +232,12 @@ async function save(): Promise<void> {
+@@ -235,13 +234,13 @@ async function save(): Promise<void> {
      if (res.ok) {
        notify({
          title: "設定已儲存",
@@ -126,14 +137,17 @@ index 1b83744..6ed2e29 100644
 +        body: `${pluginDisplayName.value || pluginName} 設定更新成功`,
          level: "success",
        });
-       originalSettings.value = JSON.parse(JSON.stringify(settings.value));
+-      originalSettings.value = JSON.parse(JSON.stringify(settings.value));
++      originalSettings.value = sent;
        emitEvent("plugin-settings:changed", {
 -        name: pluginName.value,
+-        settings: { ...settings.value },
 +        name: pluginName,
-         settings: { ...settings.value },
++        settings: { ...sent },
        });
      } else {
-@@ -287,14 +284,16 @@ onBeforeUnmount(() => {
+       // Only fall back to a generic message when no structured errors arrived.
+@@ -287,14 +286,16 @@ onBeforeUnmount(() => {
    if (validateTimer !== null) clearTimeout(validateTimer);
  });
  
@@ -151,7 +165,7 @@ index 1b83744..6ed2e29 100644
        method: "POST",
        headers: { "Content-Type": "application/json" },
        body: JSON.stringify(body),
-@@ -305,6 +304,7 @@ async function runValidate(): Promise<void> {
+@@ -305,6 +306,7 @@ async function runValidate(): Promise<void> {
        errors?: ValidationError[];
        warnings?: ValidationError[];
      };
@@ -159,7 +173,7 @@ index 1b83744..6ed2e29 100644
      errors.value = Array.isArray(payload.errors) ? payload.errors : [];
      warnings.value = Array.isArray(payload.warnings) ? payload.warnings : [];
    } catch {
-@@ -343,10 +343,6 @@ async function executeAction(action: SchemaAction): Promise<void> {
+@@ -343,10 +345,6 @@ async function executeAction(action: SchemaAction): Promise<void> {
  onMounted(() => {
    void loadAll();
  });
@@ -171,7 +185,7 @@ index 1b83744..6ed2e29 100644
  
  <template>
 diff --git a/reader-src/src/components/TemplateEditorPage.vue b/reader-src/src/components/TemplateEditorPage.vue
-index c9dd026..2cbbb30 100644
+index c9dd026..6976ded 100644
 --- a/reader-src/src/components/TemplateEditorPage.vue
 +++ b/reader-src/src/components/TemplateEditorPage.vue
 @@ -16,7 +16,7 @@
@@ -183,23 +197,35 @@ index c9dd026..2cbbb30 100644
  import { createPatch } from "diff";
  import TemplateFileTree from "./TemplateFileTree.vue";
  import TemplateEditor from "./VentoCodeEditor.vue";
-@@ -175,6 +175,10 @@ function schedulePreview(): void {
+@@ -175,6 +175,12 @@ function schedulePreview(): void {
    }, 500);
  }
  
++let closed = false;
 +onBeforeUnmount(() => {
++  closed = true;
 +  if (previewTimer) clearTimeout(previewTimer);
 +});
 +
  async function runLintAndPreview(): Promise<void> {
    await runLint();
    await runPreview();
+@@ -218,7 +224,8 @@ function parseInlineFixture(): Record<string, unknown> | null {
+ }
+ 
+ async function runPreview(): Promise<void> {
+-  if (!selectedPath.value) return;
++  // A lint answer that arrives after the page is closed ends up here, too.
++  if (closed || !selectedPath.value) return;
+   if (errorCount.value > 0) {
+     preview.value = null;
+     previewError.value = "Lint 有錯誤，預覽已暫停";
 diff --git a/reader-src/src/components/__tests__/PluginSettingsPage.route.test.ts b/reader-src/src/components/__tests__/PluginSettingsPage.route.test.ts
 new file mode 100644
-index 0000000..a483cd9
+index 0000000..2558093
 --- /dev/null
 +++ b/reader-src/src/components/__tests__/PluginSettingsPage.route.test.ts
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,121 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +
 +import { flushPromises, mount } from "@vue/test-utils";
@@ -311,6 +337,7 @@ index 0000000..a483cd9
 +      const page = await openPluginA((request) => request.startsWith("PUT "));
 +      await page.greeting().setValue("changed");
 +      await page.wrapper.find("form").trigger("submit");
++      await page.greeting().setValue("typed after the save");
 +      await page.openPluginB();
 +      await page.release();
 +      expect(changed).toHaveBeenCalledWith({ name: "plugin-a", settings: { greeting: "changed" } });
@@ -420,7 +447,7 @@ index e70d4f9..08aa59d 100644
 -  });
  });
 diff --git a/reader-src/src/components/__tests__/TemplateEditorPage.test.ts b/reader-src/src/components/__tests__/TemplateEditorPage.test.ts
-index c35a914..a7fbfac 100644
+index c35a914..8d1378f 100644
 --- a/reader-src/src/components/__tests__/TemplateEditorPage.test.ts
 +++ b/reader-src/src/components/__tests__/TemplateEditorPage.test.ts
 @@ -5,6 +5,7 @@ import { defineComponent, h, nextTick } from "vue";
@@ -431,7 +458,7 @@ index c35a914..a7fbfac 100644
      props: [
        "source",
        "templatePath",
-@@ -208,4 +209,28 @@ describe("TemplateEditorPage", () => {
+@@ -208,4 +209,53 @@ describe("TemplateEditorPage", () => {
      const toast = notifyMock.mock.calls.find((c) => String(c[0].title).includes("唯讀"));
      expect(toast).toBeTruthy();
    });
@@ -458,6 +485,31 @@ index c35a914..a7fbfac 100644
 +    } finally {
 +      vi.useRealTimers();
 +    }
++  });
++
++  it("sends no preview when the page unmounts while it waits for the lint answer", async () => {
++    let answerLint: (response: unknown) => void = () => {};
++    const fetchMock = setupFetch({
++      "GET /api/templates": () =>
++        jsonResponse({
++          entries: [{ templatePath: "system.md", kind: "system", editable: true }],
++        }),
++      "GET /api/templates/variables": () => jsonResponse({ variables: [] }),
++      "GET /api/templates/source": () => jsonResponse({ source: "hello" }),
++      "POST /api/templates/lint": () =>
++        new Promise((resolve) => {
++          answerLint = resolve;
++        }),
++      "POST /api/templates/preview": () => jsonResponse({ kind: "messages", messages: [] }),
++    });
++    const sent = (path: string) => fetchMock.mock.calls.filter(([url]) => url === path);
++    const w = mount(TemplateEditorPage);
++    await flushPromises();
++    expect(sent("/api/templates/lint")).toHaveLength(1);
++    w.unmount();
++    answerLint(jsonResponse({ diagnostics: [] }));
++    await flushPromises();
++    expect(sent("/api/templates/preview")).toHaveLength(0);
 +  });
  });
 diff --git a/reader-src/src/router/index.ts b/reader-src/src/router/index.ts
