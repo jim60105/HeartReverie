@@ -48,7 +48,7 @@ A second reporter that answers each console message one second late makes the ra
 
 ## Goals / Non-Goals
 
-**Goals:** no frontend test leaves work running that prints or sends a request later; a new test with an unmocked request fails every time instead of sometimes.
+**Goals:** no frontend test leaves work running that prints or sends a request later; an unmocked `fetch` that starts before the last hook of its test file fails that file every time.
 
 **Non-Goals:** a vitest or happy-dom upgrade; other pools, isolation settings or runtimes; `onUnhandledError`, `dangerouslyIgnoreUnhandledErrors`, `silent` or `--disableConsoleIntercept`; retry loops; changes to `package.json`, `bun.lock` or `.github/workflows/`; warnings that tests print while they run; the preview timer in `TemplateEditorPage.vue`, which has the same missing cleanup but no test that leaks it; the plugin repository.
 
@@ -136,10 +136,15 @@ The second happy-dom setting is needed because a disabled stylesheet otherwise f
 ```ts
 // Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 
-import { failOnUnmockedRequests } from "@/__tests__/no-network";
+import type { DetachedWindowAPI } from "happy-dom";
 
 describe("no-network guard", () => {
   it("answers an unmocked request locally and reports it once", async () => {
+    // Importing the guard installs it, so first check that `setupFiles` did.
+    const { happyDOM } = window as unknown as { happyDOM: DetachedWindowAPI };
+    expect(happyDOM.settings.fetch.interceptor).toBeTruthy();
+    const { failOnUnmockedRequests } = await import("@/__tests__/no-network");
+
     const response = await fetch("/api/unmocked", { method: "POST" });
 
     expect(response.status).toBe(503);
@@ -150,6 +155,8 @@ describe("no-network guard", () => {
   });
 });
 ```
+
+The import of the guard also installs it. Without the first assertion the test would pass even if `setupFiles` were missing. That the hooks call the check is shown by the probes in task 4.3, not by a permanent test.
 
 The four tests under "CSS injection" in `usePlugins.test.ts` cover the stylesheet scenario without a change: without the happy-dom settings, the guard fails them.
 
@@ -220,8 +227,34 @@ It fails without the hook. The live specs do not describe this timer, so there i
 
 ### Wording corrections
 
-- `writer/lib/chat-llm-fetch.ts`, comment above `const init`: replace "after five minutes of silence" with "after about six minutes of silence" and rewrap. A trial with the default limit failed after 361 seconds.
-- `tests/writer/lib/chat_llm_fetch_idle_test.ts`, comment above `runScript(child`: replace "Bun's default limit of five minutes" with "Bun's default limit of about six minutes" and rewrap. The rest of the comment stays.
+- `writer/lib/chat-llm-fetch.ts`: the phrase spans two comment lines above `const init`. Replace them:
+
+  ```ts
+      // `timeout` is specific to Bun, which otherwise ends a request after five
+      // minutes of silence. A slow model may need longer; `signal` still aborts.
+  ```
+
+  with:
+
+  ```ts
+      // `timeout` is specific to Bun, which otherwise ends a request after about
+      // six minutes of silence. A slow model may need longer; `signal` still aborts.
+  ```
+
+  A trial with the default limit failed after 361 seconds.
+- `tests/writer/lib/chat_llm_fetch_idle_test.ts`: replace the two comment lines above `const { code, stdout, stderr }`:
+
+  ```ts
+      // Lowers Bun's default limit of five minutes; one second takes effect
+      // after eight.
+  ```
+
+  with:
+
+  ```ts
+      // Lowers Bun's default limit of about six minutes; one second takes
+      // effect after eight.
+  ```
 - `AGENTS.md`, "TypeScript/Vue — Frontend", after the line that starts with "- Test with Vitest", add:
 
   ```markdown
@@ -242,18 +275,24 @@ Three checks complement each other:
 3. **Probes** that must fail, listed in task 4.3. They show that failing tests and unhandled errors still make both commands exit 1.
 
 ```bash
-for script in test:frontend test:frontend:coverage; do
-  for i in $(seq 1 50); do
-    env -i HOME="$HOME" PATH="$PATH" CI=true bun run "$script" > "$PV/${script//:/-}-$i.log" 2>&1 ||
-      { echo "$script failed in run $i"; break; }
+run_clean() {
+  local script i
+  for script in test:frontend test:frontend:coverage; do
+    for i in $(seq 1 50); do
+      env -i HOME="$HOME" PATH="$PATH" CI=true bun run "$script" > "$PV/${script//:/-}-$i.log" 2>&1 ||
+        { echo "FAIL $script run $i"; return 1; }
+    done
+    echo "PASS $script 50/50"
   done
-  echo "$script stopped after run $i"
-done
+}
+run_clean
 ```
 
-The loop stops at the first failure and never repeats a failed run. Run it on a machine without other heavy load; with 24 CPUs it takes about six minutes.
+The loop stops at the first failure and never repeats a failed run. Start it in the background from a Bash script, on a machine without other heavy load; with 24 CPUs it takes about seven minutes.
 
-`$PV` is a directory outside the repository. It holds the logs and `slow-log-reporter.mjs`:
+A trial of this change on 24 CPUs passed all 50 plain and all 50 coverage runs. Fifty clean runs alone only show that the remaining rate is below about 6%. The slow reporter and the guard show that the cause is gone.
+
+`$PV` is the absolute path of a directory outside the repository; set it again in every new shell. It holds the logs and `slow-log-reporter.mjs`:
 
 ```js
 // Answers every console message late, which widens the shutdown race.
@@ -270,7 +309,9 @@ The maintainer reads the new changelog entry before the release and judges wheth
 
 ## Risks / Trade-offs
 
-- [A request that starts after the last hook of a file is not reported] → it is still answered locally and opens no connection. Task 2.2 looks for such work with a five-second wait.
+- [A request that starts after the last hook of a file, for example from a forgotten timer, is not reported, and what the application prints about it can still cause the old error] → it opens no connection, and task 2.2 looks for such work with a five-second wait. The present suite has none.
+- [Connections other than `fetch` are not covered: synchronous `XMLHttpRequest` and `WebSocket`] → the reader uses no `XMLHttpRequest`, and the tests replace `WebSocket`.
+- [A `fetch` of a `data:` URL would be reported although it needs no connection] → no test does this. Exempt it in the interceptor when one needs it.
 - [Another late console message brings the error back] → the guard covers requests, which caused every failure seen so far. A new case shows the same error text and names its test file; fix that test.
 - [The guard fails randomly on a slow machine because of a forgotten timer] → the timers found by the long wait are all held or cleared. Twelve full runs, four at a time on two CPUs, passed.
 - [Unmounting after each test changes a result] → all 1019 existing tests pass with it.

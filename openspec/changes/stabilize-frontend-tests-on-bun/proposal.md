@@ -7,7 +7,7 @@
 ## What Changes
 
 - Keep six frontend test files from sending requests by accident, and hold the polling timer in five more.
-- Add a guard to the frontend suite: a request that no test mocks is answered locally, never leaves the process, and fails the test file with the method and URL.
+- Add a guard to the frontend suite: a `fetch` that no test mocks is answered locally, never leaves the process, and fails the test file with the method and URL.
 - Unmount every component after its test.
 - Stop the plugin settings page from sending a pending live validation after the user has left the page.
 - Correct the comments that say Bun's `fetch` gives up after five minutes of silence. Measurements gave about 360 seconds.

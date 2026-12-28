@@ -4,7 +4,7 @@
 
 ### Requirement: Unmocked requests stay local and fail the test file
 
-The frontend test environment SHALL answer every HTTP request that no test double handles without opening a connection. When such a request is made before the last test hook of its file has run, the file SHALL fail with an error that names the method and the URL.
+The frontend test environment SHALL answer every HTTP request that a test makes through `fetch` and that no test double handles, without opening a connection. When such a request is made before the last test hook of its file has run, the file SHALL fail with an error that names the method and the URL.
 
 #### Scenario: Test sends an unmocked request
 - **WHEN** a test calls `fetch` with a `POST` to `/api/unmocked` and no test double handles it
