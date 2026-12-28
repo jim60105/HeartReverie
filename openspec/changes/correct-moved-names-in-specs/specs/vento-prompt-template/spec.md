@@ -145,7 +145,7 @@ The `system.md` template SHALL use Vento syntax to control all prompt structure:
 
 ### Requirement: Optional prompt sections come from plugin variables
 
-`system.md` SHALL take its optional sections from variables that built-in plugins provide: the opening guidance from `{{ start_hints }}` (`start-hints`) inside the `{{ if isFirstRound }}` block, and the instruction to think first from `{{ think_before_reply }}` (`thinking`).
+`system.md` SHALL take its optional sections from variables that built-in plugins provide: the opening guidance from `{{ start_hints }}` (`start-hints`) inside the `{{ if isFirstRound }}` block, the instruction to think first from `{{ think_before_reply }}` (`thinking`), and the instruction to summarise the chapter from `{{ context_compaction }}` (`context-compaction`).
 
 #### Scenario: Start hints appear in the first round only
 - **WHEN** `system.md` is rendered with the `start-hints` plugin loaded
