@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Ensures the project has comprehensive `.gitignore` coverage — a root-level gitignore with standard Bun patterns and a nested Rust-specific gitignore for the state plugin.
+Ensures that the root `.gitignore` covers the project's own artifacts and the standard Bun, editor and operating system patterns.
 
 ## Requirements
 

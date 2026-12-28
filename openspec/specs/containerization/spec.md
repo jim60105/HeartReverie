@@ -1,10 +1,10 @@
 # Spec: containerization
 
-> Defines requirements for containerizing the application using a two-Containerfile architecture: a Bun-only root Containerfile and a separate Rust CLI builder.
+> Defines requirements for containerizing the application with one multi-stage `Containerfile` that runs on Bun.
 
 ## Purpose
 
-This specification covers the containerization strategy for the MD Story Tools application. It defines a two-Containerfile architecture that separates the Rust binary compilation from the Bun application build, enabling developers without the Rust toolchain to build and run the main application container. The design follows OCI best practices including non-root execution, proper signal handling, BuildKit cache optimization, and OpenShift compatibility.
+This specification covers the container image of HeartReverie. One root `Containerfile` installs the packages, builds the frontend and assembles a runtime image without development packages. The design follows OCI best practices including non-root execution, proper signal handling, BuildKit cache optimization, and OpenShift compatibility.
 
 ## Requirements
 
@@ -349,15 +349,9 @@ The root `README.md` MUST be updated to:
 
 ## Acceptance Criteria
 
-1. `podman build --output=. --target=binary -f plugins/state/rust/Containerfile plugins/state/rust/` produces a working static binary
-2. The binary at `plugins/state/state-patches` can be committed to git
-3. `podman build -t heartreverie:latest .` completes successfully (Bun-only, no Rust build)
-4. The built image starts and the server listens on port 8080
-5. The `state-patches` binary is executable and at `/app/plugins/state/state-patches` inside the container
-6. The container runs as non-root (UID 1000 by default, GID 0)
-7. `dumb-init` is PID 1 inside the running container
-8. `LABEL` is the last instruction in the root Containerfile
-9. The image does not contain playground data, `.env`, `.certs/`, Rust source code, or development-only files
-10. `handler.js` correctly resolves the binary at `plugins/state/state-patches`
-11. Root `README.md` does not require Rust toolchain for quick start
-12. Plugin `README.md` documents the Containerfile build workflow
+1. `podman build -t heartreverie:latest .` completes successfully
+2. The built image starts and the server listens on port 8080
+3. The container runs as non-root (UID 1000 by default, GID 0)
+4. `dumb-init` is PID 1 inside the running container
+5. `LABEL` is the last instruction in the root Containerfile
+6. The image does not contain playground data, `.env`, `.certs/`, or development-only files

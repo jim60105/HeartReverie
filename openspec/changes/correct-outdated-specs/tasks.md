@@ -4,8 +4,8 @@ Use the texts in `design.md`. Run commands from the repository root. Edit nothin
 
 ## 1. Text outside requirements
 
-- [ ] 1.1 Replace the introduction, the Purpose and the "Acceptance Criteria" in `openspec/specs/containerization/spec.md`. Verify that `git diff -U0` for the file shows hunks only above `## Requirements` and below `## Acceptance Criteria`.
-- [ ] 1.2 Replace the Purpose in `openspec/specs/gitignore-config/spec.md`. Verify that `git diff -U0` for the file shows one hunk above `## Requirements`.
+- [x] 1.1 Replace the introduction, the Purpose and the "Acceptance Criteria" in `openspec/specs/containerization/spec.md`. Verify that `git diff -U0` for the file shows hunks only above `## Requirements` and below `## Acceptance Criteria`.
+- [x] 1.2 Replace the Purpose in `openspec/specs/gitignore-config/spec.md`. Verify that `git diff -U0` for the file shows one hunk above `## Requirements`.
 
 ## 2. Container context
 
