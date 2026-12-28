@@ -16,6 +16,7 @@
 import fs from "node:fs/promises";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { basename, dirname, join, sep } from "node:path";
+import { ensureSharedFileMode } from "./shared-file-mode.ts";
 
 /**
  * Lexical containment check: returns `true` when `resolved` is `base` or a
@@ -143,7 +144,7 @@ export async function atomicWriteWithBackup(
   let renamed = false;
   try {
     await fs.writeFile(tmpPath, content, { mode: 0o664 });
-    await fs.chmod(tmpPath, 0o664); // the umask filters the mode above
+    await ensureSharedFileMode(tmpPath);
     await fs.rename(tmpPath, finalPath);
     renamed = true;
   } finally {

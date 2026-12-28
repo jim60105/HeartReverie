@@ -4,8 +4,8 @@ Follow the code in `design.md`. Run commands from the repository root after `bun
 
 ## 1. File mode
 
-- [ ] 1.1 Add `writer/lib/shared-file-mode.ts` and `tests/writer/lib/shared-file-mode_test.ts`. Verify with `bun test --no-env-file --isolate ./tests/writer/lib/shared-file-mode_test.ts`.
-- [ ] 1.2 Add the step "PUT succeeds on a file whose mode cannot be changed" to `tests/writer/routes/lore_test.ts` and see it fail with 500. Then replace the ten calls. Verify that `grep -rn 'fs\.chmod' writer` lists only `writer/lib/shared-file-mode.ts`, and that `bun test --no-env-file --isolate ./tests/writer` passes.
+- [x] 1.1 Add `writer/lib/shared-file-mode.ts` and `tests/writer/lib/shared-file-mode_test.ts`. Verify with `bun test --no-env-file --isolate ./tests/writer/lib/shared-file-mode_test.ts`.
+- [x] 1.2 Add the step "PUT succeeds on a file whose mode cannot be changed" to `tests/writer/routes/lore_test.ts` and see it fail with 500. Then replace the ten calls. Verify that `grep -rn 'fs\.chmod' writer` lists only `writer/lib/shared-file-mode.ts`, and that `bun test --no-env-file --isolate ./tests/writer` passes.
 
 ## 2. Directories
 

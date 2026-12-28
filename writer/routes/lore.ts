@@ -20,6 +20,7 @@ import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { collectPassagesFromScope, filterByTag, parseFrontmatter } from "../lib/lore.ts";
 import { validateTemplate } from "../lib/template.ts";
 import { createLogger } from "../lib/logger.ts";
+import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import type { LorePassage, LoreScope } from "../lib/lore.ts";
 import type { Context, Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
@@ -364,7 +365,7 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
         }
       }
       await fs.writeFile(filePath, fileContent, { mode: 0o664 });
-      await fs.chmod(filePath, 0o664); // the umask filters the mode above
+      await ensureSharedFileMode(filePath);
       log.info("Lore passage written", {
         op: "write",
         path: filePath,

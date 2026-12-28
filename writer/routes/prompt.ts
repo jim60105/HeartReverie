@@ -19,6 +19,7 @@ import { validateParams } from "../lib/middleware.ts";
 import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
 import { validateTemplate } from "../lib/template.ts";
 import { createLogger } from "../lib/logger.ts";
+import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
 import { readTemplate } from "../lib/prompt-file.ts";
@@ -78,7 +79,7 @@ export function registerPromptRoutes(
 
       await fs.mkdir(dirname(config.PROMPT_FILE), { recursive: true, mode: 0o775 });
       await fs.writeFile(config.PROMPT_FILE, content, { mode: 0o664 });
-      await fs.chmod(config.PROMPT_FILE, 0o664); // the umask filters the mode above
+      await ensureSharedFileMode(config.PROMPT_FILE);
       log.info("Template file saved", {
         op: "write",
         path: config.PROMPT_FILE,

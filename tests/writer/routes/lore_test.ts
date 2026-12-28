@@ -17,6 +17,7 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { assertEquals } from "@std/assert";
+import { assertSpyCalls, stub } from "@std/testing/mock";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
@@ -548,6 +549,22 @@ test({
       await t.step("DELETE non-existent passage → 404", async () => {
         const res = await makeRequest(app, "DELETE", "/api/lore/global/does-not-exist.md");
         assertEquals(res.status, 404);
+      });
+
+      await t.step("PUT succeeds on a file whose mode cannot be changed", async () => {
+        const path = join(tmpDir, "_lore", "foreign.md");
+        await fs.writeFile(path, "old");
+        await fs.chmod(path, 0o666);
+        const chmod = stub(fs, "chmod", () => Promise.reject(new Error("EPERM")));
+        try {
+          const res = await makeRequest(app, "PUT", "/api/lore/global/foreign.md", passageBody());
+          assertEquals(res.status, 200);
+          assertSpyCalls(chmod, 1);
+        } finally {
+          chmod.restore();
+        }
+        assertEquals((await fs.readFile(path, "utf8")).endsWith("Test content"), true);
+        await fs.rm(path);
       });
 
       await t.step("GET with invalid series param → 400", async () => {

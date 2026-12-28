@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { isValidParam, validateParams } from "../lib/middleware.ts";
 import { errorMessage, isAlreadyExists, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
+import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import { copyChapterFile, listChapterFiles } from "../lib/story.ts";
 import { copyUsage } from "../lib/usage.ts";
 import type { Hono } from "@hono/hono";
@@ -45,7 +46,7 @@ async function copyDirRecursive(src: string, dst: string): Promise<void> {
     } else if (entry.isFile()) {
       const content = await fs.readFile(srcPath, "utf8");
       await fs.writeFile(dstPath, content, { mode: 0o664 });
-      await fs.chmod(dstPath, 0o664); // the umask filters the mode above
+      await ensureSharedFileMode(dstPath);
     }
   }
 }
