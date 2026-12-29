@@ -153,6 +153,14 @@ async function resend(options: Resend) {
   }
 }
 
+const filteredChat = sse("partial") + finish("content_filter");
+const filteredResponses =
+  responsesText("partial") +
+  event({
+    type: "response.incomplete",
+    response: { incomplete_details: { reason: "content_filter" } },
+  });
+
 /** A stream that sends `first` and then waits for the request to be aborted. */
 function openEnded(first: string, signal: AbortSignal | undefined): Response {
   return new Response(
@@ -237,7 +245,14 @@ test("a resend replaces the last chapter when it completes", async (t) => {
     },
     "response.incomplete": {
       apiMode: "responses",
-      respond: () => new Response(responsesText("new") + event({ type: "response.incomplete" })),
+      respond: () =>
+        new Response(
+          responsesText("new") +
+            event({
+              type: "response.incomplete",
+              response: { incomplete_details: { reason: "max_output_tokens" } },
+            }),
+        ),
     },
     "a mark before the connection is lost": { respond: () => breaksAfter(sse("new") + DONE) },
   };
@@ -308,6 +323,52 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
       assertEquals((await resend(story)).result.chapter, 2);
     });
   }
+
+  const filtered: Record<string, (abort: AbortController) => Partial<Resend>> = {
+    "Chat Completions": () => ({ respond: () => new Response(filteredChat) }),
+    "Chat Completions with [DONE]": () => ({ respond: () => new Response(filteredChat + DONE) }),
+    "Responses API": () => ({
+      apiMode: "responses",
+      respond: () => new Response(filteredResponses),
+    }),
+    "Responses API with [DONE]": () => ({
+      apiMode: "responses",
+      respond: () => new Response(filteredResponses + DONE),
+    }),
+    "no text at all": () => ({ respond: () => new Response(finish("content_filter") + DONE) }),
+    "a lost connection afterwards": () => ({ respond: () => breaksAfter(filteredChat) }),
+    "a stop afterwards": (abort) => ({
+      respond: () => breaksAfter(filteredChat + DONE, () => abort.abort()),
+      signal: abort.signal,
+    }),
+  };
+  for (const [kind, options] of Object.entries(filtered)) {
+    await t.step(`the content filter cuts the answer off: ${kind}`, async () => {
+      const story = await createStory(STORY);
+      const err = await assertRejects(
+        () => resend({ ...story, ...options(new AbortController()) }),
+        ChatError,
+        "content filter",
+      );
+      assertEquals([err.code, err.httpStatus], ["llm-stream", 502]);
+      assertEquals(await read(story.storyDir), STORY);
+    });
+  }
+
+  await t.step("a message keeps an answer that the content filter cuts off", async () => {
+    const answers = [
+      ["chat-completions", filteredChat],
+      ["responses", filteredResponses],
+    ] as const;
+    for (const [apiMode, text] of answers) {
+      for (const replaceLastChapter of [false, true]) {
+        const story = await createStory({}); // Without a chapter, a resend is a message as well.
+        const respond = () => new Response(text);
+        await resend({ ...story, apiMode, respond, replaceLastChapter });
+        assert((await read(story.storyDir))["001.md"]!.includes("partial"));
+      }
+    }
+  });
 
   await t.step("the new file cannot be saved completely", async () => {
     const story = await createStory(STORY);

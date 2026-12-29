@@ -39,12 +39,21 @@ When a resend ends in any other way than a completed generation, the server SHAL
 - **WHEN** the provider reports an error, ends without any text, or ends its response without a final mark (`[DONE]`, a non-empty `finish_reason`, `response.completed` or `response.incomplete`), after the new chapter file has been opened
 - **THEN** every file of the story SHALL have its content from before the resend, and the partial text SHALL be gone
 
+#### Scenario: Content filter cuts the answer off
+- **WHEN** the provider ends the answer to a resend with the `finish_reason` `content_filter`, or with a `response.incomplete` whose `incomplete_details.reason` is `content_filter`
+- **THEN** every file of the story SHALL have its content from before the resend, and the reported error SHALL name the content filter
+- **AND** a following `[DONE]`, a stop or a lost connection SHALL NOT change this
+
+#### Scenario: Answer ends at the token limit
+- **WHEN** the provider ends the answer to a resend because of the token limit
+- **THEN** the resend SHALL count as completed
+
 #### Scenario: User stops the resend
 - **WHEN** the user aborts a resend while its text arrives, or the connection that requested it closes meanwhile
 - **THEN** every file of the story SHALL have its content from before the resend, and a following resend SHALL be accepted
 
 #### Scenario: Stop comes after the last text
-- **WHEN** the user aborts a resend, or its connection closes, after the final mark of the answer has arrived, for example while a `post-response` handler runs
+- **WHEN** the user aborts a resend, or its connection closes, after the final mark of an answer that the content filter did not cut off has arrived, for example while a `post-response` handler runs
 - **THEN** the resend SHALL complete, and the new version SHALL stay
 
 ### Requirement: Interrupted resends are recovered

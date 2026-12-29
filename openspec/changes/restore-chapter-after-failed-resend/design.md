@@ -58,7 +58,11 @@ At every moment the names say what to do: `_resend.discard/` means delete, `_res
 
 An empty `finish_reason` is no mark, because some providers send it with every chunk. Once the mark has arrived, a stop or a lost connection comes too late: the new version is complete and becomes final.
 
-**Corrections to the patches below.** The review of the plan led to these changes, which the patches do not contain:
+**An answer that the content filter cuts off does not replace the chapter.** The provider marks its end, but the user did not get the answer. A resend restores the old chapter and reports that the content filter cut the answer off. The mark holds whatever follows it: `[DONE]`, a stop or a lost connection. Sending and continuing keep such an answer, because they replace nothing.
+
+**Corrections to the patches below.** The code contains these changes, which the patches do not contain:
+
+- `readAnswerEnd()` replaces `isFinalFrame()`, and `answerEnd` replaces `sawEnd`. They tell a complete answer from one that the content filter cut off.
 
 - A resend that replaces nothing, because the story has no chapter, needs no final mark. It behaves like a normal message.
 - The new chapter file is synced before the old chapter is deleted. Some file systems report a full disk or an exceeded quota only then.

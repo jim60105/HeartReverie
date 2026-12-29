@@ -203,7 +203,7 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
   });
 
   // ── Consume the SSE stream (takes ownership of `file`) ──
-  const { aiContent, sawModelContent, sawEnd, aborted, reasoningLength, tokenUsage } =
+  const { aiContent, sawModelContent, answerEnd, aborted, reasoningLength, tokenUsage } =
     await consumeLlmStream({
       apiResponse: served.apiResponse,
       file,
@@ -238,6 +238,26 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
     throw new ChatAbortError("Generation aborted by client");
   }
 
+  // ── A replacement has to be complete, because the old chapter is deleted ──
+  const replacesChapter = writeMode.kind === "write-new-chapter" && writeMode.replacesChapter;
+  const cutOff =
+    answerEnd === "content-filter"
+      ? "The content filter of the AI service cut off the answer"
+      : answerEnd === null && sawModelContent
+        ? "The answer of the AI service was cut off"
+        : null;
+  if (replacesChapter && cutOff !== null) {
+    llmLog.info("LLM error", {
+      type: "error",
+      errorCode: "stream-error",
+      latencyMs: Math.round(performance.now() - llmStartTime),
+      error: cutOff,
+      partialLength: aiContent.length,
+      reasoningLength,
+    });
+    throw new ChatError("llm-stream", cutOff, 502);
+  }
+
   if (!sawModelContent) {
     const noContentLatency = Math.round(performance.now() - llmStartTime);
     reqLog.error("No content in AI response", { model: llmConfig.model });
@@ -249,19 +269,6 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
       reasoningLength,
     });
     throw new ChatError("no-content", "No content in AI response", 502);
-  }
-
-  if (writeMode.kind === "write-new-chapter" && writeMode.replacesChapter && !sawEnd) {
-    const error = "The answer of the AI service was cut off";
-    llmLog.info("LLM error", {
-      type: "error",
-      errorCode: "stream-error",
-      latencyMs: Math.round(performance.now() - llmStartTime),
-      error,
-      partialLength: aiContent.length,
-      reasoningLength,
-    });
-    throw new ChatError("llm-stream", error, 502);
   }
 
   const fullContent = preContent + aiContent;

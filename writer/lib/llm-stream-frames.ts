@@ -46,18 +46,25 @@ export interface LlmStreamFrame {
   readonly error: string | null;
 }
 
+/** How the provider ended its answer. The token limit counts as `complete`. */
+export type AnswerEnd = "complete" | "content-filter";
+
 /**
- * Whether one parsed SSE payload marks the end of a complete answer, on either transport. Some
+ * The final mark in one parsed SSE payload of either transport, or `null` when it has none. Some
  * providers send an empty `finish_reason` with every chunk, which marks nothing.
  */
-export function isFinalFrame(raw: object): boolean {
-  const event = raw as LLMStreamChunk & { type?: unknown };
-  const finishReason: unknown = event.choices?.[0]?.finish_reason;
-  return (
-    (typeof finishReason === "string" && finishReason !== "") ||
-    event.type === "response.completed" ||
+export function readAnswerEnd(raw: object): AnswerEnd | null {
+  const event = raw as LLMStreamChunk & {
+    type?: unknown;
+    response?: { incomplete_details?: { reason?: unknown } | null } | null;
+  };
+  if (event.type === "response.completed") return "complete";
+  const reason: unknown =
     event.type === "response.incomplete"
-  );
+      ? (event.response?.incomplete_details?.reason ?? "unknown")
+      : event.choices?.[0]?.finish_reason;
+  if (typeof reason !== "string" || reason === "") return null;
+  return reason === "content_filter" ? "content-filter" : "complete";
 }
 
 /** Shared empty frame; every normaliser spreads it and overrides what it read. */
