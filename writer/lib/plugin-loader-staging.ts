@@ -124,7 +124,9 @@ export function createStagingHooks(args: CreateStagingHooksArgs): StagingHooksRe
       staged.push({
         stage,
         handler,
-        priority: opts.priority ?? 100,
+        // Convert here: a value that cannot be compared, such as a Symbol or a
+        // BigInt, would otherwise throw while the handlers are committed.
+        priority: Number(opts.priority ?? 100),
         parallel: (manifestDecl?.parallel as boolean) ?? false,
         readOnly: (manifestDecl?.readOnly as boolean) ?? false,
         concurrency: manifestDecl?.concurrency as number | undefined,

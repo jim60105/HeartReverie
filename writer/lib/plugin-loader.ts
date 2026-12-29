@@ -17,7 +17,7 @@
  * Plugin discovery + backend-module loader extracted from
  * {@link PluginManager}.
  *
- * Two operations live here:
+ * Three operations live here:
  *
  * 1. {@link PluginLoader.scanDir} — walk a directory, parse each
  *    `plugin.json`, validate manifests, audit settings schemas, and
@@ -30,10 +30,12 @@
  *    per-plugin buffer, validated against manifest declarations, and
  *    committed to the live {@link HookDispatcher} only when the plugin's
  *    full `register()` callback resolves successfully. On any failure
- *    (`register()` throws, declaration mismatch, invalid stage), the
- *    plugin is purged from `#plugins` and `#dynamicVarProviders`, and
- *    any handler-event subscriptions opened during the failed call are
- *    torn down so the dispatcher retains no dangling references.
+ *    (`register()` throws, declaration mismatch, invalid stage), any
+ *    handler-event subscriptions opened during the failed call are torn
+ *    down so the dispatcher retains no dangling references.
+ *
+ * 3. {@link PluginLoader.refuse} — remove a plugin from `#plugins`, and
+ *    put back the built-in plugin that it replaced.
  *
  * The bulk of each operation is delegated to focused helper modules:
  *
@@ -112,14 +114,15 @@ export function isValidPluginName(name: unknown): name is string {
  * Encapsulates plugin manifest discovery and backend-module loading.
  *
  * Holds mutable references to the manager-owned state maps; mutations are
- * always confined to `scanDir` / `loadBackendModule` (insertions and the
- * `loadBackendModule` failure-path deletions).
+ * always confined to `scanDir`, `loadBackendModule` and `refuse`.
  */
 export class PluginLoader {
   readonly #plugins: Map<string, PluginEntry>;
   readonly #hookDispatcher: HookDispatcher;
   readonly #dynamicVarProviders: Map<string, DynamicVarProvider>;
   readonly #getSettings: GetSettingsFn;
+  /** Built-in plugins that an external plugin of the same name replaced while scanning. */
+  readonly #replaced: Map<string, PluginEntry> = new Map();
 
   constructor(
     plugins: Map<string, PluginEntry>,
@@ -186,6 +189,7 @@ export class PluginLoader {
           source,
           overriddenDir: existing.dir,
         });
+        this.#replaced.set(manifest.name, existing);
       }
 
       // Validate and normalize frontendStyles
@@ -220,12 +224,28 @@ export class PluginLoader {
   }
 
   /**
-   * Dynamically import a plugin's backend module and call its
-   * `register()` (or default export). Transactional: any failure leaves
-   * the manager state untouched apart from the failing plugin being
-   * removed entirely from `#plugins` and `#dynamicVarProviders`.
+   * Remove a plugin that a check after the scan refuses, and put the plugin that it replaced back
+   * in its place.
+   *
+   * @returns The plugin that is registered under `name` again, if there is one.
    */
-  async loadBackendModule(name: string, entry: PluginEntry): Promise<void> {
+  refuse(name: string): PluginEntry | undefined {
+    const replaced = this.#replaced.get(name);
+    this.#replaced.delete(name);
+    if (replaced) this.#plugins.set(name, replaced);
+    else this.#plugins.delete(name);
+    return replaced;
+  }
+
+  /**
+   * Dynamically import a plugin's backend module and call its
+   * `register()` (or default export). Transactional: a failure leaves no hook
+   * handler, event subscription or dynamic variable provider behind. The
+   * caller then has to {@link refuse} the plugin.
+   *
+   * @returns Whether the module was loaded.
+   */
+  async loadBackendModule(name: string, entry: PluginEntry): Promise<boolean> {
     const modulePath: string = resolve(entry.dir, entry.manifest.backendModule!);
 
     if (!isPathContained(entry.dir, modulePath)) {
@@ -233,8 +253,7 @@ export class PluginLoader {
         plugin: name,
         path: modulePath,
       });
-      this.#plugins.delete(name);
-      return;
+      return false;
     }
 
     // Hoisted so the failure path can tear down subscriptions even when the
@@ -301,6 +320,7 @@ export class PluginLoader {
         entry.registerRoutes = mod.registerRoutes as PluginEntry["registerRoutes"];
         log.debug("Plugin exports registerRoutes", { plugin: name });
       }
+      return true;
     } catch (err: unknown) {
       log.error("Failed to load backend module", {
         plugin: name,
@@ -316,11 +336,8 @@ export class PluginLoader {
           /* ignore teardown errors */
         }
       }
-      // Discard staged entries and unregister the plugin entirely. This
-      // ensures #plugins, the route registrar map, dynamic var providers,
-      // and the live HookDispatcher remain consistent.
-      this.#plugins.delete(name);
       this.#dynamicVarProviders.delete(name);
+      return false;
     }
   }
 }

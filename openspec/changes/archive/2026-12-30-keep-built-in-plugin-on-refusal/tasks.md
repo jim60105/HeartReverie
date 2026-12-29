@@ -13,13 +13,13 @@ patch_from() {
 
 ## 1. Regression test
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/lib/plugin-manager_refusal_test.ts` fails, because no plugin named `same` is loaded.
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/lib/plugin-manager_refusal_test.ts` fails, because no plugin named `same` is loaded.
 
 ## 2. Code and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes, and that `bun test --no-env-file --isolate tests/writer/lib tests/plugins` has 0 failures.
-- [ ] 2.2 Apply the patch `docs`. Verify that `grep -rn "validatePluginFragments" writer tests docs AGENTS.md` prints nothing.
+- [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes, and that `bun test --no-env-file --isolate tests/writer/lib tests/plugins` has 0 failures.
+- [x] 2.2 Apply the patch `docs`. Verify that `grep -rn "validatePluginFragments" writer tests docs AGENTS.md` prints nothing.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.

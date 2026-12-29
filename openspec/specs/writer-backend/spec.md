@@ -594,6 +594,7 @@ The writer backend SHALL initialize the plugin loader at server startup. The loa
 #### Scenario: Plugin init failure
 - **WHEN** the `register()` function of a plugin throws an error
 - **THEN** the server SHALL log the error, remove the plugin from the registry, and continue loading remaining plugins
+- **AND** a built-in plugin that it replaced SHALL take its place, as the requirement "Registry and precedence of plugins" of `plugin-core` describes
 
 ### Requirement: Dynamic template variable collection from plugins
 
