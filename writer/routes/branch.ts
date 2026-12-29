@@ -233,7 +233,7 @@ export function registerBranchRoutes(app: Hono, deps: Pick<AppDeps, "safePath">)
             !entry.filename.includes(".."),
         );
         if (filteredEntries.length > 0) {
-          await fs.mkdir(join(destDir, "_images"), { recursive: true });
+          await fs.mkdir(join(destDir, "_images"), { recursive: true, mode: 0o775 });
           await fs.writeFile(
             join(destDir, "_images", "_metadata.json"),
             JSON.stringify({ images: filteredEntries }, null, 2),
@@ -247,7 +247,7 @@ export function registerBranchRoutes(app: Hono, deps: Pick<AppDeps, "safePath">)
 
       // Copy image files referenced by filtered metadata entries
       if (filteredEntries.length > 0) {
-        await fs.mkdir(join(destDir, "_images"), { recursive: true });
+        await fs.mkdir(join(destDir, "_images"), { recursive: true, mode: 0o775 });
         for (const entry of filteredEntries) {
           if (!entry.filename) continue;
           try {
