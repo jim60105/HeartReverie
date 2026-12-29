@@ -17,7 +17,7 @@
 | `PLAYGROUND_DIR` | `./playground` | 故事資料根目錄；容器內掛載點 `/app/playground` |
 | `PLUGIN_DIR` | — | 外部外掛目錄絕對路徑 |
 | `THEME_DIR` | `./themes/` | 主題檔案目錄 |
-| `READER_DIR` | `./reader-dist` | 前端靜態檔案根目錄（容器映像已內建） |
+| `READER_DIR` | `./reader-dist` | 前端靜態檔案根目錄（容器映像檔已內建） |
 
 ### PLUGIN_DIR 使用方式
 
@@ -45,7 +45,7 @@ podman run -d --name heartreverie \
   ghcr.io/jim60105/heartreverie:latest
 ```
 
-`--userns=keep-id:uid=1000,gid=1000` 會把主機上的目前使用者對應到容器內執行服務的 UID 1000。以非 root 使用者執行 Podman 時，容器需要這項參數才能寫入掛載的 `playground/`。以 root 執行 Podman 或使用 Docker 時，請移除這項參數。
+`--userns=keep-id:uid=1000,gid=1000` 會把主機上的目前使用者對應到容器內執行服務的 UID 1000。以非 root 使用者執行 Podman 時，容器需要這項參數才能寫入掛載的 `playground/`。以 root 執行 Podman 或使用 Docker 時，請改用 `--user "$(id -u):0"`。
 
 掛載 `system.md` 是為了以外掛儲存庫的提示詞模板取代預設模板，其中引用了外部外掛提供的模板變數。
 

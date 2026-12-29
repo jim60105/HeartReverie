@@ -23,23 +23,27 @@ writer/
 
 plugins/                       ← 內建 plugin 目錄
 ├── _shared/
+│   ├── dom.js                 ← 前端模組共用的 DOM 工具
 │   └── utils.js               ← 前端模組共用工具
 ├── context-compaction/
 │   ├── plugin.json
-│   └── handler.js
+│   ├── handler.ts
+│   ├── compactor.ts
+│   ├── config.ts
+│   ├── extractor.ts
+│   └── chapter-summary-instruction.md
 ├── response-notify/
 │   ├── plugin.json
-│   ├── handler.js
 │   └── frontend.js
 ├── thinking/
 │   ├── plugin.json
+│   ├── handler.ts
 │   ├── frontend.js
-│   └── prompt-fragments/
-│       └── think-before-reply.md
+│   └── think-before-reply.md
 └── ...（共 8 個 plugin）
 ```
 
-Plugin 與伺服器的互動分為六個層面，分別對應 manifest 中的不同欄位：
+Plugin 可以透過以下方式與伺服器互動：
 
 - **提示詞注入**：透過 `promptFragments` 將 Markdown 片段載入為 Vento 模板變數
 - **動態變數**：透過 `backendModule` 匯出 `getDynamicVariables()` 函式，在渲染提示詞時動態提供模板變數

@@ -35,6 +35,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Plugin routes see less in `c.env`.** For the peer address it holds only `remoteAddr.hostname`; the port, the transport and `completed` are gone.
 - **Requests from backend plugins end after about six minutes without data.** Bun's `fetch` aborts a request that receives nothing for that long with a `TimeoutError`; Deno has no such limit. The engine turns the limit off for its own model requests, but not for requests that a plugin sends. If your plugin calls a slower service, such as image generation, pass `timeout: false` together with your own limit, for example `signal: AbortSignal.timeout(15 * 60 * 1000)`.
 
+### Fixed
+
+- **Saving works for files that another user ID owns, as long as the server may write them.** When a lore passage or the prompt template had been created under another user ID, as can happen on OpenShift, saving it failed with an error, because only the owner may change the permissions of a file. Version 0.14.0 also left the file empty. The text is now saved, and the server logs a warning if it cannot set the permissions to 664.
+- **Lore requests for a directory get a clear answer.** Reading or deleting a path that is a directory returns 404, and saving over one returns 409, instead of 500. Deleting an empty directory no longer removes it. The template editor gets the same answers when it reads or saves a template.
+- **The settings of two plugins no longer mix.** When you opened another plugin before the settings of the first had arrived, the page could show the settings of the first and save them for the second. An edit just before the switch could validate the wrong plugin or block the save button of the other one. Edits that you make while a save is running now stay marked as unsaved.
+- **Plugin settings that contain a list take effect when you save them.** The reader kept the old settings of such a plugin, for example `dialogue-colorize`, until you reloaded the page.
+- **The template editor no longer requests a preview after it is closed.**
+- **The quick start works with rootless Podman.** The commands in the README now create the story directory and map your user ID, so the server can write to it.
+- **`scripts/serve.sh` runs from any checkout.** It no longer expects the project in `~/repos/HeartReverie`, and it respects `PORT`, `PLUGIN_DIR`, `PLAYGROUND_DIR` and `READER_DIR` from your shell.
+
+### Security
+
+- **Clients without the passphrase can no longer use up the WebSocket connections.** Every plain request to `/api/ws` took one of the connections, 256 by default, until the server was restarted, and silent connections held theirs for 30 seconds. Now only open connections count, and when all are taken, a new connection replaces the oldest one that has not authenticated. The server also closes connections that send a message larger than 1 MiB or leave more than 1 MiB of answers unread, so clients without the passphrase can occupy far less memory.
+
 ## [0.14.0] - 2026-11-29
 
 ### Changed

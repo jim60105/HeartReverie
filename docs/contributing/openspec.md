@@ -6,7 +6,7 @@
 
 ```
 openspec/
-├── AGENTS.md                # workflow 與工具用法
+├── config.yaml              # OpenSpec 設定
 ├── specs/                   # 已採納的主規格
 └── changes/
     ├── <change-name>/       # 進行中的提案
@@ -37,7 +37,7 @@ openspec list --json
 3. **實作**：以 `openspec-apply-change` 技能依 `tasks.md` 逐項落地，並打勾完成項。
 4. **歸檔**：實作完成、specs 同步後，以 `openspec-archive-change` 技能將提案移入 `archive/`。
 
-詳細慣例與工具列表請見儲存庫根 [`openspec/AGENTS.md`][openspec-agents]。
+各步驟的詳細做法寫在儲存庫的 [`.github/skills/`][openspec-skills]。
 
 [project]: https://github.com/jim60105/HeartReverie
-[openspec-agents]: https://github.com/jim60105/HeartReverie/blob/master/openspec/AGENTS.md
+[openspec-skills]: https://github.com/jim60105/HeartReverie/tree/master/.github/skills

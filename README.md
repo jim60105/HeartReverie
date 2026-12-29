@@ -45,11 +45,11 @@ podman run -d --name heartreverie \
   ghcr.io/jim60105/heartreverie:latest
 ```
 
-以非 root 使用者執行 Podman 時，容器需要 `--userns` 這一行才能寫入 `playground/`；以 root 執行 Podman 或使用 Docker 時，請移除這一行。
+以非 root 使用者執行 Podman 時，容器需要 `--userns` 這一行才能寫入 `playground/`；以 root 執行 Podman 或使用 Docker 時，請改用 `--user "$(id -u):0"`。
 
 預設於 `http://localhost:8080` 提供純 HTTP 服務，若需要 TLS 請在上游反向代理或 Ingress controller 終結。
 
-本地部署、自行建置映像、完整環境變數清單、主題客製化請見 [入門指南](https://jim60105.github.io/HeartReverie/#/self-host/installation)。
+本地部署、自行建置映像檔、完整環境變數清單、主題客製化請見 [入門指南](https://jim60105.github.io/HeartReverie/#/self-host/installation)。
 
 ## 🔌 外掛與生態
 
