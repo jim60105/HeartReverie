@@ -44,7 +44,7 @@ index 7830662..b628d1c 100644
  
  # ── Themes ───────────────────────────────────────────────────────
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index eb7973b..22a0cbb 100644
+index eb7973b..a72eac0 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
@@ -62,12 +62,12 @@ index eb7973b..22a0cbb 100644
  - **The container image contains only the script that it can run.** `bun run introspect:hooks` still works inside the container; the development scripts in `/app/scripts/` are gone. Run those from a checkout.
 +- **BREAKING: prompt templates accept only a fixed list of filters.** After `|>` you can use `empty`, `escape`, `unescape`, `trim`, `trimStart`, `trimEnd`, `toUpperCase` and `toLowerCase`. A saved custom template with another filter is refused, and the error names the filter and the allowed ones. A lore passage with one can no longer be saved, and an existing one goes into the prompt as plain text. An external plugin whose fragment uses another filter does not load. The default prompt uses no filter. The code editor now offers the same list, and the template editor no longer reports `trim` as an unknown variable.
 +- **BREAKING: only reading the themes works without the passphrase.** `GET /api/themes` and `GET /api/themes/:id` stay public. Every other request below `/api/themes` now needs the passphrase, like the rest of the API.
-+- **BREAKING: `GET /api/plugins` masks write-only settings.** A field that the plugin declares as `writeOnly`, such as a password, is now `null` in the list, as it already was in `GET /api/plugins/:name/settings`. A plugin frontend that needs such a value has to ask its own backend route.
++- **BREAKING: `GET /api/plugins` masks write-only settings.** A field that the plugin declares as `writeOnly`, such as a password, is now `null` in the list, as it already was in `GET /api/plugins/:name/settings`. If your plugin needs such a value, use it in the backend; its frontend no longer receives it.
 +- **BREAKING: plugin settings that cannot be read are no longer overwritten.** While `config.json` exists but is damaged, the plugin runs with its defaults, the reader shows a notification, and reading or saving the settings through the API answers 409. Saving used to replace the file, and the old values were lost.
  
  ### Fixed
  
-+- **A failed resend no longer deletes the last chapter.** Resending used to delete the chapter first, so an error, a lost connection or a click on Stop left you without it. The old chapter and its state now come back unless the new one is complete, even after a crash of the server. If you stop a resend, the text generated so far is discarded. Resending in a story without chapters now works like sending.
++- **A failed resend no longer deletes the last chapter.** Resending used to delete the chapter first, so an error, a lost connection or a click on Stop left you without it. The old chapter and its state now come back unless the new one is complete, even after a crash of the server. An answer that ends without the mark that the provider sends at its end counts as incomplete here. If you stop a resend, the text generated so far is discarded. Resending in a story without chapters now works like sending.
 +- **A refused external plugin no longer disables the built-in one.** When an external plugin replaced a built-in one of the same name and its backend module or its fragments turned out to be unusable, neither of them was loaded. The built-in plugin now stays loaded, and the log says so.
 +- **The preview in the prompt editor shows your unsaved changes.** It used to show the saved template. It now renders the text in the editor together with the text of the chat input, without saving either, and a button updates it after further changes. When a tag is not allowed, the preview names it.
 +- **`.env.example` no longer promises open access.** It said that you could leave `PASSPHRASE` unset, but the server then refuses the API requests with 503. The passphrase is required.
