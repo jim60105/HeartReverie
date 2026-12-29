@@ -42,6 +42,8 @@ Other places that could send settings to the browser:
 
 **Let the user decide when the file moves.** The server could rename a damaged file on its own during the next save, but the user would then hardly learn that the values changed. The separate endpoint renames only a file that is unreadable at this moment, so a double click or a late request does not move a good one. If another request has renamed the file in between, the answer is `{ "backup": null }`. The name contains the time, so an older backup is not overwritten.
 
+**Emit `plugin-settings:changed` after a file was set aside.** The file can become unreadable while the reader is open. The plugin frontends then still hold the earlier values, whereas the form and the backend use the defaults.
+
 **Mask by using `getPluginSettingsForResponse()` in the list.** Both routes then share one rule.
 
 ## Risks / Trade-offs
@@ -63,10 +65,18 @@ A maintainer reads these texts. They follow the skills `writing-style-guideline`
 
 ````diff
 diff --git a/reader-src/src/components/__tests__/PluginSettingsPage.test.ts b/reader-src/src/components/__tests__/PluginSettingsPage.test.ts
-index 2133e8e..fb5f249 100644
+index 2133e8e..d9308e2 100644
 --- a/reader-src/src/components/__tests__/PluginSettingsPage.test.ts
 +++ b/reader-src/src/components/__tests__/PluginSettingsPage.test.ts
-@@ -397,8 +397,11 @@ describe("PluginSettingsPage", () => {
+@@ -2,6 +2,7 @@
+ 
+ import { flushPromises, mount } from "@vue/test-utils";
+ import PluginSettingsPage from "@/components/PluginSettingsPage.vue";
++import { onEvent } from "@/lib/event-bus";
+ 
+ const notifyMock = vi.fn();
+ 
+@@ -397,8 +398,11 @@ describe("PluginSettingsPage", () => {
      expect(notifyMock).not.toHaveBeenCalled();
    });
  
@@ -78,7 +88,7 @@ index 2133e8e..fb5f249 100644
      ["cannot be reached", () => Promise.reject(new TypeError("network")), ""],
    ];
  
-@@ -470,6 +473,88 @@ describe("PluginSettingsPage", () => {
+@@ -470,6 +474,92 @@ describe("PluginSettingsPage", () => {
      },
    );
  
@@ -101,8 +111,12 @@ index 2133e8e..fb5f249 100644
 +    await flushPromises();
 +    expect(wrapper.find("form").exists()).toBe(false);
 +
++    const changed = vi.fn();
++    const stop = onEvent("plugin-settings:changed", changed);
 +    await wrapper.get(".error-message button").trigger("click");
 +    await flushPromises();
++    stop();
++    expect(changed.mock.calls).toEqual([[{ name: "demo", settings: { greeting: "default" } }]]);
 +    expect(notifyMock.mock.calls[0]![0].body).toContain("config.json.bak-1");
 +    expect((wrapper.get("input[type='text']").element as HTMLInputElement).value).toBe("default");
 +  });
@@ -168,10 +182,10 @@ index 2133e8e..fb5f249 100644
      vi.stubGlobal("fetch", async (url: string) =>
        makeResponse(url.endsWith("/settings-schema") ? 503 : 500, {}),
 diff --git a/reader-src/src/composables/__tests__/usePlugins.test.ts b/reader-src/src/composables/__tests__/usePlugins.test.ts
-index 6496af3..543b080 100644
+index 6496af3..9ff021b 100644
 --- a/reader-src/src/composables/__tests__/usePlugins.test.ts
 +++ b/reader-src/src/composables/__tests__/usePlugins.test.ts
-@@ -47,6 +47,27 @@ describe("usePlugins", () => {
+@@ -47,6 +47,28 @@ describe("usePlugins", () => {
      expect(p.pluginsSettled.value).toBe(true);
    });
  
@@ -189,6 +203,7 @@ index 6496af3..543b080 100644
 +      mockFetch([plugin("a", true), plugin("b", false)]);
 +      await (await getPlugins()).initPlugins();
 +      expect(notify).toHaveBeenCalledTimes(1);
++      expect(notify.mock.calls[0]![0].level).toBe("warning");
 +      expect(notify.mock.calls[0]![0].body).toContain("外掛 a");
 +      expect(notify.mock.calls[0]![0].body).not.toContain("外掛 b");
 +    } finally {
@@ -473,7 +488,7 @@ index 0000000..bef2106
 
 ````diff
 diff --git a/reader-src/src/components/PluginSettingsPage.vue b/reader-src/src/components/PluginSettingsPage.vue
-index 5bfaa95..602b90d 100644
+index 5bfaa95..2d15711 100644
 --- a/reader-src/src/components/PluginSettingsPage.vue
 +++ b/reader-src/src/components/PluginSettingsPage.vue
 @@ -51,6 +51,10 @@ const warnings = ref<ValidationError[]>([]);
@@ -505,7 +520,7 @@ index 5bfaa95..602b90d 100644
      const body = (await res.json()) as Record<string, unknown>;
      const lw = body["x-legacy-warnings"];
      legacyWarnings.value = Array.isArray(lw) ? (lw as ValidationError[]) : [];
-@@ -202,6 +211,34 @@ async function loadAll(): Promise<void> {
+@@ -202,6 +211,41 @@ async function loadAll(): Promise<void> {
    loading.value = false;
  }
  
@@ -529,7 +544,14 @@ index 5bfaa95..602b90d 100644
 +        level: "success",
 +      });
 +    }
-+    if (!unmounted) await loadAll();
++    await loadAll();
++    // The plugins may still use what was saved when the reader loaded them.
++    if (!generalError.value) {
++      emitEvent("plugin-settings:changed", {
++        name: pluginName,
++        settings: JSON.parse(JSON.stringify(settings.value)),
++      });
++    }
 +  } catch {
 +    notifyFailure("無法保留舊檔", "網路錯誤");
 +  } finally {
@@ -540,7 +562,7 @@ index 5bfaa95..602b90d 100644
  function onRootUpdate(value: unknown): void {
    if (value && typeof value === "object" && !Array.isArray(value)) {
      settings.value = { ...(value as Record<string, unknown>) };
-@@ -250,6 +287,7 @@ async function save(): Promise<void> {
+@@ -250,6 +294,7 @@ async function save(): Promise<void> {
        warnings?: ValidationError[];
        detail?: string;
        title?: string;
@@ -548,7 +570,7 @@ index 5bfaa95..602b90d 100644
      };
      errors.value = Array.isArray(payload.errors) ? payload.errors : [];
      warnings.value = Array.isArray(payload.warnings) ? payload.warnings : [];
-@@ -269,7 +307,9 @@ async function save(): Promise<void> {
+@@ -269,7 +314,9 @@ async function save(): Promise<void> {
          "儲存失敗",
          errors.value.length > 0
            ? "部分欄位不符合規則"
@@ -559,7 +581,7 @@ index 5bfaa95..602b90d 100644
        );
      }
    } catch {
-@@ -393,6 +433,19 @@ onMounted(() => {
+@@ -393,6 +440,19 @@ onMounted(() => {
      <h2 class="page-title">{{ pluginDisplayName || pluginName }} 設定</h2>
  
      <p v-if="loading" class="status-message">載入中…</p>
@@ -580,7 +602,7 @@ index 5bfaa95..602b90d 100644
  
      <template v-else-if="schema">
 diff --git a/reader-src/src/composables/usePlugins.ts b/reader-src/src/composables/usePlugins.ts
-index 8945a17..4936ab8 100644
+index 8945a17..09efa28 100644
 --- a/reader-src/src/composables/usePlugins.ts
 +++ b/reader-src/src/composables/usePlugins.ts
 @@ -149,6 +149,17 @@ function injectPluginStyles(pluginList: PluginDescriptor[]): void {
@@ -593,7 +615,7 @@ index 8945a17..4936ab8 100644
 +  if (names.length === 0) return;
 +  useNotification().notify({
 +    title: "外掛設定無法讀取",
-+    body: `${names.join("、")}：設定檔無法讀取，目前使用預設值。可以到該外掛的設定頁處理。`,
++    body: `${names.join("、")}：設定檔無法讀取，目前使用預設值。可以到外掛的設定頁處理。`,
 +    level: "warning",
 +  });
 +}
@@ -1108,10 +1130,10 @@ index 2fbe44d..bd90e57 100644
  
  設定頁的欄位類型（文字、數字、下拉、多選、顏色、路徑選擇等）由外掛在 manifest 中宣告。常見的欄位行為：
 diff --git a/docs/plugin-dev/settings.md b/docs/plugin-dev/settings.md
-index a82ad65..bc8e6ac 100644
+index a82ad65..21337c1 100644
 --- a/docs/plugin-dev/settings.md
 +++ b/docs/plugin-dev/settings.md
-@@ -134,20 +134,31 @@
+@@ -134,23 +134,34 @@
  
  路由回應 `{ "ok": true }` 或 `{ "ok": false, "error": "原因" }`，閱讀器依 `ok` 顯示「✓ 連線成功」或「✗ 原因」，不看 HTTP 狀態碼。回應不是 JSON，或請求沒有送達時，顯示「✗ 網路錯誤，無法執行操作」。
  
@@ -1145,7 +1167,11 @@ index a82ad65..bc8e6ac 100644
 +
  ### 結構化錯誤封套
  
- `PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
+-`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
++除了 `config.json` 無法讀取時的 409，`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
+ 
+ ```
+ { "path": "items[0].name", "keyword": "pattern", "messageKey": "pattern", "params": { "pattern": "^[a-z]+$" } }
 diff --git a/docs/reference/api.md b/docs/reference/api.md
 index 1811fdd..53f4bdd 100644
 --- a/docs/reference/api.md

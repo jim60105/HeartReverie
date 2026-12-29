@@ -4,7 +4,7 @@
 
 ### Requirement: Unreadable settings files are not overwritten
 
-A `config.json` that exists but cannot be read, or does not contain a JSON object, SHALL be treated as unreadable. The server SHALL NOT write to it: reading and saving the settings through the API SHALL fail with HTTP 409 and a Problem Details body of the type `plugin-settings:unreadable`, and `saveSettings()` SHALL throw. `getSettings()` SHALL return the defaults, so the plugin keeps running. A missing file SHALL count as empty.
+A `config.json` that exists but cannot be read, or does not contain a JSON object, SHALL be treated as unreadable. The server SHALL NOT write to it: reading and saving the settings through the API SHALL fail with HTTP 409 and a Problem Details body of the type `plugin-settings:unreadable`, and `saveSettings()` SHALL throw. `getSettings()` SHALL return the defaults, so the plugin keeps running. A missing file SHALL count as empty. This requirement SHALL take precedence over the answers for an unsupported `x-schema-version`.
 
 #### Scenario: Damaged file
 - **GIVEN** a `config.json` that is cut off, empty, or contains an array
@@ -26,7 +26,7 @@ A `config.json` that exists but cannot be read, or does not contain a JSON objec
 - **THEN** the server SHALL respond with 200 and validate the body as if no settings were saved
 
 #### Scenario: List of plugins
-- **WHEN** a client sends `GET /api/plugins` while the `config.json` of a plugin is damaged
+- **WHEN** a client sends `GET /api/plugins` while the `config.json` of a plugin with a `settingsSchema` is damaged
 - **THEN** the server SHALL list the plugin with its default `settings` and `settingsUnreadable: true`; for every other plugin `settingsUnreadable` SHALL be `false`
 
 ### Requirement: Setting an unreadable settings file aside
@@ -81,7 +81,7 @@ Plugin settings SHALL be stored at `playground/_plugins/<pluginName>/config.json
 
 ### Requirement: Plugin settings API endpoints
 
-The server SHALL expose, below `/api/plugins/:name`, `GET` and `PUT /settings`, `POST /settings/validate`, `POST /settings/set-aside`, `GET /settings-schema`, and `GET /settings/schema-meta`. All endpoints SHALL require passphrase authentication and SHALL return `404` when the plugin declares no `settingsSchema` or when the server runs in reader-only mode. `PUT` failures SHALL use the structured validation error envelope.
+The server SHALL expose, below `/api/plugins/:name`, `GET` and `PUT /settings`, `POST /settings/validate`, `POST /settings/set-aside`, `GET /settings-schema`, and `GET /settings/schema-meta`. All endpoints SHALL require passphrase authentication and SHALL return `404` when the plugin declares no `settingsSchema` or when the server runs in reader-only mode. Validation failures of `PUT` SHALL use the structured validation error envelope.
 
 #### Scenario: Settings PUT saves valid config
 
