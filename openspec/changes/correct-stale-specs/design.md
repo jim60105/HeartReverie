@@ -8,8 +8,12 @@ Each correction was checked in the code. The less obvious facts:
 - `GET /api/plugins` returns no field `enabled`, and no API enables or disables a plugin. The setting `enabled` does. When `register()` of a backend module throws, `writer/lib/plugin-loader.ts` removes the plugin from the registry.
 - No code decides anything by the manifest field `type`.
 - `strip-tags` is in the type `HookStage`, but no code dispatches it, and a manifest that declares it as a hook is refused.
+- `validateHookDeclarations()` in `writer/lib/plugin-validators-hooks.ts` returns `false` at the first wrong entry, and `writer/lib/plugin-loader.ts` then skips the plugin. Only `parallel` and `concurrency` are corrected with a warning instead.
+- `writer/lib/plugin-manager.ts` scans the built-in plugins and then `PLUGIN_DIR`. The registry is a map by name, so the later plugin replaces the earlier one with the warning "Plugin override". `writer/app.ts` calls `registerRoutes(context)`.
+- `getPromptVariables()` in `writer/lib/plugin-prompt-vars.ts` reads the prompt fragments from files. The hook `prompt-assembly` only gets the array `previousContext`.
+- `writer/lib/chat-stream-and-persist.ts` and `logLlmRequest()` in `writer/lib/chat-llm-fetch.ts` write two logs: the main log (`reqLog`) with a summary, and the LLM log (`llmLog`) with the messages, parameters and tokens.
 - `writer/types.ts` re-exports the files in `writer/types/`.
-- `writer/app.ts` limits five routes besides `/api/*`: 30 per minute for `/api/auth/verify`, for `/chat`, for `/chat/continue` and for `/run-prompt`, and 60 for `/preview-prompt`. The key is the address of the client.
+- `writer/app.ts` registers `/api/ws` before the rate limiters and limits five routes besides `/api/*`: 30 per minute for `/api/auth/verify`, for `/chat`, for `/chat/continue` and for `/run-prompt`, and 60 for `/preview-prompt`. The key is the address of the client.
 - The middleware for the HTTP log runs before the rate limiter, so a refused request is logged as a warning with the status 429. No entry contains a client address or a type such as `auth_failure`.
 - `App.vue` awaits `applyOnMount()` from `useTheme()`. `applyBackground()` does not exist.
 - `usePromptEditor()` keeps the template on the server through `/api/template` and stores nothing in localStorage.

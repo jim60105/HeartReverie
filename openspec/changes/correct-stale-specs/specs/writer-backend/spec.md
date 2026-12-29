@@ -1,5 +1,11 @@
 ## REMOVED Requirements
 
+### Requirement: Prompt assembly fragments and chapter tag stripping
+
+**Reason**: Fragments come from the files in `promptFragments`. No handler of the hook `prompt-assembly` returns one.
+
+**Migration**: None. "Prompt fragments and chapter tag stripping" takes its place.
+
 ### Requirement: Request audit logging for security events
 
 **Reason**: It described event types and a client address that no entry contains, and denied that successful requests are logged.
@@ -41,7 +47,7 @@ The writer backend SHALL be a Bun application using the Hono framework with Type
 
 ### Requirement: Rate limiting
 
-The server SHALL limit the requests per minute and client address with fixed-window counters: 300 on all `/api` routes; 30 on `/api/auth/verify`, on `/api/stories/:series/:name/chat`, on `/api/stories/:series/:name/chat/continue`, and on `/api/plugins/:pluginName/run-prompt`; 60 on `/api/stories/:series/:name/preview-prompt`. A request SHALL count for every limit that matches its path, and an exceeded limit SHALL return HTTP 429 with a Problem Details body.
+The server SHALL limit the requests per minute and client address with fixed-window counters: 300 on all `/api` routes except `/api/ws`; 30 on `/api/auth/verify`, on `/api/stories/:series/:name/chat`, on `/api/stories/:series/:name/chat/continue`, and on `/api/plugins/:pluginName/run-prompt`; 60 on `/api/stories/:series/:name/preview-prompt`. A request SHALL count for every limit that matches its path, and an exceeded limit SHALL return HTTP 429 with a Problem Details body.
 
 #### Scenario: Global rate limit enforced
 - **WHEN** a client exceeds 300 requests per minute to `/api` routes
@@ -62,6 +68,26 @@ The server SHALL limit the requests per minute and client address with fixed-win
 #### Scenario: Normal usage within limits
 - **WHEN** a client sends requests within the configured rate limits (including rapid page loads, polling fallback at 3-second intervals, and batch chapter loading)
 - **THEN** all requests SHALL be processed normally without throttling
+
+### Requirement: Prompt construction pipeline
+
+The server SHALL construct the LLM messages array with a template-driven `renderSystemPrompt()` pipeline receiving `previous_context` (stripped chapter contents), `user_input` (the raw user message), `isFirstRound`, and `plugin_fragments` (see "Prompt fragments and chapter tag stripping"). It SHALL spread `pluginManager.getDynamicVariables({ series, name, storyDir })` and the lore variables produced by `writer/lib/lore.ts` into the Vento template context.
+
+#### Scenario: First round prompt construction
+- **WHEN** a chat request is made and no chapters with content exist yet
+- **THEN** the server SHALL dispatch the `prompt-assembly` hook, pass `previous_context` as an empty array, `user_input` as the raw user message, `isFirstRound` as `true`, and `plugin_fragments` as the collected array to the template
+- **AND** the upstream `messages` array sent to the LLM API SHALL be exactly the `ChatMessage[]` returned by the template (no automatically-appended user message)
+- **AND** the prior behaviour of auto-appending `{role: "user", content: <request.message>}` is REMOVED, so the template remains the single source of truth for the message sequence
+
+#### Scenario: Subsequent round prompt construction
+- **WHEN** a chat request is made and chapters with content already exist
+- **THEN** the server SHALL dispatch the `prompt-assembly` hook, whose handlers may change the array `previousContext`, pass `previous_context` as an array of stripped chapter contents in numerical order, `user_input` as the raw user message, `isFirstRound` as `false`, and `plugin_fragments` as the collected array to the template
+- **AND** the upstream `messages` array SHALL be exactly the `ChatMessage[]` returned by the template
+
+#### Scenario: Prompt pipeline returns messages instead of a prompt string
+- **WHEN** `renderSystemPrompt()` resolves
+- **THEN** it SHALL return `{ messages: ChatMessage[], error: VentoError | null }`, `BuildPromptResult` SHALL carry `messages: ChatMessage[]` instead of `prompt: string`, and `ChatMessage` SHALL be `{ role: "system" | "user" | "assistant"; content: string }` exported from `writer/types.ts`
+- **AND** the return type SHALL be declared as `{ messages: ChatMessage[]; error: VentoError | null }` and see the `vento-prompt-template` spec for template variable definitions
 
 ### Requirement: Plugin loader initialization
 
@@ -159,6 +185,27 @@ The continue route SHALL apply the existing `validateParams` middleware for path
 - **AND** the prompt-editor preview SHALL keep using `POST /api/stories/:series/:name/preview-prompt`, which accepts a `template` override
 
 ## ADDED Requirements
+
+### Requirement: Prompt fragments and chapter tag stripping
+
+For each prompt, the server SHALL read the files that enabled plugins declare in `promptFragments`. A file with a `variable` SHALL become the template variable of that name; the contents of the others SHALL form `plugin_fragments`, ordered by `priority` with 100 as the default. Before the text of a chapter enters `previous_context`, the matches of all `promptStripTags` SHALL be removed and the result trimmed.
+
+#### Scenario: Fragments without a variable
+- **WHEN** two plugins declare fragments without a `variable` and with the priorities 50 and 10
+- **THEN** `plugin_fragments` SHALL contain the text with priority 10 first
+
+#### Scenario: No plugins contribute prompt fragments
+- **WHEN** no plugin declares `promptFragments`
+- **THEN** `plugin_fragments` SHALL be an empty array and the template SHALL render without plugin prompt sections
+
+#### Scenario: Chapter tag stripping uses plugin-declared promptStripTags
+- **WHEN** a chapter's content contains tags declared by plugins in their `promptStripTags` manifest field (e.g., `<options>`, `<disclaimer>`, `<user_message>`)
+- **THEN** those tags and all content between them SHALL be removed from the chapter text before it is included in the `previous_context` array
+
+#### Scenario: Chapter without special tags
+- **WHEN** a chapter's content does not contain any tags declared in any plugin's `promptStripTags`
+- **THEN** the chapter content SHALL be included in `previous_context` unchanged (aside from trimming)
+- **AND** the content SHALL still be trimmed to remove `leading/trailing` whitespace left by removed tags
 
 ### Requirement: Log entries for API requests
 

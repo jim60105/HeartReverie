@@ -8,6 +8,22 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Component hierarchy
+
+The Vue application SHALL follow a single root hierarchy: `App.vue` → `PassphraseGate` → router-view, rendering either `MainLayout` or `SettingsLayout`. `App.vue` SHALL be the mount point registered via `createApp()`, and `PassphraseGate` SHALL gate all content behind authentication. `MainLayout` SHALL arrange `AppHeader`, `ContentArea` and `ChatInput`; `StorySelector` SHALL be part of `AppHeader`, and `Sidebar` and `ChapterContent` part of `ContentArea`.
+
+#### Scenario: App mounts root component
+- **WHEN** the application entry point (`main.ts`) is executed
+- **THEN** `createApp(App)` SHALL mount `App.vue` to the `#app` element in `index.html`
+
+#### Scenario: PassphraseGate blocks unauthenticated access
+- **WHEN** the user has not authenticated
+- **THEN** `PassphraseGate` SHALL render the passphrase overlay and SHALL NOT render `MainLayout`, `SettingsLayout`, or any child components
+
+#### Scenario: MainLayout renders after authentication on reader routes
+- **WHEN** the user successfully authenticates and is on a reader route (`/`, `/:series/:story`, or `/:series/:story/chapter/:chapter`)
+- **THEN** `MainLayout` SHALL render and display `AppHeader`, `ContentArea`, `Sidebar`, `ChatInput`, and other child components according to current application state
+
 ### Requirement: AppHeader settings navigation and chapter navigation markup
 
 `AppHeader` in `MainLayout` SHALL replace the previous `⚙️ Prompt` button with a gear icon navigating to `/settings` via `router.push('/settings')`, and SHALL NOT contain `showEditor`, `showPreview` state, or `<Teleport>` directives for editor/preview overlays. It SHALL wrap the 5 chapter navigation controls (first/prev/progress/next/last) in a `<nav data-chapter-list>` element marking the navigation area, not a full chapter list.

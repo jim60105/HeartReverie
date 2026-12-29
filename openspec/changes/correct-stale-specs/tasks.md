@@ -21,6 +21,11 @@ Run commands from the repository root of the worktree. Commit with Conventional 
   count 'dispatchPhase' writer/lib/hooks-runner.ts
   count 'llmFilePath' writer/lib/logger.ts
   count 'insert-transform' writer/lib/hooks-stages.ts
+  count 'Plugin override' writer/lib/plugin-loader.ts
+  count "'hooks' may not declare 'strip-tags'" writer/lib/plugin-validators-hooks.ts
+  count 'rawChapters' writer/lib/story-prompt-builder.ts
+  count 'contentLength: fullContent.length' writer/lib/chat-stream-and-persist.ts
+  count 'roleCounts' writer/lib/chat-llm-fetch.ts
   count 'export function useNotification(' reader-src/src/composables/useNotification.ts
   ```
 
@@ -30,7 +35,7 @@ Run commands from the repository root of the worktree. Commit with Conventional 
 - [ ] 2.2 In that clone, this command prints nothing:
 
   ```bash
-  git grep -nE '\(or `plugin\.yaml`\)|useAuth\(\)\.authenticate|isFirstChapter|jsdom|shallowMount|renderPromptFragments|applyBackground|__msgNonce|`__messages|FrontendHookHandler|OpenRouterStreamChunk|useNotifications|llmLogFile|latency_ms|templateContent|auth_failure' -- openspec/specs
+  git grep -nE '\(or `plugin\.yaml`\)|useAuth\(\)\.authenticate|isFirstChapter|jsdom|shallowMount|renderPromptFragments|applyBackground|__msgNonce|`__messages|FrontendHookHandler|OpenRouterStreamChunk|useNotifications|llmLogFile|latency_ms|data\.systemPrompt|registerRoutes\(app|templateContent|auth_failure' -- openspec/specs
   ```
 
   Delete the clone.

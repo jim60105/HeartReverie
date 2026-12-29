@@ -1,5 +1,17 @@
 ## REMOVED Requirements
 
+### Requirement: Plugin registry
+
+**Reason**: The registry keeps no enabled or disabled status, and it does not refuse a second plugin of the same name: an external plugin replaces the built-in one.
+
+**Migration**: None. "Registry of loaded plugins" takes its place.
+
+### Requirement: Hook declaration consistency check at plugin load
+
+**Reason**: A manifest that declares `strip-tags` in `hooks[]` is refused, not accepted. A scenario about the introduction of the check described history.
+
+**Migration**: None. "Declared hooks match the registered handlers" takes its place.
+
 ### Requirement: Plugin lifecycle
 
 **Reason**: There is no registry API that enables or disables a plugin at run time, and `GET /api/plugins` reports no such state. The setting `enabled` of a plugin does this; `plugin-settings` and `builtin-plugin-settings-coverage` describe it.
@@ -50,22 +62,20 @@ interface PluginHookDeclaration {
 ```
 
 - **AND** **the `hooks[]` array SHALL serve dual purposes**: for ALL stages it declares `reads`/`writes`/`note` annotations for the hook-inspector's conflict detection (C1 multi-write, C2 stale-read); for stages in `PARALLEL_ALLOWED = {"prompt-assembly", "post-response", "response-stream", "pre-llm-fetch"}` it additionally declares `parallel`/`readOnly`/`concurrency`/`dependsOn` for the backend parallel-dispatch system
-- **AND** any valid hook stage name MAY appear in `hooks[]`, while frontend hook subscriptions are enforced at SPA boot by `FrontendHookDispatcher.finalizeBoot()` (see the `plugin-hooks` capability)
+- **AND** any stage name except `strip-tags` MAY appear in `hooks[]`, while frontend hook subscriptions are enforced at SPA boot by `FrontendHookDispatcher.finalizeBoot()` (see the `plugin-hooks` capability)
 
 #### Scenario: hooks omission and declaration consistency
 
 - **WHEN** the `hooks` field is omitted or supplied as `[]`
 - **THEN** the plugin SHALL be treated as "undeclared" for conflict analysis and for parallel dispatch (see the `plugin-hooks` capability's "Parallel hook dispatch" requirement)
-- **AND** when present and non-empty, entries MAY target any valid hook stage, and the plugin's manifest declaration set for PARALLEL_ALLOWED stages MUST match the subset of its actual `register()` calls that target PARALLEL_ALLOWED stages (see the "Hook declaration consistency check at plugin load" requirement)
+- **AND** when present and non-empty, entries MAY target any stage except `strip-tags`, and the plugin's manifest declaration set for PARALLEL_ALLOWED stages MUST match the subset of its actual `register()` calls that target PARALLEL_ALLOWED stages (see the "Declared hooks match the registered handlers" requirement)
 - **AND** non-PARALLEL_ALLOWED entries in `hooks[]` SHALL be informational (for hook-inspector annotations) and excluded from the consistency cross-check
 - **AND** the previous schema describing `hooks` as `object mapping hook stage names to handler file paths` SHALL be removed; that shape was never implemented and is replaced by the imperative `register()` + declarative-metadata pattern
 
 #### Scenario: hooks entry validation rules
 
-- **WHEN** the manifest validator inspects `hooks[]` entries
-- **THEN** it SHALL reject an entry that lacks a `stage` field, specifies a `note` longer than 200 characters, or specifies a `reads` / `writes` member that is not a non-empty string
-- **AND** it SHALL reject any `hooks[]` array containing two or more entries with the same `stage` value (one declaration per `(plugin, stage)` pair), keeping the one-handler-per-`(plugin, stage)` invariant the conflict-detector relies on
-- **AND** a manifest carrying any entry whose `stage` is empty or missing SHALL be reported via `log.error` and that entry dropped; remaining well-formed entries SHALL still be processed (a single malformed entry SHALL NOT abort the plugin load by itself, but failing the consistency check downstream still can)
+- **WHEN** an entry of `hooks[]` lacks a non-empty `stage`, declares `strip-tags`, repeats the `stage` of another entry, has a `note` longer than 200 characters, or has a field of another type than in `PluginHookDeclaration`
+- **THEN** the loader SHALL log an error and SHALL NOT load the plugin, even when the other entries are correct
 
 #### Scenario: Parallel-dispatch field constraints (v1)
 
@@ -79,8 +89,9 @@ interface PluginHookDeclaration {
 
 #### Scenario: hooks array JSON schema fragment
 
-- **WHEN** the plugin manager validates `hooks[]` against its JSON schema fragment
-- **THEN** the fragment SHALL enforce the field shape below, with the `stage` field accepting any non-empty string rather than an enum:
+- **WHEN** a plugin author writes `hooks[]`
+- **THEN** the loader SHALL accept entries of the shape below, except that it refuses the stage `strip-tags` and a second entry for the same stage; the `stage` field takes any other non-empty string rather than an enum
+- **AND** an invalid `concurrency` number SHALL be dropped with a warning instead of refusing the plugin:
 
 ```json
 {
@@ -89,18 +100,15 @@ interface PluginHookDeclaration {
     "type": "object",
     "required": ["stage"],
     "properties": {
-      "stage": {
-        "type": "string",
-        "minLength": 1
-      },
-      "priority": { "type": "integer", "minimum": 0, "maximum": 1000 },
-      "reads": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-      "writes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+      "stage": { "type": "string", "minLength": 1 },
+      "priority": { "type": "number" },
+      "reads": { "type": "array", "items": { "type": "string" } },
+      "writes": { "type": "array", "items": { "type": "string" } },
       "note": { "type": "string", "maxLength": 200 },
       "parallel": { "type": "boolean" },
       "readOnly": { "type": "boolean" },
       "concurrency": { "type": "integer", "minimum": 1 },
-      "dependsOn": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+      "dependsOn": { "type": "array", "items": { "type": "string" } }
     }
   }
 }
@@ -166,8 +174,8 @@ interface PluginHookDeclaration {
 
 #### Scenario: Plugin backend module registers custom routes
 
-- **WHEN** a plugin's backend module exports a `registerRoutes(app, basePath)` function
-- **THEN** the plugin manager SHALL call it during plugin loading, mounting routes at `/api/plugins/<pluginName>/`
+- **WHEN** a plugin's backend module exports a `registerRoutes(context)` function
+- **THEN** the server SHALL call it once while it creates the application, with the Hono instance as `context.app` and `/api/plugins/<pluginName>` as `context.basePath`
 
 #### Scenario: GET /api/plugins exposes hooks declarations
 
@@ -362,6 +370,98 @@ The `usePlugins()` composable SHALL manage the frontend plugins and share one st
 - **THEN** the composable SHALL log the error and continue loading remaining plugins
 
 ## ADDED Requirements
+
+### Requirement: Registry of loaded plugins
+
+The server SHALL keep one registry of the loaded plugins, keyed by name. The directory with the built-in plugins SHALL be read first and the one in `PLUGIN_DIR` second. An external plugin with the name of a built-in one SHALL replace it completely, and the server SHALL log a warning that names the plugin and the directory that it replaces.
+
+#### Scenario: Lookup plugin by name
+- **WHEN** code asks the registry for the directory, the styles or the settings schema of a plugin that is not loaded
+- **THEN** the registry SHALL answer with `null` or an empty collection
+
+#### Scenario: List all registered plugins
+- **WHEN** code asks the registry for all plugins
+- **THEN** the registry SHALL return the manifests of all loaded plugins
+
+#### Scenario: External plugin replaces a built-in one
+- **WHEN** a built-in and an external plugin both declare `"name": "my-plugin"`
+- **THEN** `GET /api/plugins` SHALL list `my-plugin` once, with the manifest of the external plugin
+- **AND** the backend module of the built-in plugin SHALL NOT be loaded
+
+### Requirement: Declared hooks match the registered handlers
+
+When a manifest contains a non-empty `hooks` array, the `PluginManager` SHALL compare its PARALLEL_ALLOWED entries against the PARALLEL_ALLOWED stages on which the plugin actually registers backend handlers during `register(ctx)`, failing the load on any symmetric difference. `ctx.hooks.register(stage, …)` calls SHALL be staged in a per-plugin buffer during `register(ctx)` and committed to the live `HookDispatcher` only after the check passes.
+
+#### Scenario: Consistency comparison terms
+
+- **WHEN** the consistency check runs for a plugin with a non-empty `hooks` array
+- **THEN** `declaredParallelAllowed` SHALL be `manifest.hooks.filter(h => PARALLEL_ALLOWED.has(h.stage)).map(h => h.stage)`, with only PARALLEL_ALLOWED entries participating
+- **AND** `registeredParallelAllowed` SHALL be the stages in `PARALLEL_ALLOWED` on which `ctx.hooks.register(stage, …)` was called during `register(ctx)`
+- **AND** a mismatch SHALL exist when `symmetricDifference(declaredParallelAllowed, registeredParallelAllowed)` is non-empty
+
+#### Scenario: Non-PARALLEL_ALLOWED and frontend stages excluded
+
+- **WHEN** `hooks[]` contains backend stages outside `PARALLEL_ALLOWED` (e.g. `pre-write`) or frontend stages
+- **THEN** they MAY appear in `hooks[]` for introspection annotations but SHALL be excluded from this consistency check entirely
+- **AND** frontend stage declarations SHALL be excluded from this backend check
+- **AND** frontend `register()` cross-checking SHALL still be performed at SPA boot by `FrontendHookDispatcher.finalizeBoot()` as specified in the `plugin-hooks` capability. Frontend `finalizeBoot` SHALL flag `registeredOnly` mismatches only when the plugin declares at least one frontend stage in `hooks[]` (no false alarms when `hooks[]` has only backend stages)
+
+#### Scenario: Mismatch error contents
+
+- **WHEN** the consistency check finds a mismatch
+- **THEN** plugin loading SHALL fail with a thrown error whose message names the plugin
+- **AND** the message SHALL list every PARALLEL_ALLOWED stage declared in the manifest but not registered (`declaredOnly`)
+- **AND** it SHALL list every PARALLEL_ALLOWED stage registered but not declared (`registeredOnly`)
+- **AND** it SHALL include a one-line remediation hint suggesting the user add the registered stage(s) to `manifest.hooks[]` or remove the declared-only entries
+
+#### Scenario: Failed load discards staged registrations
+
+- **WHEN** the consistency check fails or `register(ctx)` throws any other error
+- **THEN** the per-plugin staging buffer SHALL be discarded so that **no** backend handlers from the failing plugin appear in `HookDispatcher.introspect()`
+- **AND** the plugin SHALL NOT appear in the central plugin registry exposed by `GET /api/plugins`
+
+#### Scenario: Plugins omitting hooks are exempt from cross-checking
+
+- **WHEN** a manifest omits the `hooks` field entirely or supplies `hooks: []`
+- **THEN** the plugin SHALL be exempt from this check, treated as "undeclared", and load without cross-checking
+
+#### Scenario: Manifest declares hooks matching registrations
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "post-response"}]` and its backend `register(ctx)` calls `ctx.hooks.register("prompt-assembly", ...)` and `ctx.hooks.register("post-response", ...)`
+- **THEN** plugin loading SHALL succeed and both handlers SHALL appear in `HookDispatcher.introspect()`
+
+#### Scenario: Manifest declares stage not registered
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "post-response"}]` but its backend only calls `ctx.hooks.register("prompt-assembly", ...)`
+- **THEN** plugin loading SHALL throw an `Error` naming the plugin and listing `declaredOnly: ["post-response"]`, the plugin SHALL NOT appear in the plugin registry, and `HookDispatcher.introspect()["prompt-assembly"]` SHALL NOT contain any handler from this plugin (the staged `prompt-assembly` registration is discarded)
+
+#### Scenario: Plugin registers PARALLEL_ALLOWED stage not declared
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}]` but its backend calls `ctx.hooks.register("prompt-assembly", ...)` AND `ctx.hooks.register("response-stream", ...)`
+- **THEN** plugin loading SHALL throw an `Error` naming the plugin and listing `registeredOnly: ["response-stream"]`, the plugin SHALL NOT appear in the plugin registry, and no handlers from this plugin SHALL appear in `HookDispatcher.introspect()`
+
+#### Scenario: Plugin omits hooks entirely is exempt
+- **WHEN** a plugin's manifest has no `hooks` field and its backend `register(ctx)` calls `ctx.hooks.register("post-response", ...)`
+- **THEN** plugin loading SHALL succeed without cross-checking and the handler SHALL be committed
+
+#### Scenario: Full-stack plugin registering non-PARALLEL_ALLOWED backend stage is unaffected
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}]` and its backend `register(ctx)` calls `ctx.hooks.register("prompt-assembly", ...)` AND `ctx.hooks.register("pre-write", ...)` (where `pre-write` is a known backend stage NOT in PARALLEL_ALLOWED)
+- **THEN** the consistency check SHALL ignore the `pre-write` registration (it is outside PARALLEL_ALLOWED)
+- **AND** the check SHALL pass because `declaredParallelAllowed = ["prompt-assembly"]` matches `registeredParallelAllowed = ["prompt-assembly"]`
+- **AND** the plugin SHALL load successfully with both handlers committed to `HookDispatcher.introspect()`
+
+#### Scenario: Manifest declares frontend stage in hooks[] — excluded from consistency check
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "chapter:dom:ready", reads: ["container"]}]` and its frontend ES module subscribes to `chapter:dom:ready`
+- **THEN** the consistency check SHALL exclude the `chapter:dom:ready` entry (it is not in PARALLEL_ALLOWED) and operate only on `declaredParallelAllowed = ["prompt-assembly"]`; if the backend `register(ctx)` registers `prompt-assembly`, plugin loading SHALL succeed
+- **AND** the `chapter:dom:ready` entry SHALL remain in the manifest's `hooks` array for hook-inspector introspection
+- **AND** the frontend `chapter:dom:ready` subscription SHALL be enforced separately by `FrontendHookDispatcher.finalizeBoot()` (the consistency check at backend plugin load has no opinion on frontend handlers)
+
+#### Scenario: strip-tags declared in hooks[] is refused
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "strip-tags", note: "Strips custom tags"}]`
+- **THEN** the loader SHALL log an error that points to `promptStripTags` and `displayStripTags`, and SHALL NOT load the plugin
+
+#### Scenario: Unknown stage declared in hooks[] is accepted for introspection
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "future-experimental-stage", writes: ["foo"]}, {stage: "prompt-assembly"}]`
+- **THEN** the manifest validator SHALL accept both entries
+- **AND** the `future-experimental-stage` entry SHALL be available for hook-inspector introspection but excluded from the consistency check (not in PARALLEL_ALLOWED)
+- **AND** the consistency check SHALL operate only on `declaredParallelAllowed = ["prompt-assembly"]`
 
 ### Requirement: Loading of plugins at startup
 

@@ -22,19 +22,19 @@ Each request to `/api/` SHALL be logged with category `"http"` when it completes
 
 ### Requirement: LLM request/response logging
 
-The chat execution logic SHALL log every LLM API call. At `info` level: model name, token counts (prompt/completion/total), latency in ms, and HTTP status. At `debug` level: additionally log the full system prompt, user message, model parameters, and complete response content.
+The main log SHALL contain each generation with category `"llm"`: at `info` level its model, its duration and the length of the answer, and at `debug` level also a summary of the request and the text of the answer. The LLM log that `llm-interaction-log` describes SHALL contain the messages in full and the token counts.
 
 #### Scenario: Info-level LLM logging
-- **WHEN** an LLM API call completes successfully and `LOG_LEVEL` is `info`
-- **THEN** the logger SHALL emit an info entry with category `"llm"` containing: model, `latencyMs`, status, and token counts (if provided by the API)
+- **WHEN** a generation completes successfully
+- **THEN** the logger SHALL emit an info entry with `model`, `latencyMs`, `contentLength`, `chapter`, `mode` and `transport`
 
 #### Scenario: Debug-level LLM logging
-- **WHEN** an LLM API call completes and `LOG_LEVEL` is `debug`
-- **THEN** the logger SHALL additionally emit a debug entry with the full request body (messages array, all parameters) and the full response content
+- **WHEN** a generation completes and `LOG_LEVEL` is `debug`
+- **THEN** the logger SHALL also emit a debug entry with `messageCount`, `roleCounts` and the main parameters of the request, and a debug entry with the `content` of the answer
 
 #### Scenario: LLM error logging
-- **WHEN** an LLM API call returns a non-OK HTTP status
-- **THEN** the logger SHALL emit an error entry with category `"llm"` containing: status code, error body, model, and `latencyMs`
+- **WHEN** an LLM API call returns a non-OK HTTP status that ends the generation
+- **THEN** the logger SHALL emit an error entry with `status`, `errorBody`, `model` and `latencyMs`
 
 ### Requirement: Template rendering logging
 

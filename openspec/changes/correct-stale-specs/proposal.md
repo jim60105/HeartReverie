@@ -2,13 +2,14 @@
 
 ## Why
 
-Many main specs name things that do not exist: a manifest `plugin.yaml`, methods such as `useAuth().authenticate()`, a test DOM that was replaced, a dropdown that was replaced, log fields under other names. A reader who builds or tests against them looks for code that is not there.
+Many main specs name things that do not exist: a manifest `plugin.yaml`, methods such as `useAuth().authenticate()`, a test DOM that was replaced, a dropdown that was replaced, log fields that no entry contains. Some describe a wrong behaviour of the plugin loader, such as refusing the second plugin of a name. A reader who builds or tests against them looks for code that is not there.
 
 A mechanical check looked up every path, exported name, route, event and environment variable of the main specs in the code. This change corrects what is stale; the code wins.
 
 ## What Changes
 
-- `plugin-core` and `plugin-css-injection`: `plugin.json` is the only manifest, with the fields that the loader reads. The setting `enabled` replaces a described API for switching plugins on and off that does not exist.
+- `plugin-core` and `plugin-css-injection`: `plugin.json` is the only manifest, with the fields that the loader reads. The setting `enabled` replaces a described API for switching plugins on and off that does not exist. An external plugin replaces a built-in one of the same name, and one wrong entry in `hooks[]` refuses the whole plugin, as does the stage `strip-tags`; `hook-parallel-dispatch` says the same. `registerRoutes()` takes one context, also in `plugin-settings`.
+- `writer-backend`: prompt fragments come from the files in `promptFragments`, not from handlers of the hook `prompt-assembly`.
 - `writer-backend`, `backend-refactor`, `typescript-type-system`, `vento-message-tag`, `plugin-hooks`: names of types, internal variables, routes and hook stages. The two scenarios about the continue endpoint move from the theme routes to the requirement about that endpoint. The route modules are described by a rule instead of an incomplete list.
 - `audit-logging-integration`, `llm-interaction-log`, and the log entries for API requests in `writer-backend`: the fields that the entries contain.
 - `vue-component-architecture`, `chapter-navigation`, `vue-frontend-tests`, `frontend-tests`, `plugin-action-buttons`: members of the composables, and the tools that the tests use.
@@ -23,7 +24,7 @@ None.
 
 ### Modified Capabilities
 
-- `audit-logging-integration`, `backend-refactor`, `chapter-navigation`, `frontend-tests`, `llm-interaction-log`, `plugin-action-buttons`, `plugin-core`, `plugin-css-injection`, `plugin-hooks`, `typescript-type-system`, `vento-message-tag`, `vento-prompt-template`, `vento-template-docs`, `vue-component-architecture`, `vue-frontend-tests`, `writer-backend`: requirements name what exists.
+- `audit-logging-integration`, `backend-refactor`, `chapter-navigation`, `frontend-tests`, `hook-parallel-dispatch`, `llm-interaction-log`, `plugin-action-buttons`, `plugin-core`, `plugin-css-injection`, `plugin-hooks`, `plugin-settings`, `typescript-type-system`, `vento-message-tag`, `vento-prompt-template`, `vento-template-docs`, `vue-component-architecture`, `vue-frontend-tests`, `writer-backend`: requirements name what exists.
 - `multi-select-dropdown`: all requirements are removed, and the capability with them.
 
 ## Impact
