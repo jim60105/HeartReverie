@@ -52,7 +52,7 @@ During WebSocket-initiated generation the server SHALL dual-write each upstream 
 
 ### Requirement: Chat abort over WebSocket
 
-An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `id` is that of a running generation or plugin action. The server SHALL call `abort()` on the `AbortController` of every one with that `id` on this connection. `executeChat()` and `executeContinue()` SHALL detect the abort via `signal.aborted === true` and close the chapter file with the content written so far. For each aborted generation the server SHALL send `{ type: "chat:aborted", id }`, and for each aborted plugin action `{ type: "plugin-action:aborted", correlationId }`.
+An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `id` is that of a running generation or plugin action. The server SHALL call `abort()` on the `AbortController` of every one with that `id` on this connection. Each SHALL detect the abort via `signal.aborted === true` and end with its own message, `chat:aborted` or `plugin-action:aborted`. A chat generation SHALL close the chapter file with the content written so far.
 
 #### Scenario: Abort active generation
 - **WHEN** the client sends `{ type: "chat:abort", id: "msg-1" }` while the server is streaming LLM output for `id: "msg-1"`
