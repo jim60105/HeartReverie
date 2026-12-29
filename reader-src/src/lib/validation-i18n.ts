@@ -94,5 +94,5 @@ function formatGeneric(err: ValidationError): string {
 }
 
 export function hasMessageKey(key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(TABLE, key);
+  return Object.hasOwn(TABLE, key);
 }
