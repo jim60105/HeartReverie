@@ -2,7 +2,7 @@
 
 ### Requirement: `{{ message }}` custom Vento tag
 
-The server SHALL register a Vento plugin on the shared `Environment` via `ventoEnv.use(...)` that introduces the block tag pair `{{ message <role-expression> }} … {{ /message }}`, whose opening tag takes a double-quoted role literal or a bare identifier resolving to `system`, `user`, or `assistant`. The body SHALL compile like any block body, but the tag SHALL push `{ role, content }` onto `__messageState.messages` in the `runString` data context instead of emitting text.
+The server SHALL register a Vento plugin on the shared `Environment` via `ventoEnv.use(...)` that introduces the block tag pair `{{ message <role-expression> }} … {{ /message }}`, whose opening tag takes a double-quoted role literal or a bare identifier resolving to `system`, `user`, or `assistant`. The body SHALL compile like any block body, but the tag SHALL push `{ role, content }` onto `__messageState.messages` in the `runString` data context instead of emitting it as text.
 
 #### Scenario: Tag with string-literal role
 - **WHEN** a template contains `{{ message "user" }}{{ user_input }}{{ /message }}` and `user_input` is `"hello"`
@@ -54,3 +54,17 @@ The render pipeline SHALL generate a fresh nonce via `crypto.randomUUID()` per `
 
 - **WHEN** a user-supplied template references an identifier beginning with `__` as a bare identifier, pipe chain, `if`/`for`/`message` operand, or index access
 - **THEN** `validateTemplate()` SHALL reject the expression
+
+### Requirement: Plugin compatibility
+
+The `{{ message }}` tag SHALL compose with the existing plugin contract without changing plugin manifest schemas or hook signatures. The `plugin_fragments` array SHALL hold the bodies of the prompt fragments without a `variable`, wrappable in `{{ message }}` blocks inside `system.md`. Vento SHALL render `{{ fragment }}` interpolation as plain text (`output += fragment`) without re-parsing the fragment as Vento source, and no new plugin lifecycle hook SHALL be introduced.
+
+#### Scenario: Plugin fragment wrapped by template
+- **WHEN** the template wraps the `plugin_fragments` for-loop in `{{ message "system" }}…{{ /message }}` and a plugin contributes a plain-text fragment
+- **THEN** the assembled output SHALL include the fragment inside a `system` message produced by the wrapping tag
+
+#### Scenario: Fragment-embedded message tag is rendered literally
+- **WHEN** a plugin declares a prompt fragment without a `variable` whose file contains `"{{ message \"user\" }}few-shot question{{ /message }}"` and the template renders it as `{{ fragment }}`
+- **THEN** the rendered output SHALL contain the literal characters `{{ message "user" }}…{{ /message }}` (NOT a `user` chat message); the `messages` assembly SHALL NOT include a `user` entry derived from the fragment
+- **AND** plugins requiring richer injection SHALL use the existing dynamic-variables mechanism instead
+- **AND** a plugin author CANNOT emit a discrete `{{ message }}` block by including the tag characters inside its fragment body, because those characters render literally

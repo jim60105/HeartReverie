@@ -22,15 +22,15 @@ Each request to `/api/` SHALL be logged with category `"http"` when it completes
 
 ### Requirement: LLM request/response logging
 
-The main log SHALL contain each generation with category `"llm"`: at `info` level its model, its duration and the length of the answer, and at `debug` level also a summary of the request and the text of the answer. The LLM log that `llm-interaction-log` describes SHALL contain the messages in full and the token counts.
+The main log SHALL contain entries about generations with category `"llm"`: at `info` level the model, the duration and the length of the text of each completed generation, and at `debug` level also a summary of each request and the text. The text SHALL be the answer together with what handlers of `pre-write` put in front of it. The LLM log that `llm-interaction-log` describes SHALL contain the messages in full and the token counts.
 
 #### Scenario: Info-level LLM logging
 - **WHEN** a generation completes successfully
 - **THEN** the logger SHALL emit an info entry with `model`, `latencyMs`, `contentLength`, `chapter`, `mode` and `transport`
 
 #### Scenario: Debug-level LLM logging
-- **WHEN** a generation completes and `LOG_LEVEL` is `debug`
-- **THEN** the logger SHALL also emit a debug entry with `messageCount`, `roleCounts` and the main parameters of the request, and a debug entry with the `content` of the answer
+- **WHEN** a generation runs and `LOG_LEVEL` is `debug`
+- **THEN** the logger SHALL emit a debug entry with `messageCount`, `roleCounts` and the main parameters before the request, and a debug entry with the `content` when the generation has completed
 
 #### Scenario: LLM error logging
 - **WHEN** an LLM API call returns a non-OK HTTP status that ends the generation
@@ -38,7 +38,7 @@ The main log SHALL contain each generation with category `"llm"`: at `info` leve
 
 ### Requirement: Template rendering logging
 
-The rendering of the system prompt SHALL be logged with category `"template"`: at `info` level its latency, the number of variables and the number of messages, and at `debug` level also the path of the template and the names of the variables. The rendered text and the values of the variables SHALL NOT be part of these entries.
+The rendering of the system prompt SHALL be logged with category `"template"`: at `info` level its latency, the number of variables and the number of messages, and at `debug` level also the path of the template and the names of the lore and plugin variables. The rendered text and the values of the variables SHALL NOT be part of these entries.
 
 #### Scenario: Template render info logging
 - **WHEN** a system prompt template is rendered
@@ -46,8 +46,8 @@ The rendering of the system prompt SHALL be logged with category `"template"`: a
 
 #### Scenario: Template render debug logging
 - **WHEN** a template is rendered and `LOG_LEVEL` is `debug`
-- **THEN** the logger SHALL also emit a debug entry with `templatePath` and `variableNames`
+- **THEN** the logger SHALL also emit a debug entry with `templatePath`, which is `(override)` for a custom template, and `variableNames`
 
 #### Scenario: Template error logging
 - **WHEN** template rendering produces a Vento error
-- **THEN** the logger SHALL emit an error entry with the message of the error and the path of the template
+- **THEN** the logger SHALL emit an error entry with the message of the error and `templatePath`

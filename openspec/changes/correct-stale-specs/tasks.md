@@ -29,13 +29,15 @@ Run commands from the repository root of the worktree. Commit with Conventional 
   count 'export function useNotification(' reader-src/src/composables/useNotification.ts
   ```
 
+- [ ] 1.2 Each statement that a delta adds or changes agrees with the code. The names alone are not enough: read the function that a statement describes.
+
 ## 2. Acceptance
 
 - [ ] 2.1 Archive this change on trial in a scratch clone outside the repository: `openspec archive correct-stale-specs --yes`, then `openspec validate --all --strict` passes there, and `openspec/specs/multi-select-dropdown/` no longer exists.
 - [ ] 2.2 In that clone, this command prints nothing:
 
   ```bash
-  git grep -nE '\(or `plugin\.yaml`\)|useAuth\(\)\.authenticate|isFirstChapter|jsdom|shallowMount|renderPromptFragments|applyBackground|__msgNonce|`__messages|FrontendHookHandler|OpenRouterStreamChunk|useNotifications|llmLogFile|latency_ms|data\.systemPrompt|registerRoutes\(app|templateContent|auth_failure' -- openspec/specs
+  git grep -nE '\(or `plugin\.yaml`\)|useAuth\(\)\.authenticate|isFirstChapter|jsdom|shallowMount|renderPromptFragments|applyBackground|__msgNonce|`__messages|FrontendHookHandler|OpenRouterStreamChunk|useNotifications|llmLogFile|latency_ms|data\.systemPrompt|registerRoutes\(app|templateContent|auth_failure|remediation hint|ordered by handler priority|collected from the prompt-assembly hook|handler returns a fragment|loading SHALL throw an `Error`|controlled `Response` object' -- openspec/specs
   ```
 
   Delete the clone.

@@ -58,12 +58,11 @@ Composable functions SHALL be tested by calling them, inside a mounted wrapper c
 
 ### Requirement: Test doubles for browser APIs
 
-Tests that need a browser API or a network answer SHALL use Vitest mocking utilities (`vi.fn()`, `vi.mock()`, `vi.stubGlobal()`) to provide test doubles. `fetch` SHALL always be a double that returns controlled `Response` objects. `localStorage` MAY be the implementation of happy-dom.
+Tests that need a browser API or a network answer SHALL use Vitest mocking utilities (`vi.fn()`, `vi.mock()`, `vi.stubGlobal()`) to provide test doubles. `fetch` SHALL always be a double that returns controlled responses. `localStorage` MAY be the implementation of happy-dom.
 
 #### Scenario: Fetch mock for API calls
 - **WHEN** a composable test calls a function that invokes `fetch('/api/auth/verify', ...)`
-- **THEN** `fetch` SHALL be mocked with `vi.fn()` returning a controlled `Response` object, and the test SHALL verify the request URL, method, and headers
-
+- **THEN** `fetch` SHALL be mocked with `vi.fn()` returning a controlled response, and the test SHALL verify the request URL, method, and headers
 
 #### Scenario: Browser API that the test DOM lacks
 - **WHEN** a test covers code that uses a browser API without an implementation in happy-dom
