@@ -13,13 +13,14 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run PluginSettingsPage.test dynamic-widgets widget-registry` fails in exactly six tests: the two "reports a reset when the server …", the two "shows no form when the server …" and the two below "a saved value that is not among the fetched options".
+- [x] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run PluginSettingsPage.test dynamic-widgets widget-registry` fails in exactly six tests: the two "reports a reset when the server …", the two "shows no form when the server …" and the two below "a saved value that is not among the fetched options".
 
 ## 2. Reader and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
-- [ ] 2.2 Verify that each JSON example with `x-options-url` in `docs/plugin-dev/settings.md` and in `.agents/skills/heartreverie-create-plugin/` has the keyword inside `items` when the field is an array.
+- [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
+- [x] 2.2 Verify that each JSON example with `x-options-url` in `docs/plugin-dev/settings.md` and in `.agents/skills/heartreverie-create-plugin/` has the keyword inside `items` when the field is an array.
+- [x] 2.3 Make the additions that `design.md` lists under "Additions to the patches", with a test for each of the first two.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.

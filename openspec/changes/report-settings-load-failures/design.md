@@ -16,12 +16,19 @@
 - Menus for number and path fields. No plugin of the two repositories needs one. A menu for numbers would have to convert its values, and a path field has rules for its value that a menu does not show. The documentation names the limits instead.
 - Accepting `x-options-url` on the array itself.
 - Running the live validation again after a failed reset. Saving validates the values.
+- A `config.json` that the server cannot parse. `#readDiskConfig()` in `writer/lib/plugin-settings.ts` logs a warning and answers with the defaults, so the page cannot tell. That needs a change of the backend.
 
 ## Decisions
 
 **Use the message on the page when it opens, a notification on a reset.** On a reset the form with the edits is still useful. On opening there is nothing to edit, and an empty form is dangerous.
 
 **Derive the additional entries from the value.** An entry disappears when the user unchecks it. The user can get it back with a reset, because it is no longer a valid choice.
+
+**Additions to the patches.** The review of the plan added these points, which the patches below do not contain:
+
+- `withSelected()` lists a value once that the saved list contains twice. Two entries with the same key confuse Vue.
+- A reset that fails after the user has left the page sends no notification, because the edits are gone as well.
+- The documentation says that `items.type` must be `string` for `x-options-url`, and that an action cannot use `GET` or `HEAD`: the reader always sends a body, which `fetch` rejects for these methods.
 
 ### Human review
 
