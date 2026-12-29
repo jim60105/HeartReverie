@@ -51,6 +51,10 @@ const warnings = ref<ValidationError[]>([]);
 const loading = ref(true);
 const saving = ref(false);
 const generalError = ref("");
+/** Type of the answer while the server can neither read nor overwrite the settings file. */
+const UNREADABLE = "plugin-settings:unreadable";
+const settingsUnreadable = ref(false);
+const settingAside = ref(false);
 
 // x-actions support (preserved from previous page)
 interface SchemaAction {
@@ -135,11 +139,16 @@ async function loadSchema(): Promise<void> {
 
 /** Replaces the form with the saved settings. Returns why that failed, or `null`. */
 async function loadSettings(): Promise<string | null> {
+  settingsUnreadable.value = false;
   try {
     const res = await apiFetch(`/api/plugins/${pluginName}/settings`, {
       throwOnError: false,
     });
-    if (!res.ok) return `HTTP ${res.status}`;
+    if (!res.ok) {
+      const problem = (await res.json().catch(() => null)) as { type?: string } | null;
+      settingsUnreadable.value = problem?.type === UNREADABLE;
+      return settingsUnreadable.value ? "設定檔無法讀取" : `HTTP ${res.status}`;
+    }
     const body = (await res.json()) as Record<string, unknown>;
     const lw = body["x-legacy-warnings"];
     legacyWarnings.value = Array.isArray(lw) ? (lw as ValidationError[]) : [];
@@ -202,6 +211,41 @@ async function loadAll(): Promise<void> {
   loading.value = false;
 }
 
+/** Keeps the unreadable file under another name and starts with the defaults. */
+async function setAsideSettings(): Promise<void> {
+  settingAside.value = true;
+  try {
+    const res = await apiFetch(`/api/plugins/${pluginName}/settings/set-aside`, {
+      method: "POST",
+      throwOnError: false,
+    });
+    if (!res.ok) {
+      notifyFailure("無法保留舊檔", `HTTP ${res.status}`);
+      return;
+    }
+    const { backup } = (await res.json()) as { backup: string | null };
+    if (backup !== null) {
+      notify({
+        title: "已改用預設值",
+        body: `${pluginDisplayName.value || pluginName}：原本的設定檔已改名為 ${backup}`,
+        level: "success",
+      });
+    }
+    await loadAll();
+    // The plugins may still use what was saved when the reader loaded them.
+    if (!generalError.value) {
+      emitEvent("plugin-settings:changed", {
+        name: pluginName,
+        settings: JSON.parse(JSON.stringify(settings.value)),
+      });
+    }
+  } catch {
+    notifyFailure("無法保留舊檔", "網路錯誤");
+  } finally {
+    settingAside.value = false;
+  }
+}
+
 function onRootUpdate(value: unknown): void {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     settings.value = { ...(value as Record<string, unknown>) };
@@ -250,6 +294,7 @@ async function save(): Promise<void> {
       warnings?: ValidationError[];
       detail?: string;
       title?: string;
+      type?: string;
     };
     errors.value = Array.isArray(payload.errors) ? payload.errors : [];
     warnings.value = Array.isArray(payload.warnings) ? payload.warnings : [];
@@ -269,7 +314,9 @@ async function save(): Promise<void> {
         "儲存失敗",
         errors.value.length > 0
           ? "部分欄位不符合規則"
-          : payload.detail || payload.title || `HTTP ${res.status}`,
+          : payload.type === UNREADABLE
+            ? "設定檔無法讀取，伺服器為了保留其內容而沒有寫入。重新載入頁面後可以改用預設值"
+            : payload.detail || payload.title || `HTTP ${res.status}`,
       );
     }
   } catch {
@@ -393,6 +440,19 @@ onMounted(() => {
     <h2 class="page-title">{{ pluginDisplayName || pluginName }} 設定</h2>
 
     <p v-if="loading" class="status-message">載入中…</p>
+    <div v-else-if="generalError && settingsUnreadable && schema" class="status-message error-message" role="alert">
+      <p>
+        無法讀取這個外掛的設定檔（<code>_plugins/{{ pluginName }}/config.json</code>），外掛目前使用預設值。檔案內容沒有更動，可以修正檔案後重新載入頁面，或保留舊檔並改用預設值。
+      </p>
+      <button
+        type="button"
+        class="action-btn themed-btn"
+        :disabled="settingAside"
+        @click="setAsideSettings"
+      >
+        保留舊檔並改用預設值
+      </button>
+    </div>
     <p v-else-if="generalError" class="status-message error-message">{{ generalError }}</p>
 
     <template v-else-if="schema">

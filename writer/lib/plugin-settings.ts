@@ -68,6 +68,28 @@ export interface SettingsForResponse {
   settings: Record<string, unknown>;
   legacyWarnings: ValidationError[];
   schemaVersionMismatch: boolean;
+  /** `true` when `config.json` exists but cannot be used; `settings` then holds the defaults. */
+  unreadable: boolean;
+}
+
+/** The outcome of {@link PluginSettingsService.validateAndPrepare}. */
+export interface PreparedSettings extends ValidateAndPrepareResult {
+  /**
+   * `true` when `config.json` exists but cannot be used. The saved values then count as missing,
+   * so `finalSettings` must not be written.
+   */
+  unreadable: boolean;
+}
+
+/** `config.json` as read from disk. A missing file is a usable, empty configuration. */
+type DiskConfig = { ok: true; config: Record<string, unknown> } | { ok: false };
+
+/** Thrown instead of writing over a `config.json` whose content could not be read. */
+export class PluginSettingsUnreadableError extends Error {
+  override readonly name = "PluginSettingsUnreadableError";
+  constructor(readonly configPath: string) {
+    super(`The settings file ${configPath} exists but cannot be read as a JSON object`);
+  }
 }
 
 export class PluginSettingsService {
@@ -109,26 +131,34 @@ export class PluginSettingsService {
    * shaping (mask + legacy warnings) use {@link getSettingsForResponse}.
    */
   async getSettings(name: string): Promise<Record<string, unknown>> {
+    return (await this.#loadSettings(name)).settings;
+  }
+
+  /** {@link getSettings}, together with whether `config.json` had to be ignored. */
+  async #loadSettings(
+    name: string,
+  ): Promise<{ settings: Record<string, unknown>; unreadable: boolean }> {
     const entry = this.#plugins.get(name);
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
 
     const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
     const audit = entry.settingsAudit;
 
+    const defaults = extractSchemaDefaults(schema);
+    const disk = await this.#readDiskConfig(name);
+
     if (audit?.versionMismatch) {
-      return extractSchemaDefaults(schema);
+      return { settings: defaults, unreadable: !disk.ok };
     }
 
-    const defaults = extractSchemaDefaults(schema);
-
-    const saved = await this.#readDiskConfig(name);
+    const saved = disk.ok ? disk.config : {};
     // Strip x-legacy from the in-memory view immediately — it must never
     // leak past this method.
-    delete (saved as Record<string, unknown>)["x-legacy"];
+    delete saved["x-legacy"];
 
     const renamed = applyPreviousNamesMigration(saved, audit);
 
-    return { ...defaults, ...renamed };
+    return { settings: { ...defaults, ...renamed }, unreadable: !disk.ok };
   }
 
   /**
@@ -144,15 +174,16 @@ export class PluginSettingsService {
     const audit = entry.settingsAudit;
     const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
 
+    const { settings: merged, unreadable } = await this.#loadSettings(name);
+
     if (audit?.versionMismatch) {
       return {
-        settings: extractSchemaDefaults(schema),
+        settings: merged,
         legacyWarnings: [],
         schemaVersionMismatch: true,
+        unreadable,
       };
     }
-
-    const merged = await this.getSettings(name);
 
     // Validate the post-rename payload to produce legacy warnings.
     let legacyWarnings: ValidationError[] = [];
@@ -176,7 +207,7 @@ export class PluginSettingsService {
       }
     }
 
-    return { settings: merged, legacyWarnings, schemaVersionMismatch: false };
+    return { settings: merged, legacyWarnings, schemaVersionMismatch: false, unreadable };
   }
 
   /**
@@ -186,9 +217,12 @@ export class PluginSettingsService {
    * The legacy substring contract (`"Settings validation failed: ..."`) is
    * preserved on `throw` so existing call sites that catch by substring keep
    * working until they migrate to the new structured envelope.
+   *
+   * @throws {PluginSettingsUnreadableError} When a file exists whose content cannot be read.
    */
   async saveSettings(name: string, settings: Record<string, unknown>): Promise<void> {
     const result = await this.validateAndPrepare(name, settings);
+    if (result.unreadable) throw new PluginSettingsUnreadableError(this.#configPath(name));
     if (result.errors.length > 0) {
       throw new Error(
         "Settings validation failed: " +
@@ -200,43 +234,67 @@ export class PluginSettingsService {
 
   /**
    * Two-phase validation + writeOnly short-circuit. Does not write to disk.
-   * See {@link ValidateAndPrepareResult} for the envelope shape and
+   * An unreadable file counts as empty; a caller that writes the result has
+   * to check `unreadable`, because `null` could not be replaced by the saved
+   * value. See {@link ValidateAndPrepareResult} for the envelope shape and
    * {@link "./plugin-settings-validate.ts"} for the algorithm.
    */
-  async validateAndPrepare(
-    name: string,
-    body: Record<string, unknown>,
-  ): Promise<ValidateAndPrepareResult> {
+  async validateAndPrepare(name: string, body: Record<string, unknown>): Promise<PreparedSettings> {
     const start = performance.now();
     const entry = this.#plugins.get(name);
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
     const audit = entry.settingsAudit;
     const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
-    const onDisk = await this.#readDiskConfig(name);
-    return runValidateAndPrepare(body, {
+    const disk = await this.#readDiskConfig(name);
+    const result = await runValidateAndPrepare(body, {
       name,
       schema,
       audit,
-      onDisk,
+      onDisk: disk.ok ? disk.config : {},
       projectRoot: this.#projectRoot(),
       pathRoots: this.#getEffectivePathRootsForPlugin(name),
       start,
     });
+    return { ...result, unreadable: !disk.ok };
   }
 
   /**
    * Persist a validated settings object to disk. Caller is responsible for
-   * having invoked {@link validateAndPrepare} first.
+   * having invoked {@link validateAndPrepare} first, and for not passing on
+   * the settings of an `unreadable` result.
+   *
+   * @throws {PluginSettingsUnreadableError} When a file exists whose content cannot be read.
    */
   async commit(name: string, finalSettings: Record<string, unknown>): Promise<void> {
     const entry = this.#plugins.get(name);
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
 
-    const configDir = join(this.#playgroundDir, "_plugins", name);
-    await fs.mkdir(configDir, { recursive: true, mode: 0o775 });
-    const configPath = join(configDir, "config.json");
+    const configPath = this.#configPath(name);
+    if (!(await this.#readDiskConfig(name)).ok) throw new PluginSettingsUnreadableError(configPath);
+    await fs.mkdir(dirname(configPath), { recursive: true, mode: 0o775 });
     await fs.writeFile(configPath, JSON.stringify(finalSettings, null, 2) + "\n");
     log.debug("Plugin settings saved", { plugin: name });
+  }
+
+  /**
+   * Rename a `config.json` that cannot be read, so that the plugin starts with its defaults and
+   * the old content stays available next to the new file.
+   *
+   * @returns The new file name, or `null` when there was nothing to set aside.
+   */
+  async setAsideUnreadable(name: string): Promise<string | null> {
+    if (!this.#plugins.has(name)) throw new Error(`Unknown plugin: ${name}`);
+    if ((await this.#readDiskConfig(name)).ok) return null;
+    const configPath = this.#configPath(name);
+    const backup = `config.json.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+    try {
+      await fs.rename(configPath, join(dirname(configPath), backup));
+    } catch (err: unknown) {
+      if (isNotFound(err)) return null; // Another request has just renamed it.
+      throw err;
+    }
+    log.info("Unreadable plugin settings set aside", { plugin: name, backup });
+    return backup;
   }
 
   /**
@@ -279,22 +337,29 @@ export class PluginSettingsService {
     return { display, absolute };
   }
 
-  async #readDiskConfig(name: string): Promise<Record<string, unknown>> {
-    const configPath = join(this.#playgroundDir, "_plugins", name, "config.json");
+  #configPath(name: string): string {
+    return join(this.#playgroundDir, "_plugins", name, "config.json");
+  }
+
+  async #readDiskConfig(name: string): Promise<DiskConfig> {
+    const configPath = this.#configPath(name);
+    let raw: string;
     try {
-      const raw = await fs.readFile(configPath, "utf8");
+      raw = await fs.readFile(configPath, "utf8");
+    } catch (err: unknown) {
+      if (isNotFound(err)) return { ok: true, config: {} };
+      log.warn("Failed to read plugin config", { plugin: name, error: errorMessage(err) });
+      return { ok: false };
+    }
+    try {
       const parsed: unknown = JSON.parse(raw);
       if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-        return parsed as Record<string, unknown>;
+        return { ok: true, config: parsed as Record<string, unknown> };
       }
-    } catch (err: unknown) {
-      if (!isNotFound(err)) {
-        log.warn("Failed to read plugin config", {
-          plugin: name,
-          error: errorMessage(err),
-        });
-      }
+    } catch {
+      // The message of the parser can quote the file, which may hold a password.
     }
-    return {};
+    log.warn("Plugin config is no JSON object", { plugin: name, path: configPath });
+    return { ok: false };
   }
 }

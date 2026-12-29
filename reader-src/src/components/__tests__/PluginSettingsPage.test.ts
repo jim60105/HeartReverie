@@ -2,6 +2,7 @@
 
 import { flushPromises, mount } from "@vue/test-utils";
 import PluginSettingsPage from "@/components/PluginSettingsPage.vue";
+import { onEvent } from "@/lib/event-bus";
 
 const notifyMock = vi.fn();
 
@@ -397,8 +398,11 @@ describe("PluginSettingsPage", () => {
     expect(notifyMock).not.toHaveBeenCalled();
   });
 
+  const unreadable = () => makeResponse(409, { type: "plugin-settings:unreadable", detail: "x" });
+
   const failures: Array<[string, () => Promise<Response>, string]> = [
     ["answers with an error", async () => makeResponse(500, { detail: "x" }), "500"],
+    ["cannot read the settings file", async () => unreadable(), "設定檔"],
     ["cannot be reached", () => Promise.reject(new TypeError("network")), ""],
   ];
 
@@ -469,6 +473,92 @@ describe("PluginSettingsPage", () => {
       expect(wrapper.get(".error-message").text()).toContain(reason);
     },
   );
+
+  it("offers to set an unreadable settings file aside, and then shows the defaults", async () => {
+    installFetch({
+      schema: { type: "object", properties: { greeting: { type: "string" } } },
+      settings: { greeting: "default" },
+    });
+    const inner = globalThis.fetch;
+    let aside = false;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/settings") && !aside) return unreadable();
+      if (url.endsWith("/settings/set-aside") && init?.method === "POST") {
+        aside = true;
+        return makeResponse(200, { backup: "config.json.bak-1" });
+      }
+      return inner(url, init);
+    });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    expect(wrapper.find("form").exists()).toBe(false);
+
+    const changed = vi.fn();
+    const stop = onEvent("plugin-settings:changed", changed);
+    await wrapper.get(".error-message button").trigger("click");
+    await flushPromises();
+    stop();
+    expect(changed.mock.calls).toEqual([[{ name: "demo", settings: { greeting: "default" } }]]);
+    expect(notifyMock.mock.calls[0]![0].body).toContain("config.json.bak-1");
+    expect((wrapper.get("input[type='text']").element as HTMLInputElement).value).toBe("default");
+  });
+
+  it("keeps the page when the settings file cannot be set aside", async () => {
+    installFetch({ schema: { type: "object", properties: {} } });
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/settings")) return unreadable();
+      if (url.endsWith("/settings/set-aside")) return makeResponse(500, {});
+      return inner(url, init);
+    });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    await wrapper.get(".error-message button").trigger("click");
+    await flushPromises();
+    expect(notifyMock.mock.calls[0]![0].level).toBe("error");
+    expect(wrapper.find(".error-message button").exists()).toBe(true);
+  });
+
+  it("names a new failure instead of the unreadable file it has set aside", async () => {
+    installFetch({ schema: { type: "object", properties: {} } });
+    const inner = globalThis.fetch;
+    let aside = false;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/settings/set-aside")) {
+        aside = true;
+        return makeResponse(200, { backup: "config.json.bak-1" });
+      }
+      if (!url.endsWith("/settings")) return inner(url, init);
+      if (aside) throw new TypeError("network");
+      return unreadable();
+    });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    await wrapper.get(".error-message button").trigger("click");
+    await flushPromises();
+    expect(wrapper.find("form").exists()).toBe(false);
+    expect(wrapper.find(".error-message button").exists()).toBe(false);
+    expect(wrapper.get(".error-message").text()).toContain("網路錯誤");
+  });
+
+  it("keeps the edits when the server refuses to overwrite an unreadable file", async () => {
+    installFetch({
+      schema: { type: "object", properties: { greeting: { type: "string" } } },
+      settings: { greeting: "hi" },
+    });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    await wrapper.find("input[type='text']").setValue("edited");
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      init?.method === "PUT" ? unreadable() : inner(url, init),
+    );
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(notifyMock.mock.calls[0]![0].level).toBe("error");
+    expect(notifyMock.mock.calls[0]![0].body).toContain("設定檔");
+    expect((wrapper.get("input[type='text']").element as HTMLInputElement).value).toBe("edited");
+  });
 
   it("names the schema as the cause when neither it nor the settings load", async () => {
     vi.stubGlobal("fetch", async (url: string) =>

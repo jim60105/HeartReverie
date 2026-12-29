@@ -31,7 +31,7 @@ None.
 
 ## Impact
 
-`writer/lib/plugin-settings.ts`, `plugin-manager.ts`, `writer/routes/plugins.ts`, `plugin-settings.ts`, `reader-src/src/components/PluginSettingsPage.vue`, `composables/usePlugins.ts`, `types/index.ts`, three test files, three pages of the documentation and one file of the skill `heartreverie-create-plugin`.
+`writer/lib/plugin-settings.ts`, `plugin-manager.ts`, `writer/routes/plugins.ts`, `plugin-settings.ts`, `reader-src/src/components/PluginSettingsPage.vue`, `composables/usePlugins.ts`, `types/index.ts`, three test files, three pages of the documentation and two files of the skill `heartreverie-create-plugin`.
 
 ## Batch:
 

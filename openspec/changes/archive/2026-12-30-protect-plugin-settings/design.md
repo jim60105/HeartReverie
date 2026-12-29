@@ -32,19 +32,24 @@ Other places that could send settings to the browser:
 
 **`#readDiskConfig()` returns `{ ok: true, config } | { ok: false }`.** `ENOENT` is the only failure that counts as an empty file. No permission, a directory of that name, invalid JSON, and JSON that is no object count as unreadable. The log names the file but not the message of the JSON parser, because that message can quote the content.
 
-**Refuse in `commit()`, and check before the validation in the `PUT` route.** Without the check, the validation would treat the saved values as missing and could blame a field, such as a masked password, instead of the file. Every write passes through `commit()`: the route and `saveSettings()` of the plugins. It reads the file directly before writing, so it does not depend on an earlier check. It throws `PluginSettingsUnreadableError`, which the route maps to 409.
+**Refuse a save when either of its two reads fails.** `validateAndPrepare()` replaces a masked `null` with the saved value, so it needs the file. When this read fails, it treats the saved values as missing and says so with `unreadable`. The `PUT` route and `saveSettings()` check this flag first, for two reasons: the validation could otherwise blame a field, such as a masked password, instead of the file, and a later read that succeeds would let the settings be written without the password. `POST /validate` ignores the flag. `commit()` reads the file once more directly before writing. Every write passes through it, and it throws `PluginSettingsUnreadableError`, which the route maps to 409.
+
+**Read the file also when the version of the schema is not supported.** The settings are the defaults then, but whether the file is unreadable does not depend on the schema.
 
 **Keep `getSettings()` tolerant.** Hooks call it during a generation. An exception there would turn a damaged settings file into a failing chat. The notification in the reader tells the user that the defaults are in use.
 
 **Answer `GET` with 409 instead of the defaults plus a flag.** `report-settings-load-failures` made the page show no form when the settings cannot be loaded, so a client that knows nothing about the new type already behaves safely. `GET /api/plugins` has to list the plugin, so it uses a flag there.
 
-**Let the user decide when the file moves.** The server could rename a damaged file on its own during the next save, but the user would then hardly learn that the values changed. The separate endpoint renames only a file that is unreadable at this moment, so a double click or a late request cannot move a good one. The name contains the time, so an older backup is not overwritten.
+**Let the user decide when the file moves.** The server could rename a damaged file on its own during the next save, but the user would then hardly learn that the values changed. The separate endpoint renames only a file that is unreadable at this moment, so a double click or a late request does not move a good one. If another request has renamed the file in between, the answer is `{ "backup": null }`. The name contains the time, so an older backup is not overwritten.
+
+**Emit `plugin-settings:changed` after a file was set aside.** The file can become unreadable while the reader is open. The plugin frontends then still hold the earlier values, whereas the form and the backend use the defaults.
 
 **Mask by using `getPluginSettingsForResponse()` in the list.** Both routes then share one rule.
 
 ## Risks / Trade-offs
 
 - [A file is damaged because the server stopped while writing it] → The content that was written stays in the backup.
+- [A request reads the file while another one is writing it] → It can see a part of the content and report the file as unreadable. Nothing is written in this case, and the next attempt works. Atomic writes would remove this case; see the non-goals.
 - [The volume does not allow renaming] → The endpoint answers with 500, the file stays, and the page keeps the button.
 - Reader-only servers have no settings routes. Their reader shows the notification only.
 
@@ -60,10 +65,18 @@ A maintainer reads these texts. They follow the skills `writing-style-guideline`
 
 ````diff
 diff --git a/reader-src/src/components/__tests__/PluginSettingsPage.test.ts b/reader-src/src/components/__tests__/PluginSettingsPage.test.ts
-index 2133e8e..01b5599 100644
+index 2133e8e..d9308e2 100644
 --- a/reader-src/src/components/__tests__/PluginSettingsPage.test.ts
 +++ b/reader-src/src/components/__tests__/PluginSettingsPage.test.ts
-@@ -397,8 +397,11 @@ describe("PluginSettingsPage", () => {
+@@ -2,6 +2,7 @@
+ 
+ import { flushPromises, mount } from "@vue/test-utils";
+ import PluginSettingsPage from "@/components/PluginSettingsPage.vue";
++import { onEvent } from "@/lib/event-bus";
+ 
+ const notifyMock = vi.fn();
+ 
+@@ -397,8 +398,11 @@ describe("PluginSettingsPage", () => {
      expect(notifyMock).not.toHaveBeenCalled();
    });
  
@@ -75,7 +88,7 @@ index 2133e8e..01b5599 100644
      ["cannot be reached", () => Promise.reject(new TypeError("network")), ""],
    ];
  
-@@ -470,6 +473,65 @@ describe("PluginSettingsPage", () => {
+@@ -470,6 +474,92 @@ describe("PluginSettingsPage", () => {
      },
    );
  
@@ -98,8 +111,12 @@ index 2133e8e..01b5599 100644
 +    await flushPromises();
 +    expect(wrapper.find("form").exists()).toBe(false);
 +
++    const changed = vi.fn();
++    const stop = onEvent("plugin-settings:changed", changed);
 +    await wrapper.get(".error-message button").trigger("click");
 +    await flushPromises();
++    stop();
++    expect(changed.mock.calls).toEqual([[{ name: "demo", settings: { greeting: "default" } }]]);
 +    expect(notifyMock.mock.calls[0]![0].body).toContain("config.json.bak-1");
 +    expect((wrapper.get("input[type='text']").element as HTMLInputElement).value).toBe("default");
 +  });
@@ -120,6 +137,28 @@ index 2133e8e..01b5599 100644
 +    expect(wrapper.find(".error-message button").exists()).toBe(true);
 +  });
 +
++  it("names a new failure instead of the unreadable file it has set aside", async () => {
++    installFetch({ schema: { type: "object", properties: {} } });
++    const inner = globalThis.fetch;
++    let aside = false;
++    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
++      if (url.endsWith("/settings/set-aside")) {
++        aside = true;
++        return makeResponse(200, { backup: "config.json.bak-1" });
++      }
++      if (!url.endsWith("/settings")) return inner(url, init);
++      if (aside) throw new TypeError("network");
++      return unreadable();
++    });
++    const wrapper = mount(PluginSettingsPage);
++    await flushPromises();
++    await wrapper.get(".error-message button").trigger("click");
++    await flushPromises();
++    expect(wrapper.find("form").exists()).toBe(false);
++    expect(wrapper.find(".error-message button").exists()).toBe(false);
++    expect(wrapper.get(".error-message").text()).toContain("網路錯誤");
++  });
++
 +  it("keeps the edits when the server refuses to overwrite an unreadable file", async () => {
 +    installFetch({
 +      schema: { type: "object", properties: { greeting: { type: "string" } } },
@@ -135,6 +174,7 @@ index 2133e8e..01b5599 100644
 +    await wrapper.find("form").trigger("submit");
 +    await flushPromises();
 +    expect(notifyMock.mock.calls[0]![0].level).toBe("error");
++    expect(notifyMock.mock.calls[0]![0].body).toContain("設定檔");
 +    expect((wrapper.get("input[type='text']").element as HTMLInputElement).value).toBe("edited");
 +  });
 +
@@ -142,10 +182,10 @@ index 2133e8e..01b5599 100644
      vi.stubGlobal("fetch", async (url: string) =>
        makeResponse(url.endsWith("/settings-schema") ? 503 : 500, {}),
 diff --git a/reader-src/src/composables/__tests__/usePlugins.test.ts b/reader-src/src/composables/__tests__/usePlugins.test.ts
-index 6496af3..543b080 100644
+index 6496af3..9ff021b 100644
 --- a/reader-src/src/composables/__tests__/usePlugins.test.ts
 +++ b/reader-src/src/composables/__tests__/usePlugins.test.ts
-@@ -47,6 +47,27 @@ describe("usePlugins", () => {
+@@ -47,6 +47,28 @@ describe("usePlugins", () => {
      expect(p.pluginsSettled.value).toBe(true);
    });
  
@@ -163,6 +203,7 @@ index 6496af3..543b080 100644
 +      mockFetch([plugin("a", true), plugin("b", false)]);
 +      await (await getPlugins()).initPlugins();
 +      expect(notify).toHaveBeenCalledTimes(1);
++      expect(notify.mock.calls[0]![0].level).toBe("warning");
 +      expect(notify.mock.calls[0]![0].body).toContain("外掛 a");
 +      expect(notify.mock.calls[0]![0].body).not.toContain("外掛 b");
 +    } finally {
@@ -175,10 +216,10 @@ index 6496af3..543b080 100644
      const p = await getPlugins();
 diff --git a/tests/writer/routes/plugin-settings-file_test.ts b/tests/writer/routes/plugin-settings-file_test.ts
 new file mode 100644
-index 0000000..246abd4
+index 0000000..bef2106
 --- /dev/null
 +++ b/tests/writer/routes/plugin-settings-file_test.ts
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,262 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +//
 +// This program is free software: you can redistribute it and/or modify
@@ -203,14 +244,20 @@ index 0000000..246abd4
 +import { makeTempDir, test } from "../../_support/harness.ts";
 +import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 +import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
++import { PluginSettingsUnreadableError } from "../../../writer/lib/plugin-settings.ts";
 +import { registerPluginRoutes } from "../../../writer/routes/plugins.ts";
 +import { registerPluginSettingsRoutes } from "../../../writer/routes/plugin-settings.ts";
 +import type { AppConfig } from "../../../writer/types.ts";
 +
 +const SECRET = "s3cret-value";
 +
++/** A failure of a file system call, such as `EIO`. */
++function systemError(code: string): Error {
++  return Object.assign(new Error(`${code}: test`), { code });
++}
++
 +/** An app with the plugin `demo`, whose settings directory is `dir`. */
-+async function setup() {
++async function setup(schemaVersion = 1) {
 +  const root = await makeTempDir({ prefix: "plugin-settings-file-" });
 +  const dir = join(root, "playground", "_plugins", "demo");
 +  await fs.mkdir(join(root, "plugins", "demo"), { recursive: true });
@@ -221,7 +268,7 @@ index 0000000..246abd4
 +      name: "demo",
 +      displayName: "Demo",
 +      settingsSchema: {
-+        "x-schema-version": 1,
++        "x-schema-version": schemaVersion,
 +        type: "object",
 +        properties: {
 +          note: { type: "string", default: "default note" },
@@ -299,7 +346,14 @@ index 0000000..246abd4
 +          assert(res.body.detail.includes("_plugins/demo/config.json"));
 +          assert(!res.text.includes(SECRET));
 +        }
-+        await assertRejects(() => pluginManager.savePluginSettings("demo", { note: "new" }));
++        await assertRejects(
++          () => pluginManager.savePluginSettings("demo", { note: "new" }),
++          PluginSettingsUnreadableError,
++        );
++        const valid = await request("POST", "/demo/settings/validate", { note: "new" });
++        assertEquals([valid.status, valid.body], [200, { errors: [], warnings: [] }]);
++        const invalid = await request("POST", "/demo/settings/validate", { note: 5 });
++        assertEquals([invalid.status, invalid.body.errors[0].path], [200, "note"]);
 +
 +        assertEquals(await fs.readFile(file, "utf8"), content);
 +        assertEquals(await pluginManager.getPluginSettings("demo"), { note: "default note" });
@@ -312,6 +366,53 @@ index 0000000..246abd4
 +      assertEquals((await request("GET", "/demo/settings")).status, 409);
 +      assertEquals((await request("PUT", "/demo/settings", { note: "new" })).status, 409);
 +    });
++
++    await t.step("a damaged file is also reported when the schema is not supported", async () => {
++      const { file, request } = await setup(99);
++      await fs.writeFile(file, unusable["cut off"]!);
++      assertEquals((await request("GET", "")).body[0].settingsUnreadable, true);
++      for (const [method, body] of [
++        ["GET", undefined],
++        ["PUT", { note: "new" }],
++      ] as const) {
++        const res = await request(method, "/demo/settings", body);
++        assertEquals([res.status, res.body.type], [409, "plugin-settings:unreadable"], method);
++      }
++    });
++
++    // A save reads the file twice: for the validation, and directly before writing.
++    for (const failing of [1, 2]) {
++      await t.step(`a save keeps the file when its read ${failing} fails`, async () => {
++        const { file, pluginManager, request } = await setup();
++        const content = JSON.stringify({ note: "mine", password: SECRET });
++        await fs.writeFile(file, content);
++        const readFile = fs.readFile;
++        const settings = { note: "new", password: null };
++        const saveWithFailure = async <T>(save: () => Promise<T>): Promise<T> => {
++          let reads = 0;
++          const readStub = stub(fs, "readFile", ((...args: Parameters<typeof readFile>) =>
++            args[0] === file && ++reads === failing
++              ? Promise.reject(systemError("EIO"))
++              : readFile(...args)) as typeof readFile);
++          try {
++            return await save();
++          } finally {
++            readStub.restore();
++            assert(reads >= failing, "the save has not reached the failing read");
++          }
++        };
++
++        const res = await saveWithFailure(() => request("PUT", "/demo/settings", settings));
++        assertEquals([res.status, res.body.type], [409, "plugin-settings:unreadable"]);
++        await saveWithFailure(() =>
++          assertRejects(
++            () => pluginManager.savePluginSettings("demo", settings),
++            PluginSettingsUnreadableError,
++          ),
++        );
++        assertEquals(await fs.readFile(file, "utf8"), content);
++      });
++    }
 +
 +    await t.step("setting the file aside keeps its content and allows saving", async () => {
 +      const { dir, file, request } = await setup();
@@ -335,6 +436,28 @@ index 0000000..246abd4
 +      assertEquals((await request("POST", "/demo/settings/set-aside")).body, { backup: null });
 +      assertEquals(await fs.readdir(dir), ["config.json"]);
 +    });
++
++    for (const [code, status, body] of [
++      ["EACCES", 500, undefined],
++      ["ENOENT", 200, { backup: null }], // another request has renamed the file in the meantime
++    ] as const) {
++      await t.step(`setting the file aside answers with ${status} on ${code}`, async () => {
++        const { dir, file, request } = await setup();
++        await fs.writeFile(file, unusable["cut off"]!);
++        const renameStub = stub(fs, "rename", () => Promise.reject(systemError(code)));
++        try {
++          const res = await request("POST", "/demo/settings/set-aside");
++          assertEquals(res.status, status);
++          if (body) assertEquals(res.body, body);
++          else assertEquals(res.body.status, status);
++          assertEquals(renameStub.calls.length, 1);
++        } finally {
++          renameStub.restore();
++        }
++        assertEquals(await fs.readdir(dir), ["config.json"]);
++        assertEquals(await fs.readFile(file, "utf8"), unusable["cut off"]);
++      });
++    }
 +
 +    await t.step("the route is hidden without a schema and in reader-only mode", async () => {
 +      const { request } = await setup();
@@ -365,7 +488,7 @@ index 0000000..246abd4
 
 ````diff
 diff --git a/reader-src/src/components/PluginSettingsPage.vue b/reader-src/src/components/PluginSettingsPage.vue
-index 5bfaa95..d66dea9 100644
+index 5bfaa95..2d15711 100644
 --- a/reader-src/src/components/PluginSettingsPage.vue
 +++ b/reader-src/src/components/PluginSettingsPage.vue
 @@ -51,6 +51,10 @@ const warnings = ref<ValidationError[]>([]);
@@ -379,7 +502,12 @@ index 5bfaa95..d66dea9 100644
  
  // x-actions support (preserved from previous page)
  interface SchemaAction {
-@@ -139,7 +143,12 @@ async function loadSettings(): Promise<string | null> {
+@@ -135,11 +139,16 @@ async function loadSchema(): Promise<void> {
+ 
+ /** Replaces the form with the saved settings. Returns why that failed, or `null`. */
+ async function loadSettings(): Promise<string | null> {
++  settingsUnreadable.value = false;
+   try {
      const res = await apiFetch(`/api/plugins/${pluginName}/settings`, {
        throwOnError: false,
      });
@@ -389,11 +517,10 @@ index 5bfaa95..d66dea9 100644
 +      settingsUnreadable.value = problem?.type === UNREADABLE;
 +      return settingsUnreadable.value ? "設定檔無法讀取" : `HTTP ${res.status}`;
 +    }
-+    settingsUnreadable.value = false;
      const body = (await res.json()) as Record<string, unknown>;
      const lw = body["x-legacy-warnings"];
      legacyWarnings.value = Array.isArray(lw) ? (lw as ValidationError[]) : [];
-@@ -202,6 +211,34 @@ async function loadAll(): Promise<void> {
+@@ -202,6 +211,41 @@ async function loadAll(): Promise<void> {
    loading.value = false;
  }
  
@@ -418,6 +545,13 @@ index 5bfaa95..d66dea9 100644
 +      });
 +    }
 +    await loadAll();
++    // The plugins may still use what was saved when the reader loaded them.
++    if (!generalError.value) {
++      emitEvent("plugin-settings:changed", {
++        name: pluginName,
++        settings: JSON.parse(JSON.stringify(settings.value)),
++      });
++    }
 +  } catch {
 +    notifyFailure("無法保留舊檔", "網路錯誤");
 +  } finally {
@@ -428,7 +562,7 @@ index 5bfaa95..d66dea9 100644
  function onRootUpdate(value: unknown): void {
    if (value && typeof value === "object" && !Array.isArray(value)) {
      settings.value = { ...(value as Record<string, unknown>) };
-@@ -250,6 +287,7 @@ async function save(): Promise<void> {
+@@ -250,6 +294,7 @@ async function save(): Promise<void> {
        warnings?: ValidationError[];
        detail?: string;
        title?: string;
@@ -436,7 +570,7 @@ index 5bfaa95..d66dea9 100644
      };
      errors.value = Array.isArray(payload.errors) ? payload.errors : [];
      warnings.value = Array.isArray(payload.warnings) ? payload.warnings : [];
-@@ -269,7 +307,9 @@ async function save(): Promise<void> {
+@@ -269,7 +314,9 @@ async function save(): Promise<void> {
          "儲存失敗",
          errors.value.length > 0
            ? "部分欄位不符合規則"
@@ -447,7 +581,7 @@ index 5bfaa95..d66dea9 100644
        );
      }
    } catch {
-@@ -393,6 +433,19 @@ onMounted(() => {
+@@ -393,6 +440,19 @@ onMounted(() => {
      <h2 class="page-title">{{ pluginDisplayName || pluginName }} 設定</h2>
  
      <p v-if="loading" class="status-message">載入中…</p>
@@ -457,7 +591,7 @@ index 5bfaa95..d66dea9 100644
 +      </p>
 +      <button
 +        type="button"
-+        class="themed-btn"
++        class="action-btn themed-btn"
 +        :disabled="settingAside"
 +        @click="setAsideSettings"
 +      >
@@ -468,7 +602,7 @@ index 5bfaa95..d66dea9 100644
  
      <template v-else-if="schema">
 diff --git a/reader-src/src/composables/usePlugins.ts b/reader-src/src/composables/usePlugins.ts
-index 8945a17..4936ab8 100644
+index 8945a17..09efa28 100644
 --- a/reader-src/src/composables/usePlugins.ts
 +++ b/reader-src/src/composables/usePlugins.ts
 @@ -149,6 +149,17 @@ function injectPluginStyles(pluginList: PluginDescriptor[]): void {
@@ -481,7 +615,7 @@ index 8945a17..4936ab8 100644
 +  if (names.length === 0) return;
 +  useNotification().notify({
 +    title: "外掛設定無法讀取",
-+    body: `${names.join("、")}：設定檔無法讀取，目前使用預設值。可以到該外掛的設定頁處理。`,
++    body: `${names.join("、")}：設定檔無法讀取，目前使用預設值。可以到外掛的設定頁處理。`,
 +    level: "warning",
 +  });
 +}
@@ -511,19 +645,31 @@ index 5417ff5..aeae8ee 100644
     * Manifest hook declarations. Always present (defaulted to `[]` by the
     * backend) in the `/api/plugins` response. Used at boot time by
 diff --git a/writer/lib/plugin-manager.ts b/writer/lib/plugin-manager.ts
-index 65d5397..f03baaf 100644
+index 65d5397..f368438 100644
 --- a/writer/lib/plugin-manager.ts
 +++ b/writer/lib/plugin-manager.ts
-@@ -24,7 +24,7 @@ import type {
+@@ -15,7 +15,6 @@
+ 
+ import fs from "node:fs/promises";
+ import { isAbsolute, join } from "node:path";
+-import type { ValidationError } from "./schema-validator.ts";
+ import type {
+   ActionButtonDescriptor,
+   DynamicVariableContext,
+@@ -24,7 +23,11 @@ import type {
  } from "../types.ts";
  import { HookDispatcher } from "./hooks.ts";
  import { createLogger } from "./logger.ts";
 -import { PluginSettingsService } from "./plugin-settings.ts";
-+import { PluginSettingsService, type SettingsForResponse } from "./plugin-settings.ts";
++import {
++  PluginSettingsService,
++  type PreparedSettings,
++  type SettingsForResponse,
++} from "./plugin-settings.ts";
  import { validateDependsOnDAG } from "./plugin-depends-on-dag.ts";
  import {
    getCombinedStripTagPatterns as stripTagsGetCombinedPatterns,
-@@ -371,11 +371,7 @@ export class PluginManager {
+@@ -371,11 +374,7 @@ export class PluginManager {
      return this.#settings.getSettings(name);
    }
  
@@ -536,7 +682,24 @@ index 65d5397..f03baaf 100644
      return this.#settings.getSettingsForResponse(name);
    }
  
-@@ -402,6 +398,10 @@ export class PluginManager {
+@@ -386,15 +385,7 @@ export class PluginManager {
+   validateAndPreparePluginSettings(
+     name: string,
+     body: Record<string, unknown>,
+-  ): Promise<{
+-    errors: ValidationError[];
+-    warnings: ValidationError[];
+-    finalSettings: Record<string, unknown>;
+-    changedPaths: string[];
+-    durationMs: number;
+-    malformedChangedPaths: boolean;
+-    schemaVersionMismatch: boolean;
+-  }> {
++  ): Promise<PreparedSettings> {
+     return this.#settings.validateAndPrepare(name, body);
+   }
+ 
+@@ -402,6 +393,10 @@ export class PluginManager {
      return this.#settings.commit(name, finalSettings);
    }
  
@@ -548,14 +711,23 @@ index 65d5397..f03baaf 100644
      return this.#settings.getEffectivePathRoots(name);
    }
 diff --git a/writer/lib/plugin-settings.ts b/writer/lib/plugin-settings.ts
-index d3d42b6..c16780b 100644
+index d3d42b6..5086258 100644
 --- a/writer/lib/plugin-settings.ts
 +++ b/writer/lib/plugin-settings.ts
-@@ -68,6 +68,19 @@ export interface SettingsForResponse {
+@@ -68,6 +68,28 @@ export interface SettingsForResponse {
    settings: Record<string, unknown>;
    legacyWarnings: ValidationError[];
    schemaVersionMismatch: boolean;
 +  /** `true` when `config.json` exists but cannot be used; `settings` then holds the defaults. */
++  unreadable: boolean;
++}
++
++/** The outcome of {@link PluginSettingsService.validateAndPrepare}. */
++export interface PreparedSettings extends ValidateAndPrepareResult {
++  /**
++   * `true` when `config.json` exists but cannot be used. The saved values then count as missing,
++   * so `finalSettings` must not be written.
++   */
 +  unreadable: boolean;
 +}
 +
@@ -571,7 +743,7 @@ index d3d42b6..c16780b 100644
  }
  
  export class PluginSettingsService {
-@@ -109,6 +122,13 @@ export class PluginSettingsService {
+@@ -109,26 +131,34 @@ export class PluginSettingsService {
     * shaping (mask + legacy warnings) use {@link getSettingsForResponse}.
     */
    async getSettings(name: string): Promise<Record<string, unknown>> {
@@ -585,18 +757,20 @@ index d3d42b6..c16780b 100644
      const entry = this.#plugins.get(name);
      if (!entry) throw new Error(`Unknown plugin: ${name}`);
  
-@@ -116,19 +136,20 @@ export class PluginSettingsService {
+     const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
      const audit = entry.settingsAudit;
  
++    const defaults = extractSchemaDefaults(schema);
++    const disk = await this.#readDiskConfig(name);
++
      if (audit?.versionMismatch) {
 -      return extractSchemaDefaults(schema);
-+      return { settings: extractSchemaDefaults(schema), unreadable: false };
++      return { settings: defaults, unreadable: !disk.ok };
      }
  
-     const defaults = extractSchemaDefaults(schema);
- 
+-    const defaults = extractSchemaDefaults(schema);
+-
 -    const saved = await this.#readDiskConfig(name);
-+    const disk = await this.#readDiskConfig(name);
 +    const saved = disk.ok ? disk.config : {};
      // Strip x-legacy from the in-memory view immediately — it must never
      // leak past this method.
@@ -610,20 +784,28 @@ index d3d42b6..c16780b 100644
    }
  
    /**
-@@ -149,10 +170,11 @@ export class PluginSettingsService {
-         settings: extractSchemaDefaults(schema),
+@@ -144,16 +174,17 @@ export class PluginSettingsService {
+     const audit = entry.settingsAudit;
+     const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
+ 
++    const { settings: merged, unreadable } = await this.#loadSettings(name);
++
+     if (audit?.versionMismatch) {
+       return {
+-        settings: extractSchemaDefaults(schema),
++        settings: merged,
          legacyWarnings: [],
          schemaVersionMismatch: true,
-+        unreadable: false,
++        unreadable,
        };
      }
  
 -    const merged = await this.getSettings(name);
-+    const { settings: merged, unreadable } = await this.#loadSettings(name);
- 
+-
      // Validate the post-rename payload to produce legacy warnings.
      let legacyWarnings: ValidationError[] = [];
-@@ -176,7 +198,7 @@ export class PluginSettingsService {
+     if (schema) {
+@@ -176,7 +207,7 @@ export class PluginSettingsService {
        }
      }
  
@@ -632,21 +814,60 @@ index d3d42b6..c16780b 100644
    }
  
    /**
-@@ -212,7 +234,9 @@ export class PluginSettingsService {
+@@ -186,9 +217,12 @@ export class PluginSettingsService {
+    * The legacy substring contract (`"Settings validation failed: ..."`) is
+    * preserved on `throw` so existing call sites that catch by substring keep
+    * working until they migrate to the new structured envelope.
++   *
++   * @throws {PluginSettingsUnreadableError} When a file exists whose content cannot be read.
+    */
+   async saveSettings(name: string, settings: Record<string, unknown>): Promise<void> {
+     const result = await this.validateAndPrepare(name, settings);
++    if (result.unreadable) throw new PluginSettingsUnreadableError(this.#configPath(name));
+     if (result.errors.length > 0) {
+       throw new Error(
+         "Settings validation failed: " +
+@@ -200,45 +234,69 @@ export class PluginSettingsService {
+ 
+   /**
+    * Two-phase validation + writeOnly short-circuit. Does not write to disk.
+-   * See {@link ValidateAndPrepareResult} for the envelope shape and
++   * An unreadable file counts as empty; a caller that writes the result has
++   * to check `unreadable`, because `null` could not be replaced by the saved
++   * value. See {@link ValidateAndPrepareResult} for the envelope shape and
+    * {@link "./plugin-settings-validate.ts"} for the algorithm.
+    */
+-  async validateAndPrepare(
+-    name: string,
+-    body: Record<string, unknown>,
+-  ): Promise<ValidateAndPrepareResult> {
++  async validateAndPrepare(name: string, body: Record<string, unknown>): Promise<PreparedSettings> {
+     const start = performance.now();
+     const entry = this.#plugins.get(name);
      if (!entry) throw new Error(`Unknown plugin: ${name}`);
      const audit = entry.settingsAudit;
      const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
 -    const onDisk = await this.#readDiskConfig(name);
-+    // An unreadable file counts as empty here; `commit()` refuses to write over it.
+-    return runValidateAndPrepare(body, {
 +    const disk = await this.#readDiskConfig(name);
-+    const onDisk = disk.ok ? disk.config : {};
-     return runValidateAndPrepare(body, {
++    const result = await runValidateAndPrepare(body, {
        name,
        schema,
-@@ -227,18 +251,36 @@ export class PluginSettingsService {
+       audit,
+-      onDisk,
++      onDisk: disk.ok ? disk.config : {},
+       projectRoot: this.#projectRoot(),
+       pathRoots: this.#getEffectivePathRootsForPlugin(name),
+       start,
+     });
++    return { ...result, unreadable: !disk.ok };
+   }
+ 
    /**
     * Persist a validated settings object to disk. Caller is responsible for
-    * having invoked {@link validateAndPrepare} first.
+-   * having invoked {@link validateAndPrepare} first.
++   * having invoked {@link validateAndPrepare} first, and for not passing on
++   * the settings of an `unreadable` result.
 +   *
 +   * @throws {PluginSettingsUnreadableError} When a file exists whose content cannot be read.
     */
@@ -675,7 +896,12 @@ index d3d42b6..c16780b 100644
 +    if ((await this.#readDiskConfig(name)).ok) return null;
 +    const configPath = this.#configPath(name);
 +    const backup = `config.json.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
-+    await fs.rename(configPath, join(dirname(configPath), backup));
++    try {
++      await fs.rename(configPath, join(dirname(configPath), backup));
++    } catch (err: unknown) {
++      if (isNotFound(err)) return null; // Another request has just renamed it.
++      throw err;
++    }
 +    log.info("Unreadable plugin settings set aside", { plugin: name, backup });
 +    return backup;
 +  }
@@ -683,7 +909,7 @@ index d3d42b6..c16780b 100644
    /**
     * Returns the effective display + absolute path-root lists for a plugin
     * (used for `format: "path"` validation and the `schema-meta` endpoint).
-@@ -279,22 +321,29 @@ export class PluginSettingsService {
+@@ -279,22 +337,29 @@ export class PluginSettingsService {
      return { display, absolute };
    }
  
@@ -726,7 +952,7 @@ index d3d42b6..c16780b 100644
    }
  }
 diff --git a/writer/routes/plugin-settings.ts b/writer/routes/plugin-settings.ts
-index 6f6e5ac..015ac19 100644
+index 6f6e5ac..0947236 100644
 --- a/writer/routes/plugin-settings.ts
 +++ b/writer/routes/plugin-settings.ts
 @@ -14,11 +14,12 @@
@@ -774,19 +1000,17 @@ index 6f6e5ac..015ac19 100644
      const body: Record<string, unknown> = { ...settings };
      if (legacyWarnings.length > 0) {
        body["x-legacy-warnings"] = legacyWarnings;
-@@ -119,6 +135,11 @@ export function registerPluginSettingsRoutes(
-       );
-     }
- 
-+    // Before the validation, which would treat the saved values as missing.
-+    if ((await pluginManager.getPluginSettingsForResponse(name)).unreadable) {
-+      return unreadableResponse(c, name);
-+    }
-+
-     const result = await pluginManager.validateAndPreparePluginSettings(
-       name,
+@@ -124,6 +140,9 @@ export function registerPluginSettingsRoutes(
        body as Record<string, unknown>,
-@@ -138,7 +159,12 @@ export function registerPluginSettingsRoutes(
+     );
+ 
++    // Before the errors, which can blame a field whose saved value could not be read.
++    if (result.unreadable) return unreadableResponse(c, name);
++
+     if (result.schemaVersionMismatch) {
+       return c.json({ errors: result.errors, warnings: [] }, 409);
+     }
+@@ -138,7 +157,12 @@ export function registerPluginSettingsRoutes(
        );
      }
  
@@ -800,7 +1024,7 @@ index 6f6e5ac..015ac19 100644
      log.info("Plugin settings updated", {
        plugin: name,
        changedPaths: result.changedPaths,
-@@ -148,6 +174,25 @@ export function registerPluginSettingsRoutes(
+@@ -148,6 +172,25 @@ export function registerPluginSettingsRoutes(
      return c.json({ errors: [], warnings: result.warnings });
    });
  
@@ -858,6 +1082,19 @@ index eb43745..aba0601 100644
 ### Patch: docs
 
 ````diff
+diff --git a/.agents/skills/heartreverie-create-plugin/references/hook-api.md b/.agents/skills/heartreverie-create-plugin/references/hook-api.md
+index c393d87..c2c86bc 100644
+--- a/.agents/skills/heartreverie-create-plugin/references/hook-api.md
++++ b/.agents/skills/heartreverie-create-plugin/references/hook-api.md
+@@ -226,7 +226,7 @@ A backend module may also export `registerRoutes(context)` to mount custom HTTP
+ | `basePath` | `string` | The mount prefix, e.g. `/api/plugins/sd-webui-image-gen`. |
+ | `logger` | `Logger` | Pre-scoped logger for this plugin. |
+ | `getSettings` | `() => Promise<Record<string, unknown>>` | Reads the merged saved settings (defaults from `settingsSchema` ∪ values from `playground/_plugins/<name>/config.json`). Returns `{}` if the plugin declares no `settingsSchema`. |
+-| `saveSettings` | `(settings) => Promise<void>` | Validates against the schema (if any) then writes the file. Throws on validation failure. |
++| `saveSettings` | `(settings) => Promise<void>` | Validates against the schema (if any) then writes the file. Throws on validation failure, and while `config.json` cannot be read as a JSON object. |
+ | `config` | `AppConfig` | The shared app config (passphrase mode, paths, etc.). |
+ 
+ **TypeScript example:**
 diff --git a/.agents/skills/heartreverie-create-plugin/references/manifest-schema.md b/.agents/skills/heartreverie-create-plugin/references/manifest-schema.md
 index ffafab2..4d0d2fa 100644
 --- a/.agents/skills/heartreverie-create-plugin/references/manifest-schema.md
@@ -893,15 +1130,15 @@ index 2fbe44d..bd90e57 100644
  
  設定頁的欄位類型（文字、數字、下拉、多選、顏色、路徑選擇等）由外掛在 manifest 中宣告。常見的欄位行為：
 diff --git a/docs/plugin-dev/settings.md b/docs/plugin-dev/settings.md
-index a82ad65..39e2382 100644
+index a82ad65..21337c1 100644
 --- a/docs/plugin-dev/settings.md
 +++ b/docs/plugin-dev/settings.md
-@@ -134,20 +134,31 @@
+@@ -134,23 +134,34 @@
  
  路由回應 `{ "ok": true }` 或 `{ "ok": false, "error": "原因" }`，閱讀器依 `ok` 顯示「✓ 連線成功」或「✗ 原因」，不看 HTTP 狀態碼。回應不是 JSON，或請求沒有送達時，顯示「✗ 網路錯誤，無法執行操作」。
  
 -`writeOnly: true` 的欄位：`GET` 回應遮蔽為 `null`；`PUT` 收到 `null` 表示「保留現值」（短路在型別檢查之前），`""` 表示「清空」，其他值正常驗證後寫入。
-+`writeOnly: true` 的欄位：`GET /api/plugins/:name/settings` 與 `GET /api/plugins` 的回應都遮蔽為 `null`；`PUT` 收到 `null` 表示「保留現值」（短路在型別檢查之前），`""` 表示「清空」，其他值正常驗證後寫入。
++`writeOnly: true` 的欄位：`GET /api/plugins/:name/settings` 與 `GET /api/plugins` 的回應都遮蔽為 `null`；`PUT` 收到 `null` 表示「保留現值」（短路在型別檢查之前），`""` 表示「清空」，其他值正常驗證後寫入。外掛前端的 `getSettings()` 讀取 `GET /api/plugins` 的回應，所以不要用它取得這類欄位的值。
  
  ## Settings 端點
  
@@ -930,7 +1167,11 @@ index a82ad65..39e2382 100644
 +
  ### 結構化錯誤封套
  
- `PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
+-`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
++除了 `config.json` 無法讀取時的 409，`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
+ 
+ ```
+ { "path": "items[0].name", "keyword": "pattern", "messageKey": "pattern", "params": { "pattern": "^[a-z]+$" } }
 diff --git a/docs/reference/api.md b/docs/reference/api.md
 index 1811fdd..53f4bdd 100644
 --- a/docs/reference/api.md

@@ -47,6 +47,28 @@ describe("usePlugins", () => {
     expect(p.pluginsSettled.value).toBe(true);
   });
 
+  it("reports the plugins whose saved settings cannot be read", async () => {
+    const notify = vi.fn();
+    vi.doMock("@/composables/useNotification", () => ({ useNotification: () => ({ notify }) }));
+    try {
+      const plugin = (name: string, settingsUnreadable: boolean) => ({
+        name,
+        displayName: `外掛 ${name}`,
+        hasSettings: true,
+        settings: {},
+        settingsUnreadable,
+      });
+      mockFetch([plugin("a", true), plugin("b", false)]);
+      await (await getPlugins()).initPlugins();
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(notify.mock.calls[0]![0].level).toBe("warning");
+      expect(notify.mock.calls[0]![0].body).toContain("外掛 a");
+      expect(notify.mock.calls[0]![0].body).not.toContain("外掛 b");
+    } finally {
+      vi.doUnmock("@/composables/useNotification");
+    }
+  });
+
   it("initPlugins only runs once", async () => {
     mockFetch([]);
     const p = await getPlugins();

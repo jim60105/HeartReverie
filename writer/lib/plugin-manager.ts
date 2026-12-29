@@ -15,7 +15,6 @@
 
 import fs from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import type { ValidationError } from "./schema-validator.ts";
 import type {
   ActionButtonDescriptor,
   DynamicVariableContext,
@@ -24,7 +23,11 @@ import type {
 } from "../types.ts";
 import { HookDispatcher } from "./hooks.ts";
 import { createLogger } from "./logger.ts";
-import { PluginSettingsService } from "./plugin-settings.ts";
+import {
+  PluginSettingsService,
+  type PreparedSettings,
+  type SettingsForResponse,
+} from "./plugin-settings.ts";
 import { validateDependsOnDAG } from "./plugin-depends-on-dag.ts";
 import {
   getCombinedStripTagPatterns as stripTagsGetCombinedPatterns,
@@ -398,11 +401,7 @@ export class PluginManager {
     return this.#settings.getSettings(name);
   }
 
-  getPluginSettingsForResponse(name: string): Promise<{
-    settings: Record<string, unknown>;
-    legacyWarnings: ValidationError[];
-    schemaVersionMismatch: boolean;
-  }> {
+  getPluginSettingsForResponse(name: string): Promise<SettingsForResponse> {
     return this.#settings.getSettingsForResponse(name);
   }
 
@@ -413,20 +412,16 @@ export class PluginManager {
   validateAndPreparePluginSettings(
     name: string,
     body: Record<string, unknown>,
-  ): Promise<{
-    errors: ValidationError[];
-    warnings: ValidationError[];
-    finalSettings: Record<string, unknown>;
-    changedPaths: string[];
-    durationMs: number;
-    malformedChangedPaths: boolean;
-    schemaVersionMismatch: boolean;
-  }> {
+  ): Promise<PreparedSettings> {
     return this.#settings.validateAndPrepare(name, body);
   }
 
   commitPluginSettings(name: string, finalSettings: Record<string, unknown>): Promise<void> {
     return this.#settings.commit(name, finalSettings);
+  }
+
+  setAsideUnreadablePluginSettings(name: string): Promise<string | null> {
+    return this.#settings.setAsideUnreadable(name);
   }
 
   getEffectivePathRoots(name: string): { display: string[]; absolute: string[] } | null {

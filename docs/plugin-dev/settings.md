@@ -134,23 +134,34 @@
 
 路由回應 `{ "ok": true }` 或 `{ "ok": false, "error": "原因" }`，閱讀器依 `ok` 顯示「✓ 連線成功」或「✗ 原因」，不看 HTTP 狀態碼。回應不是 JSON，或請求沒有送達時，顯示「✗ 網路錯誤，無法執行操作」。
 
-`writeOnly: true` 的欄位：`GET` 回應遮蔽為 `null`；`PUT` 收到 `null` 表示「保留現值」（短路在型別檢查之前），`""` 表示「清空」，其他值正常驗證後寫入。
+`writeOnly: true` 的欄位：`GET /api/plugins/:name/settings` 與 `GET /api/plugins` 的回應都遮蔽為 `null`；`PUT` 收到 `null` 表示「保留現值」（短路在型別檢查之前），`""` 表示「清空」，其他值正常驗證後寫入。外掛前端的 `getSettings()` 讀取 `GET /api/plugins` 的回應，所以不要用它取得這類欄位的值。
 
 ## Settings 端點
 
 | 端點 | 說明 |
 |------|------|
 | `GET /api/plugins/:name/settings-schema` | 回傳完整 JSON Schema（含所有 `x-*` 關鍵字）。未宣告時 404 |
-| `GET /api/plugins/:name/settings` | 預設值 + `config.json` 合併。`writeOnly` 欄位遮蔽為 `null`；`x-previous-names` 在記憶體內遷移；若 disk 有違反目前 schema 的舊值，會附帶 `x-legacy-warnings: ValidationError[]` 不阻擋 GET |
-| `PUT /api/plugins/:name/settings` | 結構化驗證；接收選填的頂層 `_changedPaths: string[]` 欄位做兩階段驗證 |
+| `GET /api/plugins/:name/settings` | 預設值 + `config.json` 合併。`writeOnly` 欄位遮蔽為 `null`；`x-previous-names` 在記憶體內遷移；若 disk 有違反目前 schema 的舊值，會附帶 `x-legacy-warnings: ValidationError[]` 不阻擋 GET。`config.json` 無法讀取時回 409 |
+| `PUT /api/plugins/:name/settings` | 結構化驗證；接收選填的頂層 `_changedPaths: string[]` 欄位做兩階段驗證。`config.json` 無法讀取時回 409，不寫入檔案 |
 | `POST /api/plugins/:name/settings/validate` | 純驗證，永不落盤；永遠回 200 + envelope |
+| `POST /api/plugins/:name/settings/set-aside` | 將無法讀取的 `config.json` 改名，之後改用預設值。回傳 `{ backup: string \| null }`，檔案可以讀取或不存在時為 `null` |
 | `GET /api/plugins/:name/settings/schema-meta` | 回傳 `{ schemaVersion, pathRoots, formats }` |
 
 所有端點皆受 passphrase middleware 保護；reader-only 部署（`HEARTREVERIE_READER_ONLY=1`）時全部回 404。
 
+### 無法讀取的 `config.json`
+
+檔案不存在時使用預設值。檔案存在，但內容不是 JSON 物件或無法讀取時，伺服器不會覆蓋它：
+
+- `GET` 與 `PUT` 回 409，`type` 為 `plugin-settings:unreadable`，`detail` 寫明檔案位置，但不包含檔案內容。
+- `getSettings()` 回傳預設值並記錄警告，外掛仍可執行；`saveSettings()` 會擲回錯誤。
+- `GET /api/plugins` 將該外掛的 `settingsUnreadable` 設為 `true`，閱讀器據此顯示通知。
+
+使用者可以修正檔案，或在設定頁按下「保留舊檔並改用預設值」。後者呼叫 `set-aside`，把檔案改名為同一目錄下的 `config.json.bak-<時間>`。
+
 ### 結構化錯誤封套
 
-`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
+除了 `config.json` 無法讀取時的 409，`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
 
 ```
 { "path": "items[0].name", "keyword": "pattern", "messageKey": "pattern", "params": { "pattern": "^[a-z]+$" } }

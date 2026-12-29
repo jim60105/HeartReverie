@@ -51,6 +51,8 @@ export interface PluginDescriptor {
   actionButtons?: ActionButtonDescriptor[];
   hasSettings?: boolean;
   settings?: Record<string, unknown>;
+  /** `true` when the saved settings cannot be read; `settings` then holds the defaults. */
+  settingsUnreadable?: boolean;
   /**
    * Manifest hook declarations. Always present (defaulted to `[]` by the
    * backend) in the `/api/plugins` response. Used at boot time by

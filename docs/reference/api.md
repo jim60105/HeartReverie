@@ -94,6 +94,7 @@ PUT 請求主體格式與單一篇章回應格式相同。建立新篇章回傳 
 | GET | `/api/plugins/:name/settings-schema` | 取得 JSON Schema |
 | GET | `/api/plugins/:name/settings` | 取得已合併預設值的設定 |
 | PUT | `/api/plugins/:name/settings` | 驗證並儲存新設定 |
+| POST | `/api/plugins/:name/settings/set-aside` | 將無法讀取的設定檔改名，改用預設值 |
 | POST | `/api/plugins/:pluginName/run-prompt` | 由動作按鈕觸發 LLM 回合 |
 | ANY | `/api/plugins/:name/*` | 外掛自訂路由命名空間 |
 

@@ -32,10 +32,10 @@ export function registerPluginRoutes(
   app.get("/api/plugins", async (c) => {
     const plugins = await Promise.all(
       pluginManager.getPlugins().map(async (p) => {
-        let settings: Record<string, unknown> = {};
-        if (p.settingsSchema) {
-          settings = await pluginManager.getPluginSettings(p.name);
-        }
+        // The view for responses masks the `writeOnly` fields.
+        const { settings, unreadable } = p.settingsSchema
+          ? await pluginManager.getPluginSettingsForResponse(p.name)
+          : { settings: {}, unreadable: false };
         return {
           name: p.name,
           displayName: p.displayName,
@@ -45,6 +45,7 @@ export function registerPluginRoutes(
           tags: p.tags || [],
           hasSettings: !!p.settingsSchema,
           settings,
+          settingsUnreadable: unreadable,
           hasFrontendModule: !!p.frontendModule,
           displayStripTags: p.displayStripTags || [],
           frontendStyles: pluginManager
