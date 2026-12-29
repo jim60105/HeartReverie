@@ -168,6 +168,7 @@ test({
     const closeAll = async (...sockets: WebSocket[]) => {
       for (const ws of sockets) ws.close();
       await until(() => getLiveWsConnectionCount() === 0);
+      assertEquals(getLiveWsConnectionCount(), 0);
     };
 
     try {
@@ -243,7 +244,7 @@ test({
         assertEquals(getLiveWsConnectionCount(), 1);
         // Masked ping frames; the server answers each one with a pong of the same size.
         const ping = Buffer.concat([Buffer.from([0x89, 0xfd, 0, 0, 0, 0]), Buffer.alloc(125)]);
-        for (let i = 0; i < 100 && getLiveWsConnectionCount() === 1; i++) {
+        for (let i = 0; i < 300 && getLiveWsConnectionCount() === 1; i++) {
           socket.write(Buffer.alloc(1000 * ping.length, ping));
           await new Promise((r) => setTimeout(r, 10));
         }
