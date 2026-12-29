@@ -55,7 +55,7 @@ export interface ChapterParagraph {
  * SAME length (and SAME UTF-16 code-unit count) as `rawContent`.
  *
  * `stripRegex` MUST be a global RegExp (the engine's `getStripTagPatterns()`
- * returns a `/.../gi` pattern). When `null`, the raw content is returned
+ * returns a `/.../g` pattern). When `null`, the raw content is returned
  * unchanged (it is already its own mask).
  */
 export function buildMaskedView(rawContent: string, stripRegex: RegExp | null): string {

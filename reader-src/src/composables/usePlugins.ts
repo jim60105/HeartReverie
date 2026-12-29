@@ -15,7 +15,7 @@ export const settingsRevision = ref(0);
 
 let initPromise: Promise<void> | null = null;
 
-let displayStripRegex: RegExp | null = null;
+let displayStripPatterns: RegExp[] = [];
 let settingsChangeSubscribed = false;
 let reRenderTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -79,54 +79,48 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function isRegexSafe(pattern: string): boolean {
+function isRegexSafe(regex: RegExp): boolean {
   const probe = "a".repeat(25) + "!";
-  try {
-    const re = new RegExp(pattern);
-    const start = performance.now();
-    re.test(probe);
-    return performance.now() - start < 100;
-  } catch {
-    return false;
+  const start = performance.now();
+  regex.test(probe);
+  return performance.now() - start < 100;
+}
+
+/** Compiles one `displayStripTags` entry and throws when it cannot be used. */
+function compileDisplayStripTag(tag: string): RegExp {
+  if (!tag.startsWith("/")) {
+    return new RegExp(`<${escapeRegex(tag)}>[\\s\\S]*?</${escapeRegex(tag)}>`, "gi");
   }
+  const lastSlash = tag.lastIndexOf("/");
+  const inner = tag.slice(1, lastSlash);
+  // Every match is removed, so `g` makes no difference.
+  const flags = tag.slice(lastSlash + 1).replace("g", "");
+  if (inner.length === 0) throw new Error("the pattern is empty");
+  if (!/^[ims]*$/.test(flags)) throw new Error("only the flags g, i, m and s are supported");
+  // Like the backend, reject a `\k` without its named group instead of matching it literally.
+  new RegExp(`(?<__probe>)|${inner}`, flags);
+  const regex = new RegExp(inner, `${flags}g`);
+  if (!isRegexSafe(regex)) throw new Error("the pattern takes too long to match");
+  return regex;
 }
 
 function compileDisplayStripPatterns(pluginList: PluginDescriptor[]): void {
-  const patterns: string[] = [];
-
+  displayStripPatterns = [];
   for (const p of pluginList) {
     if (!Array.isArray(p.displayStripTags)) continue;
     for (const tag of p.displayStripTags) {
       if (typeof tag !== "string" || tag.length === 0) continue;
-
-      if (tag.startsWith("/")) {
-        // Regex pattern: extract inner pattern from /pattern/flags
-        const lastSlash = tag.lastIndexOf("/");
-        if (lastSlash <= 0) continue;
-        const inner = tag.slice(1, lastSlash);
-        if (inner.length === 0) continue;
-        try {
-          new RegExp(inner);
-          if (!isRegexSafe(inner)) continue;
-          patterns.push(inner);
-        } catch {
-          // Invalid regex — skip
-        }
-      } else {
-        // Plain tag name: auto-wrap
-        patterns.push(`<${escapeRegex(tag)}>[\\s\\S]*?</${escapeRegex(tag)}>`);
+      try {
+        displayStripPatterns.push(compileDisplayStripTag(tag));
+      } catch (err: unknown) {
+        console.warn(`Skipping displayStripTags entry of ${p.name}: ${tag}`, errorMessage(err));
       }
     }
-  }
-
-  if (patterns.length > 0) {
-    displayStripRegex = new RegExp(patterns.join("|"), "gi");
   }
 }
 
 function applyDisplayStrip(text: string): string {
-  if (!displayStripRegex) return text;
-  return text.replace(displayStripRegex, "");
+  return displayStripPatterns.reduce((result, regex) => result.replace(regex, ""), text);
 }
 
 function injectPluginStyles(pluginList: PluginDescriptor[]): void {

@@ -48,41 +48,30 @@ function escapeRegex(str: string): string {
  * Compile a single tag entry (plain name or `/regex/flags`) into a regex
  * source fragment, or `null` when the entry is invalid. Shared by both
  * {@link getStripTagPatterns} and {@link getCombinedStripTagPatterns}.
+ * The fragment carries its own flags, so entries can be joined with `|`.
  */
 function compileStripTagEntry(tag: unknown, pluginName: string): string | null {
   if (typeof tag !== "string" || tag.length === 0) return null;
+  if (!tag.startsWith("/")) return `(?i:<${escapeRegex(tag)}>[\\s\\S]*?</${escapeRegex(tag)}>)`;
 
-  if (tag.startsWith("/")) {
-    const lastSlash = tag.lastIndexOf("/");
-    if (lastSlash <= 0) {
-      log.warn("Plugin has invalid regex stripTag — skipping", {
-        plugin: pluginName,
-        tag,
-      });
-      return null;
-    }
-    const inner = tag.slice(1, lastSlash);
-    if (inner.length === 0) {
-      log.warn("Plugin has empty regex stripTag — skipping", {
-        plugin: pluginName,
-        tag,
-      });
-      return null;
-    }
-    try {
-      new RegExp(inner);
-      return inner;
-    } catch (err: unknown) {
-      log.warn("Plugin has invalid regex in stripTag — skipping", {
-        plugin: pluginName,
-        tag,
-        error: errorMessage(err),
-      });
-      return null;
-    }
+  const lastSlash = tag.lastIndexOf("/");
+  const inner = tag.slice(1, lastSlash);
+  // Every match is removed, so `g` makes no difference.
+  const flags = tag.slice(lastSlash + 1).replace("g", "");
+  try {
+    if (inner.length === 0) throw new Error("the pattern is empty");
+    if (!/^[ims]*$/.test(flags)) throw new Error("only the flags g, i, m and s are supported");
+    // The other entries may have named groups, which make a `\k` without its group a syntax error.
+    new RegExp(`(?<__probe>)|${inner}`, flags);
+    return `(?${flags}:${inner})`;
+  } catch (err: unknown) {
+    log.warn("Plugin has invalid regex stripTag — skipping", {
+      plugin: pluginName,
+      tag,
+      error: errorMessage(err),
+    });
+    return null;
   }
-
-  return `<${escapeRegex(tag)}>[\\s\\S]*?</${escapeRegex(tag)}>`;
 }
 
 /**
@@ -134,7 +123,7 @@ export function getStripTagPatterns(plugins: ReadonlyMap<string, StripTagsEntry>
 
   if (patterns.length === 0) return null;
 
-  return new RegExp(patterns.join("|"), "gi");
+  return new RegExp(patterns.join("|"), "g");
 }
 
 /**
@@ -171,5 +160,5 @@ export function getCombinedStripTagPatterns(
 
   if (patterns.length === 0) return null;
 
-  return new RegExp(patterns.join("|"), "gi");
+  return new RegExp(patterns.join("|"), "g");
 }
