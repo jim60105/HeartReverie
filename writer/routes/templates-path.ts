@@ -29,7 +29,7 @@
  * contained in.
  */
 
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { AppDeps } from "../types.ts";
 import { isPathContained } from "../lib/path-safety.ts";
 import type { TemplateKind } from "../lib/template-lint.ts";
@@ -178,7 +178,7 @@ export function resolveTemplatePath(
   const { config, pluginManager } = deps;
   if (parsed.kind === "system") {
     const target = config.PROMPT_FILE;
-    return { ok: true, value: { absolute: target, allowedBase: parentDir(target) } };
+    return { ok: true, value: { absolute: target, allowedBase: dirname(target) } };
   }
   if (parsed.kind === "plugin-fragment") {
     if (!parsed.pluginName || !parsed.relativeFile) {
@@ -245,9 +245,4 @@ export function resolveTemplatePath(
     return { ok: false, err: { status: 400, detail: "Lore path escapes scope root" } };
   }
   return { ok: true, value: { absolute: abs, allowedBase: scopeRoot } };
-}
-
-export function parentDir(p: string): string {
-  const idx = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
-  return idx > 0 ? p.slice(0, idx) : ".";
 }

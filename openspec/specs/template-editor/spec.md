@@ -282,14 +282,21 @@ The system SHALL provide `PUT /api/templates` accepting `{ templatePath, source 
 
 - **GIVEN** `system.md.bak` already exists from a prior write
 - **WHEN** a second PUT succeeds
-- **THEN** the new backup is named `system.md.bak.<timestamp>`
-- **AND** the original `.bak` is preserved
+- **THEN** the existing backup is renamed to `system.md.bak.<timestamp>`
+- **AND** `system.md.bak` contains the content that the second PUT replaced
 
 #### Scenario: Symlink target is rejected
 
 - **WHEN** `templatePath` resolves to a symlink (verified by `lstat`)
 - **THEN** the response status is `400`
 - **AND** the symlink is not followed
+
+#### Scenario: Backslash in the name of the prompt file
+
+- **GIVEN** `PROMPT_FILE` names a file whose name contains a backslash, which is an ordinary character there
+- **WHEN** the caller posts a valid PUT with `templatePath: "system.md"`
+- **THEN** the response status is `200`
+- **AND** the file at `PROMPT_FILE` contains the new content
 
 #### Scenario: Concurrent writes do not corrupt file
 

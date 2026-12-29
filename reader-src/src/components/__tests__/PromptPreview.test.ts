@@ -54,6 +54,29 @@ describe("PromptPreview", () => {
     expect(wrapper.find(".preview-meta").text()).toContain("Chapters: 4");
   });
 
+  it("names misspelt variables until the next preview without any", async () => {
+    let misspelledVariables = [{ name: "user_inptu", suggestion: "user_input" }];
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      json: async () => ({
+        messages: [{ role: "user", content: "body" }],
+        fragments: [],
+        variables: { previous_context: "0 chapters", user_input: "hi", isFirstRound: true },
+        misspelledVariables,
+      }),
+    }));
+
+    const wrapper = mount(PromptPreview, { props: { series: "s", story: "t", message: "hi" } });
+    await flushPromises();
+    expect(wrapper.find(".preview-hints").text()).toContain("user_inptu");
+    expect(wrapper.find(".preview-hints").text()).toContain("user_input");
+    expect(wrapper.findAll(".message-card")).toHaveLength(1);
+
+    misspelledVariables = [];
+    await wrapper.vm.fetchPreview();
+    expect(wrapper.find(".preview-hints").exists()).toBe(false);
+  });
+
   it("renders a single auto-rolled system message", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

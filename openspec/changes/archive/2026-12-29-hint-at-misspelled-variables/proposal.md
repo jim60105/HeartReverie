@@ -14,8 +14,9 @@ The specs describe the opposite: an error for a missing variable. They also desc
 - `PUT /api/templates` accepts a `PROMPT_FILE` whose name contains a backslash. It answered 400, although `PUT /api/template` could save the same file.
 - One spec, `prompt-preview`, describes the preview. `vento-error-handling` describes the errors that exist.
 - The documentation lists every case in which a template is not saved, and describes the hint.
+- The page about the lore codex puts character passages into `_lore/character/` instead of `_lore/characters/`, and says why. The shipped `system.md` reads `lore_character`, so a reader who followed the page lost these passages in the default prompt.
 
-The texts in `docs/author/prompt-template.md` (Traditional Chinese) and the hint in the preview are human-reviewed; see "Human review" in `design.md`.
+The texts in `docs/author/prompt-template.md` and the sentence about `lore_character` in `docs/author/lore-codex.md` (Traditional Chinese) and the hint in the preview are human-reviewed; see "Human review" in `design.md`.
 
 ## Capabilities
 
@@ -33,7 +34,7 @@ None.
 
 ## Impact
 
-A new module `writer/lib/misspelled-variables.ts`; changes in the template engine, the preview route, the path helper of the templates routes, `PromptPreview.vue` and the types on both sides; one page of the documentation.
+A new module `writer/lib/misspelled-variables.ts`; changes in the template engine, the preview route, the path helper of the templates routes, `PromptPreview.vue` and the types on both sides; two pages of the documentation.
 
 ## Batch:
 

@@ -9,6 +9,7 @@ const loading = ref(false);
 const messages = ref<ChatMessage[]>([]);
 const metaInfo = ref("");
 const errorText = ref("");
+const misspelledVariables = ref<PromptPreviewResult["misspelledVariables"]>([]);
 
 const ROLE_LABELS: Record<ChatMessage["role"], string> = {
   system: "系統",
@@ -31,6 +32,7 @@ async function fetchPreview() {
   loading.value = true;
   errorText.value = "";
   messages.value = [];
+  misspelledVariables.value = [];
   metaInfo.value = "載入中…";
 
   try {
@@ -72,6 +74,7 @@ async function fetchPreview() {
     if (data.fragments?.length) metaParts.push(`Plugins: ${data.fragments.join(", ")}`);
     if (data.variables) metaParts.push(`Chapters: ${data.variables.previous_context ?? ""}`);
     metaInfo.value = metaParts.join(" | ");
+    misspelledVariables.value = data.misspelledVariables ?? [];
   } catch (err) {
     messages.value = [];
     metaInfo.value = "";
@@ -89,6 +92,11 @@ async function fetchPreview() {
     </div>
     <div v-if="metaInfo" class="preview-meta">{{ metaInfo }}</div>
     <div v-if="errorText" class="preview-error">{{ errorText }}</div>
+    <ul v-if="misspelledVariables.length" class="preview-hints" role="status">
+      <li v-for="{ name, suggestion } in misspelledVariables" :key="name">
+        變數 <code>{{ name }}</code> 不存在，會輸出空白。是否要寫成 <code>{{ suggestion }}</code>？
+      </li>
+    </ul>
     <div class="preview-content">
       <div
         v-for="(msg, idx) in messages"
@@ -136,6 +144,14 @@ async function fetchPreview() {
 .preview-error {
   padding: 8px 16px;
   color: #ff6b6b;
+  font-size: 0.85em;
+}
+
+.preview-hints {
+  margin: 0;
+  padding: 8px 16px;
+  list-style: none;
+  color: #b07d2b;
   font-size: 0.85em;
 }
 

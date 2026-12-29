@@ -12,7 +12,7 @@
 playground/
 ├── _lore/                          # 全域篇章 — 套用於所有故事
 │   ├── world-rules.md
-│   └── characters/                 # 子目錄即為隱式標籤
+│   └── character/                  # 子目錄即為隱式標籤
 │       ├── hero.md
 │       └── villain.md
 ├── <series>/
@@ -24,6 +24,8 @@ playground/
 │       ├── 01.md
 │       └── 02.md
 ```
+
+內建的 `system.md` 透過 `{{ lore_character }}` 讀取角色篇章，因此角色篇章要放在 `_lore/character/` 目錄下，或是加上 `character` 標籤。
 
 | 作用域 | 目錄 | 套用範圍 |
 |--------|------|---------|
@@ -69,7 +71,7 @@ Frontmatter 為選填。若省略，篇章以預設值載入（無標籤、prior
 2. **目錄隱式標籤**：篇章所在子目錄名稱。
 3. **檔名隱式標籤**：檔名（去除 `.md` 副檔名後）正規化結果。
 
-例如：`_lore/characters/hero.md` 篇章，frontmatter 為 `tags: [protagonist]`，有效標籤為 `[protagonist, characters, hero]`。
+例如：`_lore/character/hero.md` 篇章，frontmatter 為 `tags: [protagonist]`，有效標籤為 `[protagonist, character, hero]`。
 
 檔名隱式標籤的額外規則：純 CJK 字元的檔名正規化後為空字串，不會產生標籤。保留名稱（`all`、`tags`）同樣不會產生標籤。
 
@@ -103,10 +105,10 @@ Frontmatter 為選填。若省略，篇章以預設值載入（無標籤、prior
 ```vento
 {{ lore_scenario }}
 
-{{ if lore_characters }}
-<characters>
-{{ lore_characters }}
-</characters>
+{{ if lore_character }}
+<character>
+{{ lore_character }}
+</character>
 {{ /if }}
 ```
 

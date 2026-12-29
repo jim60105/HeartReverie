@@ -698,30 +698,6 @@ The `PluginModule` interface in `writer/types.ts` SHALL declare `getDynamicVaria
 - **THEN** `PluginModule` SHALL include `getDynamicVariables?: (context: DynamicVariableContext) => Promise<Record<string, unknown>> | Record<string, unknown>`
 - **AND** `DynamicVariableContext` SHALL include the fields `series`, `name`, `storyDir`, `userInput`, `chapterNumber`, `previousContent`, `isFirstRound`, and `chapterCount`
 
-### Requirement: Prompt preview endpoint
-
-The writer backend SHALL expose `POST /api/stories/:series/:name/preview-prompt` behind the same `verifyPassphrase` middleware as the other API routes, returning the fully rendered prompt without sending it to the LLM API. The body SHALL accept an optional `message` field (the simulated user message, empty string when absent) and an optional `template` override, falling back to the file at `PROMPT_FILE`. The endpoint SHALL return the assembled `messages: ChatMessage[]` array as JSON.
-
-#### Scenario: Preview prompt for a story
-- **WHEN** a client sends `POST /api/stories/:series/:name/preview-prompt` with a valid passphrase
-- **THEN** the server SHALL construct the full prompt using the same pipeline as the chat endpoint (including plugin prompt assembly) and return `{ messages: ChatMessage[], variables: {...} }` in the response body without calling the LLM API
-
-#### Scenario: Preview prompt includes plugin contributions
-- **WHEN** plugins have registered `prompt-assembly` handlers
-- **THEN** the preview response's `messages` array SHALL include the plugin-contributed prompt sections in the rendered output
-
-#### Scenario: Preview prompt with no chapters
-- **WHEN** the story has no chapters with content
-- **THEN** the preview SHALL render with `isFirstRound` as `true` and `previous_context` as an empty array
-
-#### Scenario: Preview response omits status_data from core variables
-- **WHEN** a client calls the preview endpoint
-- **THEN** the `variables` object in the response SHALL NOT contain a `status_data` field as a core variable
-
-#### Scenario: Preview response uses messages shape
-- **WHEN** a client calls the preview endpoint
-- **THEN** the response body SHALL include `messages: ChatMessage[]` and SHALL NOT include the legacy `prompt: string` field
-
 ### Requirement: Plugin API endpoints
 
 The writer backend SHALL expose `GET /api/plugins`, protected by the same `verifyPassphrase` middleware as all other API routes, returning a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `type` (full-stack, prompt-only, frontend-only, or hook-only), `enabled` status, and the verbatim manifest `hooks` declaration array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability, defaulting to `hooks: []` when the manifest omits that field.

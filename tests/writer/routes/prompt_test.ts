@@ -90,6 +90,7 @@ test({
           previousContext: [{ content: "ch1" }],
           isFirstRound: false,
           ventoError: null,
+          misspelledVariables: [{ name: "user_inptu", suggestion: "user_input" }],
         }) as unknown as BuildPromptResult,
       buildContinuePromptFromStory: (async () => ({
         messages: [],
@@ -430,7 +431,9 @@ test({
         assert(res.body.fragments.includes("testVar"));
         assertEquals(res.body.variables.isFirstRound, false);
         assertEquals(res.body.variables.previous_context, "1 chapters");
-        assertEquals(res.body.errors.length, 0);
+        assertEquals(res.body.misspelledVariables, [
+          { name: "user_inptu", suggestion: "user_input" },
+        ]);
       });
 
       await t.step("POST preview-prompt prefers request template override", async () => {
@@ -480,6 +483,7 @@ test({
         });
         assertEquals(res.status, 200);
         assertEquals(capturedTemplate, "custom override");
+        assertEquals(res.body.misspelledVariables, []);
       });
 
       await t.step("POST preview-prompt returns 400 for empty message", async () => {

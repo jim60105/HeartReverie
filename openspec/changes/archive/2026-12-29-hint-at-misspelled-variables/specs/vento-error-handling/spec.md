@@ -54,7 +54,7 @@ An error that stops the rendering SHALL map to a structured error. The variants 
 - **THEN** the structured error SHALL have the type `vento-error` and the `message` of the Vento engine
 
 #### Scenario: Tag outside the allow-list
-- **WHEN** the template contains a tag that the allow-list rejects, such as `{{ include "./other.md" }}`
+- **WHEN** a template other than the built-in `system.md` contains a tag that the allow-list rejects, such as `{{ include "./other.md" }}`
 - **THEN** the template SHALL NOT be rendered, and the structured error SHALL list the rejected tags in `expressions`
 
 #### Scenario: Error while the template runs

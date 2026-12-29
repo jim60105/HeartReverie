@@ -44,6 +44,12 @@ export interface VentoError {
   expressions?: string[];
 }
 
+/** A template variable that does not exist but nearly matches one that does. */
+export interface MisspelledVariable {
+  readonly name: string;
+  readonly suggestion: string;
+}
+
 /** A single entry in a state diff between consecutive chapters. */
 export interface StateDiffEntry {
   path: string;
@@ -93,7 +99,12 @@ export interface RenderOptions {
  * is empty and `error` carries an RFC 9457-shaped `VentoError`.
  */
 export type RenderResult =
-  { messages: ChatMessage[]; error: null } | { messages: []; error: VentoError };
+  | {
+      messages: ChatMessage[];
+      error: null;
+      misspelledVariables?: readonly MisspelledVariable[];
+    }
+  | { messages: []; error: VentoError };
 
 /**
  * Result of `buildPromptFromStory()`. The legacy `prompt: string` field has
@@ -105,6 +116,7 @@ export interface BuildPromptResult {
   previousContext: string[];
   isFirstRound: boolean;
   ventoError: VentoError | null;
+  misspelledVariables?: readonly MisspelledVariable[];
   chapterFiles: string[];
   chapters: ChapterEntry[];
 }
