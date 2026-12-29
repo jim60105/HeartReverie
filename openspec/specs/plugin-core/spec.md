@@ -334,7 +334,7 @@ The server SHALL scan the built-in `plugins/` directory at startup, plus an exte
 
 #### Scenario: Frontend plugin discovery via API
 - **WHEN** the frontend sends `GET /api/plugins`
-- **THEN** the server SHALL return a JSON array of objects, each containing the plugin's `name`, `displayName`, `tags`, `hasSettings`, `settings`, `hasFrontendModule`, `displayStripTags`, `frontendStyles`, `actionButtons`, and `hooks`, and `version`, `description` and `type` when the manifest declares them
+- **THEN** the server SHALL return a JSON array of objects, each containing the plugin's `name`, `displayName`, `tags`, `hasSettings`, `settings`, `settingsUnreadable`, `hasFrontendModule`, `displayStripTags`, `frontendStyles`, `actionButtons`, and `hooks`, and `version`, `description` and `type` when the manifest declares them
 
 #### Scenario: Plugin directory with no valid manifest
 - **WHEN** a subdirectory in `plugins/` contains no `plugin.json`
