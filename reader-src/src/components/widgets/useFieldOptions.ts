@@ -27,6 +27,17 @@ function enumOptions(schema: JsonSchema): ResolvedOption[] {
   return raw.map((v) => ({ value: String(v), label: String(v) }));
 }
 
+/**
+ * Adds the selected values that no option offers, so that the user sees and
+ * can remove them.
+ */
+export function withSelected(options: ResolvedOption[], selected: string[]): ResolvedOption[] {
+  const missing = [...new Set(selected)].filter(
+    (value) => !options.some((option) => option.value === value),
+  );
+  return [...options, ...missing.map((value) => ({ value, label: value }))];
+}
+
 export function useFieldOptions(schema: JsonSchema): OptionResolverState {
   const options = ref<ResolvedOption[]>(enumOptions(schema));
   const loading = ref(false);
