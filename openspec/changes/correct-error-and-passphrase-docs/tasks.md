@@ -13,12 +13,12 @@ patch_from() {
 
 ## 1. Texts
 
-- [ ] 1.1 Apply the patch `docs`. It edits `.env.example`, `CHANGELOG.md` and, directly in the main spec, the `## Purpose` of `openspec/specs/passphrase-gate/spec.md`. Verify that `grep -rniE "open access|optional passphrase" .env.example README.md docs AGENTS.md openspec/specs` prints nothing.
-- [ ] 1.2 Compare the new entries below `[Unreleased]` with the merged changes, and correct an entry when the implementation of a change differs from its design. Verify that the entries name `/chat/resend`, `settings/set-aside`, the eight filters, the refused template name `process` and `/api/themes`.
+- [x] 1.1 Apply the patch `docs`. It edits `.env.example`, `CHANGELOG.md` and, directly in the main spec, the `## Purpose` of `openspec/specs/passphrase-gate/spec.md`. Verify that `grep -rniE "open access|optional passphrase" .env.example README.md docs AGENTS.md openspec/specs` prints nothing.
+- [x] 1.2 Compare the new entries below `[Unreleased]` with the merged changes, and correct an entry when the implementation of a change differs from its design. Verify that the entries name `/chat/resend`, `settings/set-aside`, the eight filters, the refused template name `process` and `/api/themes`.
 
 ## 2. Existing behaviour
 
-- [ ] 2.1 Verify that `bun test --no-env-file --isolate tests/writer/routes/chat_test.ts tests/writer/lib/chat_error_translate_test.ts` passes without a change to code or tests: these tests cover both scenarios of the requirement "Error details in responses".
+- [x] 2.1 Verify that `bun test --no-env-file --isolate tests/writer/routes/chat_test.ts tests/writer/lib/chat_error_translate_test.ts` passes without a change to code or tests: these tests cover both scenarios of the requirement "Error details in responses".
 
 ## 3. Acceptance
 

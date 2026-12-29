@@ -20,6 +20,15 @@
 
 **Use neutral words in the changelog for the restrictions.** An entry says what is accepted now.
 
+**Corrections to the patch below.** The files contain these changes, which the patch does not contain:
+
+- The comment in `.env.example` speaks of all other API requests, because the server still delivers the pages and assets of the reader.
+- Three entries are new: `#` and `-` have to touch the braces of a tag, the template editor reports refused tags first, and a resend that is stopped or fails no longer keeps its text. The proposal of `restore-chapter-after-failed-resend` marks the last one as breaking.
+- The entry about the resend names the content filter and the token limit.
+- The entry about unreadable settings covers every file that cannot be read, and names `settingsUnreadable` and `saveSettings()`.
+- The entry about masking speaks of top-level fields, and of the saved value: after a save, the frontend still gets the value that the user has just typed.
+- The entry about names adds `echo`, and the entry about the themes no longer names `GET` alone, because `HEAD` stays public too.
+
 ### Human review
 
 A maintainer reads the comment in `.env.example` and the new entries in `CHANGELOG.md`. The entries are in English, like the rest of the file.
