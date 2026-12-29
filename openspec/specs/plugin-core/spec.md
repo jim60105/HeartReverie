@@ -384,9 +384,9 @@ The system SHALL support both plain tag names and regex pattern strings of the f
 - **THEN** the system SHALL remove every `<tagName>…</tagName>` block, whatever the letter case of the tag
 
 #### Scenario: Regex pattern string
-- **WHEN** a `promptStripTags` entry starts with `/` (e.g., `"/<T-task\\b[^>]+>[\\s\\S]*?<\\/T-task>/g"`)
+- **WHEN** a `promptStripTags` entry starts with `/` (e.g., `"/<task(?:\\s[^>]*)?>[\\s\\S]*?<\\/task>/g"`)
 - **THEN** the system SHALL remove every match of the pattern between the first and the last `/`
-- **AND** a block written as `<t-task …>…</t-task>` SHALL stay, because the pattern has no `i` flag
+- **AND** a block written as `<Task …>…</Task>` SHALL stay, because the pattern has no `i` flag
 
 #### Scenario: Flags apply only to their own pattern
 - **WHEN** one entry is `"/<a>.*?<\\/a>/i"` and another is `"/<b>.*?<\\/b>/s"`
@@ -396,7 +396,7 @@ The system SHALL support both plain tag names and regex pattern strings of the f
 #### Scenario: Back-references
 - **WHEN** `"/(?<tag>P|Q)-\\k<tag>/"` and `"/(?<tag>R|S)-\\k<tag>/"` are entries of `promptStripTags`
 - **THEN** `P-P` and `R-R` SHALL be removed, and `P-Q` SHALL stay
-- **AND** numbered back-references such as `\\1` SHALL NOT be supported, because the server joins all patterns into one
+- **AND** an entry in either field with a numbered back-reference such as `\\1` SHALL be skipped with a warning, because the server joins all patterns into one
 - **AND** an entry in either field that uses `\\k<name>` without a group of that name SHALL be skipped with a warning, and the remaining entries SHALL still work
 
 #### Scenario: Invalid regex pattern

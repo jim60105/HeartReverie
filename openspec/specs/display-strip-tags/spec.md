@@ -15,9 +15,9 @@ The plugin system SHALL support an optional `displayStripTags` string array in `
 - **THEN** the frontend rendering pipeline SHALL remove all `<disclaimer>...</disclaimer>` blocks (case-insensitive) from the rendered output
 
 #### Scenario: Regex pattern in displayStripTags
-- **WHEN** a plugin declares `"displayStripTags": ["/<T-task\\b[^>]+>[\\s\\S]*?<\\/T-task>/g"]` in its `plugin.json`
+- **WHEN** a plugin declares `"displayStripTags": ["/<task(?:\\s[^>]*)?>[\\s\\S]*?<\\/task>/g"]` in its `plugin.json`
 - **THEN** the frontend rendering pipeline SHALL remove all blocks matching the regex pattern from the rendered output
-- **AND** a block written as `<t-task …>…</t-task>` SHALL stay, because the pattern has no `i` flag
+- **AND** a block written as `<Task …>…</Task>` SHALL stay, because the pattern has no `i` flag
 
 #### Scenario: Flags apply only to their own pattern
 - **WHEN** one plugin declares `"/<a>.*?<\\/a>/i"` and another declares `"/<b>.*?<\\/b>/s"`
@@ -33,7 +33,7 @@ The plugin system SHALL support an optional `displayStripTags` string array in `
 - **THEN** that plugin SHALL not contribute any frontend strip patterns
 
 #### Scenario: Invalid regex in displayStripTags
-- **WHEN** a plugin declares an entry with an empty pattern, invalid regex syntax, a repeated flag, or a flag other than `g`, `i`, `m` and `s`
+- **WHEN** a plugin declares an entry with an empty pattern, invalid regex syntax, a repeated flag, a numbered back-reference, or a flag other than `g`, `i`, `m` and `s`
 - **THEN** the frontend SHALL skip that entry with a console warning and process the remaining entries normally
 
 #### Scenario: Unsafe regex in displayStripTags (ReDoS)
