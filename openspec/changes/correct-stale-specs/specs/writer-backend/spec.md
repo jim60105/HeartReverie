@@ -115,11 +115,11 @@ The writer backend SHALL initialize the plugin loader at server startup. The loa
 
 ### Requirement: Plugin API endpoints
 
-The writer backend SHALL expose `GET /api/plugins`, protected by the same `verifyPassphrase` middleware as all other API routes, returning a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `displayName`, `type`, and the verbatim manifest `hooks` declaration array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability, defaulting to `hooks: []` when the manifest omits that field.
+The writer backend SHALL expose `GET /api/plugins`, protected by the same `verifyPassphrase` middleware as all other API routes, returning a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `displayName`, the `type` when the manifest declares one, and the manifest `hooks` declaration array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability, defaulting to `hooks: []` when the manifest omits that field.
 
 #### Scenario: List all loaded plugins
 - **WHEN** a client sends `GET /api/plugins` with a valid passphrase
-- **THEN** the server SHALL return a JSON array containing an entry for each loaded plugin with its `name`, `displayName`, `type`, and `hooks` declaration array
+- **THEN** the server SHALL return a JSON array containing an entry for each loaded plugin with its `name`, `displayName`, declared `type`, and `hooks` declaration array
 
 #### Scenario: hooks reflects manifest declarations verbatim
 - **WHEN** a plugin's manifest contains `"hooks": [{"stage": "prompt-assembly", "priority": 50, "writes": ["previousContext"]}]`

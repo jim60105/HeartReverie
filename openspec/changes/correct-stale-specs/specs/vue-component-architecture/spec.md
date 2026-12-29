@@ -79,7 +79,7 @@ All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar val
 
 ### Requirement: TypeScript strict mode with interface definitions
 
-All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. Component props SHALL use `defineProps<T>()` and emits `defineEmits<T>()` with explicit TypeScript interfaces, and `useAuth()`, `useChapterNav()` and `usePlugins()` SHALL have explicit return interfaces. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces; these belong within their respective plugins.
+All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. Component props SHALL use `defineProps<T>()` and emits `defineEmits<T>()` with explicit interfaces, and every composable except `useChatInput()` and `usePluginActions()` SHALL declare its return type. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces; these belong in the plugins.
 
 #### Scenario: Props defined with TypeScript interface
 - **WHEN** a component accepts props (e.g., `ChatInput` receiving the number of chapters)

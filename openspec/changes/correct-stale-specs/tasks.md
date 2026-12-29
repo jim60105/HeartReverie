@@ -37,7 +37,7 @@ Run commands from the repository root of the worktree. Commit with Conventional 
 - [x] 2.2 In that clone, this command prints nothing:
 
   ```bash
-  git grep -nE '\(or `plugin\.yaml`\)|useAuth\(\)\.authenticate|isFirstChapter|jsdom|shallowMount|renderPromptFragments|applyBackground|__msgNonce|`__messages|FrontendHookHandler|OpenRouterStreamChunk|useNotifications|llmLogFile|latency_ms|data\.systemPrompt|registerRoutes\(app|templateContent|auth_failure|one-line remediation hint|ordered by handler priority|collected from the prompt-assembly hook|handler returns a fragment|loading SHALL throw an `Error`|controlled `Response` object' -- openspec/specs
+  git grep -nE '\(or `plugin\.yaml`\)|useAuth\(\)\.authenticate|isFirstChapter|jsdom|shallowMount|renderPromptFragments|applyBackground|__msgNonce|`__messages|FrontendHookHandler|OpenRouterStreamChunk|useNotifications|llmLogFile|latency_ms|data\.systemPrompt|registerRoutes\(app|templateContent|auth_failure|one-line remediation hint|ordered by handler priority|collected from the prompt-assembly hook|handler returns a fragment|`prompt-assembly` plugin fragments|assembled by the hook system|loading SHALL throw an `Error`|controlled `Response` object' -- openspec/specs
   ```
 
   Delete the clone.

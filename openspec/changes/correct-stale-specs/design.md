@@ -4,14 +4,14 @@
 
 Each correction was checked in the code. The less obvious facts:
 
-- `parseManifestFile()` in `writer/lib/plugin-loader-manifest.ts` reads only `plugin.json`. A directory without it is skipped without a log entry. Anything wrong in the file causes a warning. `name` and `displayName` are required; nothing checks or defaults `version` and `type`.
+- `parseManifestFile()` in `writer/lib/plugin-loader-manifest.ts` reads only `plugin.json`. A directory without it is skipped without a log entry. Anything wrong in the file causes a warning, and wrong entries in `hooks[]` an error in the log. `name` and `displayName` are required; nothing checks or defaults `version` and `type`.
 - `GET /api/plugins` returns no field `enabled`, and no API enables or disables a plugin. The setting `enabled` switches off the prompt fragments, the dynamic variables and the action buttons of a plugin; its hook handlers, routes, styles, strip tags and frontend module stay active. When `register()` of a backend module throws, `writer/lib/plugin-loader.ts` removes the plugin from the registry.
 - No code decides anything by the manifest field `type`.
 - `strip-tags` is in the type `HookStage`, but no code dispatches it, and a manifest that declares it as a hook is refused.
 - `validateHookDeclarations()` in `writer/lib/plugin-validators-hooks.ts` returns `false` at the first wrong entry, and `writer/lib/plugin-loader.ts` then skips the plugin. Only `parallel` and `concurrency` are corrected with a log entry instead.
 - `verifyHookDeclarationsMatch()` in `writer/lib/plugin-loader-staging.ts` skips a manifest without `hooks`, but it checks an empty array. Its error contains no advice. `loadBackendModule()` catches and logs it.
 - `ctx.hooks.register()` of a plugin takes `parallel`, `readOnly` and `concurrency` only from the manifest. Options of the same name in the call only work for `HookDispatcher.register()` itself.
-- `writer/lib/plugin-manager.ts` scans the built-in plugins and then `PLUGIN_DIR`. The registry is a map by name, so the later plugin replaces the earlier one with the warning "Plugin override". An external plugin with refused hook declarations never reaches the map, so the built-in one stays. `validatePluginFragments()` then removes plugins with unsafe or unreadable prompt fragments. `writer/app.ts` calls `registerRoutes(context)`.
+- `writer/lib/plugin-manager.ts` scans the built-in plugins and then `PLUGIN_DIR`. The registry is a map by name, so the later plugin replaces the earlier one with the warning "Plugin override". An external plugin with refused entries in `hooks[]` never reaches the map, so the built-in one stays. Later, `validatePluginFragments()` removes plugins with unsafe or unreadable prompt fragments, and `loadBackendModule()` those whose backend module fails; a built-in plugin that was replaced does not come back. `writer/app.ts` calls `registerRoutes(context)`.
 - `getPromptVariables()` in `writer/lib/plugin-prompt-vars.ts` reads the prompt fragments from files. The hook `prompt-assembly` can change the array `previousContext`, but it supplies no fragment.
 - `writer/lib/chat-stream-and-persist.ts` and `logLlmRequest()` in `writer/lib/chat-llm-fetch.ts` write two logs: the main log (`reqLog`) with a summary, and the LLM log (`llmLog`) with the messages, parameters and tokens.
 - `writer/types.ts` re-exports the files in `writer/types/`. Two modules import from `writer/types/llm.ts` directly, and types such as `ChatOptions` stay in a module of `writer/lib/`.
@@ -31,7 +31,7 @@ Each correction was checked in the code. The less obvious facts:
 
 **Non-Goals:**
 
-- A review of all behaviour that the specs describe. Statements that a delta adds or changes were compared with the code, as were neighbouring ones that contradicted them.
+- A review of all behaviour that the specs describe. Only the statements that a delta adds or changes were compared with the code; requirements without a delta may still be wrong.
 - Statements that something does not exist, such as `entrypoint.sh`, and names in examples, such as `/plugins/status/frontend.js`.
 - The preview and the errors of templates (`hint-at-misspelled-variables`), strip tags (`honor-strip-tag-flags`), custom properties and the event of the settings page (`tidy-plugin-settings-page`).
 - Any code, test or page of the documentation.
