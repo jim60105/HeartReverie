@@ -24,7 +24,7 @@ An entry of `promptStripTags` or `displayStripTags` is one of these:
 
 - A flag applies to its own entry only.
 - An entry is skipped with a warning, and the others still work, when the pattern is empty, the closing `/` is missing, the pattern is no valid regular expression, a flag is repeated, or a flag other than `g`, `i`, `m` and `s` is present. The reader also skips a pattern that needs more than 100 ms for its probe text.
-- A back-reference needs a named group, such as `(?<tag>a|b)` with `\k<tag>`. Entries may use the same name, because each is an alternative of its own. A number such as `\1` is not supported: the backend joins all entries, so it counts the groups of the others too.
+- A back-reference needs a named group, such as `(?<tag>a|b)` with `\k<tag>`. Entries may use the same name, because each is an alternative of its own. An entry with `\k<tag>` but without that group is skipped with a warning. A number such as `\1` is not supported: the backend joins all entries, so it counts the groups of the others too.
 - What changes: `/<Task>.*?<\/Task>/g` used to remove `<task>` too and now does not. `/…/` without flags behaves like `/…/g`. `/…/gi` behaves as before. `m` and `s`, which had no effect, have one now.
 
 ## Goals / Non-Goals
@@ -43,6 +43,8 @@ An entry of `promptStripTags` or `displayStripTags` is one of these:
 **The backend keeps one expression and puts the flags into it.** `getStripTagPatterns()` returns one `RegExp`, and its callers rely on that. An entry becomes `(?i:…)`, `(?ims:…)` or `(?:…)`, which Bun 1.4.4 supports. The combined expression only has the flag `g`.
 
 **The reader keeps a list of expressions.** Flags inside a pattern need Chrome 125, Firefox 132 or Safari 26, and the reader supports older browsers. It applies the expressions one after another.
+
+**Both sides compile an entry next to a named group before they accept it.** A pattern with `\k<tag>` but without that group is valid on its own and matches the text `k<tag>`. Next to an entry with a named group it is a syntax error, so it would break the combined expression of the backend for every plugin. This check, its tests and a test of the flags in `getCombinedStripTagPatterns()` were added during implementation; the patches below do not contain them.
 
 ### Patch: tests
 
