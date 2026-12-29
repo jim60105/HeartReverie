@@ -56,7 +56,7 @@ Every CSS rule in the reader tree SHALL reference only custom properties declare
 - **AND** colours for which no host-palette token exists SHALL be exempt `PROVIDED` the `var(--undeclared-name, literal-fallback)` pattern is replaced by inlining the literal directly
 - **AND** the only such colours SHALL be status `error` and `warn`
 
-#### Scenario: every remaining var() in the reader tree resolves to theme.css
+#### Scenario: every remaining var() in the reader tree resolves to a declared property
 
 - **WHEN** the audit is performed at change-application time (grep across the reader tree for `var(--…)`, cross-reference each match against the canonical declared list in `reader-src/src/styles/theme.css`)
 - **THEN** the audit SHALL produce a complete enumeration table (one row per `var(--…)` reference) with each row classified as "declared host palette", "component-local" or "VIOLATION"
