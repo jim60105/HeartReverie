@@ -15,7 +15,7 @@
 | `type` | `string` | ❌ | Plugin 類型，見下方說明 |
 | `promptFragments` | `array` | ❌ | 提示詞片段宣告，見「提示詞片段」章節 |
 | `backendModule` | `string` | ❌ | 後端模組路徑（相對於 plugin 目錄） |
-| `frontendModule` | `string` | ❌ | 前端模組路徑（相對於 plugin 目錄） |
+| `frontendModule` | `string` | ❌ | 前端模組路徑（相對於 plugin 目錄）。檔名固定為 `./frontend.js`，閱讀器只會載入這個檔案 |
 | `tags` | `array` | ❌ | 此 plugin 管理的 XML 標籤名稱列表 |
 | `promptStripTags` | `array` | ❌ | 組建提示詞時從 previousContext 中移除的標籤或正規表達式 |
 | `displayStripTags` | `array` | ❌ | 前端顯示時移除的標籤或正規表達式 |

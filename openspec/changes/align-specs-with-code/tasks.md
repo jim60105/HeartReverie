@@ -17,8 +17,8 @@ patch_from() {
 
 ## 2. Comments and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that `git diff writer` changes comments only.
-- [ ] 2.2 Verify that `grep -rn "serve.sh" docs/self-host` prints nothing.
+- [x] 2.1 Apply the patch `code`. Verify that `git diff writer` changes comments only.
+- [x] 2.2 Verify that `grep -rn "serve.sh" docs/self-host` prints nothing.
 
 ## 3. Specs
 

@@ -41,7 +41,7 @@
 |-------|------|-------------|
 | `promptFragments` | `array` | Markdown files to inject as Vento template variables |
 | `backendModule` | `string` | Path to backend module (relative to plugin dir), e.g., `"./handler.js"` or `"./handler.ts"` |
-| `frontendModule` | `string` | Path to frontend ES module, relative to plugin dir. The backend resolves the declared path inside the plugin directory and serves it at `/plugins/<name>/<path>`. **However, the reader currently auto-imports `/plugins/<name>/frontend.js`** — so for the frontend module to actually load you must use `"./frontend.js"`. The declared path field is honored by the static server but not yet by the auto-loader. |
+| `frontendModule` | `string` | Path to the frontend ES module, relative to the plugin dir. Always `"./frontend.js"`: the server serves the declared path, but the reader imports `/plugins/<name>/frontend.js` whatever the path says. |
 | `frontendStyles` | `array<string>` | Relative paths to CSS files injected into the frontend `<head>` as `<link rel="stylesheet">` elements. Each entry must end with `.css`, must not be absolute, and must not contain `..` segments. |
 | `frontendImports` | `array<string>` | Relative paths to sibling `.js` modules that `frontendModule` statically imports. Required for the static-server allowlist: the wildcard `.js` route only serves files declared in `frontendModule` ∪ `frontendImports`. See [Frontend Imports (allowlist)](#frontend-imports-allowlist). |
 | `tags` | `array<string>` | XML tag names managed by this plugin (used for metadata/API response) |

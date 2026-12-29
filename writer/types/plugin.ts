@@ -88,24 +88,18 @@ export interface PluginManifest {
    */
   readonly settingsSchema?: Record<string, unknown>;
   /**
-   * Optional declarative hook subscriptions used by the engine to cross-check
-   * which stages the plugin actually registers at load time. Each entry names
-   * a stage (backend or frontend) plus optional metadata (`reads`, `writes`,
-   * `priority`, `note`) consumed by the hook-inspector developer tool.
+   * Optional declarative hook subscriptions, at most one entry per stage.
+   * The dispatcher takes `parallel`, `readOnly`, `concurrency` and `dependsOn`
+   * from here; the hook-inspector developer tool shows the other metadata.
    *
-   * Constraints (enforced by `PluginManager.#validateManifest`):
-   * - `stage === "strip-tags"` is REJECTED. Use `promptStripTags` /
-   *   `displayStripTags` instead.
-   * - Duplicate `stage` values within the same array are REJECTED. The
-   *   engine guarantees at most one handler per `(plugin, stage)` pair.
-   * - Unknown stages (not in `KNOWN_BACKEND_STAGES ∪ KNOWN_FRONTEND_STAGES`)
-   *   log a warn but do NOT block load; they are excluded from the strict
-   *   declare-vs-register cross-check.
+   * `validateHookDeclarations` refuses the whole plugin when an entry has a
+   * wrong type, repeats a stage or names `strip-tags` (use `promptStripTags` /
+   * `displayStripTags` instead). It does not check whether a stage exists.
    *
-   * When the field is absent, the plugin is treated as "undeclared" and the
-   * strict cross-check is skipped (legacy behaviour). An empty array (`[]`)
-   * is treated as "explicitly declares no hooks" and the cross-check still
-   * runs (any register call from such a plugin is a load error).
+   * The declared stages in `PARALLEL_ALLOWED` must match the stages of that
+   * set that `register()` subscribes to, otherwise the backend module fails
+   * to load. Without this field the check is skipped; an empty array declares
+   * that the plugin registers none of these stages.
    */
   readonly hooks?: readonly PluginHookDeclaration[];
 }
@@ -114,17 +108,21 @@ export interface PluginManifest {
  * Declarative hook subscription entry in `PluginManifest.hooks`.
  *
  * @property stage     Hook stage name. Backend and frontend stages share the
- *                     same namespace; the engine validates each entry against
- *                     `KNOWN_BACKEND_STAGES ∪ KNOWN_FRONTEND_STAGES`.
- * @property priority  Optional render order (lower runs first). Engine
- *                     defaults to 100 when the plugin's `register()` call
- *                     omits the priority.
+ *                     same namespace.
+ * @property priority  Informational. The order comes from the priority that
+ *                     the plugin passes to `register()`, 100 by default.
  * @property reads     Optional list of context fields the handler reads.
  *                     Used by the hook-inspector C2 stale-read heuristic.
  * @property writes    Optional list of context fields the handler writes.
  *                     Used by the hook-inspector C1 multi-write heuristic.
  * @property note      Optional free-form note (≤ 200 chars) surfaced in the
  *                     inspector UI.
+ * @property parallel  Run in the parallel bucket; needs `readOnly: true`.
+ * @property readOnly  The handler does not write to the context. Alone, it
+ *                     also turns on `parallel` where the stage allows it.
+ * @property concurrency Upper limit for the parallel bucket of the stage.
+ * @property dependsOn Plugins whose handlers run first within the parallel
+ *                     bucket of the stage.
  */
 export interface PluginHookDeclaration {
   readonly stage: string;
@@ -250,7 +248,11 @@ export interface DynamicVariableContext {
   readonly getSettings?: () => Promise<Record<string, unknown>>;
 }
 
-/** Options for the register() overload accepting an options object. */
+/**
+ * Options of `HookDispatcher.register()`. For a plugin that calls
+ * `hooks.register()`, only `priority` and `dependsOn` count: `parallel` and
+ * `readOnly` come from `hooks[]` in its manifest.
+ */
 export interface RegisterOptions {
   readonly priority?: number;
   readonly parallel?: boolean;

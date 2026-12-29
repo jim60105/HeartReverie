@@ -114,9 +114,8 @@ export function createStagingHooks(args: CreateStagingHooksArgs): StagingHooksRe
           ? { priority: priorityOrOptions }
           : (priorityOrOptions ?? {});
 
-      // Merge manifest-derived parallel dispatch options (runtime opts
-      // union with manifest: dependsOn arrays are concatenated, explicit
-      // runtime fields take precedence for scalar values).
+      // `priority` comes from the call, `parallel`, `readOnly` and
+      // `concurrency` from the manifest only, `dependsOn` from both.
       const manifestDecl = manifestHookMap.get(stage);
       const manifestDeps = (manifestDecl?.dependsOn as readonly string[] | undefined) ?? [];
       const runtimeDeps = opts.dependsOn ?? [];

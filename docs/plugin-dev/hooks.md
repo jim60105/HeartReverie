@@ -282,20 +282,18 @@ Manifest validator 在 `parallel:true && priority < 100` 時會 `log.warn` 提�
 
 #### `register()` options-object 多載
 
-除了既有的 `register(stage, handler, priority?)` 簽章外，第三參數現在也接受 options object，用於 per-handler 覆蓋 manifest 預設：
+`register()` 的第三個參數可以是數字，也可以是 options object：
 
 ```ts
 hooks.register("post-response", handler, {
   priority: 50,
-  parallel: true,
-  readOnly: true,
   dependsOn: ["state"],
 });
 ```
 
-- 傳入 `number` 等同 `{ priority: number }`（零行為差異，舊呼叫不受影響）
-- options 仍受 allowlist + `readOnly` 契約校驗；違反者 coerce 並 log warn
-- `dependsOn` 與 manifest 宣告取 **union**（不取代）
+- 傳入 `number` 等同 `{ priority: number }`，省略時 `priority` 為 `100`
+- `dependsOn` 與 manifest 宣告取 **union**（不取代），只影響並行 bucket 內的順序
+- `parallel`、`readOnly` 與 `concurrency` 只看 manifest 的 `hooks[]`，寫在這裡會被忽略
 
 #### 前端排除
 

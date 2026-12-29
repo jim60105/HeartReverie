@@ -171,4 +171,4 @@ serviceAccount:
 
 - 完整 values 表：[`helm/heart-reverie/README.md`](https://github.com/jim60105/HeartReverie/blob/master/helm/heart-reverie/README.md)
 - 環境變數總表：專案根目錄的 `AGENTS.md` 「Environment Variables」章節
-- 應用本身的設定載入邏輯：`writer/lib/config.ts`、`writer/server.ts`、`scripts/serve.sh`
+- 應用本身的設定載入邏輯：`writer/lib/config.ts`、`writer/server.ts`
