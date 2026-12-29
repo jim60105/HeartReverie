@@ -13,15 +13,16 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/lib/template_test.ts tests/writer/lib/template-lint_test.ts` fails in both files (`template_test.ts` does not load, because `TEMPLATE_FILTERS` does not exist yet), and that `cd reader-src && bun --bun x --no-install vitest run cm-vento-complete` fails in the test "offers exactly the allowed filters after `|>`".
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/lib/template_test.ts tests/writer/lib/template-lint_test.ts` fails in both files (`template_test.ts` does not load, because `TEMPLATE_FILTERS` does not exist yet), and that `cd reader-src && bun --bun x --no-install vitest run cm-vento-complete` fails in the test "offers exactly the allowed filters after `|>`".
 
 ## 2. Code and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that both commands of 1.1 and `bun run check:vento-helpers` pass.
-- [ ] 2.2 Remove `"trimEnd"` from `TEMPLATE_STRING_METHODS` in `reader-src/src/lib/template.ts` only, verify that `bun run check:vento-helpers` exits with status 1 and prints both lists, and put it back.
-- [ ] 2.3 Apply the patch `docs`. Verify that `grep -rn "|>" system.md plugins --include=*.md` prints nothing, so the shipped templates use no filter.
-- [ ] 2.4 Replace the body of `isVariableName` in `writer/lib/template.ts` by `return true;`, verify that `bun test --no-env-file --isolate tests/writer/lib/template_test.ts` fails in the steps "rejects a name that cannot be a variable, in every place for one" and "rejects every own or inherited name of the global object", and restore it. The step "allows an if with a constant, which switches a block on or off" fails as well, because it checks a refused name too, and so does "allows break and continue, which are tags of a loop". Remove the line `ventoEnv.use(loopsSkipFunctions);`, verify that the step "a loop does not call a function that the data contains" fails, and restore it.
+- [x] 2.1 Apply the patch `code`. Verify that both commands of 1.1 and `bun run check:vento-helpers` pass.
+- [x] 2.2 Remove `"trimEnd"` from `TEMPLATE_STRING_METHODS` in `reader-src/src/lib/template.ts` only, verify that `bun run check:vento-helpers` exits with status 1 and prints both lists, and put it back.
+- [x] 2.3 Apply the patch `docs`. Verify that `grep -rn "|>" system.md plugins --include=*.md` prints nothing, so the shipped templates use no filter.
+- [x] 2.4 Replace the body of `isVariableName` in `writer/lib/template.ts` by `return true;`, verify that `bun test --no-env-file --isolate tests/writer/lib/template_test.ts` fails in the steps "rejects a name that cannot be a variable, in every place for one", "rejects every own or inherited name of the global object" and "rejects a global that appears after Vento has loaded", and restore it. The step "allows an if with a constant, which switches a block on or off" fails as well, because it checks a refused name too, and so does "allows break and continue, which are tags of a loop". Remove the line `ventoEnv.use(loopsSkipFunctions);`, verify that the step "a loop does not call a function that the data contains" fails, and restore it.
+- [x] 2.5 In `validateTemplate()`, remove a `-` after a space as well (`match[1]!.trim().replace(/^-/, "")`), verify that the step "rejects a dash that Vento would not treat as a trim marker" fails, and restore it. Remove the condition for `echo` from `isVariableName`, verify that the test "sees every tag that Vento compiles" fails, and restore it.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.

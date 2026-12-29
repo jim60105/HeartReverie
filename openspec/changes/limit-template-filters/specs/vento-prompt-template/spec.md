@@ -21,7 +21,7 @@ In a variable tag, `validateTemplate()` SHALL accept after `|>` only the names i
 
 ### Requirement: Names in template tags
 
-`validateTemplate()` SHALL refuse a name that cannot be a variable of the template, wherever a tag uses a name for a value: alone, at the head of a filter chain, as an operand of `for`, `if` or `message`, and as a loop variable. Such names are those that the Vento engine reserves, the own and inherited names of the global object except `name`, those on `Object.prototype`, and the variable that holds the data. The error SHALL name what it refuses. `if true` and `if false` SHALL stay allowed.
+`validateTemplate()` SHALL refuse a name that cannot be a variable of the template, wherever a tag uses a name for a value: alone, at the head of a filter chain, as an operand of `for`, `if` or `message`, and as a loop variable. Such names are the reserved names of the Vento engine, all names of the global object except `name`, those on `Object.prototype`, the data variable, and the block tag `echo`. The error SHALL name what it refuses. `if true` and `if false` SHALL stay allowed.
 
 #### Scenario: Name of a global
 - **WHEN** a template contains `{{ process }}`, `{{ process |> trim }}`, `{{ if process }}`, `{{ message process }}`, `{{ for x of process }}` or `{{ for process of items }}`
@@ -29,7 +29,7 @@ In a variable tag, `validateTemplate()` SHALL accept after `|>` only the names i
 - **AND** the template lint SHALL show this error with the rule `vento.unsafe-expression`
 
 #### Scenario: Other names that are no variables
-- **WHEN** a tag uses `this`, `it`, `constructor` or an inherited name of the global object in the same way
+- **WHEN** a tag uses `this`, `it`, `echo`, `constructor` or an inherited name of the global object in the same way
 - **THEN** `validateTemplate()` SHALL return an error that contains the name
 
 #### Scenario: Name that the engine looks up in the data
@@ -70,4 +70,20 @@ The template engine SHALL NOT call a function that is the operand of a `for` loo
 
 #### Scenario: Tag with a space before the hash sign
 - **WHEN** a template contains `{{ # note }}`
+- **THEN** `validateTemplate()` SHALL return an error for the tag
+
+#### Scenario: Closing tag of a block inside a comment
+- **WHEN** a template contains `{{ echo }}text{{# {{ /echo }}`, where the Vento engine finds the end of the block inside the comment
+- **THEN** `validateTemplate()` SHALL return an error that contains the name `echo`
+
+### Requirement: Trim markers
+
+`validateTemplate()` SHALL accept a `-` as a trim marker only when it directly follows `{{` or directly precedes `}}`. These are the places where the Vento engine treats it as one.
+
+#### Scenario: Trim marker
+- **WHEN** a template contains `{{- user_input -}}`
+- **THEN** `validateTemplate()` SHALL return no error
+
+#### Scenario: Dash with a space beside the braces
+- **WHEN** a template contains `{{ - user_input }}` or `{{ user_input - }}`
 - **THEN** `validateTemplate()` SHALL return an error for the tag

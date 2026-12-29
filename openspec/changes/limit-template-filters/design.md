@@ -7,6 +7,8 @@
 - Vento collects the names in the compiled template and binds them with `var { … } = it`, except those in `ventojs/core/reserved.js` and those that start with `__`. This set contains the reserved words of JavaScript and the own property names of `globalThis` at the time when the module loads, without `name`. A name in it therefore never stands for the data. A name of `Object.prototype` is bound, but through the prototype of `it`.
 - `toIterator()` in `ventojs/plugins/for.js` calls the operand of a loop when it is a function, and iterates over `Object.values()` of an object.
 - `VENTO_HELPERS` in `writer/lib/vento-helpers.ts` lists the filters that Vento registers itself. The reader has a copy in `reader-src/src/lib/template.ts`, and `scripts/check-vento-helpers.ts` compares both with the engine.
+- Vento treats `-` as a trim marker only directly beside the braces. It compiles `{{ - x }}` to the expression `- x`.
+- After `{{ echo }}` the tokenizer looks for `{{ /echo }}` in the raw text, so it also finds the end inside a comment. The text between is printed, not compiled.
 - The built-in `system.md` is read from the disk and not checked. It contains no filter and passes the check.
 
 ## Goals / Non-Goals
@@ -29,12 +31,13 @@
 
 **Keep `VENTO_HELPERS` and add `TEMPLATE_FILTERS`.** `VENTO_HELPERS` has to match the registry of the engine, which the script checks. `TEMPLATE_FILTERS` is `[...VENTO_HELPERS, ...TEMPLATE_STRING_METHODS]`. Registering the five methods as filters of the engine instead would make both lists equal, but it changes the engine for one purpose only.
 
-**Derive the refused names, and ask at the time of the check.** `isVariableName()` refuses a name that is in the set of `ventojs/core/reserved.js`, in `globalThis`, in `Object.prototype`, or equal to the data variable.
+**Derive the refused names, and ask at the time of the check.** `isVariableName()` refuses a name that is in the set of `ventojs/core/reserved.js`, in `globalThis`, in `Object.prototype`, or equal to the data variable or `echo`.
 
 - The module `reserved.js` is an export of the package with types, so the check follows the engine. If an update drops it, the type check and every test that loads `template.ts` fail.
 - `in globalThis` adds the inherited names, and the globals that appear after Vento has loaded.
 - `name` stays allowed, because Vento looks it up in the data even where it is a global.
 - The data variable is the constant `DATA_VARIABLE`. `createTemplateEngine()` passes it to Vento, so both agree.
+- `echo` is the only tag that changes how the text after it is read. A variable of this name could never be printed. Without it, the check and the tokenizer agree on the start and the end of every tag.
 
 The globals can differ between processes and between versions of Bun. An own global that exists when Vento loads already hides the variable of the same name, so refusing it takes nothing away. Vento would bind an inherited global, or one that appears later. The check refuses these on purpose as well: which globals exist when the module loads is a detail that a template must not depend on. The test "accepts the default prompt and every variable that the server offers" fails when an update of Bun brings a global with the name of a core variable or of a variable of a built-in plugin.
 
@@ -52,6 +55,10 @@ The globals can differ between processes and between versions of Bun. An own glo
 
 **Fix the comment rule in the same place.** The check accepted every tag whose trimmed content starts with `#`. Vento treats only the literal `{{#` as a comment, so the check has to do the same, or a tag could avoid the list.
 
+**Read trim markers like the engine.** The check removed a `-` also after a space, and so took `{{ - x }}` for `{{ x }}`. It now removes the `-` only directly beside the braces. The other forms either failed while the template was compiled or printed a negated number.
+
+**Compare the check with the tokenizer in a test.** The test "sees every tag that Vento compiles" builds all sequences of up to four fragments of tags. For each one that the check accepts, it reads the tokens of the engine and checks each tag alone. An update of Vento that splits a template differently fails there.
+
 The spec `lore-vento-rendering` demanded that a corpus renders as before a past change, and used the filter `upper`, which does not exist. The spec `vento-error-handling` expected the engine to report a missing filter. The spec `vento-message-tag` accepted every identifier as a role. All three contradict the new rules, and the deltas correct them.
 
 ## Risks / Trade-offs
@@ -60,7 +67,7 @@ The spec `lore-vento-rendering` demanded that a corpus renders as before a past 
 - [An update of Bun adds a global with the name of a variable of an external plugin] → The engine itself would then ignore the variable without a message. The check now names it.
 - `trim` on a value that is no string still fails while the prompt is rendered, with the error of the engine.
 - The check looks for the end of a comment at the first `}}`, so it also reads a tag inside a comment, as before. A template with a refused name or filter there is refused.
-- The names of tags, such as `echo`, stay allowed as names. `{{ echo }}` fails while the template is compiled, as before.
+- The names of other tags, such as `set` and `include`, stay allowed as names, because Vento reads them as variables when nothing follows. `{{ message }}` fails while the template is compiled, as before.
 - The editor still offers the filters after `{{` as well, because the catalog contains them. Choosing `escape` or `unescape` there now gives an error in the lint; before, the prompt contained the source text of a function.
 
 ### Human review
@@ -185,7 +192,7 @@ index a1c1396..40b9d0a 100644
 +  }
 +});
 diff --git a/tests/writer/lib/template_test.ts b/tests/writer/lib/template_test.ts
-index de9b0ec..137528d 100644
+index de9b0ec..cd18df1 100644
 --- a/tests/writer/lib/template_test.ts
 +++ b/tests/writer/lib/template_test.ts
 @@ -16,9 +16,10 @@
@@ -238,7 +245,7 @@ index de9b0ec..137528d 100644
      await t.step("allows Vento whitespace-trim markers on if/var/end tags", () => {
        assertEquals(
          validateTemplate("{{- if polish_instruction }}x{{ polish_instruction }}{{- /if }}"),
-@@ -65,6 +80,62 @@ test("validateTemplate", async (t) => {
+@@ -65,6 +80,79 @@ test("validateTemplate", async (t) => {
    });
  
    await t.step("unsafe expressions rejected", async (t) => {
@@ -254,7 +261,7 @@ index de9b0ec..137528d 100644
 +    });
 +
 +    await t.step("rejects a name that cannot be a variable, in every place for one", () => {
-+      const names = ["process", "fetch", "this", "it", "constructor", "addEventListener"];
++      const names = ["process", "fetch", "this", "it", "echo", "constructor", "addEventListener"];
 +      for (const name of names) {
 +        const tags = [
 +          name,
@@ -293,6 +300,23 @@ index de9b0ec..137528d 100644
 +      assertEquals(validateTemplate("{{ name }}"), []);
 +    });
 +
++    await t.step("rejects a global that appears after Vento has loaded", () => {
++      const globals = globalThis as Record<string, unknown>;
++      assertEquals(validateTemplate("{{ late_global }}"), []);
++      globals.late_global = 1;
++      try {
++        assertEquals(validateTemplate("{{ late_global }}").length, 1);
++      } finally {
++        delete globals.late_global;
++      }
++    });
++
++    await t.step("rejects a dash that Vento would not treat as a trim marker", () => {
++      for (const tag of [" - x ", " x - ", " -if x ", " - x |> trim ", " x |> trim - ", " -/if "]) {
++        assertEquals(validateTemplate(`{{${tag}}}`).length, 1, tag);
++      }
++    });
++
 +    await t.step("rejects a comment that Vento would compile", () => {
 +      assertEquals(validateTemplate("{{ # text }}").length, 1);
 +      assertEquals(validateTemplate("{{-# text }}").length, 1);
@@ -301,7 +325,65 @@ index de9b0ec..137528d 100644
      await t.step("rejects process.env access", () => {
        const errors = validateTemplate("{{ process.env.SECRET }}");
        assertEquals(errors.length, 1);
-@@ -185,6 +256,22 @@ test("createTemplateEngine", async (t) => {
+@@ -106,6 +194,57 @@ test("validateTemplate", async (t) => {
+   });
+ });
+ 
++test("validateTemplate: sees every tag that Vento compiles", () => {
++  const { ventoEnv } = createTemplateEngine({} as PluginManager);
++  const fragments = [
++    "{{",
++    "}}",
++    "{{#",
++    "#}}",
++    "{{-",
++    "-}}",
++    "{",
++    "}",
++    " ",
++    "\u2028",
++    "x",
++    "|> trim",
++    "{{ echo }}",
++    "{{ /echo }}",
++    "{{ if x }}",
++    "{{ /if }}",
++    "{{ process }}",
++  ];
++  let templates = [""];
++  let compiled = 0;
++  for (let length = 1; length <= 4; length++) {
++    templates = templates.flatMap((start) => fragments.map((fragment) => start + fragment));
++    for (const template of templates) {
++      if (validateTemplate(template).length > 0) continue;
++      let tokens: ReturnType<typeof ventoEnv.tokenize>;
++      try {
++        tokens = ventoEnv.tokenize(template);
++      } catch {
++        continue; // Vento cannot compile it.
++      }
++      if (tokens.at(-1)![0] !== "string") continue; // Vento reports an unclosed tag.
++      const tags: string[] = [];
++      for (const [type, code] of tokens) {
++        if (type === "tag") tags.push(code);
++        if (type === "filter") tags[tags.length - 1] += ` |> ${code}`;
++      }
++      if (tags.length > 0) compiled++;
++      for (const tag of tags) assertEquals(validateTemplate(`{{ ${tag} }}`), [], template);
++    }
++  }
++  assert(compiled > 1000, `only ${compiled} templates have a tag`);
++
++  // Vento looks for the end of `echo` in the raw text, also where the check reads a comment.
++  const echo = "{{ echo }}a{{# {{ /echo }}";
++  assertEquals(ventoEnv.tokenize(echo).filter(([type]) => type === "tag").length, 2);
++  assertEquals(validateTemplate(echo).length, 1);
++});
++
+ test("createTemplateEngine", async (t) => {
+   const mockPluginManager = {
+     getPromptVariables: async () => ({ variables: {}, fragments: [] }),
+@@ -185,6 +324,22 @@ test("createTemplateEngine", async (t) => {
      assertEquals(typeof engine.ventoEnv.runString, "function");
    });
  
@@ -324,7 +406,7 @@ index de9b0ec..137528d 100644
    await t.step("plugin variables are passed to template", async () => {
      const pluginMgr = {
        getPromptVariables: async () => ({
-@@ -552,8 +639,8 @@ test("lore Vento rendering", async (t) => {
+@@ -552,8 +707,8 @@ test("lore Vento rendering", async (t) => {
        const corpus = [
          "{{ series_name }}",
          "{{ lore_character }}",
@@ -487,7 +569,7 @@ index 8e61ed7..29d643d 100644
    const seen = new Set<string>();
    for (const m of text.matchAll(TAG)) {
 diff --git a/writer/lib/template.ts b/writer/lib/template.ts
-index fd5e368..27d7130 100644
+index fd5e368..3d52389 100644
 --- a/writer/lib/template.ts
 +++ b/writer/lib/template.ts
 @@ -17,6 +17,7 @@ import fs from "node:fs/promises";
@@ -506,7 +588,7 @@ index fd5e368..27d7130 100644
  import { findMisspelledVariables } from "./misspelled-variables.ts";
  import {
    assertHasUserMessage,
-@@ -35,10 +37,38 @@ import {
+@@ -35,10 +37,40 @@ import {
  
  const log = createLogger("template");
  
@@ -519,11 +601,13 @@ index fd5e368..27d7130 100644
 + * Whether `name` can stand for a value of the template data. Vento does not look up its reserved
 + * names there, among them the globals of the process. It finds a name of `Object.prototype` even
 + * when the data lacks it. `name` is a global in some runtimes, but Vento looks it up in the data.
++ * `echo` opens a block that ends at `{{ /echo }}`, which Vento also finds inside a comment.
 + */
 +function isVariableName(name: string): boolean {
 +  if (name === "name") return true;
 +  return !(
 +    name === DATA_VARIABLE ||
++    name === "echo" ||
 +    reservedNames.has(name) ||
 +    name in globalThis ||
 +    name in Object.prototype
@@ -546,8 +630,18 @@ index fd5e368..27d7130 100644
   * @returns {string[]} Array of error messages (empty = valid)
   */
  export function validateTemplate(templateStr: string): string[] {
-@@ -58,8 +88,8 @@ export function validateTemplate(templateStr: string): string[] {
-     const expr = match[1]!.trim().replace(/^-/, "").replace(/-$/, "").trim();
+@@ -52,14 +84,14 @@ export function validateTemplate(templateStr: string): string[] {
+     // matching. The leading/trailing `-` only controls surrounding-whitespace
+     // trimming and is not part of the expression; stripping a single one on
+     // each side lets safe constructs like `{{- if foo }}` / `{{- /if }}` pass
+-    // the SSTI whitelist. A doubled marker (e.g. `{{-- foo }}`) leaves a
+-    // residual `-` that still fails the whitelist, so this introduces no
+-    // bypass.
+-    const expr = match[1]!.trim().replace(/^-/, "").replace(/-$/, "").trim();
++    // the SSTI whitelist. As in Vento, a marker touches the braces: any other
++    // `-` (e.g. `{{ - foo }}`, `{{-- foo }}`) is an operator that Vento
++    // compiles, so it stays in the expression and fails the whitelist.
++    const expr = match[1]!.replace(/^-/, "").replace(/-$/, "").trim();
      if (!expr) continue;
  
 -    // Vento comments
@@ -557,7 +651,7 @@ index fd5e368..27d7130 100644
  
      // Reject any identifier token starting with `__` (reserved for internal
      // side-channel state such as `__messageState`). This prevents user
-@@ -74,20 +104,40 @@ export function validateTemplate(templateStr: string): string[] {
+@@ -74,20 +106,40 @@ export function validateTemplate(templateStr: string): string[] {
  
      // End tags: /for, /if, /message
      if (/^\/(?:for|if|message)$/.test(expr)) continue;
@@ -610,7 +704,7 @@ index fd5e368..27d7130 100644
      // Include: disallowed — potential file-inclusion vector in user templates
  
      errors.push(`Unsafe template expression at position ${match.index}: {{ ${expr} }}`);
-@@ -97,8 +147,9 @@ export function validateTemplate(templateStr: string): string[] {
+@@ -97,8 +149,9 @@ export function validateTemplate(templateStr: string): string[] {
  }
  
  export function createTemplateEngine(pluginManager: PluginManager): TemplateEngine {
@@ -651,7 +745,7 @@ index dd9ca26..ae8cc22 100644
 
 ````diff
 diff --git a/AGENTS.md b/AGENTS.md
-index 349e853..488eb42 100644
+index 349e853..ae91a0d 100644
 --- a/AGENTS.md
 +++ b/AGENTS.md
 @@ -451,7 +451,7 @@ Key files:
@@ -659,19 +753,19 @@ index 349e853..488eb42 100644
  - **Rate limiting**: Global 300 req/min, auth 30 req/min, chat 30 req/min, preview-prompt 60 req/min (WebSocket bypasses rate limiting)
  - **Path traversal prevention**: `isValidParam()`, `safePath()`, `isPathContained()`, `isValidPluginName()` — all enforce directory boundaries
 -- **SSTI prevention**: `validateTemplate()` whitelist-only parser for user-submitted Vento templates — blocks function calls, property access, `process.env`
-+- **SSTI prevention**: `validateTemplate()` whitelist-only parser for user-submitted Vento templates — blocks function calls, property access, `process.env`, every pipe filter that is not in `TEMPLATE_FILTERS` (`writer/lib/vento-helpers.ts`), and every name that cannot be a template variable (reserved words, globals, `Object.prototype`, `it`)
++- **SSTI prevention**: `validateTemplate()` whitelist-only parser for user-submitted Vento templates — blocks function calls, property access, `process.env`, every pipe filter that is not in `TEMPLATE_FILTERS` (`writer/lib/vento-helpers.ts`), and every name that cannot be a template variable (reserved words, globals, `Object.prototype`, `it`, `echo`)
  - **Frontend security**: DOMPurify on all rendered HTML, CSP via `<meta>` tag with SRI hashes
  - **HTTP hardening**: Hono secureHeaders middleware
  
 diff --git a/docs/author/prompt-template.md b/docs/author/prompt-template.md
-index 7d491a5..453d034 100644
+index 7d491a5..4058eaa 100644
 --- a/docs/author/prompt-template.md
 +++ b/docs/author/prompt-template.md
 @@ -34,6 +34,8 @@
  
  除上述核心變數外，外掛亦可透過 `promptFragments` 提供額外的具名變數；後端模組也可匯出 `getDynamicVariables()` 提供動態變數。典籍變數的產生規則請見[作者 → 典籍系統][lore-codex]。
  
-+有些名稱不能作為變數，也不能作為迴圈變數：JavaScript 的保留字、伺服器執行環境的全域名稱（例如 `process`、`prompt`）、`Object.prototype` 的屬性名稱（例如 `constructor`），以及 `it`。模板使用這些名稱時，驗證會拒絕該標籤，並列出該名稱。完整規則請見[外掛開發者 → 安全機制][security]。
++有些名稱不能作為變數，也不能作為迴圈變數：JavaScript 的保留字、伺服器執行環境的全域名稱（例如 `process`、`prompt`）、`Object.prototype` 的屬性名稱（例如 `constructor`），以及 `it` 和 `echo`。模板使用這些名稱時，驗證會拒絕該標籤，並列出該名稱。完整規則請見[外掛開發者 → 安全機制][security]。
 +
  ## Vento 語法
  
@@ -709,7 +803,7 @@ index 7d491a5..453d034 100644
  [lore-codex]: lore-codex.md
 +[security]: ../plugin-dev/security.md
 diff --git a/docs/plugin-dev/discovery-and-loading.md b/docs/plugin-dev/discovery-and-loading.md
-index 972870c..b833def 100644
+index 972870c..2b99c11 100644
 --- a/docs/plugin-dev/discovery-and-loading.md
 +++ b/docs/plugin-dev/discovery-and-loading.md
 @@ -73,6 +73,11 @@ export async function getDynamicVariables({
@@ -718,7 +812,7 @@ index 972870c..b833def 100644
  
 +**名稱與內容：**
 +
-+- 變數不能取名為 JavaScript 的保留字、執行環境的全域名稱、`Object.prototype` 的屬性名稱或 `it`，例如 `process`、`constructor`；模板無法引用這類變數。完整規則見[安全機制](security.md)
++- 變數不能取名為 JavaScript 的保留字、執行環境的全域名稱、`Object.prototype` 的屬性名稱、`it` 或 `echo`，例如 `process`、`constructor`；模板無法引用這類變數。完整規則見[安全機制](security.md)
 +- 變數的值只應包含資料，也就是字串、數字、布林值，以及由這些值組成的陣列或物件。模板的迴圈不會呼叫函式
 +
  若 plugin 透過 `getDynamicVariables()` 提供變數，建議同時在 `plugin.json` 的 `parameters` 陣列中宣告該變數，使 API 端點 `GET /api/plugins/parameters` 能正確列出。
@@ -738,16 +832,18 @@ index a8bca27..be9e56b 100644
  
  指定 `variable` 的片段會載入為具名變數，可在模板中以 `{{ variable_name }}` 引用。未指定 `variable` 的片段則加入 `plugin_fragments` 陣列，依 `priority` 排序後可在模板中以 `{{ for item of plugin_fragments }}` 迭代使用。
 diff --git a/docs/plugin-dev/security.md b/docs/plugin-dev/security.md
-index 52ca85a..6f57204 100644
+index 52ca85a..5fabc00 100644
 --- a/docs/plugin-dev/security.md
 +++ b/docs/plugin-dev/security.md
-@@ -17,10 +17,23 @@ Plugin 系統在多個層面實施安全防護：
+@@ -17,10 +17,25 @@ Plugin 系統在多個層面實施安全防護：
  - 簡單變數引用（`{{ variable_name }}`）
  - `for ... of` 迴圈
  - `if` / `else` 條件判斷
 -- Pipe filter（`|> trim`）
+-- 註解（`{{# comment #}}`）
 +- Pipe filter：`empty`、`escape`、`unescape`、`trim`、`trimStart`、`trimEnd`、`toUpperCase`、`toLowerCase`
- - 註解（`{{# comment #}}`）
++- 註解（`{{# comment #}}`），`#` 必須緊接在 `{{` 之後
++- 去除前後空白的標記（`{{- variable_name -}}`），`-` 必須緊接大括號
  
 -函式呼叫、屬性存取（`.`）、`process.env` 等運算式一律被拒絕，模板大小限制為 500KB。
 +函式呼叫、屬性存取（`.`）、`process.env` 等運算式，以及清單以外的 filter，一律被拒絕。模板大小限制為 500KB。
@@ -759,6 +855,7 @@ index 52ca85a..6f57204 100644
 +- Vento 的保留名稱，也就是 JavaScript 的保留字與執行環境的全域名稱，例如 `process`、`fetch`
 +- `Object.prototype` 的屬性名稱，例如 `constructor`、`toString`
 +- `it`，Vento 以這個變數存放整份模板資料
++- `echo`，Vento 把它當成區塊標籤
 +- 以 `__` 開頭的名稱
 +
 +`{{ if true }}` 與 `{{ if false }}` 例外，可以用來開啟或關閉一段內容。迴圈中的 `{{ break }}` 與 `{{ continue }}` 是標籤，也可以使用。程式會在執行時向 Vento 與執行環境取得前兩類名稱，因此不需要維護清單。

@@ -9,9 +9,9 @@ The check also accepts every plain name in `{{ name }}`, `for`, `if` and `messag
 ## What Changes
 
 - **BREAKING**: a template may use only a fixed list of filters: the three that Vento registers (`empty`, `escape`, `unescape`) and five string methods (`trim`, `trimStart`, `trimEnd`, `toUpperCase`, `toLowerCase`). The error names the refused filter and the allowed ones.
-- **BREAKING**: a template may use only names that can be variables. Reserved words, the names of globals such as `process`, the names on `Object.prototype` and the data variable `it` are refused in every place for a name, also as a loop variable. The error names the refused name. `{{ if true }}`, `{{ if false }}`, `{{ break }}` and `{{ continue }}` stay allowed.
+- **BREAKING**: a template may use only names that can be variables. Reserved words, the names of globals such as `process`, the names on `Object.prototype`, the data variable `it` and the block tag `echo` are refused in every place for a name, also as a loop variable. The error names the refused name. `{{ if true }}`, `{{ if false }}`, `{{ break }}` and `{{ continue }}` stay allowed.
 - A loop does not call a function that the template data contains. It produces no output.
-- `{{ # text }}`, with a space before the `#`, no longer counts as a comment. Vento compiles it.
+- `{{ # text }}`, with a space before the `#`, no longer counts as a comment, and `{{ - name }}`, with a space before the `-`, no longer counts as a trim marker. Vento compiles both. `{{- name -}}` stays allowed.
 - One constant holds the list. The check, the catalog of the template lint and the completion in the code editor use it, and `check:vento-helpers` compares the copy of the reader. The lint therefore no longer reports `trim` as an unknown variable.
 - The documentation names the filters and the rules about names.
 
@@ -27,7 +27,7 @@ None.
 
 ### Modified Capabilities
 
-- `vento-prompt-template`: allowed pipe filters; names in tags; loops over functions; comment tags.
+- `vento-prompt-template`: allowed pipe filters; names in tags; loops over functions; comment tags; trim markers.
 - `lore-vento-rendering`: the corpus uses allowed filters.
 - `vento-error-handling`: a refused filter or name is a tag outside the allow-list.
 - `vento-message-tag`: names that can be a role.
