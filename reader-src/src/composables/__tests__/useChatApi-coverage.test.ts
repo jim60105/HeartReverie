@@ -205,4 +205,125 @@ describe("useChatApi additional coverage", () => {
     expect(await api.resendMessage("s", "t", "m")).toBe(false);
     expect(api.errorMessage.value).toBe("重送失敗");
   });
+
+  describe("template errors", () => {
+    const requests = {
+      sendMessage: ["s", "t", "m"],
+      resendMessage: ["s", "t", "m"],
+      continueLastChapter: ["s", "t"],
+    } as const;
+    const names = Object.keys(requests) as (keyof typeof requests)[];
+    type Api = Awaited<ReturnType<typeof getApi>>;
+    const request = (api: Api, name: keyof typeof requests) =>
+      (api[name] as (...args: string[]) => Promise<boolean>)(...requests[name]);
+
+    const rejected = {
+      type: "vento-error",
+      title: "Template Validation Error",
+      message: "unsafe",
+      detail: "unsafe",
+      expressions: ['{{ include "./x" }}'],
+    };
+    const syntaxError = {
+      type: "vento-error",
+      stage: "prompt-assembly",
+      message: "Invalid tag on line 3",
+      source: "system.md",
+      line: 3,
+      suggestion: null,
+    };
+    const noUser = {
+      type: "multi-message:no-user-message",
+      stage: "prompt-assembly",
+      message: "no user message",
+      source: "system.md",
+      line: null,
+      suggestion: "add one",
+    };
+
+    function respond(status: number, body: unknown) {
+      const response = (s: number, b: unknown) => new Response(JSON.stringify(b), { status: s });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_url: string, init?: RequestInit) =>
+          Promise.resolve(init?.method === "DELETE" ? response(200, {}) : response(status, body)),
+        ),
+      );
+    }
+
+    it.each(names)("%s keeps the reason that the WebSocket reports", async (name) => {
+      wsConnected.value = true;
+      wsAuthenticated.value = true;
+      const api = await getApi();
+
+      const pending = request(api, name);
+      const { id } = wsSend.mock.calls[0]![0] as { id: string };
+      wsHandlers["chat:error"]?.({ id, detail: "Template rendering error", ventoError: rejected });
+
+      expect(await pending).toBe(false);
+      expect(api.templateError.value).toEqual({
+        message: "unsafe",
+        expressions: ['{{ include "./x" }}'],
+      });
+      expect(api.errorMessage.value).not.toContain("Template rendering error");
+
+      // The next request starts without the old reason.
+      const next = request(api, name);
+      expect(api.templateError.value).toBeNull();
+      const { id: nextId } = wsSend.mock.calls[1]![0] as { id: string };
+      wsHandlers["chat:error"]?.({ id: nextId, detail: "AI service request failed" });
+      expect(await next).toBe(false);
+      expect(api.templateError.value).toBeNull();
+    });
+
+    it.each(names)("%s keeps the reason that the HTTP response reports", async (name) => {
+      respond(422, noUser);
+      const api = await getApi();
+      expect(await request(api, name)).toBe(false);
+      expect(api.templateError.value).toEqual({
+        message: "no user message",
+        source: "system.md",
+        suggestion: "add one",
+      });
+    });
+
+    it("keeps the line, and a plugin action removes the reason", async () => {
+      respond(422, syntaxError);
+      const api = await getApi();
+      await api.sendMessage("s", "t", "m");
+      expect(api.templateError.value).toEqual({
+        message: "Invalid tag on line 3",
+        source: "system.md",
+        line: 3,
+      });
+
+      const action = api.runPluginPrompt("plugin", "prompt.md");
+      expect(api.templateError.value).toBeNull();
+      await expect(action).rejects.toThrow();
+      expect(api.templateError.value).toBeNull();
+    });
+
+    it("reports a 422 response that is not JSON like any other failure", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => Promise.resolve(new Response("<html>", { status: 422 }))),
+      );
+      const api = await getApi();
+      expect(await api.sendMessage("s", "t", "m")).toBe(false);
+      expect(api.templateError.value).toBeNull();
+      expect(api.errorMessage.value).not.toBe("");
+    });
+
+    it.each([
+      ["another 422 response", 422, { type: "about:blank", title: "x", detail: "secret" }],
+      ["a server error", 500, { type: "vento-error", message: "secret" }],
+      ["a body that is no object", 422, null],
+    ])("ignores %s", async (_label, status, body) => {
+      respond(status, body);
+      const api = await getApi();
+      expect(await api.sendMessage("s", "t", "m")).toBe(false);
+      expect(api.templateError.value).toBeNull();
+      expect(api.errorMessage.value).not.toBe("");
+    });
+  });
 });

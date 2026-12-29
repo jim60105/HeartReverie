@@ -5,6 +5,7 @@ import type {
   RunPluginPromptResult,
   TokenUsageRecord,
   UseChatApiReturn,
+  VentoErrorCardProps,
   WsChatDoneMessage,
   WsClientMessage,
   WsPluginActionDoneMessage,
@@ -19,6 +20,8 @@ import { frontendHooks } from "@/lib/plugin-hooks";
 const isLoading = ref(false);
 const errorMessage = ref("");
 const streamingContent = ref("");
+/** Why the prompt template of the last chat request did not render, if that was the reason. */
+const templateError = ref<VentoErrorCardProps | null>(null);
 
 let currentRequestId: string | null = null;
 let httpAbortController: AbortController | null = null;
@@ -27,6 +30,34 @@ let currentPluginActionId: string | null = null;
 function dispatchNotification(event: string, data: Record<string, unknown>): void {
   const { notify } = useNotification();
   frontendHooks.dispatch("notification", { event, data, notify });
+}
+
+/**
+ * Reads the server's description of a template that did not render: the
+ * `ventoError` of a `chat:error` message or the body of a 422 response.
+ * Returns `null` for the description of any other problem.
+ */
+function toTemplateError(problem: unknown): VentoErrorCardProps | null {
+  if (typeof problem !== "object" || problem === null) return null;
+  const { type, message, source, line, suggestion, expressions } = problem as Record<
+    string,
+    unknown
+  >;
+  if (typeof type !== "string" || !/^(vento-error$|multi-message:)/.test(type)) return null;
+  if (typeof message !== "string") return null;
+  return {
+    message,
+    source: typeof source === "string" ? source : undefined,
+    line: typeof line === "number" ? line : undefined,
+    suggestion: typeof suggestion === "string" ? suggestion : undefined,
+    expressions: Array.isArray(expressions) ? expressions.map(String) : undefined,
+  };
+}
+
+/** Reads the reason from the response to a chat request that failed. */
+async function readTemplateError(res: Response): Promise<VentoErrorCardProps | null> {
+  if (res.status !== 422) return null;
+  return toTemplateError(await res.json().catch(() => null));
 }
 
 /**
@@ -255,6 +286,7 @@ async function sendMessage(series: string, story: string, message: string): Prom
 
   isLoading.value = true;
   errorMessage.value = "";
+  templateError.value = null;
   streamingContent.value = "";
 
   if (isConnected.value && isAuthenticated.value) {
@@ -279,8 +311,9 @@ async function sendMessage(series: string, story: string, message: string): Prom
         dispatchNotification("chat:done", { id });
         return true;
       },
-      onError: () => {
+      onError: (msg) => {
         errorMessage.value = "發送失敗";
+        templateError.value = toTemplateError(msg.ventoError);
         dispatchNotification("chat:error", { id });
         return false;
       },
@@ -316,6 +349,7 @@ async function sendMessage(series: string, story: string, message: string): Prom
 
     if (!res.ok) {
       errorMessage.value = "發送失敗";
+      templateError.value = await readTemplateError(res);
       dispatchNotification("chat:error", {});
       return false;
     }
@@ -363,6 +397,7 @@ async function resendMessage(series: string, story: string, message: string): Pr
 
   isLoading.value = true;
   errorMessage.value = "";
+  templateError.value = null;
   streamingContent.value = "";
 
   if (isConnected.value && isAuthenticated.value) {
@@ -386,8 +421,9 @@ async function resendMessage(series: string, story: string, message: string): Pr
         dispatchNotification("chat:done", { id });
         return true;
       },
-      onError: () => {
+      onError: (msg) => {
         errorMessage.value = "重送失敗";
+        templateError.value = toTemplateError(msg.ventoError);
         dispatchNotification("chat:error", { id });
         return false;
       },
@@ -436,6 +472,7 @@ async function resendMessage(series: string, story: string, message: string): Pr
 
     if (!res.ok) {
       errorMessage.value = "重送失敗";
+      templateError.value = await readTemplateError(res);
       dispatchNotification("chat:error", {});
       return false;
     }
@@ -476,6 +513,7 @@ async function continueLastChapter(series: string, story: string): Promise<boole
 
   isLoading.value = true;
   errorMessage.value = "";
+  templateError.value = null;
   streamingContent.value = "";
 
   if (isConnected.value && isAuthenticated.value) {
@@ -499,8 +537,9 @@ async function continueLastChapter(series: string, story: string): Promise<boole
         dispatchNotification("chat:done", { id });
         return true;
       },
-      onError: () => {
+      onError: (msg) => {
         errorMessage.value = "續寫失敗";
+        templateError.value = toTemplateError(msg.ventoError);
         dispatchNotification("chat:error", { id });
         return false;
       },
@@ -533,6 +572,7 @@ async function continueLastChapter(series: string, story: string): Promise<boole
 
     if (!res.ok) {
       errorMessage.value = "續寫失敗";
+      templateError.value = await readTemplateError(res);
       dispatchNotification("chat:error", {});
       return false;
     }
@@ -567,6 +607,7 @@ export function useChatApi(): UseChatApiReturn {
   return {
     isLoading,
     errorMessage,
+    templateError,
     streamingContent,
     sendMessage,
     resendMessage,
@@ -589,6 +630,7 @@ async function runPluginPrompt(
 
   isLoading.value = true;
   errorMessage.value = "";
+  templateError.value = null;
   streamingContent.value = "";
 
   const series = opts.series ?? "";
