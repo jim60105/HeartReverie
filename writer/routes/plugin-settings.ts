@@ -14,11 +14,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import process from "node:process";
-import { problemJson } from "../lib/errors.ts";
+import { errorMessage, problemJson } from "../lib/errors.ts";
 import type { Context, Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
 import { createLogger } from "../lib/logger.ts";
 import { getHardcodedPathRoots } from "../lib/path-allowlist.ts";
+import { PluginSettingsUnreadableError } from "../lib/plugin-settings.ts";
 
 const log = createLogger("plugin");
 
@@ -40,6 +41,19 @@ function readerOnlyGuard(c: Context): Response | null {
   return null;
 }
 
+/** Answer for a `config.json` that exists but cannot be used. It never quotes the file. */
+function unreadableResponse(c: Context, name: string): Response {
+  return c.json(
+    problemJson(
+      "Conflict",
+      409,
+      `The settings file _plugins/${name}/config.json cannot be read as a JSON object`,
+      { type: "plugin-settings:unreadable" },
+    ),
+    409,
+  );
+}
+
 export function registerPluginSettingsRoutes(
   app: Hono,
   deps: Pick<AppDeps, "pluginManager">,
@@ -54,7 +68,9 @@ export function registerPluginSettingsRoutes(
     if (!pluginManager.hasSettingsSchema(name)) {
       return c.json(problemJson("Not Found", 404, "Plugin has no settings"), 404);
     }
-    const { settings, legacyWarnings } = await pluginManager.getPluginSettingsForResponse(name);
+    const { settings, legacyWarnings, unreadable } =
+      await pluginManager.getPluginSettingsForResponse(name);
+    if (unreadable) return unreadableResponse(c, name);
     const body: Record<string, unknown> = { ...settings };
     if (legacyWarnings.length > 0) {
       body["x-legacy-warnings"] = legacyWarnings;
@@ -124,6 +140,9 @@ export function registerPluginSettingsRoutes(
       body as Record<string, unknown>,
     );
 
+    // Before the errors, which can blame a field whose saved value could not be read.
+    if (result.unreadable) return unreadableResponse(c, name);
+
     if (result.schemaVersionMismatch) {
       return c.json({ errors: result.errors, warnings: [] }, 409);
     }
@@ -138,7 +157,12 @@ export function registerPluginSettingsRoutes(
       );
     }
 
-    await pluginManager.commitPluginSettings(name, result.finalSettings);
+    try {
+      await pluginManager.commitPluginSettings(name, result.finalSettings);
+    } catch (err: unknown) {
+      if (err instanceof PluginSettingsUnreadableError) return unreadableResponse(c, name);
+      throw err;
+    }
     log.info("Plugin settings updated", {
       plugin: name,
       changedPaths: result.changedPaths,
@@ -146,6 +170,25 @@ export function registerPluginSettingsRoutes(
       durationMs: Math.round(result.durationMs * 1000) / 1000,
     });
     return c.json({ errors: [], warnings: result.warnings });
+  });
+
+  app.post("/api/plugins/:name/settings/set-aside", async (c) => {
+    const guard = readerOnlyGuard(c);
+    if (guard) return guard;
+
+    const name = c.req.param("name");
+    if (!pluginManager.hasSettingsSchema(name)) {
+      return c.json(problemJson("Not Found", 404, "Plugin has no settings"), 404);
+    }
+    try {
+      return c.json({ backup: await pluginManager.setAsideUnreadablePluginSettings(name) });
+    } catch (err: unknown) {
+      log.error("Failed to set aside plugin settings", { plugin: name, error: errorMessage(err) });
+      return c.json(
+        problemJson("Internal Server Error", 500, "Failed to rename the settings file"),
+        500,
+      );
+    }
   });
 
   app.post("/api/plugins/:name/settings/validate", async (c) => {
