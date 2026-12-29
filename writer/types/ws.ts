@@ -34,7 +34,7 @@ export interface WsChatSendMessage {
   readonly message: string;
 }
 
-/** Client-to-server: resend (delete last chapter + re-send). */
+/** Client-to-server: resend (the answer replaces the last chapter). */
 export interface WsChatResendMessage {
   readonly type: "chat:resend";
   readonly id: string;

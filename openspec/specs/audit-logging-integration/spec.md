@@ -22,14 +22,14 @@ The main log SHALL contain entries about generations with category `"llm"`: at `
 
 ### Requirement: File operation logging
 
-All file system operations performed by the backend (chapter writes, chapter deletes, story directory creation, prompt file saves, lore passage writes/deletes) SHALL be logged at `info` level with category `"file"`. Each entry SHALL include: operation type (`write`, `delete`, `mkdir`), file path, and content length (for writes). This covers: `writer/lib/chat-shared.ts`, `writer/lib/story.ts`, `writer/routes/chapters.ts`, `writer/routes/prompt.ts`, and `writer/routes/lore.ts`.
+All file system operations performed by the backend (chapter writes, deletes and renames, story directory creation, prompt file saves, lore passage writes/deletes) SHALL be logged at `info` level with category `"file"`. Each entry SHALL include: operation type (`write`, `delete`, `rename`, `mkdir`), file path, and content length (for writes).
 
 #### Scenario: Chapter write logged
 - **WHEN** a new chapter file is written during chat execution
 - **THEN** the logger SHALL emit an info entry with `{ category: "file", data: { op: "write", path: "...", bytes: N } }`
 
 #### Scenario: Chapter delete logged
-- **WHEN** a chapter file is deleted during resend
+- **WHEN** the last chapter is deleted via the API, or a completed resend deletes the old chapter
 - **THEN** the logger SHALL emit an info entry with `{ category: "file", data: { op: "delete", path: "..." } }`
 
 #### Scenario: Lore passage write logged
@@ -39,6 +39,10 @@ All file system operations performed by the backend (chapter writes, chapter del
 #### Scenario: Prompt file save logged
 - **WHEN** the prompt template is saved via the API
 - **THEN** the logger SHALL emit an info entry with `{ category: "file", data: { op: "write", path: "...", bytes: N } }`
+
+#### Scenario: Chapter set aside or restored
+- **WHEN** a resend sets the last chapter aside, or the server restores it
+- **THEN** the logger SHALL emit an info entry with `{ category: "file", data: { op: "rename", path: "..." } }`
 
 ### Requirement: Template rendering logging
 

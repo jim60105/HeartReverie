@@ -38,34 +38,6 @@ An authenticated client SHALL send `{ type: "chat:send", id: string, series: str
 - **WHEN** a `chat:send` or `chat:resend` generation starts
 - **THEN** the server SHALL create an `AbortController`, track it on the connection together with the request `id`, pass its `signal` to the LLM fetch, and stop tracking it when this generation ends by completion, error, or abort
 
-### Requirement: Chat resend over WebSocket
-
-An authenticated client SHALL send `{ type: "chat:resend", id: string, series: string, story: string, message: string }` to delete the last chapter and re-send a message. The server SHALL first consult `isGenerationActive(series, story)` and SHALL refuse to delete or chat while a generation is active. Otherwise it SHALL delete the last chapter through the shared `deleteLastChapter()` helper, then process the message identically to `chat:send`.
-
-#### Scenario: Resend deletes last chapter then streams
-- **WHEN** the client sends `{ type: "chat:resend", id: "msg-2", series: "s1", story: "n1", message: "改去便利商店" }` and no generation is active for `s1/n1`
-- **THEN** the server SHALL delete the last chapter file of story `n1` via the shared helper (pruning its usage record), then stream the new LLM response as `chat:delta` messages with `id: "msg-2"` under the same delta streaming and correlation rules as `chat:send`, and finalize with `chat:done`
-
-#### Scenario: Resend when no chapters exist
-- **WHEN** the client sends `chat:resend` for a story with zero chapters
-- **THEN** the server SHALL send `{ type: "chat:error", id, detail: "No chapters to delete" }` and SHALL NOT proceed with the chat
-
-#### Scenario: Resend rejected during active generation
-- **WHEN** the client sends `chat:resend` for a story that currently has an active generation (registry refcount greater than zero)
-- **THEN** the server SHALL send `{ type: "chat:error", id, detail: "Generation in progress for this story" }`, SHALL NOT delete any chapter, and SHALL NOT proceed with the chat
-
-#### Scenario: Resend deletion failure is logged, not swallowed
-- **WHEN** the shared deletion helper throws a filesystem error other than `ENOENT` during a `chat:resend`
-- **THEN** the server SHALL log the failure server-side with context (the request `id`, `series`, `story`, and the error message) before emitting `{ type: "chat:error", id, detail: "Failed to delete last chapter" }`
-
-#### Scenario: Resend deletion reuses the shared helper
-- **WHEN** a `chat:resend` proceeds with the deletion
-- **THEN** the server SHALL delete the highest-numbered chapter file through the same `deleteLastChapter()` helper used by `DELETE /api/stories/:series/:name/chapters/last`, which best-effort removes the chapter's state/diff sidecar artifacts and prunes its usage record from `_usage.json`, and SHALL NOT re-implement chapter listing, deletion, sidecar cleanup, or usage pruning inline
-
-#### Scenario: Resend on a missing story reports not found
-- **WHEN** the deletion throws `ENOENT` during a `chat:resend`
-- **THEN** the server SHALL emit `{ type: "chat:error", id, detail: "Story not found" }` and SHALL NOT proceed with the chat
-
 ### Requirement: Dual-write file and WebSocket
 
 During WebSocket-initiated generation the server SHALL dual-write each upstream SSE chunk: first write the chunk content to the chapter file with the incremental `file.write()` pattern, then send it as a `chat:delta` message, both sequentially within the same async iteration. A chunk for a closed WebSocket SHALL NOT be sent and SHALL NOT cause an error. The requirement "Connection close aborts in-flight generations" then ends the generation.
@@ -76,7 +48,7 @@ During WebSocket-initiated generation the server SHALL dual-write each upstream 
 
 #### Scenario: WebSocket lost during generation
 - **WHEN** the WebSocket connection drops while the server is streaming LLM output
-- **THEN** the server SHALL abort the generation, SHALL keep the chunks that are already in the chapter file, and SHALL NOT throw errors for failed WebSocket sends
+- **THEN** the server SHALL abort the generation, SHALL keep the chunks that are already in the chapter file unless the generation is a resend, and SHALL NOT throw errors for failed WebSocket sends
 
 #### Scenario: Post-response hooks still execute
 - **WHEN** LLM generation completes via WebSocket chat
@@ -114,7 +86,7 @@ An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `
 - **THEN** the server SHALL emit `{ type: "chat:aborted", id }` to the client, NOT `{ type: "chat:error", id, detail: "AI service request failed" }`
 
 #### Scenario: Partial content preserved on abort
-- **WHEN** the server has written 3 chunks to the chapter file and the client sends `chat:abort`
+- **WHEN** the server has written 3 chunks of a `chat:send` to the chapter file and the client sends `chat:abort`
 - **THEN** the chapter file SHALL retain the 3 chunks of content already written and SHALL NOT be deleted or truncated
 
 #### Scenario: Abort after generation completes
@@ -140,10 +112,10 @@ An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `
 
 ### Requirement: Connection close aborts in-flight generations
 
-When a WebSocket connection closes while generations are in flight, the connection-scoped cleanup SHALL call `abort()` on every registered `AbortController`. The resulting `ChatAbortError`s SHALL NOT be sent to the client, chapter files SHALL retain their partial content, and the aborts SHALL tear down the upstream LLM connections (saving tokens).
+When a WebSocket connection closes while generations are in flight, the connection-scoped cleanup SHALL call `abort()` on every registered `AbortController`. The resulting `ChatAbortError`s SHALL NOT be sent to the client, chapter files SHALL retain their partial content unless the generation is a resend, and the aborts SHALL tear down the upstream LLM connections (saving tokens).
 
 #### Scenario: Connection close aborts all in-flight generations
-- **GIVEN** a WebSocket connection has two in-flight generations registered (`id: "a"` and `id: "b"`)
+- **GIVEN** a WebSocket connection has two in-flight generations of `chat:send` registered (`id: "a"` and `id: "b"`)
 - **WHEN** the connection closes (client disconnect or transport error)
 - **THEN** the cleanup handler SHALL call `abort()` on both controllers with no `reason`, both upstream LLM `fetch()` connections SHALL be torn down, both chapter files SHALL retain whatever content was written before the abort, and no `chat:aborted` or `chat:error` frame SHALL be sent for those ids because the connection is already closed
 - **AND** see the `streaming-cancellation` capability for the complete cancellation contract
@@ -266,3 +238,27 @@ When the `useChatApi` WebSocket wrappers for `chat:send`, `chat:resend`, and `ch
 #### Scenario: Per-function zh-TW error strings preserved
 - **WHEN** a `chat:send`, `chat:resend`, `chat:continue`, or plugin-action request fails
 - **THEN** the wrapper SHALL surface its original zh-TW string verbatim (e.g. "發送失敗", "連線中斷", "請求逾時", and the resend/continue/plugin variants) without normalization
+
+### Requirement: Resend message over WebSocket
+
+An authenticated client SHALL send `{ type: "chat:resend", id: string, series: string, story: string, message: string }` to replace the last chapter with the answer to `message`. The server SHALL validate and answer it like `chat:send`, and the requirements of `chapter-editing` about resends SHALL apply.
+
+#### Scenario: Resend replaces the last chapter
+- **WHEN** the client sends `{ type: "chat:resend", id: "msg-2", series: "s1", story: "n1", message: "改去便利商店" }` and no generation is active for `s1/n1`
+- **THEN** the server SHALL stream the new LLM response as `chat:delta` messages with `id: "msg-2"` under the same delta streaming and correlation rules as `chat:send`, and finalize with `chat:done` when the new version of the last chapter is final
+
+#### Scenario: Resend when no chapters exist
+- **WHEN** the client sends `chat:resend` for a story with zero chapters, or for one whose directory does not exist
+- **THEN** the server SHALL process the message like `chat:send`
+
+#### Scenario: Resend rejected during active generation
+- **WHEN** the client sends `chat:resend` for a story that currently has an active generation (registry refcount greater than zero)
+- **THEN** the server SHALL send the `chat:error` that it sends for a `chat:send` in this case, and SHALL NOT change any file
+
+#### Scenario: Old chapter cannot be set aside
+- **WHEN** a filesystem error occurs while the server sets the old chapter aside
+- **THEN** the server SHALL restore what it had moved, log the failure with the `series`, the `story` and the error message, send a `chat:error` with a generic `detail`, and SHALL NOT call the LLM
+
+#### Scenario: Resend is aborted
+- **WHEN** the client sends `chat:abort` for a running `chat:resend`
+- **THEN** the server SHALL restore the old chapter and then send `{ type: "chat:aborted", id }`

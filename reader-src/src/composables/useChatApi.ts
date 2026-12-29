@@ -444,23 +444,10 @@ async function resendMessage(series: string, story: string, message: string): Pr
   httpAbortController = new AbortController();
 
   try {
-    // Delete last chapter
-    const delRes = await apiFetch(
-      `/api/stories/${encodeURIComponent(series)}/${encodeURIComponent(story)}/chapters/last`,
-      { method: "DELETE", signal: httpAbortController.signal, throwOnError: false },
-    );
-
-    if (!delRes.ok && delRes.status !== 404) {
-      errorMessage.value = "重送失敗";
-      dispatchNotification("chat:error", {});
-      return false;
-    }
-
-    // Re-send the message
     const body: Record<string, string> = { message: outgoingMessage };
 
     const res = await apiFetch(
-      `/api/stories/${encodeURIComponent(series)}/${encodeURIComponent(story)}/chat`,
+      `/api/stories/${encodeURIComponent(series)}/${encodeURIComponent(story)}/chat/resend`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -699,6 +699,44 @@ test({
       }
     });
 
+    await t.step("POST /chat/resend replaces the last chapter only on success", async () => {
+      const tmpDir = await makeTempDir({ prefix: "chat-resend-" });
+      process.env.PASSPHRASE = "test-pass";
+      try {
+        const storyDir = join(tmpDir, "s1", "n1");
+        await fs.mkdir(storyDir, { recursive: true });
+        for (const file of ["001.md", "002.md"]) await fs.writeFile(join(storyDir, file), "old");
+        const app = createApp(makeDeps({ _tmpDir: tmpDir }));
+        const resend = (message: string) =>
+          makeRequest(app, "POST", "/api/stories/s1/n1/chat/resend", { message });
+
+        assertEquals((await resend(" ")).status, 400);
+        mockLLMFetch(["data: [DONE]\n\n"]);
+        assertEquals((await resend("Hello")).status, 502);
+        assertEquals((await fs.readdir(storyDir)).sort(), ["001.md", "002.md"]);
+        assertEquals(await fs.readFile(join(storyDir, "002.md"), "utf8"), "old");
+
+        mockLLMFetch(['data: {"choices":[{"delta":{"content":"new"}}]}\n\n', "data: [DONE]\n\n"]);
+        const res = await resend("Hello");
+        assertEquals([res.status, res.body.chapter], [200, 2]);
+        assertMatch(await fs.readFile(join(storyDir, "002.md"), "utf8"), /new/);
+      } finally {
+        globalThis.fetch = originalFetch;
+        await fs.rm(tmpDir, { recursive: true });
+      }
+    });
+
+    await t.step("POST /chat/resend has the limit of 30 requests per minute", async () => {
+      process.env.PASSPHRASE = "test-pass";
+      const app = createApp(makeDeps({ _tmpDir: await makeTempDir({ prefix: "chat-limit-" }) }));
+      const statuses: number[] = [];
+      for (let i = 0; i < 31; i++) {
+        const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat/resend", {});
+        statuses.push(res.status);
+      }
+      assertEquals(statuses, [...Array<number>(30).fill(400), 429]);
+    });
+
     await t.step("no chapter file created on ventoError", async () => {
       const tmpDir = await makeTempDir({ prefix: "chat-nofile-" });
       process.env.PASSPHRASE = "test-pass";

@@ -12,6 +12,7 @@
 | GET | `/api/stories/:series/:story/chapters/:n` | 讀取單一章節 |
 | PUT | `/api/stories/:series/:story/chapters/:n` | 寫入章節 |
 | POST | `/api/stories/:series/:story/chat` | 串流發起 LLM 回合 |
+| POST | `/api/stories/:series/:story/chat/resend` | 重新生成最後一章；生成未完成時保留原本的章節 |
 
 ## Story Image Serving
 

@@ -10,9 +10,6 @@ Persists LLM token usage per generation in a per-story `_usage.json` ledger, exp
 
 Each story MAY have a backend-managed usage ledger at `playground/<series>/<story>/_usage.json`: a JSON array of `TokenUsageRecord` objects. The leading underscore SHALL mark the file as system-reserved so the `writer/lib/story.ts` listing logic keeps excluding it from user-visible series/story/chapter listings. Each record SHALL carry `chapter` (integer ≥ 1), `promptTokens`, `completionTokens`, `totalTokens` (integers ≥ 0), `model` (non-empty string), and `timestamp` (ISO 8601 UTC string).
 
-
-
-
 #### Scenario: Story without `_usage.json` returns empty ledger
 - **WHEN** the read endpoint or `readUsage()` helper is invoked for a story that has never generated with usage data
 - **THEN** the response SHALL be an empty `records` array with zeroed totals
@@ -30,7 +27,6 @@ Each story MAY have a backend-managed usage ledger at `playground/<series>/<stor
 ### Requirement: Append-on-success semantics in `executeChat()`
 
 After `executeChat()` in `writer/lib/chat-shared.ts` completes a generation successfully (no `ChatError`, no `ChatAbortError`), it SHALL append a `TokenUsageRecord` to `_usage.json` if and only if `prompt`, `completion`, and `total` are all non-null. The append SHALL occur on every successful `writeMode` branch, with `chapter` equal to the `targetNum` used for the file write and `model` equal to the effective merged model.
-
 
 #### Scenario: Successful generation with full usage appends a record
 
@@ -83,7 +79,6 @@ After `executeChat()` in `writer/lib/chat-shared.ts` completes a generation succ
 
 `appendUsage()` in `writer/lib/usage.ts` SHALL serialise concurrent appends for the same story directory using a per-story async lock so read-modify-write cycles cannot interleave. If the existing `_usage.json` cannot be parsed as a JSON array of records, it SHALL copy the file to `_usage.json.bak`, log a warning, treat the ledger as empty, and write the new record as the sole element of a fresh array. Append failures SHALL be logged and swallowed so generation is never blocked.
 
-
 #### Scenario: Concurrent appends to the same story serialise
 - **GIVEN** two `executeChat()` invocations targeting the same story complete near-simultaneously (hypothetical)
 - **WHEN** both call `appendUsage()`
@@ -101,13 +96,18 @@ After `executeChat()` in `writer/lib/chat-shared.ts` completes a generation succ
 
 ### Requirement: Deleting the last chapter prunes its usage record
 
-Whenever the highest-numbered chapter `N` is deleted — via `DELETE /api/stories/:series/:name/chapters/last` or `chat:resend` — the backend SHALL prune the chapter `N` usage record from `_usage.json` by calling `pruneUsage(dirPath, N - 1)`, which keeps records whose `chapter` is ≤ `N - 1`. The shared `deleteLastChapter()` helper SHALL perform this pruning so both transports behave identically and persisted totals do not drift upward. When `_usage.json` is absent the prune SHALL be a no-op.
-
+When the highest-numbered chapter `N` is deleted via `DELETE /api/stories/:series/:name/chapters/last`, or replaced by a resend, the backend SHALL remove the usage records of chapter `N` from `_usage.json` and keep those of the chapters up to `N - 1`, so persisted totals do not drift upward. A resend that does not complete SHALL bring the old records back. When `_usage.json` is absent, nothing SHALL be removed.
 
 #### Scenario: Last-chapter delete removes only the deleted chapter's record
 - **GIVEN** a story whose `_usage.json` contains one record for chapter 1 and one record for chapter 2, and the directory contains `001.md` and `002.md`
-- **WHEN** the last chapter is deleted (via DELETE-last or `chat:resend`)
+- **WHEN** the last chapter is deleted via DELETE-last
 - **THEN** `_usage.json` SHALL retain only the chapter-1 record and SHALL NOT contain the chapter-2 record
+
+#### Scenario: Resend
+- **GIVEN** the same story
+- **WHEN** a resend completes
+- **THEN** `_usage.json` SHALL contain the record of chapter 1 and, when the provider reported the usage, one record of the new chapter 2
+- **AND** when the resend fails instead, `_usage.json` SHALL have its old content
 
 #### Scenario: Prune is a no-op when no usage ledger exists
 - **GIVEN** a story with chapters `001.md` and `002.md` but no `_usage.json`
@@ -117,7 +117,6 @@ Whenever the highest-numbered chapter `N` is deleted — via `DELETE /api/storie
 ### Requirement: `GET /api/stories/:series/:name/usage` read endpoint
 
 The backend SHALL expose `GET /api/stories/:series/:name/usage`, registered in `writer/routes/usage.ts` behind the existing `validateParams` middleware, passphrase auth, and global rate limiter. The response SHALL be `{ "records": TokenUsageRecord[], "totals": { "promptTokens": number, "completionTokens": number, "totalTokens": number, "count": number } }`, and an absent `_usage.json` SHALL yield empty records with zeroed totals at HTTP 200.
-
 
 #### Scenario: Missing passphrase is rejected
 - **WHEN** a client calls `GET /api/stories/<series>/<name>/usage` without `X-Passphrase`
@@ -141,7 +140,6 @@ The backend SHALL expose `GET /api/stories/:series/:name/usage`, registered in `
 
 When `executeChat()` returns a `ChatResult`, both chat transports SHALL surface usage additively: the `POST /api/stories/:series/:name/chat` body SHALL include `usage: TokenUsageRecord | null` alongside `chapter` and `content`, and the WebSocket `chat:done` frame (`WsChatDoneMessage`) SHALL include `readonly usage?: TokenUsageRecord | null`. When no record was appended the field SHALL be explicitly `null`, never omitted, so the frontend can distinguish "unavailable" from "unsupported".
 
-
 #### Scenario: HTTP response includes usage when available
 - **GIVEN** a successful generation with captured usage
 - **WHEN** the client receives the HTTP chat response
@@ -160,7 +158,6 @@ When `executeChat()` returns a `ChatResult`, both chat transports SHALL surface 
 ### Requirement: Frontend `useUsage` composable and collapsible stats panel
 
 The reader SHALL expose a `useUsage()` composable at `reader-src/src/composables/useUsage.ts` holding per-story `records` and `totals` with `load(series, story)` (calling `GET /api/stories/:series/:name/usage`) and `pushRecord(record)` (local append on `chat:done`). The reading view SHALL render a collapsible "Token usage" panel (e.g. `UsagePanel.vue`) showing cumulative totals and the last chapter's prompt+completion breakdown when collapsed and the 10 most recent records when expanded.
-
 
 #### Scenario: Panel loads existing usage on story selection
 - **WHEN** the user opens a story that has a populated `_usage.json`
@@ -189,7 +186,6 @@ The reader SHALL expose a `useUsage()` composable at `reader-src/src/composables
 ### Requirement: Optional upstream-billed cost in `TokenUsageRecord`
 
 The `TokenUsageRecord` shape SHALL accept an OPTIONAL `upstreamCostUsd` field of type `number | null`, which when present and non-null SHALL be a finite, non-negative USD amount equal to the provider's authoritative billed cost for the generation; when the upstream reports no usable cost the field SHALL be omitted or `null`.
-
 
 #### Scenario: Cost is taken only from upstream-reported usage
 - **GIVEN** a generation whose upstream reports cost as `usage.cost` on the final SSE chunk (Chat Completions) or `response.usage.cost` on the terminal `response.completed` / `response.incomplete` event (Responses)
@@ -229,7 +225,6 @@ The `TokenUsageRecord` shape SHALL accept an OPTIONAL `upstreamCostUsd` field of
 ### Requirement: Request opts into upstream usage accounting
 
 The LLM request body built by `executeChat()` SHALL include `usage: { include: true }` as a top-level field on every Chat Completions request. Responses-transport requests (see `llm-api-transport`) SHALL NOT carry `usage` or `stream_options`, receiving usage and cost in `response.usage` of the terminal `response.completed` / `response.incomplete` event. This OpenRouter opt-in triggers `usage.cost` emission on the final SSE chunk; backends that do not recognise it ignore it without error.
-
 
 #### Scenario: Every chat completion request opts in
 

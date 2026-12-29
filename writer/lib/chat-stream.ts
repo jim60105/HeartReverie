@@ -21,7 +21,12 @@ import { createLogger } from "./logger.ts";
 import type { Logger } from "./logger.ts";
 import { ChatError, type WriteMode } from "./chat-types.ts";
 import type { ChapterTarget, StoryContext } from "./chat-chapter-io.ts";
-import { parseChatCompletionsFrame, parseResponsesFrame } from "./llm-stream-frames.ts";
+import {
+  type AnswerEnd,
+  parseChatCompletionsFrame,
+  parseResponsesFrame,
+  readAnswerEnd,
+} from "./llm-stream-frames.ts";
 
 const log = createLogger("llm");
 
@@ -33,6 +38,8 @@ const log = createLogger("llm");
 export type StreamConsumeResult = {
   readonly aiContent: string;
   readonly sawModelContent: boolean;
+  /** How the provider marked the end of its answer, or `null` when the stream ended without a mark. */
+  readonly answerEnd: AnswerEnd | null;
   readonly aborted: boolean;
   readonly reasoningLength: number;
   readonly tokenUsage: {
@@ -101,9 +108,12 @@ export async function consumeLlmStream(args: {
     } = args;
     const { chapterPath, targetNum } = target;
     const { storyDir, series, name, correlationId } = storyCtx;
+    const replacesChapter =
+      writeMode.kind === "write-new-chapter" && writeMode.replacesChapter === true;
 
     let aiContent = "";
     let sawModelContent = false;
+    let answerEnd: AnswerEnd | null = null;
     let aborted = false;
     let inThinkBlock = false;
     let reasoningLength = 0;
@@ -164,7 +174,10 @@ export async function consumeLlmStream(args: {
     };
 
     const handlePayload = async (payload: string): Promise<void> => {
-      if (payload === "[DONE]") return;
+      if (payload === "[DONE]") {
+        answerEnd ??= "complete";
+        return;
+      }
       let raw: unknown;
       try {
         raw = JSON.parse(payload);
@@ -175,6 +188,8 @@ export async function consumeLlmStream(args: {
         return;
       }
       if (typeof raw !== "object" || raw === null) return;
+      // Whatever follows, an answer that the content filter has cut off stays cut off.
+      if (answerEnd !== "content-filter") answerEnd = readAnswerEnd(raw) ?? answerEnd;
 
       const frame =
         transport === "responses" ? parseResponsesFrame(raw) : parseChatCompletionsFrame(raw);
@@ -241,6 +256,8 @@ export async function consumeLlmStream(args: {
         try {
           chunk = await reader.read();
         } catch (err) {
+          // The final mark decides about the new version. A stop or a lost connection comes too late.
+          if (replacesChapter && answerEnd !== null) break;
           if (signal?.aborted === true) {
             aborted = true;
             break;
@@ -284,7 +301,10 @@ export async function consumeLlmStream(args: {
       }
     }
 
-    return { aiContent, sawModelContent, aborted, reasoningLength, tokenUsage };
+    // The old chapter is deleted next. Some file systems report a full disk or quota only now.
+    if (replacesChapter && !aborted && answerEnd === "complete") await file?.sync();
+
+    return { aiContent, sawModelContent, answerEnd, aborted, reasoningLength, tokenUsage };
   } finally {
     // A failed close must not replace the stream's own result or error.
     await file?.close().catch((err: unknown) => {

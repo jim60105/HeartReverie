@@ -191,9 +191,9 @@ export type DeleteLastChapterResult =
 /**
  * Delete a story's highest-numbered chapter and reconcile its side artifacts.
  *
- * This is the single shared implementation behind both the HTTP
- * `DELETE /api/stories/:series/:name/chapters/last` route and the WebSocket
- * `chat:resend` path so the two transports behave identically. It:
+ * Implements `DELETE /api/stories/:series/:name/chapters/last`. A resend does
+ * not come here: it sets the chapter aside until its replacement is complete
+ * (`chapter-set-aside.ts`). It:
  *
  *  1. lists chapter files via {@link listChapterFiles};
  *  2. removes the highest-numbered `NNN.md` file;
@@ -204,7 +204,7 @@ export type DeleteLastChapterResult =
  *     `pruneUsage(dirPath, lastNum - 1)`.
  *
  * The caller owns the active-generation guard and the client-response
- * mapping: the helper is intentionally transport-agnostic. Filesystem errors
+ * mapping. Filesystem errors
  * other than the best-effort sidecar cleanups propagate to the caller's catch
  * block.
  *

@@ -24,6 +24,7 @@ import { PluginManager } from "./lib/plugin-manager.ts";
 import { createSafePath, verifyPassphrase } from "./lib/middleware.ts";
 import { createTemplateEngine } from "./lib/template.ts";
 import { createStoryEngine } from "./lib/story.ts";
+import { recoverAllSetAside } from "./lib/chapter-set-aside.ts";
 import { loadThemes } from "./lib/themes.ts";
 import { createApp, initPluginRoutes, registerSpaFallback } from "./app.ts";
 import { serveHttp } from "./runtime/http.ts";
@@ -59,6 +60,12 @@ const pluginManager = new PluginManager(
 );
 installLegacySpecifiers(config.ROOT_DIR);
 await pluginManager.init();
+
+// ── Interrupted resends ─────────────────────────────────────────
+// A reader-only server may share the playground with a writer that is generating right now.
+if (process.env.HEARTREVERIE_READER_ONLY !== "1") {
+  await recoverAllSetAside(config.PLAYGROUND_DIR);
+}
 
 // ── Theme system ────────────────────────────────────────────────
 await loadThemes(config.THEME_DIR);
