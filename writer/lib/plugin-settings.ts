@@ -27,10 +27,10 @@
  *    and `mergeXLegacy` helpers, shared by validate and the read path.
  *
  * Lifecycle: a single instance is created by `PluginManager` in its
- * constructor; it holds *references* to the live `#plugins` and
- * `#settingsAudit` maps owned by the manager so it always reads current
- * state without any sync step. The service performs no plugin loading
- * itself — it only consumes already-discovered entries.
+ * constructor; it holds a *reference* to the live `#plugins` map owned by
+ * the manager so it always reads current state without any sync step. The
+ * service performs no plugin loading itself — it only consumes
+ * already-discovered entries.
  */
 
 import fs from "node:fs/promises";
@@ -60,6 +60,8 @@ export type { ValidateAndPrepareResult };
  */
 export interface PluginSettingsEntry {
   readonly manifest: PluginManifest;
+  /** Absent when the plugin has no usable `settingsSchema`. */
+  readonly settingsAudit?: SettingsAudit;
 }
 
 export interface SettingsForResponse {
@@ -70,23 +72,16 @@ export interface SettingsForResponse {
 
 export class PluginSettingsService {
   readonly #plugins: ReadonlyMap<string, PluginSettingsEntry>;
-  readonly #settingsAudit: ReadonlyMap<string, SettingsAudit>;
   readonly #playgroundDir: string;
 
   /**
    * @param plugins        Live map of discovered plugins (read-only view).
-   * @param settingsAudit  Live audit map populated at load time.
    * @param playgroundDir  Absolute path to the playground directory. The
    *                       project root used for `format: "path"` resolution
    *                       is computed as `dirname(playgroundDir)`.
    */
-  constructor(
-    plugins: ReadonlyMap<string, PluginSettingsEntry>,
-    settingsAudit: ReadonlyMap<string, SettingsAudit>,
-    playgroundDir: string,
-  ) {
+  constructor(plugins: ReadonlyMap<string, PluginSettingsEntry>, playgroundDir: string) {
     this.#plugins = plugins;
-    this.#settingsAudit = settingsAudit;
     this.#playgroundDir = playgroundDir;
   }
 
@@ -118,7 +113,7 @@ export class PluginSettingsService {
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
 
     const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
-    const audit = this.#settingsAudit.get(name);
+    const audit = entry.settingsAudit;
 
     if (audit?.versionMismatch) {
       return extractSchemaDefaults(schema);
@@ -146,7 +141,7 @@ export class PluginSettingsService {
   async getSettingsForResponse(name: string): Promise<SettingsForResponse> {
     const entry = this.#plugins.get(name);
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
-    const audit = this.#settingsAudit.get(name);
+    const audit = entry.settingsAudit;
     const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
 
     if (audit?.versionMismatch) {
@@ -215,7 +210,7 @@ export class PluginSettingsService {
     const start = performance.now();
     const entry = this.#plugins.get(name);
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
-    const audit = this.#settingsAudit.get(name);
+    const audit = entry.settingsAudit;
     const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
     const onDisk = await this.#readDiskConfig(name);
     return runValidateAndPrepare(body, {
@@ -238,7 +233,7 @@ export class PluginSettingsService {
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
 
     const configDir = join(this.#playgroundDir, "_plugins", name);
-    await fs.mkdir(configDir, { recursive: true });
+    await fs.mkdir(configDir, { recursive: true, mode: 0o775 });
     const configPath = join(configDir, "config.json");
     await fs.writeFile(configPath, JSON.stringify(finalSettings, null, 2) + "\n");
     log.debug("Plugin settings saved", { plugin: name });
@@ -261,14 +256,14 @@ export class PluginSettingsService {
   getSchemaVersion(name: string): number | null {
     const entry = this.#plugins.get(name);
     if (!entry?.manifest.settingsSchema) return null;
-    const audit = this.#settingsAudit.get(name);
+    const audit = entry.settingsAudit;
     if (audit?.versionMismatch) return -1;
     return 1;
   }
 
   /** Returns true if the plugin's `x-schema-version` is unsupported. */
   isSchemaVersionMismatch(name: string): boolean {
-    return this.#settingsAudit.get(name)?.versionMismatch === true;
+    return this.#plugins.get(name)?.settingsAudit?.versionMismatch === true;
   }
 
   /** Returns the project root used for `format: "path"` resolution. */

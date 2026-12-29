@@ -6,11 +6,11 @@
 - `#schemaVersionWarned` suppresses the second warning for the same name. When an external plugin replaces a built-in one, this is the warning about the external manifest, the one that matters.
 - After a failure in `loadBackendModule()` the plugin is removed from `#plugins`, but its audit stayed. Only `isSchemaVersionMismatch()` could still see it. This ends as well.
 - `getStripTagPatterns()` joins all patterns with `|`, so `\1` means the first group of all patterns. The reader applies its patterns one by one, but both fields follow the same rules.
-- `scripts/serve.sh` and the container set `umask 0002`, so the directories had the mode 775 there already. The explicit mode makes this independent of the umask, as in the routes.
+- `scripts/serve.sh` and the container set `umask 0002`, so the directories had the mode 775 there already. Without a umask they had 777. The explicit mode limits this to 775, as in the routes.
 
 ## Goals / Non-Goals
 
-**Goals:** a refused manifest changes nothing; a pattern that cannot work is reported.
+**Goals:** a manifest that is refused while the directory is scanned changes nothing; a pattern that cannot work is reported.
 
 **Non-Goals:**
 
@@ -37,6 +37,12 @@ A maintainer reads these texts in `docs/plugin-dev/strip-tags.md`. They follow t
 - The example, which now also removes a tag without an attribute.
 
 ### Patch: tests
+
+The implementation differs from the two patches in these points:
+
+- The tests also cover a pattern with `\d`, `\x31`, `\u0031`, `\0` and `[\]\1]` that server and reader keep, reading and saving the settings next to a refused schema version 2, the log entry "Plugin override", renamed fields of a replaced plugin, a replacing plugin that masks only its own `writeOnly` fields, and the directories of the import route of `reading-progress`.
+- The sentence about numbered back-references in `strip-tags.md` ends with 「含有這類反向參照的 pattern 會被跳過」.
+- `manifest-schema.md` mentions one warning per manifest for a missing `x-schema-version`.
 
 ````diff
 diff --git a/reader-src/src/composables/__tests__/usePlugins.test.ts b/reader-src/src/composables/__tests__/usePlugins.test.ts

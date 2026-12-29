@@ -93,7 +93,16 @@ describe("usePlugins", () => {
       {
         name: "flags",
         hasFrontendModule: false,
-        displayStripTags: ["plain", "/exact/g", "/loose/i", "/^line$/gm", "/dot.all/s"],
+        displayStripTags: [
+          "plain",
+          "/exact/g",
+          "/loose/i",
+          "/^line$/gm",
+          "/dot.all/s",
+          "/V\\\\1/",
+          "/W[\\1-]/",
+          "/X\\d\\x31\\u0031[\\]\\1]\\0?/",
+        ],
       },
     ]);
     const p = await getPlugins();
@@ -102,6 +111,8 @@ describe("usePlugins", () => {
     expect(p.applyDisplayStrip("loose-LOOSE")).toBe("-");
     expect(p.applyDisplayStrip("a\nline\nLINE")).toBe("a\n\nLINE");
     expect(p.applyDisplayStrip("dot\nall Dot\nall")).toBe(" Dot\nall");
+    // Escaped backslashes, character classes and other escapes are no numbered back-references.
+    expect(p.applyDisplayStrip("V\\1 W- X511]")).toBe("  ");
   });
 
   it.each([
@@ -111,6 +122,7 @@ describe("usePlugins", () => {
     ["an unsupported flag", "/kept/u"],
     ["a repeated flag", "/kept/gg"],
     ["a named back-reference without its group", "/kept|\\k<missing>/"],
+    ["a numbered back-reference", "/(kep)t|(x)\\2/"],
     ["a pattern that takes too long", "/(a+)+(b+)+c|kept/"],
   ])("skips %s in displayStripTags with a warning", async (_kind, tag) => {
     mockFetch([{ name: "bad", hasFrontendModule: false, displayStripTags: [tag, "good"] }]);

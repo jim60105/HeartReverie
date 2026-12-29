@@ -24,7 +24,6 @@ import type {
 } from "../types.ts";
 import { HookDispatcher } from "./hooks.ts";
 import { createLogger } from "./logger.ts";
-import { type SettingsAudit } from "./plugin-settings-audit.ts";
 import { PluginSettingsService } from "./plugin-settings.ts";
 import { validateDependsOnDAG } from "./plugin-depends-on-dag.ts";
 import {
@@ -53,8 +52,6 @@ export class PluginManager {
   #hookDispatcher: HookDispatcher;
   #playgroundDir: string;
   #plugins: Map<string, PluginEntry> = new Map();
-  #settingsAudit: Map<string, SettingsAudit> = new Map();
-  #schemaVersionWarned: Set<string> = new Set();
   #settings: PluginSettingsService;
   #dynamicVarProviders: Map<
     string,
@@ -79,11 +76,9 @@ export class PluginManager {
     this.#externalDir = externalDir || null;
     this.#hookDispatcher = hookDispatcher;
     this.#playgroundDir = playgroundDir;
-    this.#settings = new PluginSettingsService(this.#plugins, this.#settingsAudit, playgroundDir);
+    this.#settings = new PluginSettingsService(this.#plugins, playgroundDir);
     this.#loader = new PluginLoader(
       this.#plugins,
-      this.#settingsAudit,
-      this.#schemaVersionWarned,
       this.#hookDispatcher,
       this.#dynamicVarProviders,
       (name) => this.getPluginSettings(name),
@@ -97,6 +92,7 @@ export class PluginManager {
     // Ensure _plugins config directory exists
     await fs.mkdir(join(this.#playgroundDir, "_plugins"), {
       recursive: true,
+      mode: 0o775,
     });
 
     // Scan built-in plugins

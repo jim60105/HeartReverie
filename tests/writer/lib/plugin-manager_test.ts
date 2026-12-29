@@ -153,6 +153,11 @@ test("PluginManager", async (t) => {
               "/dot.all/s",
               "/(?<tag>P|Q)-\\k<tag>/",
               "/(?<tag>R|S)-\\k<tag>/",
+              "/(T|U)-\\1/",
+              // Escaped backslashes, character classes and other escapes are no back-references.
+              "/V\\\\1/",
+              "/W[\\1-]/",
+              "/X\\d\\x31\\u0031[\\]\\1]\\0?/",
               "/twice/gg",
               "/sticky/y",
               // Valid on its own, but not next to an entry with a named group.
@@ -170,7 +175,7 @@ test("PluginManager", async (t) => {
         const skipped = warnStub.calls.filter((c) =>
           String(c.args[0]).includes("invalid regex stripTag"),
         );
-        assertEquals(skipped.length, 3);
+        assertEquals(skipped.length, 4);
 
         const strip = (text: string) => text.replace(regex, "_");
         assertEquals(strip("<PLAIN>x</plain> exact Exact exact"), "_ _ Exact _");
@@ -178,6 +183,8 @@ test("PluginManager", async (t) => {
         assertEquals(strip("a\nline\nLINE"), "a\n_\nLINE");
         assertEquals(strip("dot\nall Dot\nall"), "_ Dot\nall");
         assertEquals(strip("P-P P-Q R-R S-R"), "_ P-Q _ S-R");
+        assertEquals(strip("T-T U-U"), "T-T U-U");
+        assertEquals(strip("V\\1 W- X511]"), "_ _ _");
         assertEquals(strip("twice sticky"), "twice sticky");
       });
     });

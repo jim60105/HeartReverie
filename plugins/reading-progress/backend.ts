@@ -214,7 +214,7 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
   const { app, basePath, logger, config } = ctx;
   const baseDir = join(config.PLAYGROUND_DIR, "_plugins", "reading-progress", "progress");
 
-  await fs.mkdir(baseDir, { recursive: true });
+  await fs.mkdir(baseDir, { recursive: true, mode: 0o775 });
   logger.debug("reading-progress baseDir ready", { baseDir });
 
   const locks = new Map<string, MutexRecord>();
@@ -295,7 +295,7 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
         revision: nextRevision,
       };
 
-      await fs.mkdir(join(baseDir, series), { recursive: true });
+      await fs.mkdir(join(baseDir, series), { recursive: true, mode: 0o775 });
       await atomicWrite(filePath, JSON.stringify(entry, null, 2));
       acquired.record.revision = nextRevision;
 
@@ -513,7 +513,7 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
           revision: nextRevision,
         };
 
-        await fs.mkdir(join(baseDir, series), { recursive: true });
+        await fs.mkdir(join(baseDir, series), { recursive: true, mode: 0o775 });
         await atomicWrite(filePath, JSON.stringify(entry, null, 2));
         acquired.record.revision = nextRevision;
         written.push(label);

@@ -15,11 +15,10 @@
 
 /**
  * Pure helpers extracted from {@link PluginSettingsService}. These have no
- * dependency on the live `#plugins` / `#settingsAudit` maps and no disk
- * I/O — the orchestrator snapshots its dependencies once and passes them
- * down. Kept here so the legacy-namespace and rename-migration rules can
- * be reasoned about (and unit-tested) without spinning up the full
- * service.
+ * dependency on the live `#plugins` map and no disk I/O — the orchestrator
+ * snapshots its dependencies once and passes them down. Kept here so the
+ * legacy-namespace and rename-migration rules can be reasoned about (and
+ * unit-tested) without spinning up the full service.
  */
 
 import type { SettingsAudit } from "./plugin-settings-audit.ts";

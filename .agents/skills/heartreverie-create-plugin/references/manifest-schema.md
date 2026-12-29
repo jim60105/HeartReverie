@@ -107,19 +107,19 @@ Start the pattern with `/` and end with `/flags`:
 
 ```json
 {
-  "promptStripTags": ["/<T-task\\b[^>]+>[\\s\\S]*?<\\/T-task>/g"],
-  "displayStripTags": ["/<T-task\\b[^>]+>[\\s\\S]*?<\\/T-task>/g"]
+  "promptStripTags": ["/<task(?:\\s[^>]*)?>[\\s\\S]*?<\\/task>/g"],
+  "displayStripTags": ["/<task(?:\\s[^>]*)?>[\\s\\S]*?<\\/task>/g"]
 }
 ```
 
-Use when tags may have attributes (e.g., `<T-task type="think">`).
+Use when tags may have attributes (e.g., `<task type="think">`).
 
-The supported flags are `i`, `m`, `s` and `g`. Each flag applies only to the pattern that declares it, in the prompt and in the reader. A pattern without `i` is case-sensitive, so the example above keeps `<t-task …>`; write `/gi` to remove both. `g` is optional, because every match is removed either way.
+The supported flags are `i`, `m`, `s` and `g`. Each flag applies only to the pattern that declares it, in the prompt and in the reader. A pattern without `i` is case-sensitive, so the example above keeps `<Task …>`; write `/gi` to remove both. `g` is optional, because every match is removed either way.
 
-Use a named group for a back-reference, for example `/<(?<tag>a|b)>[\\s\\S]*?<\\/\\k<tag>>/g`. Numbered ones such as `\\1` point to the wrong group, because the backend joins all patterns into one.
+Use a named group for a back-reference, for example `/<(?<tag>a|b)>[\\s\\S]*?<\\/\\k<tag>>/g`. A pattern with a numbered one such as `\\1` is skipped, because the backend joins all patterns into one and the number would point to another group.
 
 **Safety notes:**
-- Empty patterns (`//g`), invalid regex syntax, repeated flags and any other flag (such as `u` or `y`) are skipped with a warning
+- Empty patterns (`//g`), invalid regex syntax, repeated flags, any other flag (such as `u` or `y`) and numbered back-references are skipped with a warning
 - Frontend `displayStripTags` undergo ReDoS safety checks; dangerous patterns are skipped with a warning
 
 ### When to Use Each
@@ -127,7 +127,7 @@ Use a named group for a back-reference, for example `/<(?<tag>a|b)>[\\s\\S]*?<\\
 | Tag Pattern | Format | Example |
 |-------------|--------|---------|
 | `<mytag>content</mytag>` | Plain text: `"mytag"` | options, status, user_message |
-| `<mytag attr="val">content</mytag>` | Regex: `"/<mytag\\b[^>]+>...`  | T-task |
+| `<mytag attr="val">content</mytag>` | Regex: `"/<mytag(?:\\s[^>]*)?>[\\s\\S]*?<\\/mytag>/g"` | task |
 
 ## Frontend Styles
 
@@ -238,7 +238,7 @@ The `format` whitelist is exactly `path`, `color`, `url`, `email`, `uuid`. Any o
 
 | Keyword | Purpose |
 |---------|---------|
-| `x-schema-version: 1` | **Mandatory.** Schema dialect version. Phase 1 accepts only `1`. Absent = auto-migrate with a one-time warn log. Other values cause settings to degrade to schema defaults; `PUT` returns 409. |
+| `x-schema-version: 1` | **Mandatory.** Schema dialect version. Phase 1 accepts only `1`. Absent = auto-migrate with one warn log per manifest. Other values cause settings to degrade to schema defaults; `PUT` returns 409. |
 | `x-show-when` | Conditional visibility. Shape: `{ field: string, equals \| notEquals \| in: JSONValue \| JSONValue[] }`. `field` MUST be a sibling property in the same object. The property MUST NOT also appear in the parent's `required` array (dead config). Validator ignores this keyword; it is UI-only. |
 | `x-options-url` | `select` / `multi-select` / `combobox` widgets fetch options from this URL with passphrase headers. Response shape: `{ options: [{ value, label }] }`. Failure falls back to declared `enum`. Works on `type: string` without `format: path`, `format: color` or `writeOnly`, and inside `items` of a `type: array`. There `items.type` MUST be `string`, because the list saves strings, which fail the validation of any other type. Fields that are neither a string nor an array ignore the keyword, and so does an array that carries it next to `items`. |
 | `x-actions` | Top-level array of buttons above the form, for example a connection test. See [Action Buttons on the Settings Page](#action-buttons-on-the-settings-page). |
@@ -443,18 +443,17 @@ The wildcard `.js` route `GET /plugins/:plugin/:path{.+\.js}` only serves files 
 
 ```json
 {
-  "name": "t-task",
-  "displayName": "質感任務",
+  "name": "scene-task",
+  "displayName": "場景任務",
   "version": "1.0.0",
-  "description": "T-task prompt fragment with frontend tag stripping",
+  "description": "Scene planning prompt whose notes are stripped",
   "type": "prompt-only",
   "promptFragments": [
-    { "file": "./T-task.md", "variable": "t_task", "priority": 100 },
-    { "file": "./T-task_think_format.md", "variable": "t_task_think_format", "priority": 100 }
+    { "file": "./scene-task.md", "variable": "scene_task", "priority": 100 }
   ],
-  "displayStripTags": ["/<T-task\\b[^>]+>[\\s\\S]*?<\\/T-task>/g"],
-  "tags": ["T-task"],
-  "promptStripTags": ["/<T-task\\b[^>]+>[\\s\\S]*?<\\/T-task>/g"]
+  "displayStripTags": ["/<task(?:\\s[^>]*)?>[\\s\\S]*?<\\/task>/g"],
+  "tags": ["task"],
+  "promptStripTags": ["/<task(?:\\s[^>]*)?>[\\s\\S]*?<\\/task>/g"]
 }
 ```
 

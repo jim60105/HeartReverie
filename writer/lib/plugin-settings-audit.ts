@@ -52,15 +52,8 @@ export interface SettingsAudit {
  *   - `null` if the schema is structurally invalid and SHALL be stripped.
  *   - `SettingsAudit` otherwise (with `versionMismatch` set when
  *     `x-schema-version` is declared but != 1).
- *
- * `schemaVersionWarned` is a caller-owned `Set` used to ensure the
- * "missing x-schema-version" warning logs at most once per plugin. The
- * function mutates the set when it emits the warning.
  */
-export function auditSettingsSchema(
-  manifest: PluginManifest,
-  schemaVersionWarned: Set<string>,
-): SettingsAudit | null {
+export function auditSettingsSchema(manifest: PluginManifest): SettingsAudit | null {
   const pluginName = manifest.name;
   const schema = manifest.settingsSchema;
   if (typeof schema !== "object" || schema === null || Array.isArray(schema)) {
@@ -85,12 +78,9 @@ export function auditSettingsSchema(
   let versionMismatch = false;
   const rawVer = (schema as Record<string, unknown>)["x-schema-version"];
   if (rawVer === undefined) {
-    if (!schemaVersionWarned.has(pluginName)) {
-      schemaVersionWarned.add(pluginName);
-      log.warn("Plugin settingsSchema missing x-schema-version — auto-migrating to 1", {
-        plugin: pluginName,
-      });
-    }
+    log.warn("Plugin settingsSchema missing x-schema-version — auto-migrating to 1", {
+      plugin: pluginName,
+    });
   } else if (rawVer !== 1) {
     versionMismatch = true;
     log.warn("Plugin settingsSchema declares unsupported x-schema-version — settings degraded", {

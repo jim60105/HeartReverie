@@ -281,6 +281,120 @@ test("plugin-manager schema-load audit", async (t) => {
   }
 });
 
+test("settings follow the manifest that is loaded, not one that it replaces", async (t) => {
+  const tmpRoot = await makeTempDir({ prefix: "pm-override-" });
+  const logStub = stub(console, "log", () => {});
+  const warnStub = stub(console, "warn", () => {});
+  const errorStub = stub(console, "error", () => {});
+
+  /** Loads a built-in and an external plugin of the same name, with `saved` as its settings. */
+  async function load(
+    builtin: Record<string, unknown>,
+    external: Record<string, unknown>,
+    saved: Record<string, unknown>,
+  ): Promise<PluginManager> {
+    const { pluginsDir, playgroundDir } = await makePluginDirs(tmpRoot, "same", builtin);
+    const other = await makePluginDirs(tmpRoot, "same", external);
+    const configDir = join(playgroundDir, "_plugins", "same");
+    await fs.mkdir(configDir, { recursive: true });
+    await fs.writeFile(join(configDir, "config.json"), JSON.stringify(saved));
+    const pm = new PluginManager(pluginsDir, other.pluginsDir, new HookDispatcher(), playgroundDir);
+    await pm.init();
+    return pm;
+  }
+
+  const schema = (properties: Record<string, unknown>, version = 1) => ({
+    settingsSchema: { type: "object", "x-schema-version": version, properties },
+  });
+  const secret = schema({ key: { type: "string", writeOnly: true } });
+  const overrideWarnings = () =>
+    warnStub.calls.filter((c) => String(c.args[0]).includes("Plugin override")).length;
+
+  try {
+    await t.step("an external plugin that is refused does not change the built-in", async () => {
+      const refused = { hooks: [{ stage: "strip-tags" }] };
+
+      const masked = await load(
+        secret,
+        { ...schema({ key: { type: "string" } }), ...refused },
+        { key: "s3cret" },
+      );
+      assertEquals((await masked.getPluginSettingsForResponse("same")).settings, { key: null });
+
+      const renamed = await load(
+        schema({ now: { type: "string", "x-previous-names": ["old"] } }),
+        { ...schema({ now: { type: "string" } }), ...refused },
+        { old: "value" },
+      );
+      assertEquals(await renamed.getPluginSettings("same"), { now: "value" });
+
+      warnStub.calls.length = 0;
+      const supported = await load(
+        secret,
+        { ...schema({}, 2), ...refused },
+        { key: "s3cret", note: "old" },
+      );
+      assertEquals(overrideWarnings(), 0);
+      assertEquals(supported.isSchemaVersionMismatch("same"), false);
+      // The masked value comes back from the client as `null` and keeps the stored secret.
+      await supported.savePluginSettings("same", { key: null, note: "new" });
+      assertEquals(await supported.getPluginSettings("same"), { key: "s3cret", note: "new" });
+      assertEquals((await supported.getPluginSettingsForResponse("same")).settings, {
+        key: null,
+        note: "new",
+      });
+    });
+
+    await t.step("an external plugin masks its own secrets only", async () => {
+      warnStub.calls.length = 0;
+      const pm = await load(
+        secret,
+        schema({ key: { type: "string" }, other: { type: "string", writeOnly: true } }),
+        { key: "plain", other: "s3cret" },
+      );
+      assertEquals(overrideWarnings(), 1);
+      assertEquals((await pm.getPluginSettingsForResponse("same")).settings, {
+        key: "plain",
+        other: null,
+      });
+    });
+
+    await t.step(
+      "an external plugin without a usable schema has no rules of the built-in",
+      async () => {
+        const builtin = schema({
+          key: { type: "string", writeOnly: true },
+          now: { type: "string", "x-previous-names": ["old"] },
+        });
+        const saved = { key: "plain", old: "value" };
+        const rejected = { settingsSchema: { type: "array" } };
+        for (const external of [{}, rejected]) {
+          const pm = await load(builtin, external, saved);
+          assertEquals(pm.hasSettingsSchema("same"), false);
+          assertEquals((await pm.getPluginSettingsForResponse("same")).settings, saved);
+          const unsupported = await load(schema({}, 2), external, saved);
+          assertEquals(unsupported.isSchemaVersionMismatch("same"), false);
+        }
+      },
+    );
+
+    await t.step("each manifest without x-schema-version is reported", async () => {
+      warnStub.calls.length = 0;
+      const unversioned = { settingsSchema: { type: "object", properties: {} } };
+      await load(unversioned, unversioned, {});
+      const missing = warnStub.calls.filter((c) =>
+        String(c.args[0]).includes("missing x-schema-version"),
+      );
+      assertEquals(missing.length, 2);
+    });
+  } finally {
+    logStub.restore();
+    warnStub.restore();
+    errorStub.restore();
+    await fs.rm(tmpRoot, { recursive: true }).catch(() => {});
+  }
+});
+
 test("real HeartReverie_Plugins manifests load cleanly (task 12.2)", async () => {
   const pluginsDir = new URL("../../../../HeartReverie_Plugins", import.meta.url).pathname;
 
