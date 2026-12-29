@@ -173,7 +173,6 @@ export function buildVentoError(err: Error, templatePath: string): VentoError {
     error.type = multiMessageTag;
     error.title = multiMessageTitle(multiMessageTag);
     error.suggestion = multiMessageSuggestion(multiMessageTag, err.message);
-    return error;
   }
 
   return error;
