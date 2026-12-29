@@ -72,10 +72,10 @@ index 61fd0b2..38eaf55 100644
        ok: true,
 diff --git a/tests/writer/lib/misspelled-variables_test.ts b/tests/writer/lib/misspelled-variables_test.ts
 new file mode 100644
-index 0000000..fe398e0
+index 0000000..42f1a9d
 --- /dev/null
 +++ b/tests/writer/lib/misspelled-variables_test.ts
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,89 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +
 +import { assertEquals } from "@std/assert";
@@ -125,6 +125,7 @@ index 0000000..fe398e0
 +  });
 +
 +  await t.step("ignores short or numbered names that differ by design", () => {
++    assertEquals(names("{{ abd }}", ["abc"]), []);
 +    assertEquals(names("{{ lore_hall }}", ["lore_all"]), []);
 +    assertEquals(names("{{ lore_female }}", ["lore_male"]), []);
 +    assertEquals(names("{{ lore_chapter_2 }}", ["lore_chapter_1"]), []);
@@ -165,7 +166,7 @@ index 0000000..fe398e0
 +  assertEquals(warnings.join().includes("from_a_missing_plugin"), false);
 +});
 diff --git a/tests/writer/routes/prompt_test.ts b/tests/writer/routes/prompt_test.ts
-index d5b0b3f..0652b86 100644
+index d5b0b3f..7f2f90a 100644
 --- a/tests/writer/routes/prompt_test.ts
 +++ b/tests/writer/routes/prompt_test.ts
 @@ -90,6 +90,7 @@ test({
@@ -187,6 +188,14 @@ index d5b0b3f..0652b86 100644
        });
  
        await t.step("POST preview-prompt prefers request template override", async () => {
+@@ -480,6 +483,7 @@ test({
+         });
+         assertEquals(res.status, 200);
+         assertEquals(capturedTemplate, "custom override");
++        assertEquals(res.body.misspelledVariables, []);
+       });
+ 
+       await t.step("POST preview-prompt returns 400 for empty message", async () => {
 diff --git a/tests/writer/routes/templates_test.ts b/tests/writer/routes/templates_test.ts
 index e140683..036202d 100644
 --- a/tests/writer/routes/templates_test.ts
@@ -308,9 +317,18 @@ index 0000000..3867180
 +  return found;
 +}
 diff --git a/writer/lib/story-prompt-builder.ts b/writer/lib/story-prompt-builder.ts
-index 88c4d4e..a0e5b13 100644
+index 88c4d4e..0a316d1 100644
 --- a/writer/lib/story-prompt-builder.ts
 +++ b/writer/lib/story-prompt-builder.ts
+@@ -95,7 +95,7 @@ async function loadChaptersForPrompt(storyDir: string): Promise<{
+  * chapters, strips tags, detects first-round, renders prompt.
+  *
+  * @returns build result containing `{ messages, previousContext,
+- * isFirstRound, ventoError, chapterFiles, chapters }`.
++ * isFirstRound, ventoError, misspelledVariables, chapterFiles, chapters }`.
+  */
+ export async function buildPromptFromStory(
+   deps: PromptDeps,
 @@ -163,7 +163,7 @@ export async function buildPromptFromStory(
    // may be empty if a chapter consisted only of stripped tags)
    const filteredContext = previousContext.filter((c) => c.length > 0);
