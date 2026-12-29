@@ -8,9 +8,14 @@ A `config.json` that exists but cannot be read, or does not contain a JSON objec
 
 #### Scenario: Damaged file
 - **GIVEN** a `config.json` that is cut off, empty, or contains an array
-- **WHEN** a client sends `GET` or `PUT /api/plugins/:name/settings`, also with a body that the schema refuses
+- **WHEN** a client sends `GET` or `PUT /api/plugins/:name/settings`, also with a body that the schema refuses or with a schema whose version is not supported
 - **THEN** the server SHALL respond with 409, name the path of the file below `playground/` in `detail`, and leave the file unchanged
 - **AND** neither the response nor the log SHALL contain text from the file
+
+#### Scenario: A read fails during a save
+- **GIVEN** a readable `config.json` with a value for a `writeOnly` field
+- **WHEN** a client or a plugin saves settings with `null` for this field, and one of the reads that the save needs fails
+- **THEN** the save SHALL fail as for a damaged file, and the file SHALL stay unchanged
 
 #### Scenario: Plugin reads and saves its settings
 - **WHEN** a plugin calls `getSettings()` and then `saveSettings()` while its `config.json` is damaged

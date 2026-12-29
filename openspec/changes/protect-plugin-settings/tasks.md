@@ -13,14 +13,14 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/routes/plugin-settings-file_test.ts` fails, and that `cd reader-src && bun --bun x --no-install vitest run PluginSettingsPage.test usePlugins.test` fails in exactly five tests: "reports the plugins whose saved settings cannot be read", the two "… cannot read the settings file …", "offers to set an unreadable settings file aside, and then shows the defaults" and "keeps the page when the settings file cannot be set aside".
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/routes/plugin-settings-file_test.ts` fails, and that `cd reader-src && bun --bun x --no-install vitest run PluginSettingsPage.test usePlugins.test` fails in exactly seven tests: "reports the plugins whose saved settings cannot be read", the two "… cannot read the settings file …", "offers to set an unreadable settings file aside, and then shows the defaults", "keeps the page when the settings file cannot be set aside", "names a new failure instead of the unreadable file it has set aside" and "keeps the edits when the server refuses to overwrite an unreadable file".
 
 ## 2. Code and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that both commands of 1.1 pass.
-- [ ] 2.2 Verify that `grep -rn "getPluginSettings(" writer/routes` prints two lines, one in the handler of `/api/plugins/action-buttons` and one in `plugin-actions-preflight.ts`. Both only decide with the settings and send none of them.
-- [ ] 2.3 Apply the patch `docs`. Verify that `docs/plugin-dev/settings.md`, `docs/reference/api.md` and `.agents/skills/heartreverie-create-plugin/references/manifest-schema.md` each name `set-aside`.
+- [x] 2.1 Apply the patch `code`. Verify that both commands of 1.1 pass.
+- [x] 2.2 Verify that `grep -rn "getPluginSettings(" writer/routes` prints two lines, one in the handler of `/api/plugins/action-buttons` and one in `plugin-actions-preflight.ts`. Both only decide with the settings and send none of them.
+- [x] 2.3 Apply the patch `docs`. Verify that `docs/plugin-dev/settings.md`, `docs/reference/api.md` and `.agents/skills/heartreverie-create-plugin/references/manifest-schema.md` each name `set-aside`.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
