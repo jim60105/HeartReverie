@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import process from "node:process";
 import { assert, assertEquals } from "@std/assert";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
@@ -24,7 +25,7 @@ import type { Hono } from "@hono/hono";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 
-async function createTestApp(): Promise<Hono> {
+async function createTestApp(playgroundDir = "/nonexistent-playground"): Promise<Hono> {
   const tmpDir = await makeTempDir();
   const defaultToml = `
 id = "default"
@@ -53,10 +54,10 @@ text-main = "#333"
     config: {
       THEME_DIR: tmpDir,
       READER_DIR: "/nonexistent-reader",
-      PLAYGROUND_DIR: "/nonexistent-playground",
+      PLAYGROUND_DIR: playgroundDir,
       ROOT_DIR: "/nonexistent-root",
     } as unknown as AppConfig,
-    safePath: createSafePath("/nonexistent-playground"),
+    safePath: createSafePath(playgroundDir),
     pluginManager: {
       getPlugins: () => [],
       getParameters: () => [],
@@ -138,5 +139,45 @@ test({
     const app = await createTestApp();
     const res = await app.fetch(new Request("http://localhost/api/themes/light"));
     assertEquals(res.status, 200);
+  },
+});
+
+test({
+  name: "themes route: only the two theme routes answer without a passphrase",
+  fn: async () => {
+    const playgroundDir = await makeTempDir();
+    await fs.mkdir(`${playgroundDir}/themes/story`, { recursive: true });
+    const app = await createTestApp(playgroundDir);
+    const status = async (method: string, path: string, headers = {}) =>
+      (await app.fetch(new Request(`http://localhost${path}`, { method, headers }))).status;
+    const previous = process.env.PASSPHRASE;
+    process.env.PASSPHRASE = "test-pass";
+    try {
+      for (const method of ["GET", "HEAD"]) {
+        assertEquals(await status(method, "/api/themes"), 200, method);
+        assertEquals(await status(method, "/api/themes/light"), 200, method);
+      }
+
+      const protectedRequests = [
+        ["GET", "/api/themes/story/config"],
+        ["HEAD", "/api/themes/story/config"],
+        ["PUT", "/api/themes/story/config"],
+        ["GET", "/api/%74hemes/story/config"],
+        ["GET", "/api/themes/"],
+        ["GET", "/api/themes/light/"],
+        ["POST", "/api/themes"],
+        ["DELETE", "/api/themes/light"],
+      ] as const;
+      for (const [method, path] of protectedRequests) {
+        assertEquals(await status(method, path), 401, `${method} ${path}`);
+      }
+
+      // With the passphrase, the story route answers for a series with this name.
+      const headers = { "X-Passphrase": "test-pass" };
+      assertEquals(await status("GET", "/api/themes/story/config", headers), 200);
+    } finally {
+      if (previous === undefined) delete process.env.PASSPHRASE;
+      else process.env.PASSPHRASE = previous;
+    }
   },
 });

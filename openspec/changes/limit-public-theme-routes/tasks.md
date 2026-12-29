@@ -13,12 +13,12 @@ patch_from() {
 
 ## 1. Regression test
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/routes/themes_test.ts` fails in exactly one test, "only the two theme routes answer without a passphrase".
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/routes/themes_test.ts` fails in exactly one test, "only the two theme routes answer without a passphrase".
 
 ## 2. Code
 
-- [ ] 2.1 Apply the patches `code` and `docs`. Verify that the command of 1.1 passes, and that `bun test --no-env-file --isolate tests/writer/routes` has 0 failures, including the test "ws slots" that expects 404 for `/api/ws` without an upgrade.
+- [x] 2.1 Apply the patches `code` and `docs`. Verify that the command of 1.1 passes, and that `bun test --no-env-file --isolate tests/writer/routes` has 0 failures, including the test "ws slots" that expects 404 for `/api/ws` without an upgrade.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.

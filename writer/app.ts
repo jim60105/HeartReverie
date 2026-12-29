@@ -149,17 +149,19 @@ export function createApp(deps: AppDeps): Hono {
     rateLimiter({ windowMs: 60_000, limit: 60 }),
   );
 
-  // Auth middleware for API routes (skip public endpoints and WebSocket upgrade)
+  // Public routes. Like the WebSocket route, they are registered before the passphrase check, so
+  // the check needs no list of their paths: whatever they do not answer has to pass it.
+  registerThemeRoutes(app, deps);
+
+  // Passphrase check for every other API route. A request that opens a WebSocket never gets here;
+  // the exception keeps the answer to other requests for that path.
   app.use("/api/*", async (c, next) => {
-    const pathname = new URL(c.req.url).pathname;
-    if (pathname === "/api/themes" || pathname.startsWith("/api/themes/") || pathname === "/api/ws")
-      return next();
+    if (new URL(c.req.url).pathname === "/api/ws") return next();
     return deps.verifyPassphrase(c, next);
   });
 
   // Routes
   registerAuthRoutes(app);
-  registerThemeRoutes(app, deps);
   registerStoriesRoutes(app, deps);
   registerLoreRoutes(app, deps);
   registerChapterRoutes(app, deps);
