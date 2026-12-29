@@ -39,8 +39,10 @@
       "samplers": {
         "type": "array",
         "title": "Allowed Samplers",
-        "items": { "type": "string" },
-        "x-options-url": "/api/plugins/sd-webui-image-gen/proxy/samplers"
+        "items": {
+          "type": "string",
+          "x-options-url": "/api/plugins/sd-webui-image-gen/proxy/samplers"
+        }
       },
       "savePath": {
         "type": "string",
@@ -81,10 +83,56 @@
 |------|------|
 | `x-schema-version: 1` | **必填**。Schema 方言版本；未來主版本升級時的硬性圍籬 |
 | `x-show-when` | 條件可見性。形式 `{ field, equals \| notEquals \| in }`；`field` 必須是同層 sibling property，且該 property 不能同時出現在 `required` 中 |
-| `x-options-url` | `select` / `multi-select` / `combobox` widget 從這個 URL 抓取選項。回應 shape：`{ options: [{ value, label }] }` |
+| `x-options-url` | `select` / `multi-select` / `combobox` widget 從這個 URL 抓取選項。回應 shape：`{ options: [{ value, label }] }`。適用欄位見[動態選項][dynamic-options] |
+| `x-actions` | 頂層陣列。在表單上方顯示動作按鈕，見[動作按鈕][actions] |
 | `x-path-roots` | 限縮 `format: "path"` 欄位的允許根目錄。**只能縮小**硬編碼集合（`playground/lore/`、`playground/chapters/`、`playground/_plugins/<pluginName>/`），不能擴張。空交集會在載入時被拒絕 |
 | `x-previous-names` | 欄位重新命名遷移；`GET` 時以記憶體內方式把舊鍵值搬到新名稱，後續成功 `PUT` 才落盤 |
 | `x-legacy: true` | 頂層旗標。允許 `config.json` 內保留 schema 未描述的舊鍵，落盤時會被搬到頂層 `x-legacy: {...}` 命名空間。`x-legacy` 命名空間永不外洩給前端 |
+
+#### 動態選項
+
+`x-options-url` 在兩種欄位上有作用：
+
+- `type: "string"` 的欄位，且未宣告 `format: "path"`、`format: "color"` 或 `writeOnly: true`。
+- `type: "array"` 的欄位，此時要寫在 `items` 裡面，而且 `items.type` 必須是 `"string"`。多選清單儲存的值一律是字串，`items.type` 是其他型別時無法通過驗證。寫在陣列本身會被忽略，欄位顯示為自由輸入的標籤。
+
+字串與陣列以外的欄位沿用自己的輸入元件，不會抓取選項。`number` 與 `integer` 欄位連 `enum` 也不會顯示成選單，需要選單時請改用 `type: "string"`，再由外掛轉換成數字。
+
+已儲存的值不在抓到的選項裡時，選單與多選清單仍會列出它，使用者可以改選或取消勾選。
+
+#### 動作按鈕
+
+`x-actions` 讓設定頁顯示按鈕，按下後由閱讀器呼叫外掛的路由，適合用來測試連線。它與 `properties` 同層：
+
+```json
+"settingsSchema": {
+  "type": "object",
+  "x-schema-version": 1,
+  "x-actions": [
+    {
+      "id": "test-connection",
+      "label": "測試連線",
+      "url": "/api/plugins/sd-webui-image-gen/test-connection",
+      "bodyFields": ["endpoint", "apiKey"],
+      "reloadOptionsOnSuccess": true
+    }
+  ],
+  "properties": {}
+}
+```
+
+| 欄位 | 說明 |
+|------|------|
+| `id` | **必填**。同一份 schema 內不可重複 |
+| `label` | **必填**。按鈕文字 |
+| `url` | **必填**。請求的路徑 |
+| `method` | HTTP 方法，預設為 `POST`。閱讀器一律附上請求內容，因此不能使用 `GET` 與 `HEAD` |
+| `bodyFields` | 要送出的頂層設定欄位。閱讀器從表單讀取尚未儲存的值，組成 JSON 物件送出；省略時送出 `{}` |
+| `reloadOptionsOnSuccess` | 設為 `true` 時，動作成功後重新抓取所有 `x-options-url` 的選項 |
+
+`writeOnly` 欄位在使用者重新輸入之前沒有值，`bodyFields` 會送出空字串，路由應改用已儲存的設定。重新抓取選項時，伺服器端讀到的也是已儲存的設定，剛測試過的新網址要等儲存後才會影響選項。
+
+路由回應 `{ "ok": true }` 或 `{ "ok": false, "error": "原因" }`，閱讀器依 `ok` 顯示「✓ 連線成功」或「✗ 原因」，不看 HTTP 狀態碼。回應不是 JSON，或請求沒有送達時，顯示「✗ 網路錯誤，無法執行操作」。
 
 `writeOnly: true` 的欄位：`GET` 回應遮蔽為 `null`；`PUT` 收到 `null` 表示「保留現值」（短路在型別檢查之前），`""` 表示「清空」，其他值正常驗證後寫入。
 
@@ -150,5 +198,7 @@ Phase 1 內建 widget 集合（priority 高 → 低）：
 
 `enabled` 是內建的通用慣例：engine 會在 `getPromptVariables()` 與 `getDynamicVariables()` 中中央化跳過 disabled plugin 的提示詞與動態變數，並在 action-button API 過濾按鈕。Plugin 自身仍須在前端 hook 與後端 hook 中讀取設定並自行 no-op。`promptStripTags` 與 `displayStripTags` 不受 `enabled` 影響，這是刻意設計，使 plugin 停用後歷史章節中的標籤仍能被清除。
 
+[dynamic-options]: #動態選項
+[actions]: #動作按鈕
 [author-settings]: ../author/plugin-settings.md
 [skill]: overview.md#agent-skill

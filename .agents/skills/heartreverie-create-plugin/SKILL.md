@@ -454,7 +454,7 @@ The schema MUST be `type: "object"` with a `properties` record (other shapes are
     "endpoint":   { "type": "string",  "title": "API Endpoint", "format": "url", "default": "https://api.example.com" },
     "apiKey":     { "type": "string",  "title": "API Key", "writeOnly": true },
     "model":      { "type": "string",  "title": "Model", "enum": ["small", "medium", "large"] },
-    "samplers":   { "type": "array",   "title": "Allowed Samplers", "items": { "type": "string" }, "x-options-url": "/api/plugins/<name>/proxy/samplers" },
+    "samplers":   { "type": "array",   "title": "Allowed Samplers", "items": { "type": "string", "x-options-url": "/api/plugins/<name>/proxy/samplers" } },
     "blocklist":  { "type": "array",   "title": "Blocked Keywords", "items": { "type": "string" } },
     "enabled":    { "type": "boolean", "default": true }
   }

@@ -23,7 +23,7 @@ notes: 左側為設定選單列出所有 plugin 設定入口；主區塊呈現�
 -->
 ![LLM 設定頁左側列出 plugin 設定入口，主區塊呈現以作用中故事填入的 LLM 覆寫欄位](../assets/screenshots/plugin-settings-list.png)
 
-點開單一外掛的設定頁，可依其 `settingsSchema` 渲染對應表單，欄位變動會即時寫入 `config.json`。
+點開單一外掛的設定頁，可依其 `settingsSchema` 渲染對應表單，按下「儲存」後寫入 `config.json`。
 
 <!-- screenshot-recipe
 schema: v1

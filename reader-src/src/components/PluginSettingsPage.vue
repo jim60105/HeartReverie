@@ -133,12 +133,13 @@ async function loadSchema(): Promise<void> {
   }
 }
 
-async function loadSettings(): Promise<void> {
+/** Replaces the form with the saved settings. Returns why that failed, or `null`. */
+async function loadSettings(): Promise<string | null> {
   try {
     const res = await apiFetch(`/api/plugins/${pluginName}/settings`, {
       throwOnError: false,
     });
-    if (!res.ok) return;
+    if (!res.ok) return `HTTP ${res.status}`;
     const body = (await res.json()) as Record<string, unknown>;
     const lw = body["x-legacy-warnings"];
     legacyWarnings.value = Array.isArray(lw) ? (lw as ValidationError[]) : [];
@@ -148,8 +149,9 @@ async function loadSettings(): Promise<void> {
     discardValidation();
     settings.value = clone;
     originalSettings.value = JSON.parse(JSON.stringify(clone));
+    return null;
   } catch {
-    // keep defaults
+    return "網路錯誤";
   }
 }
 
@@ -187,7 +189,16 @@ async function loadAll(): Promise<void> {
   loading.value = true;
   errors.value = [];
   warnings.value = [];
-  await Promise.all([loadSchema(), loadSettings(), loadSchemaMeta(), loadDisplayName()]);
+  const [, failure] = await Promise.all([
+    loadSchema(),
+    loadSettings(),
+    loadSchemaMeta(),
+    loadDisplayName(),
+  ]);
+  // Without the saved values, saving the form would overwrite them with an empty one.
+  if (failure !== null && !generalError.value) {
+    generalError.value = `無法讀取已儲存的設定（${failure}）`;
+  }
   loading.value = false;
 }
 
@@ -211,9 +222,9 @@ function computeChangedPaths(): string[] {
 }
 
 /** A notification also reaches a user who has already left this page. */
-function notifySaveFailure(reason: string): void {
+function notifyFailure(title: string, reason: string): void {
   notify({
-    title: "儲存失敗",
+    title,
     body: `${pluginDisplayName.value || pluginName}：${reason}`,
     level: "error",
   });
@@ -254,14 +265,15 @@ async function save(): Promise<void> {
         settings: { ...sent },
       });
     } else {
-      notifySaveFailure(
+      notifyFailure(
+        "儲存失敗",
         errors.value.length > 0
           ? "部分欄位不符合規則"
           : payload.detail || payload.title || `HTTP ${res.status}`,
       );
     }
   } catch {
-    notifySaveFailure("網路錯誤，無法儲存設定");
+    notifyFailure("儲存失敗", "網路錯誤，無法儲存設定");
   } finally {
     saving.value = false;
   }
@@ -273,7 +285,11 @@ async function reset(): Promise<void> {
     if (!ok) return;
   }
   discardValidation();
-  await loadSettings();
+  const failure = await loadSettings();
+  // The edits are gone as well when the user has left the page.
+  if (failure !== null && !unmounted) {
+    notifyFailure("重設失敗", `無法讀取已儲存的設定（${failure}），表單仍保留目前的編輯`);
+  }
 }
 
 function cancel(): void {
@@ -305,7 +321,11 @@ function discardValidation(): void {
   warnings.value = [];
 }
 
-onBeforeUnmount(discardValidation);
+let unmounted = false;
+onBeforeUnmount(() => {
+  unmounted = true;
+  discardValidation();
+});
 
 async function runValidate(): Promise<void> {
   if (!schema.value) return;

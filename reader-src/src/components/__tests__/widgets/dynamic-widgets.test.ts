@@ -111,6 +111,54 @@ describe("SelectWidget", () => {
   });
 });
 
+describe("a saved value that is not among the fetched options", () => {
+  beforeEach(() => {
+    mockFetchJson({ options: [{ value: "new", label: "New" }] });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("stays selected in a select until another one is chosen", async () => {
+    const { wrapper, emitted } = mountWidget(SelectWidget, {
+      schema: { type: "string", enum: [], "x-options-url": "/api/x" },
+      modelValue: "gone",
+    });
+    await flushPromises();
+    const select = wrapper.find("select");
+    expect(select.element.value).toBe("gone");
+    await select.setValue("new");
+    expect(emitted()?.at(-1)).toEqual(["new"]);
+
+    await wrapper.setProps({ modelValue: "new" });
+    expect(select.element.value).toBe("new");
+    expect(wrapper.find("option[value='gone']").exists()).toBe(false);
+  });
+
+  it("is a checked box in a multi-select, and stays away once removed", async () => {
+    const { wrapper, emitted, context } = mountWidget(MultiSelectWidget, {
+      schema: { type: "array", items: { type: "string", "x-options-url": "/api/x" } },
+      modelValue: ["gone", "gone", "new"],
+    });
+    await flushPromises();
+    const boxes = () => wrapper.findAll<HTMLInputElement>("input[type='checkbox']");
+    const shown = () => boxes().map((box) => [box.element.value, box.element.checked]);
+    expect(shown()).toEqual([
+      ["new", true],
+      ["gone", true],
+    ]);
+    await boxes()[1]!.setValue(false);
+    expect(emitted()?.at(-1)).toEqual([["new"]]);
+
+    await wrapper.setProps({ modelValue: ["new"] });
+    expect(shown()).toEqual([["new", true]]);
+    context.optionsRevision++;
+    await flushPromises();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(shown()).toEqual([["new", true]]);
+  });
+});
+
 describe("MultiSelectWidget", () => {
   it("toggles selection from item.enum", async () => {
     const { wrapper, emitted } = mountWidget(MultiSelectWidget, {

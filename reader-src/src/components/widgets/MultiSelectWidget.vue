@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { WidgetProps } from "./types";
 import WidgetErrors from "./WidgetErrors.vue";
-import { useFieldOptions } from "./useFieldOptions";
+import { useFieldOptions, withSelected } from "./useFieldOptions";
 
 const props = defineProps<WidgetProps>();
 const emit = defineEmits<(e: "update:modelValue", value: string[]) => void>();
@@ -19,6 +19,7 @@ const value = computed<string[]>(() => {
   if (Array.isArray(v)) return v.map((x) => String(x));
   return [];
 });
+const shownOptions = computed(() => withSelected(options.value, value.value));
 
 function toggle(opt: string): void {
   const set = new Set(value.value);
@@ -38,7 +39,7 @@ const inputId = computed(() => `f-${props.path || "root"}`);
   <div :id="inputId" class="widget multi-select-widget" role="group">
     <p v-if="fetchError" class="widget-fetch-error">{{ fetchError }}（已使用預設選項）</p>
     <div class="ms-options">
-      <label v-for="opt in options" :key="opt.value" class="ms-option">
+      <label v-for="opt in shownOptions" :key="opt.value" class="ms-option">
         <input
           type="checkbox"
           :checked="isSelected(opt.value)"

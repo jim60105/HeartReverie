@@ -83,6 +83,10 @@ The `select`, `multi-select` and `combobox` widgets SHALL fetch their options fr
 - **THEN** the widget SHALL display an inline error
 - **AND** still expose `"a"` and `"b"` as selectable options
 
+#### Scenario: Fields with another widget
+- **WHEN** a field has an `x-options-url` and `type: number`, `format: path` or `writeOnly: true`, or is an array with the keyword outside of `items`
+- **THEN** the field SHALL keep its own widget, which fetches no options
+
 #### Scenario: Answers arrive in the wrong order
 
 - **WHEN** a widget has fetched its options again, and the answer to the older request arrives after the answer to the newer one
@@ -92,3 +96,16 @@ The `select`, `multi-select` and `combobox` widgets SHALL fetch their options fr
 
 - **WHEN** a widget shows fetched options and the next fetch fails
 - **THEN** the widget SHALL display an inline error and offer the options of the declared `enum`
+
+### Requirement: Selected values that no option offers
+
+The `select` and `multi-select` widgets SHALL also list every selected value that is not among their options, with the value as its label, so that the user sees it and can replace or remove it.
+
+#### Scenario: Value of a select is no longer offered
+- **WHEN** the saved value of a `select` field is not among the fetched options
+- **THEN** the widget SHALL show it as the selected one until the user chooses another
+
+#### Scenario: Value of a multi-select is no longer offered
+- **WHEN** a saved value of a `multi-select` field is not among the fetched options
+- **THEN** the widget SHALL show it with a checked box
+- **AND** unchecking the box SHALL remove the value from the field

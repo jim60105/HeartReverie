@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { WidgetProps } from "./types";
 import WidgetErrors from "./WidgetErrors.vue";
-import { useFieldOptions } from "./useFieldOptions";
+import { useFieldOptions, withSelected } from "./useFieldOptions";
 
 const props = defineProps<WidgetProps>();
 const emit = defineEmits<(e: "update:modelValue", value: string) => void>();
@@ -17,6 +17,9 @@ const value = computed(() => {
   }
   return typeof v === "string" ? v : String(v);
 });
+const shownOptions = computed(() =>
+  withSelected(options.value, value.value === "" ? [] : [value.value]),
+);
 
 function onChange(ev: Event): void {
   emit("update:modelValue", (ev.target as HTMLSelectElement).value);
@@ -30,7 +33,7 @@ const inputId = computed(() => `f-${props.path || "root"}`);
     <p v-if="fetchError" class="widget-fetch-error">{{ fetchError }}（已使用預設選項）</p>
     <select :id="inputId" class="field-input" :value="value" @change="onChange">
       <option value="" disabled>— 請選擇 —</option>
-      <option v-for="opt in options" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+      <option v-for="opt in shownOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
     </select>
     <WidgetErrors :errors="errors" :path="path" />
   </div>
