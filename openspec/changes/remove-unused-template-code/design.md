@@ -24,6 +24,8 @@
 
 **Correct the purpose of `prompt-editor-message-cards` directly.** A delta cannot change the text of a purpose, so the patch `code` edits the main spec.
 
+**Correct the spec of a continued chapter without a user message.** It spoke of an empty user turn, but this turn is dropped like every empty message. The built-in `system.md` puts the text `<user_intent>` around `user_input`, so its user message is never empty.
+
 ### Human review
 
 A maintainer reads the changed sentence about reserved names in `docs/plugin-dev/action-buttons.md`. It follows the skills `writing-style-guideline` and `chinese-content-writing-guideline`.
@@ -68,10 +70,25 @@ index dadcbf4..2ee768c 100644
  }));
  
 diff --git a/reader-src/src/composables/__tests__/usePromptEditor.test.ts b/reader-src/src/composables/__tests__/usePromptEditor.test.ts
-index 11bff5c..2e0ea34 100644
+index 11bff5c..c940c10 100644
 --- a/reader-src/src/composables/__tests__/usePromptEditor.test.ts
 +++ b/reader-src/src/composables/__tests__/usePromptEditor.test.ts
-@@ -501,7 +501,7 @@ describe("usePromptEditor — card actions", () => {
+@@ -88,14 +88,6 @@ function makeFetch(
+         headers: new Headers(),
+       });
+     }
+-    if (typeof url === "string" && url.includes("/preview-prompt")) {
+-      return Promise.resolve({
+-        ok: true,
+-        status: 200,
+-        json: () => Promise.resolve({ messages: [] }),
+-        headers: new Headers(),
+-      });
+-    }
+     return Promise.resolve({
+       ok: true,
+       status: 200,
+@@ -501,7 +493,7 @@ describe("usePromptEditor — card actions", () => {
    });
  });
  
@@ -80,7 +97,7 @@ index 11bff5c..2e0ea34 100644
    beforeEach(() => {
      vi.resetModules();
      stubSessionStorage();
-@@ -510,54 +510,6 @@ describe("usePromptEditor — preview & misc", () => {
+@@ -510,54 +502,6 @@ describe("usePromptEditor — preview & misc", () => {
    });
    afterEach(() => vi.unstubAllGlobals());
  
@@ -187,10 +204,18 @@ index 6edcc5d..1e30adf 100644
 -  });
  });
 diff --git a/tests/writer/lib/story_test.ts b/tests/writer/lib/story_test.ts
-index c88603c..c8b8969 100644
+index c88603c..d98e3fe 100644
 --- a/tests/writer/lib/story_test.ts
 +++ b/tests/writer/lib/story_test.ts
-@@ -385,13 +385,12 @@ test("buildContinuePromptFromStory: previousContext built from chapters 1..n-1 (
+@@ -16,6 +16,7 @@
+ import fs from "node:fs/promises";
+ import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+ import { makeTempDir, test } from "../../_support/harness.ts";
++import { createTemplateEngine } from "../../../writer/lib/template.ts";
+ import {
+   ContinuePromptError,
+   createStoryEngine,
+@@ -385,13 +386,12 @@ test("buildContinuePromptFromStory: previousContext built from chapters 1..n-1 (
    }
  });
  
@@ -206,6 +231,51 @@ index c88603c..c8b8969 100644
      await fs.writeFile(
        `${storyDir}/001.md`,
        "<user_message>continue please</user_message>\n\nstart of one",
+@@ -414,3 +414,44 @@ test("buildContinuePromptFromStory: isFirstRound=true when no priors exist (regr
+     await fs.rm(storyDir, { recursive: true });
+   }
+ });
++
++test("buildContinuePromptFromStory: chapter without a user message", async () => {
++  const storyDir = await makeTempDir({ prefix: "hr_test_continue_no_user_message_" });
++  try {
++    await fs.writeFile(`${storyDir}/001.md`, "prose only");
++    const pluginManagerStub = {
++      getStripTagPatterns: () => null,
++      getPromptVariables: async () => ({ variables: {}, fragments: [] }),
++      getDynamicVariables: async () => ({}),
++    } as unknown as PluginManager;
++    const engine = createStoryEngine(
++      pluginManagerStub,
++      (p: string) => p,
++      createTemplateEngine(pluginManagerStub).renderSystemPrompt,
++      makeContinueDeps().hookDispatcherStub,
++    );
++
++    const refused = await engine.buildContinuePromptFromStory(
++      "s",
++      "n",
++      storyDir,
++      '{{ message "system" }}sys{{ /message }}{{ message "user" }}{{ user_input }}{{ /message }}',
++    );
++    assertEquals(refused.ventoError?.type, "multi-message:no-user-message");
++    assertEquals(refused.messages, []);
++
++    const continued = await engine.buildContinuePromptFromStory(
++      "s",
++      "n",
++      storyDir,
++      '{{ message "user" }}<user_intent>{{ user_input }}</user_intent>{{ /message }}',
++    );
++    assertEquals(continued.ventoError, null);
++    assertEquals(continued.messages, [
++      { role: "user", content: "<user_intent></user_intent>" },
++      { role: "assistant", content: "prose only" },
++    ]);
++  } finally {
++    await fs.rm(storyDir, { recursive: true });
++  }
++});
 diff --git a/tests/writer/lib/string-utils_test.ts b/tests/writer/lib/string-utils_test.ts
 index d2cc702..9d122d5 100644
 --- a/tests/writer/lib/string-utils_test.ts
@@ -333,24 +403,57 @@ index 4245ddb..fd3908c 100644
        const tmpDir = await makeTempDir({ prefix: "chat-throw-" });
        process.env.PASSPHRASE = "test-pass";
 diff --git a/tests/writer/routes/plugin_actions_test.ts b/tests/writer/routes/plugin_actions_test.ts
-index 3b42822..5c89532 100644
+index 3b42822..00dba62 100644
 --- a/tests/writer/routes/plugin_actions_test.ts
 +++ b/tests/writer/routes/plugin_actions_test.ts
-@@ -24,6 +24,7 @@ import { HookDispatcher } from "../../../writer/lib/hooks.ts";
- import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
- import { createTemplateEngine } from "../../../writer/lib/template.ts";
- import { createStoryEngine } from "../../../writer/lib/story.ts";
-+import { validateExtraVariables } from "../../../writer/routes/plugin-actions-validation.ts";
- import type { Hono } from "@hono/hono";
- import type { AppConfig, AppDeps } from "../../../writer/types.ts";
- 
-@@ -497,6 +498,10 @@ test({
+@@ -497,6 +497,51 @@ test({
        }
      });
  
-+    await t.step("extraVariables may use the name of a variable that no core code sets", () => {
-+      assertEquals(validateExtraVariables({ status_data: "hp: 1", other_plugin: 2 }).ok, true);
-+    });
++    await t.step(
++      "extraVariables may use the name of a variable that no core code sets",
++      async () => {
++        const { app, cleanup } = await makeScenario({
++          promptContent: '{{ message "user" }}{{ status_data }}{{ /message }}',
++          extraPluginFiles: {
++            "../provider/plugin.json": JSON.stringify({
++              name: "provider",
++              displayName: "provider",
++              version: "1.0.0",
++              backendModule: "./handler.js",
++            }),
++            "../provider/handler.js":
++              'export const getDynamicVariables = () => ({ status_data: "from plugin" });\n',
++          },
++        });
++        const sent: unknown[] = [];
++        mockLLMFetch("ok");
++        const answer = globalThis.fetch;
++        globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
++          sent.push(JSON.parse(String(init?.body)).messages);
++          return await answer(url, init);
++        }) as typeof globalThis.fetch;
++        try {
++          for (const extraVariables of [undefined, { status_data: "from action" }]) {
++            const res = await callRoute(app, "tester", {
++              series: "s1",
++              name: "n1",
++              promptFile: "prompts/summary.md",
++              append: false,
++              extraVariables,
++            });
++            assertEquals(res.status, 200);
++          }
++          assertEquals(sent, [
++            [{ role: "user", content: "from plugin" }],
++            [{ role: "user", content: "from action" }],
++          ]);
++        } finally {
++          globalThis.fetch = originalFetch;
++          await cleanup();
++        }
++      },
++    );
 +
      await t.step("extraVariables key collision returns 400", async () => {
        const { app, cleanup } = await makeScenario();

@@ -13,13 +13,13 @@ patch_from() {
 
 ## 1. Tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/routes/plugin_actions_test.ts` fails only in the step "extraVariables may use the name of a variable that no core code sets". The other edits remove tests of code that 2.1 removes; the type check fails until then.
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/routes/plugin_actions_test.ts` fails only in the step "extraVariables may use the name of a variable that no core code sets". The other edits remove tests of code that 2.1 removes; the type check fails until then.
 
 ## 2. Code and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
-- [ ] 2.2 Verify that each of these commands prints nothing: `grep -rnE "assertNoEmptyMessages|multi-message:empty|findClosestMatch" writer reader-src/src tests`, `grep -n "previewTemplate" reader-src/src/composables/usePromptEditor.ts` and `grep -rn "status_data" writer/routes .agents`.
+- [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
+- [x] 2.2 Verify that each of these commands prints nothing: `grep -rnE "assertNoEmptyMessages|multi-message:empty|findClosestMatch" writer reader-src/src tests`, `grep -n "previewTemplate" reader-src/src/composables/usePromptEditor.ts` and `grep -rn "status_data" writer/routes .agents`.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.

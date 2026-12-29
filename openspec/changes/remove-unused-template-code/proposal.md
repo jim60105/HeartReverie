@@ -13,8 +13,8 @@ Two left-over names are misleading: `status_data` is reserved for the core, alth
 ## What Changes
 
 - This code is removed, together with the tests that call it directly.
-- The specs describe what happens to empty messages: they are dropped, and a prompt without a user message is refused.
-- `extraVariables` of a plugin action may contain `status_data`.
+- The specs describe what happens to empty messages: they are dropped, and a prompt without a user message is refused. This also applies to continuing a chapter without a user message, where a spec spoke of an empty user turn.
+- `extraVariables` of a plugin action may contain `status_data`. As with every other plugin variable, the value of the action replaces the one of the plugin that provides it.
 - The documentation and the skill `heartreverie-create-plugin` use `user_input` as the example of a reserved name.
 
 The changed sentence in `docs/plugin-dev/action-buttons.md` (Traditional Chinese) is human-reviewed; see "Human review" in `design.md`.
@@ -30,7 +30,7 @@ None.
 - `vento-message-tag`, `continue-last-chapter`, `prompt-editor-message-cards`: empty messages.
 - `vento-prompt-template`, `writer-backend`: the requirements about suggestions for undefined variables are removed.
 - `backend-tests`: `findClosestMatch()` no longer exists.
-- `plugin-action-buttons`: reserved names.
+- `plugin-action-buttons`: reserved names; empty messages.
 
 ## Impact
 
