@@ -47,6 +47,7 @@ test("findMisspelledVariables", async (t) => {
   });
 
   await t.step("ignores short or numbered names that differ by design", () => {
+    assertEquals(names("{{ abd }}", ["abc"]), []);
     assertEquals(names("{{ lore_hall }}", ["lore_all"]), []);
     assertEquals(names("{{ lore_female }}", ["lore_male"]), []);
     assertEquals(names("{{ lore_chapter_2 }}", ["lore_chapter_1"]), []);

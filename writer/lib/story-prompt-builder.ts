@@ -95,7 +95,7 @@ async function loadChaptersForPrompt(storyDir: string): Promise<{
  * chapters, strips tags, detects first-round, renders prompt.
  *
  * @returns build result containing `{ messages, previousContext,
- * isFirstRound, ventoError, chapterFiles, chapters }`.
+ * isFirstRound, ventoError, misspelledVariables, chapterFiles, chapters }`.
  */
 export async function buildPromptFromStory(
   deps: PromptDeps,

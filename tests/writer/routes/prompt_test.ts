@@ -483,6 +483,7 @@ test({
         });
         assertEquals(res.status, 200);
         assertEquals(capturedTemplate, "custom override");
+        assertEquals(res.body.misspelledVariables, []);
       });
 
       await t.step("POST preview-prompt returns 400 for empty message", async () => {
