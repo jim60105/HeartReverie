@@ -37,11 +37,11 @@ const authLog = createLogger("auth");
 /**
  * Per-connection state and helpers for a single `/api/ws` WebSocket session.
  *
- * Owns the idle timer, abort-controller map, active-generation counter, and
- * subscription interval. Handler modules import this class as a type only and
- * mutate state exclusively through its public methods, which makes the
- * disposal flag (`#disposed`) the single guard preventing post-close timer
- * resurrection or sends on a closed socket.
+ * Owns the idle timer, the running generations, and the subscription interval.
+ * Handler modules import this class as a type only and mutate state
+ * exclusively through its public methods, which makes the disposal flag
+ * (`#disposed`) the single guard preventing post-close timer resurrection or
+ * sends on a closed socket.
  */
 export class WsConnection {
   readonly deps: AppDeps;
@@ -49,8 +49,11 @@ export class WsConnection {
   #subscriptionIntervalId: ReturnType<typeof setInterval> | null = null;
   #idleTimer: ReturnType<typeof setTimeout> | null = null;
   #authDeadlineTimer: ReturnType<typeof setTimeout> | null = null;
-  #activeGenerations = 0;
-  readonly #abortControllers = new Map<string, AbortController>();
+  /** Keyed by signal, because a client may use the same id for several generations. */
+  readonly #generations = new Map<
+    AbortSignal,
+    { readonly id: string; readonly controller: AbortController }
+  >();
   #disposed = false;
 
   constructor(deps: AppDeps) {
@@ -107,7 +110,7 @@ export class WsConnection {
   resetIdleTimer(ws: WSContext): void {
     if (this.#disposed) return;
     this.#clearIdleTimer();
-    if (this.#activeGenerations > 0 || this.#subscriptionIntervalId !== null) return;
+    if (this.#generations.size > 0 || this.#subscriptionIntervalId !== null) return;
     this.#idleTimer = setTimeout(() => {
       this.wsSend(ws, { type: "error", detail: "Idle timeout" });
       ws.close(4002, "Idle timeout");
@@ -131,35 +134,31 @@ export class WsConnection {
     this.#clearIdleTimer();
   }
 
-  /** Begin tracking a generation: install an AbortController, bump counter. */
+  /** Begin tracking a generation. The returned signal identifies it in {@link endGeneration}. */
   startGeneration(id: string): AbortSignal {
+    const controller = new AbortController();
     if (this.#disposed) {
       // Return a pre-aborted signal so any post-dispose start unwinds immediately.
-      const controller = new AbortController();
       controller.abort();
       return controller.signal;
     }
-    this.#activeGenerations++;
     // The message that started this has just armed the timer.
     this.#clearIdleTimer();
-    const controller = new AbortController();
-    this.#abortControllers.set(id, controller);
+    this.#generations.set(controller.signal, { id, controller });
     return controller.signal;
   }
 
-  /** End a tracked generation: drop controller, decrement counter, refresh idle timer. */
-  endGeneration(id: string, ws: WSContext): void {
-    this.#abortControllers.delete(id);
-    // Guard against double-decrement when dispose() raced ahead of a handler's `finally`.
-    this.#activeGenerations = Math.max(0, this.#activeGenerations - 1);
+  /** End a tracked generation and refresh the idle timer. */
+  endGeneration(signal: AbortSignal, ws: WSContext): void {
+    this.#generations.delete(signal);
     this.resetIdleTimer(ws);
   }
 
-  /** Abort an in-flight generation by id. No-op if unknown. */
+  /** Abort every in-flight generation with this id. No-op if unknown. */
   abortGeneration(id: string): void {
-    const controller = this.#abortControllers.get(id);
-    if (!controller) return;
-    controller.abort();
+    for (const generation of this.#generations.values()) {
+      if (generation.id === id) generation.controller.abort();
+    }
   }
 
   dispose(): void {
@@ -169,13 +168,12 @@ export class WsConnection {
     this.#clearAuthDeadline();
     this.#clearIdleTimer();
     // Abort all active generations on disconnect to save tokens.
-    // The same abortControllers map holds entries for chat:send, chat:continue,
-    // and plugin-action:run, so this loop cancels every in-flight flow.
-    for (const controller of this.#abortControllers.values()) {
+    // The map holds entries for chat:send, chat:continue, and
+    // plugin-action:run, so this loop cancels every in-flight flow.
+    for (const { controller } of this.#generations.values()) {
       controller.abort();
     }
-    this.#abortControllers.clear();
-    this.#activeGenerations = 0;
+    this.#generations.clear();
   }
 
   /** Dispatch an incoming WebSocket message: auth gate, then by type. */

@@ -119,7 +119,7 @@ export async function handlePluginActionRun(
       problem: problemJson("Internal Server Error", 500, detail),
     });
   } finally {
-    conn.endGeneration(correlationId, ws);
+    conn.endGeneration(signal, ws);
   }
 }
 

@@ -121,7 +121,7 @@ export async function handleChatSend(
       t.kind === "unexpected" ? "Chat request failed (unexpected)" : "Chat request failed";
     sendChatError(conn, ws, id, t, logMessage, { series, story });
   } finally {
-    conn.endGeneration(id, ws);
+    conn.endGeneration(signal, ws);
   }
 }
 
@@ -144,8 +144,7 @@ export async function handleChatContinue(
     return;
   }
 
-  // Reuse the same abortControllers map keyed by `id` so a single chat:abort
-  // (and the connection-close cleanup loop) cancels chat:send and chat:continue alike.
+  // Tracked like chat:send, so chat:abort and the connection-close cleanup cancel both alike.
   const signal = conn.startGeneration(id);
   try {
     const { config, safePath, hookDispatcher, buildContinuePromptFromStory } = conn.deps;
@@ -168,7 +167,7 @@ export async function handleChatContinue(
       t.kind === "unexpected" ? "Continue request failed (unexpected)" : "Continue request failed";
     sendChatError(conn, ws, id, t, logMessage, { series, story });
   } finally {
-    conn.endGeneration(id, ws);
+    conn.endGeneration(signal, ws);
   }
 }
 
