@@ -260,4 +260,4 @@ index 53464b6..349e853 100644
 
 ## Risks / Trade-offs
 
-- [A generation that never ends keeps its connection open] → the time limits for the LLM request end it, and the timer starts then.
+- [A generation that never ends keeps its connection open] → accepted: the server deliberately sets no time limit for an LLM request (`server-runtime`). The reader aborts its own request after 15 minutes, and Bun closes a connection whose peer is gone, which aborts the generation.

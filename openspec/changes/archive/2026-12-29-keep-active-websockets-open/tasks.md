@@ -13,16 +13,16 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/routes/ws_connection_test.ts` fails in the steps "does not run while a subscription is active" and "runs again when the last generation has ended", and that `bun test --no-env-file --isolate ./tests/writer/routes/ws_test.ts` passes: the test of the slot count covers behaviour that already exists.
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/routes/ws_connection_test.ts` fails in the steps "does not run while a subscription is active" and "runs again when the last generation has ended", and that `bun test --no-env-file --isolate ./tests/writer/routes/ws_test.ts` passes: the test of the slot count covers behaviour that already exists.
 
 ## 2. Server
 
-- [ ] 2.1 Apply the patch `server`. Verify that both commands of 1.1 pass.
-- [ ] 2.2 Apply the patch `agents`. Verify that `grep -c "60-second inactivity" AGENTS.md` prints `0`.
+- [x] 2.1 Apply the patch `server`. Verify that both commands of 1.1 pass.
+- [x] 2.2 Apply the patch `agents`. Verify that `grep -c "60-second inactivity" AGENTS.md` prints `0`.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
 
 ## Workflow follow-up
 

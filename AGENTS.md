@@ -439,7 +439,7 @@ The server exposes a WebSocket endpoint at `GET /api/ws` for real-time streaming
 - **Story subscription** — `subscribe` message starts 1-second server-side polling of a story's chapter directory; pushes `chapters:updated` on count change and `chapters:content` on last-chapter content change
 - **Frontend composable** — `useWebSocket.ts` singleton manages connection, auth handshake, and exponential backoff reconnection (1s → 30s cap)
 - **Graceful degradation** — `useChatApi.ts` uses WebSocket when connected, falls back to HTTP POST; `useChapterNav.ts` disables polling when WebSocket is active, resumes on disconnect
-- **Idle timeout** — 60-second inactivity closes connection with code 4002
+- **Idle timeout** — an authenticated connection that sends nothing for 60 seconds is closed with code 4002; the timer does not run while a generation or a story subscription is active
 
 Key files:
 - `writer/routes/ws.ts` — WebSocket upgrade handler and message dispatching
