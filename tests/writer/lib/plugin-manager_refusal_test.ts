@@ -48,17 +48,21 @@ async function writePlugin(dir: string, name: string, displayName: string, sourc
   }
 }
 
-/** Load a built-in and an external plugin, both named `same`. */
-async function load(builtin: Source, external: Source, others: Record<string, Source> = {}) {
+/** Load a built-in and an external plugin, both named `name`, next to other built-in plugins. */
+async function load(
+  builtin: Source,
+  external: Source,
+  { name = NAME, others = {} }: { name?: string; others?: Record<string, Source> } = {},
+) {
   seen.length = 0;
   const root = await makeTempDir({ prefix: "pm-refusal-" });
   const builtinDir = join(root, "builtin");
   const externalDir = join(root, "external");
-  await writePlugin(builtinDir, NAME, "built-in", builtin);
-  for (const [name, source] of Object.entries(others)) {
-    await writePlugin(builtinDir, name, name, source);
+  // Sorted, because the file system may list the directories as they were created.
+  for (const [dir, source] of Object.entries({ ...others, [name]: builtin }).sort()) {
+    await writePlugin(builtinDir, dir, dir === name ? "built-in" : dir, source);
   }
-  await writePlugin(externalDir, NAME, "external", external);
+  await writePlugin(externalDir, name, "external", external);
 
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -68,13 +72,14 @@ async function load(builtin: Source, external: Source, others: Record<string, So
     await pm.init();
     const kept = warnStub.calls
       .map((call) => call.args.map(String).join(" "))
-      .filter((line) => line.includes("the built-in plugin stays loaded"));
+      .filter((line) => line.includes("the built-in plugin stays loaded"))
+      .map((line) => JSON.parse(line.slice(line.indexOf("{"))) as Record<string, unknown>);
     return {
       pm,
       hooks,
       kept,
-      builtinDir: join(builtinDir, NAME),
-      externalDir: join(externalDir, NAME),
+      builtinDir: join(builtinDir, name),
+      externalDir: join(externalDir, name),
     };
   } finally {
     warnStub.restore();
@@ -173,9 +178,9 @@ test("a built-in plugin stays loaded when the external one is refused", async (t
           importsExternal ? ["import external", "import built-in"] : ["import built-in"],
         );
         assertEquals(await useBackend(loaded), usedBuiltin);
-        assertEquals(loaded.kept.length, 1);
-        assertEquals(loaded.kept[0]!.includes(loaded.builtinDir), true);
-        assertEquals(loaded.kept[0]!.includes(loaded.externalDir), true);
+        assertEquals(loaded.kept, [
+          { plugin: NAME, refusedDir: loaded.externalDir, dir: loaded.builtinDir },
+        ]);
       });
     }
 
@@ -226,21 +231,24 @@ test("a built-in plugin stays loaded when the external one is refused", async (t
     });
 
     await t.step("the order of the plugins does not change", async () => {
-      const other = (label: string): Source => ({
-        manifest: BACKEND,
-        files: { "handler.js": backend(label) },
-      });
-      const others = { aaa: other("aaa"), zzz: other("zzz") };
-      const order = async (external: Source) => {
-        const { pm, hooks } = await load(healthy, external, others);
-        return [
-          pm.getPlugins().map((p) => p.name),
-          hooks.introspect()["post-response"].map((h) => h.plugin),
-        ];
-      };
-      const replaced = await order(healthy);
-      assertEquals(await order(throwing), replaced);
-      assertEquals(await order(unsafe), replaced);
+      // Refuse each plugin in turn: whatever order the file system lists them
+      // in, only one of them is the last one.
+      const all = ["aaa", "mmm", "zzz"];
+      for (const name of all) {
+        const others = Object.fromEntries(
+          all.filter((other) => other !== name).map((other) => [other, healthy]),
+        );
+        const order = async (external: Source) => {
+          const { pm, hooks } = await load(healthy, external, { name, others });
+          return [
+            pm.getPlugins().map((p) => p.name),
+            hooks.introspect()["post-response"].map((h) => h.plugin),
+          ];
+        };
+        const replaced = await order(healthy);
+        assertEquals(await order(throwing), replaced);
+        assertEquals(await order(unsafe), replaced);
+      }
     });
 
     await t.step("no plugin is left when both are refused", async () => {

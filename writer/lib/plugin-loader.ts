@@ -34,9 +34,8 @@
  *    handler-event subscriptions opened during the failed call are torn
  *    down so the dispatcher retains no dangling references.
  *
- * 3. {@link PluginLoader.refuse} — remove a plugin from `#plugins` and
- *    `#dynamicVarProviders`, and put back the built-in plugin that it
- *    replaced.
+ * 3. {@link PluginLoader.refuse} — remove a plugin from `#plugins`, and
+ *    put back the built-in plugin that it replaced.
  *
  * The bulk of each operation is delegated to focused helper modules:
  *
@@ -115,8 +114,7 @@ export function isValidPluginName(name: unknown): name is string {
  * Encapsulates plugin manifest discovery and backend-module loading.
  *
  * Holds mutable references to the manager-owned state maps; mutations are
- * always confined to `scanDir` / `loadBackendModule` (insertions) and
- * `refuse` (deletions).
+ * always confined to `scanDir`, `loadBackendModule` and `refuse`.
  */
 export class PluginLoader {
   readonly #plugins: Map<string, PluginEntry>;
@@ -234,7 +232,6 @@ export class PluginLoader {
   refuse(name: string): PluginEntry | undefined {
     const replaced = this.#replaced.get(name);
     this.#replaced.delete(name);
-    this.#dynamicVarProviders.delete(name);
     if (replaced) this.#plugins.set(name, replaced);
     else this.#plugins.delete(name);
     return replaced;
@@ -339,6 +336,7 @@ export class PluginLoader {
           /* ignore teardown errors */
         }
       }
+      this.#dynamicVarProviders.delete(name);
       return false;
     }
   }
