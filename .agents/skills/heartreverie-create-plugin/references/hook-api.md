@@ -226,7 +226,7 @@ A backend module may also export `registerRoutes(context)` to mount custom HTTP 
 | `basePath` | `string` | The mount prefix, e.g. `/api/plugins/sd-webui-image-gen`. |
 | `logger` | `Logger` | Pre-scoped logger for this plugin. |
 | `getSettings` | `() => Promise<Record<string, unknown>>` | Reads the merged saved settings (defaults from `settingsSchema` ∪ values from `playground/_plugins/<name>/config.json`). Returns `{}` if the plugin declares no `settingsSchema`. |
-| `saveSettings` | `(settings) => Promise<void>` | Validates against the schema (if any) then writes the file. Throws on validation failure. |
+| `saveSettings` | `(settings) => Promise<void>` | Validates against the schema (if any) then writes the file. Throws on validation failure, and while `config.json` cannot be read as a JSON object. |
 | `config` | `AppConfig` | The shared app config (passphrase mode, paths, etc.). |
 
 **TypeScript example:**

@@ -212,11 +212,12 @@ A plugin declares user-configurable settings by adding a `settingsSchema` object
 
 When `settingsSchema` is present:
 
-- `GET /api/plugins` reports `hasSettings: true` for the plugin.
+- `GET /api/plugins` reports `hasSettings: true` for the plugin, and its `settings` with `writeOnly` fields masked to `null`.
 - The reader shows a settings tab at `/settings/plugins/<name>` with an auto-generated form (writer mode only; reader-only deployments respond 404).
 - `GET /api/plugins/<name>/settings-schema` returns the full schema (including every `x-*` keyword, passed through unchanged).
 - `GET /api/plugins/<name>/settings` returns `{ ...defaults from schema, ...saved values }`, with `writeOnly` fields masked to `null` and any `x-previous-names` migration applied in-memory. If the on-disk file violates the current schema, a non-blocking `x-legacy-warnings: ValidationError[]` field is included.
 - `PUT /api/plugins/<name>/settings` validates with two-phase validation (see below) and writes to `playground/_plugins/<name>/config.json`.
+- While `config.json` exists but cannot be read as a JSON object, both answer 409 with `type: "plugin-settings:unreadable"`, `getSettings()` returns the defaults and `saveSettings()` throws. `POST /api/plugins/<name>/settings/set-aside` renames the file and returns `{ backup: string | null }`.
 - `POST /api/plugins/<name>/settings/validate` runs validation only, never writes — always 200.
 - `GET /api/plugins/<name>/settings/schema-meta` returns `{ schemaVersion, pathRoots, formats }`.
 
