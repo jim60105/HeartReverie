@@ -5,7 +5,7 @@
 
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
-import { lstatSync, mkdtempSync, realpathSync } from "node:fs";
+import { closeSync, fstatSync, lstatSync, mkdtempSync, openSync, realpathSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { sep } from "node:path";
 import process from "node:process";
@@ -108,25 +108,30 @@ export const test: TestFunction = (
 // Not `join()`: it would drop the separator for an empty prefix.
 const tempPrefix = (prefix = "test-") => `${tmpdir()}${sep}${prefix}`;
 
-/** The directories to remove, by path, with what identifies each of them. */
-const tempDirs = new Map<string, string>();
+/**
+ * The directories to remove, by path. Each one stays open, so that the file system cannot give its
+ * inode number to another file or directory.
+ */
+const tempDirs = new Map<string, number>();
 
-/** Tells a directory from another one that is later at the same path; `null` if there is none. */
-function identify(path: string): string | null {
-  const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
-  // A file system may give a freed inode number to the next directory.
-  return stat ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : null;
+/** Whether the directory at `path` is still the one that is open as `fd`. */
+function isSameDirectory(path: string, fd: number): boolean {
+  const found = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  const created = fstatSync(fd, { bigint: true });
+  return found?.dev === created.dev && found.ino === created.ino;
 }
 
 // Runs once per test file, because `bun test --isolate` loads this module for each of them.
 afterAll(async () => {
   const errors: unknown[] = [];
-  for (const [dir, identity] of tempDirs) {
+  for (const [dir, fd] of tempDirs) {
     try {
       // Leave alone what a test has put in the place of the directory.
-      if (identify(dir) === identity) await fs.rm(dir, { recursive: true });
+      if (isSameDirectory(dir, fd)) await fs.rm(dir, { recursive: true });
     } catch (error) {
       errors.push(error);
+    } finally {
+      closeSync(fd);
     }
   }
   if (errors.length > 0) throw new AggregateError(errors, "temporary directories remain");
@@ -137,7 +142,7 @@ export function makeTempDirSync(options?: { prefix?: string }): string {
   const dir = mkdtempSync(tempPrefix(options?.prefix));
   // The real path stays right when a test changes the working directory or a link in `TMPDIR`.
   const path = realpathSync(dir);
-  tempDirs.set(path, identify(path)!);
+  tempDirs.set(path, openSync(path, "r"));
   return dir;
 }
 

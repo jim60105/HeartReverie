@@ -269,3 +269,28 @@ test("fixture", async () => {
     for (const path of kept) await fs.lstat(path);
   });
 });
+
+test("a temporary directory that cannot be removed fails the run but not the clean-up", async () => {
+  await withTempDir(async (dir) => {
+    const list = join(dir, "list");
+    const { status, output } = await runFixture(
+      dir,
+      `import fs from "node:fs/promises";
+import { makeTempDirSync } from ${JSON.stringify(HARNESS_URL)};
+test("fixture", async () => {
+  process.env.TMPDIR = await fs.realpath(${JSON.stringify(dir)});
+  const dirs = [makeTempDirSync(), makeTempDirSync()];
+  await fs.writeFile(${JSON.stringify(list)}, dirs.join("\\n"));
+  const rm = fs.rm;
+  fs.rm = (path, options) =>
+    path === dirs[0] ? Promise.reject(new Error("still in use")) : rm(path, options);
+});
+`,
+    );
+    assert.notEqual(status, 0);
+    assert.match(output, /still in use/);
+    const [stuck, removed] = (await fs.readFile(list, "utf8")).split("\n");
+    await fs.stat(stuck!);
+    await assert.rejects(fs.stat(removed!), { code: "ENOENT" });
+  });
+});
