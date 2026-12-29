@@ -141,7 +141,7 @@ test("podman-build-run.sh replaces the absolute host paths of .env", async (t) =
     const env = args.slice(args.indexOf("--env-file")).filter((_, i, a) => a[i - 1] === "-e");
     const paths = env.filter((entry) => !PATHS.includes(entry.split("=")[0] ?? ""));
     // The notice names each variable that is replaced, and nothing prints a value of `.env`.
-    assertEquals(stdout.match(/\w+=\/app\/\S+/g) ?? [], paths);
+    assertEquals(stdout.match(/\w+=\/app\/[^\s,]+/g) ?? [], paths);
     assertEquals(stdout.includes("/home/user"), false);
     return paths;
   };

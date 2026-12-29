@@ -50,7 +50,7 @@ for entry in \
   # quotes and the spaces, so a path that has them is in use there.
   value="$(sed -nE "s/^[[:space:]]*$name=[[:space:]]*[\"'\`]?//p" "$PROJECT_DIR/.env" | tail -n 1)"
   if [[ "$value" == /* && "$value" != /app/* && "$value" != /dev/* ]]; then
-    echo "⚠️ The container uses $entry instead of the path in .env, which exists only on the host"
+    echo "⚠️ The container uses $entry, because the path in .env belongs to the host"
     CONTAINER_PATHS+=(-e "$entry")
   fi
 done
