@@ -35,7 +35,7 @@ export function isPathContained(base: string, resolved: string): boolean {
  * Steps:
  *   1. `base = await fs.realpath(allowedBase)` (must exist).
  *   2. `parent = await fs.realpath(dirname(target))` — assert containment.
- *   3. If `target` exists, `lstat()` and refuse symlinks.
+ *   3. If `target` exists, `lstat()` and refuse symlinks and directories.
  *   4. Copy existing target to `<target>.bak`, rotating to
  *      `<target>.bak.<timestamp>` when `.bak` already exists.
  *   5. Write to `<parent>/.<basename>.tmp.<uuid>`.
@@ -51,12 +51,12 @@ export interface AtomicWriteResult {
   readonly backupPath: string | null;
 }
 
+type PathSafetyCode =
+  "symlink-rejected" | "directory-target" | "containment-violation" | "parent-missing";
+
 export class PathSafetyError extends Error {
-  readonly code: "symlink-rejected" | "containment-violation" | "parent-missing";
-  constructor(
-    code: "symlink-rejected" | "containment-violation" | "parent-missing",
-    message: string,
-  ) {
+  readonly code: PathSafetyCode;
+  constructor(code: PathSafetyCode, message: string) {
     super(message);
     this.code = code;
     this.name = "PathSafetyError";
@@ -106,6 +106,10 @@ export async function atomicWriteWithBackup(
         "symlink-rejected",
         `refusing to write through symlink: ${finalPath}`,
       );
+    }
+    // Checked before the rotation below, which would move an existing `.bak`.
+    if (targetStat.isDirectory()) {
+      throw new PathSafetyError("directory-target", `target is a directory: ${finalPath}`);
     }
   } catch (err: unknown) {
     if (!isNotFound(err)) {
