@@ -11,13 +11,14 @@ patch_from() {
 }
 ```
 
-## 1. Test for the directory mode
+## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `test`. Verify that `bun test --no-env-file --isolate ./tests/writer/routes/directory_mode_test.ts` passes. Then replace `mode: 0o775` with `mode: 0o755` in `writer/routes/lore.ts`, verify that the test fails, and run `git checkout -- writer/routes/lore.ts`.
+- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/routes/directory_mode_test.ts ./scripts/__tests__/shell-scripts_test.ts` fails in exactly two tests: "routes create directories with mode 0o775" and "podman-build-run.sh keeps the paths and the port of the container".
 
-## 2. Image and Git
+## 2. Image, script and routes
 
-- [ ] 2.1 Apply the patch `image`. Verify that `git check-ignore .worktrees/x` prints `.worktrees/x`.
+- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes and that `git check-ignore .worktrees/x` prints `.worktrees/x`.
+- [ ] 2.2 `bash -n scripts/podman-build-run.sh` succeeds. Do not run the script itself.
 
 ## 3. Changelog
 

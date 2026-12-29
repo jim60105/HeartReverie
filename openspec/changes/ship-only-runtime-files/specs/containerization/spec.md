@@ -27,3 +27,14 @@ The final image MUST contain every file the application needs: `writer/`, `reade
 - **WHEN** `/app/scripts/` of the final image is listed
 - **THEN** it SHALL contain `introspect-hooks.ts` and no other file, because every other script builds, tests or starts a checkout
 - **AND** `bun run introspect:hooks` inside the container SHALL print the hook report
+
+## ADDED Requirements
+
+### Requirement: Helper script keeps the settings of the container
+
+`scripts/podman-build-run.sh` SHALL pass `.env` to the container and SHALL then set `PORT`, `PLAYGROUND_DIR`, `READER_DIR` and `PLUGIN_DIR` to the port and the directories that exist inside the container. Values of these variables in `.env` describe the host and SHALL NOT reach the server in the container.
+
+#### Scenario: Host paths in `.env`
+- **WHEN** the script starts the container
+- **THEN** the arguments of `podman run` SHALL set the four variables after `--env-file`
+- **AND** the values SHALL match the published port and the mounted directories

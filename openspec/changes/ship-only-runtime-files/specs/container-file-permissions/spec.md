@@ -42,5 +42,5 @@ Affected files:
 - **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
 
 #### Scenario: Directories created through the routes
-- **WHEN** the process has no umask and clients create a story, a lore passage in a new directory, a branch, and a prompt file through the API
+- **WHEN** the process has no umask and clients create a story, a lore passage in a new directory, a branch of a story with images, and a prompt file through the API
 - **THEN** every directory that the server creates SHALL have mode `775`
