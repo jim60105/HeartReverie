@@ -155,7 +155,7 @@ The continue path SHALL share the streaming and lifecycle infrastructure of `exe
 
 - **WHEN** a continue request ends in abort, error or success
 - **THEN** the HTTP route SHALL answer 499 (Client Closed Request, RFC 9457) for `ChatAbortError` and the declared `httpStatus` with a Problem Details body for `ChatError`, while the WS route emits `chat:delta` per delta transformed by `response-stream`, `chat:done` on success, `chat:aborted` on abort and `chat:error` on `ChatError`
-- **AND** the per-id `AbortController` SHALL be registered in the same connection-scoped map used by `chat:send` and torn down by the same on-close cleanup
+- **AND** the connection SHALL track the `AbortController` of the request in the same way as for `chat:send`, and the same on-close cleanup SHALL abort it
 - **AND** a mid-stream provider error SHALL surface as `ChatError("llm-stream", <provider message>, 502)` with bytes appended before the error chunk preserved on disk
 - **AND** a `usage` block SHALL append a `TokenUsageRecord` to the story's `_usage.json` with `chapter: <n>` and `model: <resolved model>`, included in the response or `null` when the upstream omitted `usage`
 

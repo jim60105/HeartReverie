@@ -382,7 +382,7 @@ The `ChapterContent.vue` component SHALL dispatch the frontend hook stage `chapt
 
 ### Requirement: Shared WebSocket helper responsibilities
 
-The helper SHALL encapsulate per-message-type subscriptions for delta / done / error / aborted via `onMessage`, guarded by a configurable correlation-id field (`"id"` or `"correlationId"`), a `watch(isConnected)` disconnect guard, one configurable timeout (default 300000 ms), and a unified `cleanup()` that clears the timer, stops the watcher, unsubscribes all four handlers, and clears the module-level current-id.
+The helper SHALL encapsulate per-message-type subscriptions for delta / done / error / aborted via `onMessage`, guarded by a configurable correlation-id field (`"id"` or `"correlationId"`), a `watch(isConnected)` disconnect guard, one configurable timeout (default 900000 ms), and a unified `cleanup()` that clears the timer, stops the watcher, unsubscribes all four handlers, and clears the module-level current-id.
 
 #### Scenario: cleanup runs before per-call callbacks and envelope ordering holds
 
