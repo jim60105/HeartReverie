@@ -14,7 +14,7 @@ patch_from() {
 ## 1. Texts
 
 - [ ] 1.1 Apply the patch `docs`. It edits `.env.example`, `CHANGELOG.md` and, directly in the main spec, the `## Purpose` of `openspec/specs/passphrase-gate/spec.md`. Verify that `grep -rniE "open access|optional passphrase" .env.example README.md docs AGENTS.md openspec/specs` prints nothing.
-- [ ] 1.2 Compare the new entries below `[Unreleased]` with the merged changes, and correct an entry when the implementation of a change differs from its design. Verify that the entries name `/chat/resend`, `settings/set-aside`, the eight filters and `/api/themes`.
+- [ ] 1.2 Compare the new entries below `[Unreleased]` with the merged changes, and correct an entry when the implementation of a change differs from its design. Verify that the entries name `/chat/resend`, `settings/set-aside`, the eight filters, the refused template name `process` and `/api/themes`.
 
 ## 2. Existing behaviour
 
