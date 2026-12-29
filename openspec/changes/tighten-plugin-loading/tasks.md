@@ -13,14 +13,14 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun run test:backend` fails in exactly three tests: "PluginManager" (step "applies the flags of each entry to that entry only"), "settings follow the manifest that is loaded, not one that it replaces" (three steps) and "the plugin system creates directories with mode 0o775". The type check can fail until 2.1.
-- [ ] 1.2 Verify that `cd reader-src && bun --bun x --no-install vitest run usePlugins.test` fails only in "skips a numbered back-reference in displayStripTags with a warning".
+- [x] 1.1 Apply the patch `tests`. Verify that `bun run test:backend` fails in exactly three tests: "PluginManager" (step "applies the flags of each entry to that entry only"), "settings follow the manifest that is loaded, not one that it replaces" (three steps) and "the plugin system creates directories with mode 0o775". The type check can fail until 2.1.
+- [x] 1.2 Verify that `cd reader-src && bun --bun x --no-install vitest run usePlugins.test` fails only in "skips a numbered back-reference in displayStripTags with a warning".
 
 ## 2. Server, reader and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that the commands of 1.1 and 1.2 pass.
-- [ ] 2.2 Verify that `grep -rn "schemaVersionWarned\|#settingsAudit" writer` and `grep -rni "t-task" .agents docs` print nothing.
+- [x] 2.1 Apply the patch `code`. Verify that the commands of 1.1 and 1.2 pass.
+- [x] 2.2 Verify that `grep -rn "schemaVersionWarned\|#settingsAudit" writer` and `grep -rni "t-task" .agents docs` print nothing.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.
