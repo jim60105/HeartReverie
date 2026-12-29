@@ -22,4 +22,4 @@ patch_from() {
 
 ## 3. Acceptance
 
-- [ ] 3.1 `openspec validate correct-error-and-passphrase-docs --strict` passes, and `git diff --stat` against the base lists no file below `writer/`, `reader-src/` or `tests/`.
+- [x] 3.1 `openspec validate correct-error-and-passphrase-docs --strict` passes, and `git diff --stat` against the base lists no file below `writer/`, `reader-src/` or `tests/`.
