@@ -79,7 +79,7 @@ The system SHALL provide `GET /api/templates/variables?kind=&series=&story=&plug
 - **WHEN** the caller `GET /api/templates/variables?series=demo&story=ch01`
 - **THEN** the response `variables[]` contains entries with `{ name, type, source, pluginName? }`
 - **AND** `source` is one of `"core" | "lore" | "plugin-fragment" | "plugin-dynamic" | "vento-helper"`
-- **AND** core variables (`previous_context`, `user_input`, `isFirstRound`, `series_name`, `story_name`, `chapter_number`, `plugin_fragments`) appear with `source: "core"`
+- **AND** core variables (`previous_context`, `user_input`, `isFirstRound`, `series_name`, `story_name`, `plugin_fragments`) appear with `source: "core"`
 - **AND** lore variables `lore_<tag>` appear with `source: "lore"`
 
 ### Requirement: Variable catalog composition per kind
@@ -166,10 +166,10 @@ The system SHALL provide `POST /api/templates/lint` accepting either a path-form
 
 #### Scenario: Source-form lint with kind=lore uses the lore catalog
 
-- **GIVEN** the story `demo/intro` resolves lore tags `character` only
-- **WHEN** the caller posts `{ kind: "lore", scope: "story", series: "demo", story: "intro", source: "{{ lore_weapon }}" }`
-- **THEN** `diagnostics[]` contains one `vento.unknown-variable` warning naming `lore_weapon`
-- **AND** the same source posted with `kind: "system"` would NOT produce that warning (because `lore_weapon` exists in the system catalog when the story resolves it as a tag; the point here is that the lore scope excludes plugin and engine variables, not the converse)
+- **GIVEN** a plugin provides the variable `status_panel`
+- **WHEN** the caller posts `{ kind: "lore", scope: "story", series: "demo", story: "intro", source: "{{ status_panel }}" }`
+- **THEN** `diagnostics[]` contains one `vento.unknown-variable` warning naming `status_panel`
+- **AND** the same source posted with `kind: "system"` would NOT produce that warning, because only the lore scope excludes plugin variables
 
 #### Scenario: Source-form lint with kind=prompt-message-body detects nested message tag
 
@@ -635,3 +635,28 @@ The template editor page SHALL drop a pending delayed preview when the user leav
 #### Scenario: Page is left right after typing
 - **WHEN** the user types into the editor and leaves the page before the delay has passed
 - **THEN** the page SHALL send no `POST /api/templates/preview` request for that edit
+
+### Requirement: Variables that may be absent cause no warning
+
+`POST /api/templates/lint` SHALL NOT report a variable as `vento.unknown-variable` when the template names it in an `if` or `else if` tag, binds it in a `for` tag, or names it only in a comment. It SHALL report a `lore_*` variable that is not in the catalog only when its name nearly matches a name in the catalog, by the rule that `findMisspelledVariables()` uses.
+
+#### Scenario: Name that the template tests
+- **WHEN** the source is `{{ if series_summary }}{{ series_summary }}{{ /if }}` and no plugin provides `series_summary`
+- **THEN** `diagnostics[]` SHALL be empty
+
+#### Scenario: Names in a longer condition
+- **WHEN** the source is `{{ if !status || mood == "sad" }}{{ status }}{{ mood }}{{ /if }}` and no plugin provides `status` or `mood`
+- **THEN** `diagnostics[]` SHALL contain no `vento.unknown-variable` warning
+
+#### Scenario: Names of a loop
+- **WHEN** the source reads the loop variables of `{{ for item of plugin_fragments }}`, of the same tag with a trimming dash, `{{- for`, or of `{{ for i, item of plugin_fragments || [] }}`
+- **THEN** `diagnostics[]` SHALL contain no warning about the loop variables
+
+#### Scenario: Comment over several tags
+- **WHEN** an unknown name occurs only between `{{#` and `#}}`, also inside another tag there
+- **THEN** `diagnostics[]` SHALL contain no `vento.unknown-variable` warning about it, and later diagnostics SHALL still have the correct line and column
+
+#### Scenario: Lore variables
+- **GIVEN** the only lore tag of the story is `character`
+- **WHEN** the source reads `{{ lore_weapon }}` and `{{ lore_charcter }}`
+- **THEN** `diagnostics[]` SHALL contain a warning about `lore_charcter` and none about `lore_weapon`

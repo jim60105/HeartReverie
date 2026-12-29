@@ -3,7 +3,9 @@
 ## Purpose
 
 The Lore Editor UI provides a Vue 3 frontend interface for browsing, filtering, and editing lore passages within the HeartReverie interactive fiction engine. This component integrates with the core lore codex system and provides a user-friendly interface for managing narrative knowledge base entries organized by scope (global, series, story).
+
 ## Requirements
+
 ### Requirement: Passage Browser Display
 The system SHALL display a browsable list of lore passages with their metadata including scope, tags, priority level, and enabled status.
 
@@ -67,9 +69,10 @@ The system SHALL provide an editor for passage frontmatter fields and Markdown /
 
 #### Scenario: Content editor flags unknown lore variables
 
-- **GIVEN** the current story does NOT have lore passages tagged `weapon`
-- **WHEN** the user types `{{ lore_weapon }}` into the lore content editor
-- **THEN** the editor SHALL surface a CodeMirror lint diagnostic with the `vento.unknown-variable` rule pointing at `lore_weapon`
+- **GIVEN** the resolved lore tags for the current story include `character` but not `charcter`
+- **WHEN** the user types `{{ lore_charcter }}` into the lore content editor
+- **THEN** the editor SHALL surface a CodeMirror lint diagnostic with the `vento.unknown-variable` rule pointing at `lore_charcter`
+- **AND** it SHALL surface none for a tag without a similar name, such as `{{ lore_weapon }}`, because the story may just have no passage with it
 
 #### Scenario: Content editor recognises resolved lore tags
 
