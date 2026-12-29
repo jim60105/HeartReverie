@@ -94,9 +94,9 @@
 `x-options-url` 在兩種欄位上有作用：
 
 - `type: "string"` 的欄位，且未宣告 `format: "path"`、`format: "color"` 或 `writeOnly: true`。
-- `type: "array"` 的欄位，此時要寫在 `items` 裡面，而且 `items.type` 必須是 `"string"`，因為選項的值一律是字串。寫在陣列本身會被忽略，欄位顯示為自由輸入的標籤。
+- `type: "array"` 的欄位，此時要寫在 `items` 裡面，而且 `items.type` 必須是 `"string"`。多選清單儲存的值一律是字串，`items.type` 是其他型別時無法通過驗證。寫在陣列本身會被忽略，欄位顯示為自由輸入的標籤。
 
-其他型別的欄位沿用自己的輸入元件，不會抓取選項。`number` 與 `integer` 欄位連 `enum` 也不會顯示成選單，需要選單時請改用 `type: "string"`，再由外掛轉換成數字。
+字串與陣列以外的欄位沿用自己的輸入元件，不會抓取選項。`number` 與 `integer` 欄位連 `enum` 也不會顯示成選單，需要選單時請改用 `type: "string"`，再由外掛轉換成數字。
 
 已儲存的值不在抓到的選項裡時，選單與多選清單仍會列出它，使用者可以改選或取消勾選。
 
