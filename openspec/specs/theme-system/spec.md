@@ -356,35 +356,6 @@ Components SHALL NOT hardcode `#b41e3c`, `rgba(180, 30, 60, …)`, or `rgba(224,
 - **AND** `rgba(180, 30, 60, 0.4)` SHALL become `var(--accent-border)`
 - **AND** `rgba(180, 30, 60, 0.15)` SHALL become `var(--accent-subtle)` (or `var(--btn-active-bg)`)
 
-### Requirement: Reader components reference only declared `--text-*` palette variables
-
-Reader Vue SFCs and stylesheets under `reader-src/src/` SHALL reference only `--text-*` properties declared in `reader-src/src/styles/theme.css`, never `var(--text-undefined-name, literal-fallback)`, which silently freezes on the fallback in every theme. `--text-primary` and `--text-secondary` SHALL NOT be referenced (use `--text-main` / `--text-italic`); a literal fallback MAY be the second `var()` argument.
-
-#### Scenario: PluginSettingsPage uses declared `--text-*` palette variables
-
-- **WHEN** `reader-src/src/components/PluginSettingsPage.vue` is searched for undeclared `--text-*` palette references
-- **THEN** zero matches SHALL be found for `var(--text-secondary` or `var(--text-primary`
-- **AND** `--text-secondary` SHALL be replaced by `--text-italic` for muted/secondary text, and `--text-primary` by `--text-main` for principal body text
-- **AND** the dropdown chevron button colour SHALL reference `var(--text-italic, #888)` (base) and `var(--text-main, #fff)` (hover)
-- **AND** the dropdown-empty placeholder colour SHALL reference `var(--text-italic, #888)`
-- **AND** other palette families SHALL be governed by the parallel host-palette requirement
-- **AND** the audited sources SHALL be `reader-src/src/**/*.vue` and `reader-src/src/styles/*.css` (plus `reader-src/src/components/**/*.css`)
-- **AND** `var(--text-undefined-name, literal-fallback)` SHALL NOT be used to smuggle in a `--text-*` variable that `theme.css` does not declare
-
-#### Scenario: theme switch updates affected component's text colour
-
-- **WHEN** an operator switches from the `default` theme (dark) to the `light` theme via the Settings page
-- **THEN** the `PluginSettingsPage` chevron button colour SHALL update to the light theme's `--text-italic` value
-- **AND** its hover colour SHALL update to the light theme's `--text-main` value
-- **AND** the dropdown-empty placeholder colour SHALL update to the light theme's `--text-italic` value
-- **AND** none of these elements SHALL remain on the dark-theme literal fallback (`#888` / `#fff`)
-
-#### Scenario: literal fallbacks remain as defensive defaults
-
-- **WHEN** a custom theme legitimately omits `--text-italic` from its palette
-- **THEN** the affected `var(--text-italic, #888)` calls SHALL fall through to `#888` and continue to render as a sensible muted gray
-- **AND** the literal-fallback presence SHALL NOT be removed by future cleanup (it is intentional defensive default)
-
 ### Requirement: Built-in plugin stylesheets take colours from the theme
 
 The CSS files of the built-in plugins under `plugins/` SHALL take text, border and accent colours from the custom properties of the theme system. A literal colour SHALL only appear as the last fallback inside `var()`.
@@ -394,55 +365,14 @@ The CSS files of the built-in plugins under `plugins/` SHALL take text, border a
 - **THEN** it SHALL do so with `var()` on a theme property
 - **AND** a theme switch SHALL change that colour unless the reader chose an own one in the plugin settings
 
-### Requirement: Reader styles use only properties that the theme declares
+### Requirement: Reader styles use no undeclared custom properties
 
-Every CSS rule in the reader tree SHALL reference only custom properties declared in `reader-src/src/styles/theme.css`, across every host-palette family, or component-local ones that the last scenario names. A component that needs another component-local property SHALL add it to that scenario. Colours without a host-palette token SHALL be inlined literally rather than wrapped in `var(--undeclared-name, literal-fallback)`.
+Every `var(--name)` in the style of a reader component or stylesheet under `reader-src/src/` SHALL name a custom property that `reader-src/src/styles/theme.css` or the same file declares. A fallback value SHALL NOT excuse an undeclared name, because the element would then keep the fallback in every theme. A colour or font that no theme property describes SHALL be written as a literal.
 
-#### Scenario: PromptPreview message card and role badge use declared or inlined backgrounds
+#### Scenario: Undeclared property
+- **WHEN** a `.vue` or `.css` file uses `var(--unknown, #888)` and neither `theme.css` nor the file itself declares `--unknown`
+- **THEN** the test suite of the frontend SHALL fail and name the file and the property
 
-- **WHEN** `reader-src/src/components/PromptPreview.vue` is searched for `var(--bg-secondary` or `var(--bg-tertiary` or `var(--bg-primary` or `var(--bg-hover`
-- **THEN** zero matches SHALL be found
-- **AND** the `.message-card` rule SHALL use `var(--item-bg, transparent)` for its background
-- **AND** the `.role-badge` rule SHALL use the literal `rgba(127, 127, 127, 0.15)` directly (no `var()` wrapper) for its background, because no host-palette token semantically matches the neutral-pill register without clashing with the multi-coloured role labels
-
-#### Scenario: PluginActionBar button hover uses declared button-hover token
-
-- **WHEN** `reader-src/src/components/PluginActionBar.vue` is searched for `var(--panel-bg-hover` or `var(--bg-hover`
-- **THEN** zero matches SHALL be found
-- **AND** the `.plugin-action-btn:hover:not(:disabled)` rule SHALL use `var(--btn-hover-bg, rgba(255, 255, 255, 0.08))` for its background
-- **AND** the rendered hover state SHALL track the active theme
-
-#### Scenario: LlmSettingsPage helper text, input, button, and borders use declared variables
-
-- **WHEN** `reader-src/src/components/LlmSettingsPage.vue` is searched for `var(--muted-color` or `var(--input-bg` or `var(--accent-color`
-- **THEN** zero matches SHALL be found
-- **AND** every helper-text rule that previously referenced `--muted-color` SHALL use `var(--text-italic, #888)` for its `color`
-- **AND** every input/border rule that previously referenced `--muted-color` SHALL use `var(--text-italic, #888)` for its `border-color`
-- **AND** the `.field-input` rule SHALL use `var(--item-bg, transparent)` for its `background`
-- **AND** the `.btn.primary` rule SHALL use `var(--accent-solid, #4a90e2)` for its `background`
-- **AND** the rendered helper text, inputs, and primary button SHALL track the active theme
-
-#### Scenario: status colours (error/warn) deferred to a follow-up palette extension
-
-- **WHEN** `reader-src/src/components/LlmSettingsPage.vue` is searched for `var(--error-color` or `var(--warn-color` or `var(--status-`
-- **THEN** zero matches SHALL be found
-- **AND** the `.status.error` rule SHALL use the literal `#c0392b` directly (no `var()` wrapper) for its `color`
-- **AND** the `.status.warn`, `.status.warning` rule SHALL use the literal `#b07d2b` directly (no `var()` wrapper) for its `color`
-- **AND** introducing host-palette tokens (`--status-error`, `--status-warn`) and re-wrapping these literals in `var()` calls SHALL be tracked as a separate change
-
-#### Scenario: no undeclared host-palette names anywhere in the reader tree
-
-- **WHEN** the entire reader source tree (`reader-src/src/components/**/*.vue` and `reader-src/src/styles/**/*.css` and `reader-src/src/components/**/*.css`) is searched for `var\(--(bg-(primary|secondary|tertiary|hover))|var\(--(text-(primary|secondary))|var\(--(border-primary)|var\(--muted-color|var\(--input-bg|var\(--accent-color|var\(--panel-bg-hover|var\(--error-color|var\(--warn-color`
-- **THEN** zero matches SHALL be found
-- **AND** the audited families SHALL include `--bg-*`, `--border-*`, `--muted-*`, `--input-*`, `--accent-*`, `--panel-*`, `--btn-*`, `--header-*`, `--section-*`, `--pill-*`, `--shadow-*`, `--page-*`, `--font-*`, `--settings-*`, `--reading-*`, `--selection-*`, `--divider`, and `--item-*`
-- **AND** every `var(name, fallback)` call SHALL resolve `name` to a variable actually declared in `theme.css` or to a component-local one that the next scenario names
-- **AND** colours for which no host-palette token exists SHALL be exempt `PROVIDED` the `var(--undeclared-name, literal-fallback)` pattern is replaced by inlining the literal directly
-- **AND** the only such colours SHALL be status `error` and `warn`
-
-#### Scenario: every remaining var() in the reader tree resolves to a declared property
-
-- **WHEN** the audit is performed at change-application time (grep across the reader tree for `var(--…)`, cross-reference each match against the canonical declared list in `reader-src/src/styles/theme.css`)
-- **THEN** the audit SHALL produce a complete enumeration table (one row per `var(--…)` reference) with each row classified as "declared host palette", "component-local" or "VIOLATION"
-- **AND** the only component-local properties SHALL be `--vc-min-lines` and `--vc-max-lines`, which `reader-src/src/components/VentoCodeEditor.vue` sets on its host element
-- **AND** the audit SHALL produce zero VIOLATION rows before the change can be marked complete
-- **AND** future changes that introduce component-local CSS variables SHALL update this scenario to enumerate them
+#### Scenario: Property of a single component
+- **WHEN** a component sets a custom property on its own element and uses it in its own style, as the code editor does for its minimum and maximum number of lines
+- **THEN** the property SHALL be allowed in that file without a declaration in `theme.css`

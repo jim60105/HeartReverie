@@ -69,19 +69,19 @@ The core UI SHALL interpret `ok: true` as a success display and `ok: false` as a
 
 ### Requirement: reloadOptionsOnSuccess triggers dynamic option refresh
 
-When `reloadOptionsOnSuccess` is `true` on an action and the action succeeds, the core SHALL re-invoke `loadDynamicOptionsForSchema()` to refresh all `x-options-url` dropdowns.
-
-**Note:** Dynamic options reload uses saved (persisted) settings, not draft form values. This means a successful draft-aware action test does not populate dropdowns from the tested endpoint until settings are saved.
+When an action with `reloadOptionsOnSuccess: true` succeeds, the settings page SHALL fetch the options of every field with `x-options-url` again and SHALL keep the edits in the form. The server answers these requests from the saved settings, so an action that tested unsaved values does not change the options until they are saved.
 
 #### Scenario: Successful action with reload
+- **WHEN** an action succeeds and its `reloadOptionsOnSuccess` is `true`
+- **THEN** the page SHALL send one new request to the `x-options-url` of every such field
 
-- **WHEN** action succeeds and `reloadOptionsOnSuccess` is `true`
-- **THEN** all `x-options-url` fields are re-fetched using saved settings
+#### Scenario: Successful action without reload
+- **WHEN** an action succeeds and its `reloadOptionsOnSuccess` is absent or `false`
+- **THEN** the page SHALL NOT fetch the options again
 
 #### Scenario: Failed action does not reload
-
-- **WHEN** action fails
-- **THEN** dynamic options are NOT reloaded regardless of `reloadOptionsOnSuccess`
+- **WHEN** an action fails
+- **THEN** the page SHALL NOT fetch the options again, whatever `reloadOptionsOnSuccess` says
 
 ### Requirement: Loading state during action execution
 

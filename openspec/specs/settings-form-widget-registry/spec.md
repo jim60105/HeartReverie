@@ -67,7 +67,7 @@ The frontend SHALL provide a `<SchemaField>` Vue single-file component accepting
 
 ### Requirement: `x-options-url` dynamic option fetching
 
-The `select`, `multi-select` and `combobox` widgets SHALL honour an `x-options-url` keyword on the schema, or on `schema.items` for array types, fetching it at mount with the passphrase header and expecting `{ options: Array<{ value: string, label: string }> }` as the available options. A failed fetch SHALL show an inline error inside the widget, fall back to a declared `enum`, and never block form rendering.
+The `select`, `multi-select` and `combobox` widgets SHALL fetch their options from an `x-options-url` on the schema, or on `schema.items` for array types, at mount and again when an action with `reloadOptionsOnSuccess` succeeds. The request SHALL carry the passphrase header; the answer is `{ options: Array<{ value: string, label: string }> }`. A failed fetch SHALL show an inline error inside the widget, fall back to a declared `enum`, and never block form rendering.
 
 #### Scenario: Select widget fetches dynamic options
 
@@ -82,3 +82,13 @@ The `select`, `multi-select` and `combobox` widgets SHALL honour an `x-options-u
 - **WHEN** the widget renders
 - **THEN** the widget SHALL display an inline error
 - **AND** still expose `"a"` and `"b"` as selectable options
+
+#### Scenario: Answers arrive in the wrong order
+
+- **WHEN** a widget has fetched its options again, and the answer to the older request arrives after the answer to the newer one
+- **THEN** the widget SHALL keep the options of the newer answer
+
+#### Scenario: Fetching again fails
+
+- **WHEN** a widget shows fetched options and the next fetch fails
+- **THEN** the widget SHALL display an inline error and offer the options of the declared `enum`
