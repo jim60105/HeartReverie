@@ -23,11 +23,11 @@
 
 ## Decisions
 
-**Only near matches.** A list of all unknown variables would name every variable of a plugin that is not installed. The comparison ignores the letter case and underscores, so `is_first_round` leads to `isFirstRound`. It then allows two edits for names from 8 characters, one from 4, none below. For two lore variables only the tag is compared, with one edit from 6 characters. Names that differ only in digits are never reported. No pair of real variable names of this repository and the plugin repository is close enough to be reported.
+**Only near matches.** A list of all unknown variables would name every variable of a plugin that is not installed. The comparison ignores the letter case and underscores, so `is_first_round` leads to `isFirstRound`. It then allows two edits for names from 8 characters, one from 4, none below. For two lore variables only the tag is compared, with one edit from 6 characters. Names that differ only in digits are never reported, and the underscore is ignored there, too: `lore_chapter_2` is no misspelling of `lore_chapter`. Of the variable names that this repository and the plugin repository use, only `lore_character` and `lore_characters` are close enough to be reported; see the risks.
 
 **`if` silences the hint.** A template that tests a variable expects that it can be absent.
 
-**A regular expression finds the names.** It reads the tags in which Vento reads a variable directly: `name`, `name |> filter`, `if name`, `for x of name` and `message name`. The allow-list of `validateTemplate()` permits little more, and an overlooked variable only means a missing hint.
+**A regular expression finds the names.** It reads the tags in which Vento reads a variable directly: `name`, `name |> filter`, `if name`, `for x of name` and `message name`. The allow-list of `validateTemplate()` permits little more, and an overlooked variable only means a missing hint. Comments are blanked first, because Vento skips a tag inside `{{# … #}}`.
 
 **The log warning comes from `renderSystemPrompt()`.** Every generation, continuation and plugin action passes through it. The preview reads the same result, so both always agree.
 
@@ -72,13 +72,14 @@ index 61fd0b2..38eaf55 100644
        ok: true,
 diff --git a/tests/writer/lib/misspelled-variables_test.ts b/tests/writer/lib/misspelled-variables_test.ts
 new file mode 100644
-index 0000000..c378a91
+index 0000000..fe398e0
 --- /dev/null
 +++ b/tests/writer/lib/misspelled-variables_test.ts
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,88 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +
 +import { assertEquals } from "@std/assert";
++import { stub } from "@std/testing/mock";
 +import { makeTempDir, test } from "../../_support/harness.ts";
 +import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 +import { findMisspelledVariables } from "../../../writer/lib/misspelled-variables.ts";
@@ -109,6 +110,12 @@ index 0000000..c378a91
 +    );
 +  });
 +
++  await t.step("ignores tags inside a comment, which Vento skips", () => {
++    assertEquals(names("{{# {{ user_inptu }} #}}{{#- {{ user_inptu }} -#}}"), []);
++    assertEquals(names("{{# never closed {{ user_inptu }}"), []);
++    assertEquals(names("{{# {{ if user_inptu }} #}}{{ user_inptu }}"), ["user_inptu>user_input"]);
++  });
++
 +  await t.step("ignores names without a near match", () => {
 +    assertEquals(names("{{ options }}{{ state }}{{ t_task }}"), []);
 +  });
@@ -121,10 +128,11 @@ index 0000000..c378a91
 +    assertEquals(names("{{ lore_hall }}", ["lore_all"]), []);
 +    assertEquals(names("{{ lore_female }}", ["lore_male"]), []);
 +    assertEquals(names("{{ lore_chapter_2 }}", ["lore_chapter_1"]), []);
++    assertEquals(names("{{ lore_chapter_2 }}{{ chapter_2 }}", ["lore_chapter", "chapter"]), []);
 +  });
 +});
 +
-+test("a misspelt variable is reported and leaves the prompt alone", async () => {
++test("a misspelt variable is reported and logged and leaves the prompt alone", async () => {
 +  const pluginManager = {
 +    getPromptVariables: async () => ({ variables: {}, fragments: [] }),
 +    getDynamicVariables: async () => ({}),
@@ -137,6 +145,10 @@ index 0000000..c378a91
 +    renderSystemPrompt,
 +    new HookDispatcher(),
 +  );
++  const warnings: string[] = [];
++  using _warn = stub(console, "warn", (...args: unknown[]) => {
++    warnings.push(args.join(" "));
++  });
 +  const result = await engine.buildPromptFromStory(
 +    "series",
 +    "story",
@@ -147,6 +159,10 @@ index 0000000..c378a91
 +  assertEquals(result.ventoError, null);
 +  assertEquals(result.messages, [{ role: "user", content: "[]" }]);
 +  assertEquals(result.misspelledVariables, [{ name: "user_inptu", suggestion: "user_input" }]);
++  const logged = warnings.filter((line) => line.includes("user_inptu"));
++  assertEquals(logged.length, 1);
++  assertEquals(logged[0]!.includes("user_input"), true);
++  assertEquals(warnings.join().includes("from_a_missing_plugin"), false);
 +});
 diff --git a/tests/writer/routes/prompt_test.ts b/tests/writer/routes/prompt_test.ts
 index d5b0b3f..0652b86 100644
@@ -216,10 +232,10 @@ index e140683..036202d 100644
 ````diff
 diff --git a/writer/lib/misspelled-variables.ts b/writer/lib/misspelled-variables.ts
 new file mode 100644
-index 0000000..05153a2
+index 0000000..3867180
 --- /dev/null
 +++ b/writer/lib/misspelled-variables.ts
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,71 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +
 +/**
@@ -235,6 +251,9 @@ index 0000000..05153a2
 +const VARIABLE_TAG =
 +  /\{\{-?\s*(?:(if)\s+|for\s+(\w+)\s+of\s+|message\s+)?([A-Za-z_]\w*)\s*(?:\|>[^{}]*)?-?\}\}/g;
 +
++/** What Vento skips as a comment: from `{{#` to the first `#}}`, or to the end of the template. */
++const COMMENT = /\{\{#[\s\S]*?(?:#\}\}|$)/g;
++
 +const LORE_PREFIX = "lore_";
 +
 +function withoutDigits(name: string): string {
@@ -243,12 +262,12 @@ index 0000000..05153a2
 +
 +/** Number of edits between two names, or `null` when they are too different. */
 +function misspellingDistance(name: string, existing: string): number | null {
-+  // `scene_1` and `scene_2` are two names, not a name and its misspelling.
-+  if (withoutDigits(name) === withoutDigits(existing)) return null;
 +  const lore = name.startsWith(LORE_PREFIX) && existing.startsWith(LORE_PREFIX);
 +  const [a, b] = [name, existing].map((full) =>
 +    (lore ? full.slice(LORE_PREFIX.length) : full).toLowerCase().replaceAll("_", ""),
 +  ) as [string, string];
++  // `scene_1` and `scene_2` are two names, not a name and its misspelling.
++  if (a !== b && withoutDigits(a) === withoutDigits(b)) return null;
 +  const length = Math.min(a.length, b.length);
 +  // A tag that this story lacks can be a word close to one that it has.
 +  const limit = lore ? Number(length >= 6) : length >= 8 ? 2 : Number(length >= 4);
@@ -268,7 +287,7 @@ index 0000000..05153a2
 +): MisspelledVariable[] {
 +  const read = new Set<string>();
 +  const skipped = new Set([...existing, "else"]);
-+  for (const [, tested, binder, name] of template.matchAll(VARIABLE_TAG)) {
++  for (const [, tested, binder, name] of template.replace(COMMENT, " ").matchAll(VARIABLE_TAG)) {
 +    if (binder) skipped.add(binder);
 +    (tested ? skipped : read).add(name!);
 +  }
@@ -642,4 +661,6 @@ A person reviews wording and tone of these texts; no test checks them:
 ## Risks / Trade-offs
 
 - [Two lore tags of different stories differ in one letter, such as `lore_mountain` and `lore_fountain`] → one unnecessary hint in the preview and one warning per generation. An `if` around the variable silences it; the documentation says so.
+- [`system.md` reads `lore_character`, and the documented directory `_lore/characters/` yields `lore_characters`] → a story without the tag `character` gets a hint with the shipped template. The variable is really empty there and the passages are missing from the prompt, so the hint is correct, but the author made no typing error.
+- [An absent variable is by chance two edits away from an existing one, such as `story_date` from `story_name`] → one unnecessary hint; no variable of the two repositories is affected. An `if` silences it.
 - [The warning is logged at every generation] → it names a mistake that affects every prompt, and it ends when the template is corrected.

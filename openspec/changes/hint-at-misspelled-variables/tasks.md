@@ -13,21 +13,21 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that these fail: `bun test --no-env-file --isolate ./tests/writer/lib/misspelled-variables_test.ts` (the module does not exist yet), the changed tests in `./tests/writer/routes/prompt_test.ts` and `./tests/writer/routes/templates_test.ts`, and, in `reader-src/`, the added test in `bun --bun x --no-install vitest run src/components/__tests__/PromptPreview.test.ts`.
+- [x] 1.1 Apply the patch `tests`. Verify that these fail: `bun test --no-env-file --isolate ./tests/writer/lib/misspelled-variables_test.ts` (the module does not exist yet), the changed tests in `./tests/writer/routes/prompt_test.ts` and `./tests/writer/routes/templates_test.ts`, and, in `reader-src/`, the added test in `bun --bun x --no-install vitest run src/components/__tests__/PromptPreview.test.ts`.
 
 ## 2. Code
 
-- [ ] 2.1 Apply the patch `server`. Verify that the three backend test files of 1.1 pass and that `grep -rn "parentDir(" writer/routes/templates-path.ts` prints nothing.
-- [ ] 2.2 Apply the patch `reader`. Verify that the frontend test of 1.1 passes.
+- [x] 2.1 Apply the patch `server`. Verify that the three backend test files of 1.1 pass and that `grep -rn "parentDir(" writer/routes/templates-path.ts` prints nothing.
+- [x] 2.2 Apply the patch `reader`. Verify that the frontend test of 1.1 passes.
 
 ## 3. Documentation
 
-- [ ] 3.1 Apply the patch `documentation`. Verify that the table of refused writes names the codes 400, 403, 409 and 422.
+- [x] 3.1 Apply the patch `documentation`. Verify that the table of refused writes names the codes 400, 403, 409 and 422.
 
 ## 4. Acceptance
 
-- [ ] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
-- [ ] 4.2 Start the server with an empty directory `$T/pg` outside the repository as playground and look at the hint:
+- [x] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 4.2 Start the server with an empty directory `$T/pg` outside the repository as playground and look at the hint:
 
   ```bash
   mkdir -p "$T/pg/demo/one" && printf 'x' > "$T/pg/demo/one/001.md"
