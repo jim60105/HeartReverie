@@ -23,7 +23,11 @@
 
 **409 for writing, 404 for reading.** The lore routes answer the same way after `fix-foreign-file-and-directory-errors`.
 
+**`dirname()` for creating the parent.** The route created the parent with `parentDir()`, which takes `\` as a separator. For a directory `a\folder.md`, a refused save therefore left a new directory `a`. The route now uses `dirname()` from `node:path`, as `atomicWriteWithBackup()` does.
+
 ### Code
+
+The committed code differs from the patch in these points: the `dirname()` call above with its own test step, the 409 answer after the common log line of refused writes, and more assertions on the bodies and on the content of the backup.
 
 Apply the patch in two steps with these commands, where `$D` is this file and `$T` an empty directory outside the repository. It is made on top of `fix-foreign-file-and-directory-errors`. If a hunk does not apply because that change was adapted, insert its lines at the same place by hand.
 

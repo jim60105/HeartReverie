@@ -270,6 +270,43 @@ test({
         assertEquals(res.status, 400);
       });
 
+      await t.step("a directory is no template", async () => {
+        const dir = join(tmpDir, "_lore", "folder.md");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(`${dir}.bak`, "earlier version");
+        const before = (await fs.readdir(join(tmpDir, "_lore"))).sort();
+        const templatePath = "lore:global:folder.md";
+
+        const read = await makeRequest(
+          app,
+          "GET",
+          `/api/templates/source?templatePath=${templatePath}`,
+        );
+        assertEquals(read.status, 404);
+        assertEquals(read.body.status, 404);
+        const saved = await makeRequest(app, "PUT", "/api/templates", {
+          templatePath,
+          source: "x",
+        });
+        assertEquals(saved.status, 409);
+        assertEquals(saved.body.detail, "A directory with this name exists");
+
+        assertEquals((await fs.readdir(join(tmpDir, "_lore"))).sort(), before);
+        assertEquals(await fs.readdir(dir), []);
+        assertEquals(await fs.readFile(`${dir}.bak`, "utf8"), "earlier version");
+      });
+
+      await t.step("a refused save creates no directory for a name with a backslash", async () => {
+        await fs.mkdir(join(tmpDir, "_lore", "a\\folder.md"), { recursive: true });
+        const before = (await fs.readdir(join(tmpDir, "_lore"))).sort();
+        const saved = await makeRequest(app, "PUT", "/api/templates", {
+          templatePath: "lore:global:a\\folder.md",
+          source: "x",
+        });
+        assertEquals(saved.status, 409);
+        assertEquals((await fs.readdir(join(tmpDir, "_lore"))).sort(), before);
+      });
+
       await t.step("GET /api/templates/variables honors kind=lore", async () => {
         const res = await makeRequest(app, "GET", "/api/templates/variables?kind=lore");
         assertEquals(res.status, 200);

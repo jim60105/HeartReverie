@@ -16,7 +16,7 @@
 import fs from "node:fs/promises";
 import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
-import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
+import { errorMessage, isDirectoryError, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import { buildVariableCatalog, type TemplateKind } from "../lib/template-lint.ts";
 import { parseTemplatePath, resolveTemplatePath } from "./templates-path.ts";
@@ -183,6 +183,9 @@ export function registerTemplateReadRoutes(app: Hono, deps: AppDeps): void {
           }
         }
         return c.json({ templatePath, source: "" });
+      }
+      if (isDirectoryError(err)) {
+        return c.json(problemJson("Not Found", 404, "The path is a directory"), 404);
       }
       log.error("GET /api/templates/source failed", {
         templatePath,

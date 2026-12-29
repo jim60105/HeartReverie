@@ -14,13 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { dirname } from "node:path";
 import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
 import { errorMessage, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import { validateTemplate } from "../lib/template.ts";
 import { atomicWriteWithBackup, PathSafetyError } from "../lib/path-safety.ts";
-import { parentDir, parseTemplatePath, resolveTemplatePath } from "./templates-path.ts";
+import { parseTemplatePath, resolveTemplatePath } from "./templates-path.ts";
 
 const log = createLogger("template");
 
@@ -108,8 +109,9 @@ export function registerTemplateWriteRoutes(app: Hono, deps: AppDeps): void {
     }
 
     try {
-      // Ensure parent directory exists before realpath checks
-      await fs.mkdir(parentDir(resolved.value.absolute), { recursive: true, mode: 0o775 });
+      // Ensure parent directory exists before realpath checks. `dirname()` is
+      // what `atomicWriteWithBackup()` uses, so a `\` in a name is no separator.
+      await fs.mkdir(dirname(resolved.value.absolute), { recursive: true, mode: 0o775 });
       // Ensure allowedBase exists too
       await fs.mkdir(resolved.value.allowedBase, { recursive: true, mode: 0o775 });
 
@@ -141,6 +143,9 @@ export function registerTemplateWriteRoutes(app: Hono, deps: AppDeps): void {
           return c.json(problemJson("Bad Request", 400, err.message), 400);
         }
         log.warn("Template write rejected — path safety", { templatePath, error: err.message });
+        if (err.code === "directory-target") {
+          return c.json(problemJson("Conflict", 409, "A directory with this name exists"), 409);
+        }
         return c.json(problemJson("Bad Request", 400, err.message), 400);
       }
       log.error("PUT /api/templates failed", {
