@@ -27,6 +27,7 @@
 - The entry about the resend names the content filter and the token limit.
 - The entry about unreadable settings covers every file that cannot be read, and names `settingsUnreadable` and `saveSettings()`.
 - The entry about masking speaks of top-level fields, and of the saved value: after a save, the frontend still gets the value that the user has just typed.
+- The entries about filters and names mention the prompt file of a plugin action, which is checked only when the action runs.
 - The entry about names adds `echo`, and the entry about the themes no longer names `GET` alone, because `HEAD` stays public too.
 
 ### Human review
