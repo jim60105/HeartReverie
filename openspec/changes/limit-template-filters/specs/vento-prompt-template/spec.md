@@ -4,7 +4,7 @@
 
 ### Requirement: Allowed pipe filters
 
-`validateTemplate()` SHALL accept after `|>` only the names in the constant `TEMPLATE_FILTERS`: the filters that the Vento engine registers, and string methods that take no argument, return a string and leave the value unchanged. It SHALL refuse an expression with any other name after `|>`, and the error SHALL name the refused filters and the allowed ones. The variable catalog of the template lint and the completion of the code editor SHALL offer the same names.
+In a variable tag, `validateTemplate()` SHALL accept after `|>` only the names in the constant `TEMPLATE_FILTERS`: the filters that the Vento engine registers, and string methods that take no argument, return a string and leave the value unchanged. It SHALL refuse an expression with any other name after `|>`, and the error SHALL name the refused filters and the allowed ones. The variable catalog of the template lint and the completion of the code editor SHALL offer the same names.
 
 #### Scenario: Allowed filters
 - **WHEN** a template contains `{{ user_input |> trim |> toUpperCase }}`
@@ -21,7 +21,7 @@
 
 ### Requirement: Names in template tags
 
-`validateTemplate()` SHALL refuse a name that cannot be a variable of the template, wherever a tag uses a name for a value: alone, at the head of a filter chain, as an operand of `for`, `if` or `message`, and as a loop variable. Such names are those that the Vento engine reserves, the own and inherited names of the global object, the names on `Object.prototype`, and the variable that holds the template data. The error SHALL name what it refuses.
+`validateTemplate()` SHALL refuse a name that cannot be a variable of the template, wherever a tag uses a name for a value: alone, at the head of a filter chain, as an operand of `for`, `if` or `message`, and as a loop variable. Such names are those that the Vento engine reserves, the own and inherited names of the global object except `name`, those on `Object.prototype`, and the variable that holds the data. The error SHALL name what it refuses. `if true` and `if false` SHALL stay allowed.
 
 #### Scenario: Name of a global
 - **WHEN** a template contains `{{ process }}`, `{{ process |> trim }}`, `{{ if process }}`, `{{ message process }}`, `{{ for x of process }}` or `{{ for process of items }}`
@@ -42,6 +42,10 @@
 
 #### Scenario: Constant condition
 - **WHEN** a template contains `{{ if false }}` or `{{ if true }}`
+- **THEN** `validateTemplate()` SHALL return no error for the tag
+
+#### Scenario: Loop tags
+- **WHEN** a template contains `{{ break }}` or `{{ continue }}` inside a loop
 - **THEN** `validateTemplate()` SHALL return no error for the tag
 
 ### Requirement: Loops do not call functions

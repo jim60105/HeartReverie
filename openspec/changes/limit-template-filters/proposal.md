@@ -9,7 +9,7 @@ The check also accepts every plain name in `{{ name }}`, `for`, `if` and `messag
 ## What Changes
 
 - **BREAKING**: a template may use only a fixed list of filters: the three that Vento registers (`empty`, `escape`, `unescape`) and five string methods (`trim`, `trimStart`, `trimEnd`, `toUpperCase`, `toLowerCase`). The error names the refused filter and the allowed ones.
-- **BREAKING**: a template may use only names that can be variables. Reserved words, the names of globals such as `process`, the names on `Object.prototype` and the data variable `it` are refused in every place for a name, also as a loop variable. The error names the refused name. `{{ if true }}` and `{{ if false }}` stay allowed.
+- **BREAKING**: a template may use only names that can be variables. Reserved words, the names of globals such as `process`, the names on `Object.prototype` and the data variable `it` are refused in every place for a name, also as a loop variable. The error names the refused name. `{{ if true }}`, `{{ if false }}`, `{{ break }}` and `{{ continue }}` stay allowed.
 - A loop does not call a function that the template data contains. It produces no output.
 - `{{ # text }}`, with a space before the `#`, no longer counts as a comment. Vento compiles it.
 - One constant holds the list. The check, the catalog of the template lint and the completion in the code editor use it, and `check:vento-helpers` compares the copy of the reader. The lint therefore no longer reports `trim` as an unknown variable.

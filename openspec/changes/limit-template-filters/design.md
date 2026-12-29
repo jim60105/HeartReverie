@@ -14,7 +14,7 @@
 **Goals:**
 
 - The check accepts exactly the filters of one list, and every place that offers filters uses this list.
-- Every name that the check accepts in a tag stands for a value of the template data, and a loop calls no function.
+- No name that the check accepts refers to anything outside the template data, and a loop calls no function.
 
 **Non-Goals:**
 
@@ -36,15 +36,17 @@
 - `name` stays allowed, because Vento looks it up in the data even where it is a global.
 - The data variable is the constant `DATA_VARIABLE`. `createTemplateEngine()` passes it to Vento, so both agree.
 
-The globals can differ between processes and between versions of Bun. This refuses no variable that could work: a global that exists when Vento loads already hides the variable of the same name. The test "accepts the default prompt and every variable that the server offers" fails when an update of Bun brings a global with the name of a core variable or of a variable of a built-in plugin.
+The globals can differ between processes and between versions of Bun. An own global that exists when Vento loads already hides the variable of the same name, so refusing it takes nothing away. Vento would bind an inherited global, or one that appears later. The check refuses these on purpose as well: which globals exist when the module loads is a detail that a template must not depend on. The test "accepts the default prompt and every variable that the server offers" fails when an update of Bun brings a global with the name of a core variable or of a variable of a built-in plugin.
 
 **Refuse the names in every place for a variable:** alone, at the head of a chain, as the operand of `for`, `if` and `message`, and as the loop variable. Inside its loop, a loop variable with such a name works today. It is refused all the same: a use of it in the loop would have to be told apart from a use after the loop, and a loop variable `it` would hide the data from the `message` tag.
 
 **Keep `{{ if true }}` and `{{ if false }}`.** Both are reserved words, but in this place they are constants. They switch a block on or off, and a scenario of `vento-message-tag` and its test use them. `true`, `false`, `null` and `undefined` in any other place add nothing and are refused.
 
-**A loop over a function is empty.** Names that pass the check can still stand for a function: a plugin may return one from `getDynamicVariables()`, or an object with one. `extraVariables` of a plugin action are strings, numbers and booleans, the preview takes its values from JSON, and lore variables and the items of the core arrays are strings. `loopsSkipFunctions()` therefore replaces `env.utils.toIterator`, which every loop calls, and returns an empty list for a function. This also covers the built-in `system.md`, and functions that an outer loop finds in an object. An error instead would stop the whole prompt because of one value. No plugin of both repositories returns a function or an object; the documentation asks for data only.
+**Keep `{{ break }}` and `{{ continue }}`.** Both are reserved words, but the engine treats them as tags of a loop, like `else`. Outside a loop they fail while the template is compiled, as before.
 
-**Variables of plugins and lore with a refused name.** A lore variable always starts with `lore_`, so none can have one. A plugin can declare any name for a fragment, a parameter or a dynamic variable. With a global or a reserved word, such a variable has never worked. With a name of `Object.prototype`, a fragment variable worked and is now refused, while `getDynamicVariablesWithWarnings()` has always dropped it with a warning. The plugin still loads in all cases, and the author of a template that uses the variable sees the error with the name. The documentation for plugin authors states the rule. A key of `extraVariables` with such a name has no effect.
+**A loop over a function is empty.** Names that pass the check can still stand for a function: a plugin may return one from `getDynamicVariables()`, or an object with one. `extraVariables` of a plugin action are strings, numbers and booleans, the preview takes its values from JSON, and lore variables and the items of the core arrays are strings. `loopsSkipFunctions()` therefore replaces `env.utils.toIterator`, which every loop calls, and returns an empty list for a function. This also covers the built-in `system.md`, and functions that an outer loop finds in an object. An error instead would stop the whole prompt because of one value. Printing a value and the filters are not covered: `{{ x }}` converts an object with its own `toString()`, and `{{ x |> trim }}` calls its own `trim()`. Only a plugin can provide such an object, and its code runs in the server anyway. No plugin of both repositories returns a function or an object; the documentation asks for data only.
+
+**Variables of plugins and lore with a refused name.** A lore variable always starts with `lore_`, so none can have one. A plugin can declare any name for a fragment, a parameter or a dynamic variable. With a reserved name of Vento, which includes the own globals of the process, such a variable has never worked. With a name of `Object.prototype`, a fragment variable worked and is now refused, while `getDynamicVariablesWithWarnings()` has always dropped it with a warning. The plugin still loads in all cases, and the author of a template that uses the variable sees the error with the name. The documentation for plugin authors states the rule. A key of `extraVariables` with such a name has no effect.
 
 **Report one error for each expression.** The text is `Unsafe template expression at position N: {{ … }} (<reasons>)`. The reasons are `name not allowed: x` and `filter not allowed: x; allowed: empty, escape, …`, separated by `; ` when both apply. The first part is unchanged, because the lint reads the position from it.
 
@@ -57,6 +59,8 @@ The spec `lore-vento-rendering` demanded that a corpus renders as before a past 
 - [A user has a saved template with another filter or with such a loop variable] → The error in the chat, in the preview and in the lint names what is refused.
 - [An update of Bun adds a global with the name of a variable of an external plugin] → The engine itself would then ignore the variable without a message. The check now names it.
 - `trim` on a value that is no string still fails while the prompt is rendered, with the error of the engine.
+- The check looks for the end of a comment at the first `}}`, so it also reads a tag inside a comment, as before. A template with a refused name or filter there is refused.
+- The names of tags, such as `echo`, stay allowed as names. `{{ echo }}` fails while the template is compiled, as before.
 - The editor still offers the filters after `{{` as well, because the catalog contains them. Choosing `escape` or `unescape` there now gives an error in the lint; before, the prompt contained the source text of a function.
 
 ### Human review
@@ -181,7 +185,7 @@ index a1c1396..40b9d0a 100644
 +  }
 +});
 diff --git a/tests/writer/lib/template_test.ts b/tests/writer/lib/template_test.ts
-index de9b0ec..82bdbb5 100644
+index de9b0ec..137528d 100644
 --- a/tests/writer/lib/template_test.ts
 +++ b/tests/writer/lib/template_test.ts
 @@ -16,9 +16,10 @@
@@ -208,7 +212,7 @@ index de9b0ec..82bdbb5 100644
      });
  
      await t.step("rejects includes (file-inclusion vector)", () => {
-@@ -46,13 +50,19 @@ test("validateTemplate", async (t) => {
+@@ -46,13 +50,24 @@ test("validateTemplate", async (t) => {
      });
  
      await t.step("allows comments", () => {
@@ -221,6 +225,11 @@ index de9b0ec..82bdbb5 100644
        assertEquals(validateTemplate("{{ if x }}a{{ else }}b{{ /if }}"), []);
      });
  
++    await t.step("allows break and continue, which are tags of a loop", () => {
++      assertEquals(validateTemplate("{{ if x }}{{ continue }}{{ /if }}{{- break -}}"), []);
++      assertEquals(validateTemplate("{{ for x of break }}{{ /for }}").length, 1);
++    });
++
 +    await t.step("allows an if with a constant, which switches a block on or off", () => {
 +      assertEquals(validateTemplate("{{ if false }}a{{ /if }}{{- if true -}}b{{ /if }}"), []);
 +      assertEquals(validateTemplate("{{ false }}").length, 1);
@@ -229,7 +238,7 @@ index de9b0ec..82bdbb5 100644
      await t.step("allows Vento whitespace-trim markers on if/var/end tags", () => {
        assertEquals(
          validateTemplate("{{- if polish_instruction }}x{{ polish_instruction }}{{- /if }}"),
-@@ -65,6 +75,62 @@ test("validateTemplate", async (t) => {
+@@ -65,6 +80,62 @@ test("validateTemplate", async (t) => {
    });
  
    await t.step("unsafe expressions rejected", async (t) => {
@@ -292,7 +301,7 @@ index de9b0ec..82bdbb5 100644
      await t.step("rejects process.env access", () => {
        const errors = validateTemplate("{{ process.env.SECRET }}");
        assertEquals(errors.length, 1);
-@@ -185,6 +251,22 @@ test("createTemplateEngine", async (t) => {
+@@ -185,6 +256,22 @@ test("createTemplateEngine", async (t) => {
      assertEquals(typeof engine.ventoEnv.runString, "function");
    });
  
@@ -315,7 +324,7 @@ index de9b0ec..82bdbb5 100644
    await t.step("plugin variables are passed to template", async () => {
      const pluginMgr = {
        getPromptVariables: async () => ({
-@@ -552,8 +634,8 @@ test("lore Vento rendering", async (t) => {
+@@ -552,8 +639,8 @@ test("lore Vento rendering", async (t) => {
        const corpus = [
          "{{ series_name }}",
          "{{ lore_character }}",
@@ -478,7 +487,7 @@ index 8e61ed7..29d643d 100644
    const seen = new Set<string>();
    for (const m of text.matchAll(TAG)) {
 diff --git a/writer/lib/template.ts b/writer/lib/template.ts
-index fd5e368..5f3ed33 100644
+index fd5e368..27d7130 100644
 --- a/writer/lib/template.ts
 +++ b/writer/lib/template.ts
 @@ -17,6 +17,7 @@ import fs from "node:fs/promises";
@@ -548,14 +557,18 @@ index fd5e368..5f3ed33 100644
  
      // Reject any identifier token starting with `__` (reserved for internal
      // side-channel state such as `__messageState`). This prevents user
-@@ -76,18 +106,38 @@ export function validateTemplate(templateStr: string): string[] {
+@@ -74,20 +104,40 @@ export function validateTemplate(templateStr: string): string[] {
+ 
+     // End tags: /for, /if, /message
      if (/^\/(?:for|if|message)$/.test(expr)) continue;
-     // else
-     if (expr === "else") continue;
+-    // else
+-    if (expr === "else") continue;
 -    // for-of: for <ident> of <ident>
 -    if (/^for\s+[a-zA-Z_]\w*\s+of\s+[a-zA-Z_]\w*$/.test(expr)) continue;
 -    // if <ident>
 -    if (/^if\s+[a-zA-Z_]\w*$/.test(expr)) continue;
++    // else, and the loop tags break and continue
++    if (/^(?:else|break|continue)$/.test(expr)) continue;
      // message tag with string-literal role: message "system"|"user"|"assistant"
      if (/^message\s+"(?:system|user|assistant)"$/.test(expr)) continue;
 -    // message tag with bare-identifier role (runtime-validated)
@@ -651,7 +664,7 @@ index 349e853..488eb42 100644
  - **HTTP hardening**: Hono secureHeaders middleware
  
 diff --git a/docs/author/prompt-template.md b/docs/author/prompt-template.md
-index 7d491a5..ccffb4b 100644
+index 7d491a5..453d034 100644
 --- a/docs/author/prompt-template.md
 +++ b/docs/author/prompt-template.md
 @@ -34,6 +34,8 @@
@@ -696,7 +709,7 @@ index 7d491a5..ccffb4b 100644
  [lore-codex]: lore-codex.md
 +[security]: ../plugin-dev/security.md
 diff --git a/docs/plugin-dev/discovery-and-loading.md b/docs/plugin-dev/discovery-and-loading.md
-index 972870c..a4738cd 100644
+index 972870c..b833def 100644
 --- a/docs/plugin-dev/discovery-and-loading.md
 +++ b/docs/plugin-dev/discovery-and-loading.md
 @@ -73,6 +73,11 @@ export async function getDynamicVariables({
@@ -705,7 +718,7 @@ index 972870c..a4738cd 100644
  
 +**名稱與內容：**
 +
-+- 模板無法引用名稱與執行環境的全域名稱或 `Object.prototype` 的屬性相同的變數，例如 `process`、`constructor`。完整規則見[安全機制](security.md)
++- 變數不能取名為 JavaScript 的保留字、執行環境的全域名稱、`Object.prototype` 的屬性名稱或 `it`，例如 `process`、`constructor`；模板無法引用這類變數。完整規則見[安全機制](security.md)
 +- 變數的值只應包含資料，也就是字串、數字、布林值，以及由這些值組成的陣列或物件。模板的迴圈不會呼叫函式
 +
  若 plugin 透過 `getDynamicVariables()` 提供變數，建議同時在 `plugin.json` 的 `parameters` 陣列中宣告該變數，使 API 端點 `GET /api/plugins/parameters` 能正確列出。
@@ -725,7 +738,7 @@ index a8bca27..be9e56b 100644
  
  指定 `variable` 的片段會載入為具名變數，可在模板中以 `{{ variable_name }}` 引用。未指定 `variable` 的片段則加入 `plugin_fragments` 陣列，依 `priority` 排序後可在模板中以 `{{ for item of plugin_fragments }}` 迭代使用。
 diff --git a/docs/plugin-dev/security.md b/docs/plugin-dev/security.md
-index 52ca85a..9dc4eb6 100644
+index 52ca85a..6f57204 100644
 --- a/docs/plugin-dev/security.md
 +++ b/docs/plugin-dev/security.md
 @@ -17,10 +17,23 @@ Plugin 系統在多個層面實施安全防護：
@@ -748,9 +761,9 @@ index 52ca85a..9dc4eb6 100644
 +- `it`，Vento 以這個變數存放整份模板資料
 +- 以 `__` 開頭的名稱
 +
-+`{{ if true }}` 與 `{{ if false }}` 例外，可以用來開啟或關閉一段內容。程式會在執行時向 Vento 與執行環境取得前兩類名稱，因此不需要維護清單。
++`{{ if true }}` 與 `{{ if false }}` 例外，可以用來開啟或關閉一段內容。迴圈中的 `{{ break }}` 與 `{{ continue }}` 是標籤，也可以使用。程式會在執行時向 Vento 與執行環境取得前兩類名稱，因此不需要維護清單。
 +
-+若走訪對象是函式，Vento 原本會呼叫它。本專案的模板引擎不呼叫函式，迴圈也不會輸出內容。
++若迴圈的走訪對象是函式，Vento 原本會呼叫它。本專案的迴圈不會呼叫函式，也不會輸出內容。
  
  ## 前端模組靜態服務
  

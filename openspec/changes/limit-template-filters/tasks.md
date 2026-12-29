@@ -20,7 +20,7 @@ patch_from() {
 - [ ] 2.1 Apply the patch `code`. Verify that both commands of 1.1 and `bun run check:vento-helpers` pass.
 - [ ] 2.2 Remove `"trimEnd"` from `TEMPLATE_STRING_METHODS` in `reader-src/src/lib/template.ts` only, verify that `bun run check:vento-helpers` exits with status 1 and prints both lists, and put it back.
 - [ ] 2.3 Apply the patch `docs`. Verify that `grep -rn "|>" system.md plugins --include=*.md` prints nothing, so the shipped templates use no filter.
-- [ ] 2.4 Replace the body of `isVariableName` in `writer/lib/template.ts` by `return true;`, verify that `bun test --no-env-file --isolate tests/writer/lib/template_test.ts` fails in the steps "rejects a name that cannot be a variable, in every place for one" and "rejects every own or inherited name of the global object", and restore it. Remove the line `ventoEnv.use(loopsSkipFunctions);`, verify that the step "a loop does not call a function that the data contains" fails, and restore it.
+- [ ] 2.4 Replace the body of `isVariableName` in `writer/lib/template.ts` by `return true;`, verify that `bun test --no-env-file --isolate tests/writer/lib/template_test.ts` fails in the steps "rejects a name that cannot be a variable, in every place for one" and "rejects every own or inherited name of the global object", and restore it. The step "allows an if with a constant, which switches a block on or off" fails as well, because it checks a refused name too, and so does "allows break and continue, which are tags of a loop". Remove the line `ventoEnv.use(loopsSkipFunctions);`, verify that the step "a loop does not call a function that the data contains" fails, and restore it.
 
 ## 3. Acceptance
 
