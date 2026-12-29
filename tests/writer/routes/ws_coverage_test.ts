@@ -348,6 +348,48 @@ test({
         },
       );
 
+      await t.step("chat:resend replaces the last chapter, and an abort restores it", async () => {
+        const resendDir = join(playgroundDir, "s1", "resend");
+        await fs.mkdir(resendDir);
+        for (const file of ["001.md", "002.md"]) await fs.writeFile(join(resendDir, file), "old");
+        const chapter2 = () => fs.readFile(join(resendDir, "002.md"), "utf8");
+        const ws = await openWs(port);
+        await authenticate(ws);
+        const resend = (id: string) =>
+          ws.send(
+            JSON.stringify({
+              type: "chat:resend",
+              id,
+              series: "s1",
+              story: "resend",
+              message: "m",
+            }),
+          );
+        try {
+          mockLLMHangThenAbort();
+          resend("r-abort");
+          while ((await fs.readdir(resendDir)).includes("002.md")) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+          ws.send(JSON.stringify({ type: "chat:abort", id: "r-abort" }));
+          await readUntilType(ws, "chat:aborted", 5, 3000);
+          assertEquals(await chapter2(), "old");
+
+          mockLLMSuccess("RESULT");
+          resend("r-done");
+          await readUntilType(ws, "chat:done", 5, 3000);
+          assertEquals((await chapter2()).includes("RESULT"), true);
+          assertEquals(
+            (await fs.readdir(resendDir)).filter((file) => file.endsWith(".md")).sort(),
+            ["001.md", "002.md"],
+          );
+        } finally {
+          globalThis.fetch = originalFetch;
+          ws.close();
+          await waitForClose(ws);
+        }
+      });
+
       await t.step(
         "plugin-action:run append with no appendTag performs tagless append; done has appendedTag:null",
         async () => {

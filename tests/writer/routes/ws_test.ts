@@ -361,7 +361,7 @@ test({
 
       // ── 8.5: chat:resend ──
 
-      await t.step("chat:resend: non-existent story returns chat:error", async () => {
+      await t.step("chat:resend: a story without a directory reaches the provider", async () => {
         const ws = await openWs(port);
         await authenticate(ws);
 
@@ -375,8 +375,8 @@ test({
           }),
         );
         const msg = await readMessage(ws, 3000);
-        assertEquals(msg.type, "chat:error");
-        assertEquals(msg.id, "req-3");
+        assertEquals([msg.type, msg.id], ["chat:error", "req-3"]);
+        assertEquals(msg.detail, "AI service request failed"); // The provider is unreachable.
         ws.close();
         await waitForClose(ws);
       });

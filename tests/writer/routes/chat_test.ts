@@ -726,6 +726,17 @@ test({
       }
     });
 
+    await t.step("POST /chat/resend has the limit of 30 requests per minute", async () => {
+      process.env.PASSPHRASE = "test-pass";
+      const app = createApp(makeDeps({ _tmpDir: await makeTempDir({ prefix: "chat-limit-" }) }));
+      const statuses: number[] = [];
+      for (let i = 0; i < 31; i++) {
+        const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat/resend", {});
+        statuses.push(res.status);
+      }
+      assertEquals(statuses, [...Array<number>(30).fill(400), 429]);
+    });
+
     await t.step("no chapter file created on ventoError", async () => {
       const tmpDir = await makeTempDir({ prefix: "chat-nofile-" });
       process.env.PASSPHRASE = "test-pass";

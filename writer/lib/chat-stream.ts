@@ -300,7 +300,7 @@ export async function consumeLlmStream(args: {
     }
 
     // The old chapter is deleted next. Some file systems report a full disk or quota only now.
-    if (replacesChapter) await file?.sync();
+    if (replacesChapter && !aborted) await file?.sync();
 
     return { aiContent, sawModelContent, sawEnd, aborted, reasoningLength, tokenUsage };
   } finally {

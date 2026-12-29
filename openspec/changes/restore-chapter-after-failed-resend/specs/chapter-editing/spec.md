@@ -49,7 +49,7 @@ When a resend ends in any other way than a completed generation, the server SHAL
 
 ### Requirement: Interrupted resends are recovered
 
-When the server process ends during a resend, the next start SHALL restore the old chapter before the server accepts requests, unless the new version was already final. A story that cannot be recovered SHALL be logged as an error and SHALL NOT stop the start. A chat or continue request for a story that still waits for its recovery SHALL recover it first. The start of a server in reader-only mode SHALL NOT recover anything.
+When the server process ends during a resend of a story that the story list shows, the next start SHALL restore the old chapter before the server accepts requests, unless the new version was already final. It SHALL follow no symbolic link. A story that cannot be recovered SHALL be logged as an error and SHALL NOT stop the start. A chat or continue request for a story that still waits for its recovery SHALL recover it first. The start of a server in reader-only mode SHALL NOT recover anything.
 
 #### Scenario: Process ends at any point before the new version is final
 - **WHEN** the process ends at any step of setting the old chapter aside, writing the new one or restoring the old one, and the server starts again
