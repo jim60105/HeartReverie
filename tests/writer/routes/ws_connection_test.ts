@@ -77,13 +77,13 @@ test("WebSocket idle timer", async (t) => {
 
   await t.step("runs again when the last generation has ended", () =>
     withConnection(async (conn, ws, _send, tick, closed) => {
-      conn.startGeneration("a");
-      conn.startGeneration("b");
+      const a = conn.startGeneration("a");
+      const b = conn.startGeneration("b");
       tick(300);
-      conn.endGeneration("a", ws);
+      conn.endGeneration(a, ws);
       tick(300);
       assertEquals(closed, []);
-      conn.endGeneration("b", ws);
+      conn.endGeneration(b, ws);
       tick(59);
       assertEquals(closed, []);
       tick(1);
@@ -94,10 +94,39 @@ test("WebSocket idle timer", async (t) => {
   await t.step("does not start when a generation ends during a subscription", () =>
     withConnection(async (conn, ws, send, tick, closed) => {
       await send({ type: "subscribe", series: "s", story: "a" });
-      conn.startGeneration("a");
-      conn.endGeneration("a", ws);
+      conn.endGeneration(conn.startGeneration("a"), ws);
       tick(300);
       assertEquals(closed, []);
+    }),
+  );
+
+  for (const order of ["first", "second"]) {
+    await t.step(`tracks generations with the same id apart when the ${order} one ends first`, () =>
+      withConnection(async (conn, ws, _send, tick, closed) => {
+        const first = conn.startGeneration("a");
+        const second = conn.startGeneration("a");
+        const [ended, running] = order === "first" ? [first, second] : [second, first];
+        conn.endGeneration(ended, ws);
+        tick(300);
+        assertEquals(closed, []);
+        conn.abortGeneration("a");
+        assertEquals([ended.aborted, running.aborted], [false, true]);
+        conn.endGeneration(running, ws);
+        tick(60);
+        assertEquals(closed, [4002]);
+      }),
+    );
+  }
+
+  await t.step("closing the connection aborts every generation with the same id", () =>
+    withConnection(async (conn, ws) => {
+      const signals = ["a", "a", "a"].map((id) => conn.startGeneration(id));
+      conn.endGeneration(signals[1]!, ws);
+      conn.dispose();
+      assertEquals(
+        signals.map((signal) => signal.aborted),
+        [true, false, true],
+      );
     }),
   );
 });

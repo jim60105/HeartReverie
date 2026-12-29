@@ -8,7 +8,7 @@ Defines the end-to-end contract for cancelling in-flight LLM chat generations (H
 
 ### Requirement: Abort signal propagated to upstream LLM fetch
 
-`executeChat()` in `writer/lib/chat-shared.ts` SHALL accept an optional `signal: AbortSignal` and pass it directly to the upstream `fetch()` call so an abort tears down the TCP/HTTP connection and, for providers supporting cancellation, stops processing and billing. The HTTP route SHALL provide `c.req.raw.signal`, and the WebSocket route SHALL create a per-request `AbortController` keyed by the request `id`, registered in a connection-scoped `Map`, and pass its `signal` to `executeChat()`.
+`executeChat()` in `writer/lib/chat-shared.ts` SHALL accept an optional `signal: AbortSignal` and pass it directly to the upstream `fetch()` call so an abort tears down the TCP/HTTP connection and, for providers supporting cancellation, stops processing and billing. The HTTP route SHALL provide `c.req.raw.signal`, and the WebSocket route SHALL pass the `signal` of an `AbortController` that the connection tracks until the request ends.
 
 #### Scenario: Signal forwarded to upstream fetch
 
@@ -23,8 +23,8 @@ Defines the end-to-end contract for cancelling in-flight LLM chat generations (H
 
 #### Scenario: WebSocket disconnect aborts all in-flight generations
 
-- **WHEN** a WebSocket connection closes (clean close, error, or idle timeout) while one or more LLM generations are still streaming
-- **THEN** the connection-scoped cleanup SHALL call `abort()` on every `AbortController` in its map, the upstream LLM connections SHALL be torn down, and the chapter files SHALL retain whatever content was streamed before the abort
+- **WHEN** a WebSocket connection closes (clean close or error) while one or more LLM generations are still streaming
+- **THEN** the connection-scoped cleanup SHALL call `abort()` on every `AbortController` that it tracks, the upstream LLM connections SHALL be torn down, and the chapter files SHALL retain whatever content was streamed before the abort
 
 ### Requirement: Abort detection is reason-agnostic and narrowly scoped
 

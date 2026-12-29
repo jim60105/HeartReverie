@@ -43,6 +43,14 @@ export interface WsChatResendMessage {
   readonly message: string;
 }
 
+/** Client-to-server: continue the last chapter without a new user message. */
+export interface WsChatContinueMessage {
+  readonly type: "chat:continue";
+  readonly id: string;
+  readonly series: string;
+  readonly story: string;
+}
+
 /** Client-to-server: subscribe to chapter updates for a story. */
 export interface WsSubscribeMessage {
   readonly type: "subscribe";
@@ -82,6 +90,7 @@ export type WsClientMessage =
   | WsAuthMessage
   | WsChatSendMessage
   | WsChatResendMessage
+  | WsChatContinueMessage
   | WsChatAbortMessage
   | WsSubscribeMessage
   | WsPluginActionRunMessage

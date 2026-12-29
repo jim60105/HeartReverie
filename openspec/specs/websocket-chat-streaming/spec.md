@@ -36,7 +36,7 @@ An authenticated client SHALL send `{ type: "chat:send", id: string, series: str
 
 #### Scenario: Abort controller created per generation
 - **WHEN** a `chat:send` or `chat:resend` generation starts
-- **THEN** the server SHALL create an `AbortController`, store it in the connection-scoped map keyed by the request `id`, pass its `signal` to the LLM fetch, and remove it from the map when the generation ends by completion, error, or abort
+- **THEN** the server SHALL create an `AbortController`, track it on the connection together with the request `id`, pass its `signal` to the LLM fetch, and stop tracking it when this generation ends by completion, error, or abort
 
 ### Requirement: Chat resend over WebSocket
 
@@ -68,7 +68,7 @@ An authenticated client SHALL send `{ type: "chat:resend", id: string, series: s
 
 ### Requirement: Dual-write file and WebSocket
 
-During WebSocket-initiated generation the server SHALL dual-write each upstream SSE chunk: first write the chunk content to the chapter file with the incremental `file.write()` pattern, then send it as a `chat:delta` message, both sequentially within the same async iteration. If the WebSocket is lost it SHALL keep writing to disk and silently skip WebSocket sends.
+During WebSocket-initiated generation the server SHALL dual-write each upstream SSE chunk: first write the chunk content to the chapter file with the incremental `file.write()` pattern, then send it as a `chat:delta` message, both sequentially within the same async iteration. A chunk for a closed WebSocket SHALL NOT be sent and SHALL NOT cause an error. The requirement "Connection close aborts in-flight generations" then ends the generation.
 
 #### Scenario: Each chunk written to file and WebSocket
 - **WHEN** the LLM streams a chunk "今天天氣很好"
@@ -76,7 +76,7 @@ During WebSocket-initiated generation the server SHALL dual-write each upstream 
 
 #### Scenario: WebSocket lost during generation
 - **WHEN** the WebSocket connection drops while the server is streaming LLM output
-- **THEN** the server SHALL continue writing chunks to the chapter file and SHALL NOT throw errors for failed WebSocket sends
+- **THEN** the server SHALL abort the generation, SHALL keep the chunks that are already in the chapter file, and SHALL NOT throw errors for failed WebSocket sends
 
 #### Scenario: Post-response hooks still execute
 - **WHEN** LLM generation completes via WebSocket chat
@@ -102,11 +102,11 @@ The existing `POST /chat` HTTP endpoint SHALL remain functional. Clients that do
 
 ### Requirement: Chat abort over WebSocket
 
-An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `id` matches a previously sent `chat:send` or `chat:resend`, to abort an active generation. The server SHALL call `abort()` on the `AbortController` registered for that `id`. `executeChat()` SHALL detect the abort via `signal.aborted === true`, close the chapter file with the content written so far, and cause `{ type: "chat:aborted", id }` to be sent.
+An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `id` is that of a running generation or plugin action. The server SHALL call `abort()` on the `AbortController` of every one with that `id` on this connection. Each SHALL detect the abort via `signal.aborted === true` and end with its own message, `chat:aborted` or `plugin-action:aborted`. A chat generation SHALL close the chapter file with the content written so far.
 
 #### Scenario: Abort active generation
 - **WHEN** the client sends `{ type: "chat:abort", id: "msg-1" }` while the server is streaming LLM output for `id: "msg-1"`
-- **THEN** the server SHALL look up the `AbortController` registered for `msg-1` and call `abort()` on it with no `reason` argument, abort the upstream LLM fetch, stop streaming `chat:delta` messages, close the chapter file with partial content, send `{ type: "chat:aborted", id: "msg-1" }`, remove the controller from the connection-scoped map, and SHALL NOT send `chat:done`
+- **THEN** the server SHALL call `abort()` on the `AbortController` of `msg-1` with no `reason` argument, abort the upstream LLM fetch, stop streaming `chat:delta` messages, close the chapter file with partial content, send `{ type: "chat:aborted", id: "msg-1" }`, stop tracking the controller, and SHALL NOT send `chat:done`
 
 #### Scenario: Abort during initial fetch resolution emits chat:aborted (not chat:error)
 - **GIVEN** the WebSocket route has dispatched `chat:send` to `executeChat()` and the per-request controller is registered
@@ -120,6 +120,11 @@ An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `
 #### Scenario: Abort after generation completes
 - **WHEN** the client sends `{ type: "chat:abort", id: "msg-1" }` but the generation for `msg-1` has already completed
 - **THEN** the server SHALL silently ignore the abort request (no error, no `chat:aborted` message)
+
+#### Scenario: Id used for two generations
+- **GIVEN** a client has sent two `chat:send` messages with the same `id` for two stories, and the second generation has ended
+- **WHEN** the client sends `chat:abort` with this `id`
+- **THEN** the server SHALL abort the first generation and send `{ type: "chat:aborted", id }`
 
 #### Scenario: Abort with unknown id is silently ignored
 - **WHEN** the client sends `{ type: "chat:abort", id: "never-issued-id" }` for an id that was never registered
@@ -139,7 +144,7 @@ When a WebSocket connection closes while generations are in flight, the connecti
 
 #### Scenario: Connection close aborts all in-flight generations
 - **GIVEN** a WebSocket connection has two in-flight generations registered (`id: "a"` and `id: "b"`)
-- **WHEN** the connection closes (client disconnect, idle timeout, or transport error)
+- **WHEN** the connection closes (client disconnect or transport error)
 - **THEN** the cleanup handler SHALL call `abort()` on both controllers with no `reason`, both upstream LLM `fetch()` connections SHALL be torn down, both chapter files SHALL retain whatever content was written before the abort, and no `chat:aborted` or `chat:error` frame SHALL be sent for those ids because the connection is already closed
 - **AND** see the `streaming-cancellation` capability for the complete cancellation contract
 
@@ -151,19 +156,19 @@ When a WebSocket connection closes while generations are in flight, the connecti
 
 ### Requirement: Chat continue over WebSocket
 
-An authenticated client SHALL send `{ type: "chat:continue", id: string, series: string, story: string }` to resume generation on the latest chapter without creating a new chapter file; `id` correlates all responses and no `message` field SHALL be accepted. The server SHALL dispatch to `executeContinue()` from `writer/lib/chat-shared.ts` with a fresh per-`id` `AbortController` whose `signal` it passes, streaming each delta as `chat:delta`.
+An authenticated client SHALL send `{ type: "chat:continue", id: string, series: string, story: string }` to resume generation on the latest chapter without creating a new chapter file; `id` correlates all responses and no `message` field SHALL be accepted. The server SHALL dispatch to `executeContinue()` from `writer/lib/chat-shared.ts` with the `signal` of a fresh `AbortController`, streaming each delta as `chat:delta`.
 
 #### Scenario: Successful continue streaming over WebSocket
 
 - **GIVEN** an authenticated WebSocket and a story whose latest chapter is non-empty
 - **WHEN** the client sends `{ type: "chat:continue", id: "msg-7", series: "s1", story: "n1" }`
 - **THEN** the server SHALL stream `{ type: "chat:delta", id: "msg-7", content: "..." }` for each delta, append the corresponding bytes to the latest chapter file, and emit `{ type: "chat:done", id: "msg-7", usage: <TokenUsageRecord | null> }` on completion
-- **AND** the server SHALL invoke `executeContinue()` from `writer/lib/chat-shared.ts` (see the `continue-last-chapter` capability) with a fresh controller stored in the connection-scoped `abortControllers` map keyed by `id` and removed in `finally`, `id` being a client-generated unique identifier used for `request/response` correlation
+- **AND** the server SHALL invoke `executeContinue()` from `writer/lib/chat-shared.ts` (see the `continue-last-chapter` capability) with the signal of a fresh controller that the connection tracks until the generation ends, `id` being a client-generated unique identifier used for `request/response` correlation
 - **AND** the `content` field of each `chat:delta` SHALL be the post-`response-stream`-hook delta bytes, i.e. the same bytes appended to the chapter file
 
 ### Requirement: Chat continue terminal frames and error reporting
 
-On `chat:done` the server SHALL report the `usage` record appended to `_usage.json`, or `null` when the upstream LLM omits usage. Aborts SHALL emit `{ type: "chat:aborted", id }` while the connection is open and SHALL leave the bytes already appended in the chapter file. A `ChatError` from `executeContinue()` SHALL surface as `{ type: "chat:error", id, detail }`. The idle timer SHALL be reset on every terminal path.
+On `chat:done` the server SHALL report the `usage` record appended to `_usage.json`, or `null` when the upstream LLM omits usage. Aborts SHALL emit `{ type: "chat:aborted", id }` while the connection is open and SHALL leave the bytes already appended in the chapter file. A `ChatError` from `executeContinue()` SHALL surface as `{ type: "chat:error", id, detail }`. On every terminal path the idle timer SHALL start anew, unless another generation or a story subscription is active.
 
 #### Scenario: Continue refused for empty story
 
@@ -182,12 +187,12 @@ On `chat:done` the server SHALL report the `usage` record appended to `_usage.js
 
 - **GIVEN** an in-flight `chat:continue` request that has streamed two `chat:delta` messages
 - **WHEN** the client sends `{ type: "chat:abort", id }` for that same id
-- **THEN** the server SHALL look up the per-id `AbortController` in the connection-scoped map, call `abort()` (with no reason argument), the upstream LLM fetch SHALL be torn down, the chapter file SHALL retain exactly the original pre-continue bytes plus the two streamed deltas, the server SHALL emit `{ type: "chat:aborted", id }`, AND SHALL NOT emit `chat:done` for that id
+- **THEN** the server SHALL call `abort()` on its `AbortController` (with no reason argument), the upstream LLM fetch SHALL be torn down, the chapter file SHALL retain exactly the original pre-continue bytes plus the two streamed deltas, the server SHALL emit `{ type: "chat:aborted", id }`, AND SHALL NOT emit `chat:done` for that id
 
 #### Scenario: Connection close aborts in-flight continue
 
-- **GIVEN** an in-flight `chat:continue` request whose controller is registered in the connection-scoped map
-- **WHEN** the WebSocket connection closes (clean close, error close, or idle timeout)
+- **GIVEN** an in-flight `chat:continue` request whose controller the connection tracks
+- **WHEN** the WebSocket connection closes (clean close or error close)
 - **THEN** the connection-scoped cleanup SHALL call `abort()` on the controller, the chapter file SHALL retain whatever bytes were appended before the abort, AND the upstream LLM fetch SHALL be torn down (saving tokens)
 
 #### Scenario: Mid-stream error during continue
@@ -205,9 +210,9 @@ On `chat:done` the server SHALL report the `usage` record appended to `_usage.js
 
 #### Scenario: Idle timer reset after continue
 
-- **GIVEN** an authenticated WebSocket with the standard idle timeout
+- **GIVEN** an authenticated WebSocket without another generation and without a story subscription
 - **WHEN** a `chat:continue` round completes (via `chat:done`, `chat:aborted`, or `chat:error`)
-- **THEN** the idle timer SHALL be reset (identical to the reset performed after `chat:send` completion)
+- **THEN** the idle timer SHALL start anew, as after a `chat:send`; it does not run while a generation is running
 
 #### Scenario: Continue refused for invalid names
 - **GIVEN** a `chat:continue` whose `series` or `story` fails the `isValidParam` precheck
@@ -246,7 +251,7 @@ When the `useChatApi` WebSocket wrappers for `chat:send`, `chat:resend`, and `ch
 
 #### Scenario: Timeout path preserved
 
-- **WHEN** a WS chat request exceeds its timeout (default 300000 ms) without a terminal message
+- **WHEN** a WS chat request exceeds its timeout (default 900000 ms) without a terminal message
 - **THEN** the wrapper SHALL clean up and resolve along its timeout path with the preserved zh-TW timeout string ("請求逾時")
 
 #### Scenario: Usage and notification dispatched on done where previously present

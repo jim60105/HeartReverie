@@ -639,6 +639,65 @@ test({
         },
       );
 
+      await t.step("chat:abort works for a generation whose id was used again", async () => {
+        // The upstream request only ends when its signal aborts.
+        const originalFetch = globalThis.fetch;
+        const signals: AbortSignal[] = [];
+        globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
+          if (typeof url !== "string" || !url.includes("nonexistent")) {
+            return originalFetch(url as string, init);
+          }
+          const signal = init!.signal!;
+          signals.push(signal);
+          return new Promise<Response>((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+          });
+        }) as typeof fetch;
+        const untilUpstream = async (count: number) => {
+          for (let i = 0; i < 100 && signals.length < count; i++) {
+            await new Promise((r) => setTimeout(r, 10));
+          }
+          assertEquals(signals.length, count);
+        };
+        await fs.mkdir(join(tmpDir, "same-id", "a"), { recursive: true });
+        await fs.mkdir(join(tmpDir, "same-id", "b"), { recursive: true });
+        const ws = await openWs(port);
+        try {
+          await authenticate(ws);
+          const send = (story: string) =>
+            ws.send(
+              JSON.stringify({
+                type: "chat:send",
+                id: "x",
+                series: "same-id",
+                story,
+                message: "hi",
+              }),
+            );
+
+          send("a");
+          await untilUpstream(1);
+          // Refused, because story `a` already has a generation.
+          send("a");
+          await readUntilType(ws, "chat:error");
+          // Runs beside the first one, because it belongs to another story.
+          send("b");
+          await untilUpstream(2);
+
+          ws.send(JSON.stringify({ type: "chat:abort", id: "x" }));
+          await readUntilType(ws, "chat:aborted");
+          await readUntilType(ws, "chat:aborted");
+          assertEquals(
+            signals.map((signal) => signal.aborted),
+            [true, true],
+          );
+        } finally {
+          ws.close();
+          await waitForClose(ws);
+          globalThis.fetch = originalFetch;
+        }
+      });
+
       // ── 8.6: Connection lifecycle ──
 
       await t.step("connection closes cleanly", async () => {
