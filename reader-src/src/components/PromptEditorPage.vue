@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { useChapterNav } from "@/composables/useChapterNav";
+import { useChatInput } from "@/composables/useChatInput";
+import { usePromptEditor } from "@/composables/usePromptEditor";
 import PromptEditor from "./PromptEditor.vue";
 import PromptPreview from "./PromptPreview.vue";
 
 const { getBackendContext } = useChapterNav();
+const { inputText, syncToStory } = useChatInput();
+const { serializeCurrent } = usePromptEditor();
 
 const showPreview = ref(false);
 const previewRef = ref<InstanceType<typeof PromptPreview> | null>(null);
@@ -16,6 +20,13 @@ const previewContext = computed(() => {
     story: ctx.story ?? "",
   };
 });
+
+// The story selector in the header can load another story while this page is
+// open, and no ChatInput is mounted here that would switch the text with it.
+watch(previewContext, ({ series, story }) => syncToStory(series, story), { immediate: true });
+
+// What the editor shows now, saved or not.
+const currentTemplate = computed(() => serializeCurrent());
 
 function togglePreview() {
   showPreview.value = !showPreview.value;
@@ -38,7 +49,8 @@ function handleSaved() {
         ref="previewRef"
         :series="previewContext.series"
         :story="previewContext.story"
-        message="(preview)"
+        :message="inputText"
+        :template="currentTemplate"
       />
     </div>
   </div>

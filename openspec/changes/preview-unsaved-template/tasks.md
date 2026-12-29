@@ -13,11 +13,11 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run PromptPreview PromptEditorPage` fails in exactly five tests: "sends the template and the message, and names the refused expressions", "sends no request for an empty template", "ignores the answers to older requests", "previews unsaved cards and unsaved raw text without saving them" and "uses the text of the story that is active now".
+- [x] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run PromptPreview PromptEditorPage` fails in exactly five tests: "sends the template and the message, and names the refused expressions", "sends no request for an empty template", "ignores the answers to older requests", "previews unsaved cards and unsaved raw text without saving them" and "uses the text of the story that is active now".
 
 ## 2. Code and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
+- [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
 - [ ] 2.2 Apply the patch `docs`. Verify that the section 「預覽與拼錯的變數」 names the button 「更新預覽」.
 
 ## 3. Acceptance
