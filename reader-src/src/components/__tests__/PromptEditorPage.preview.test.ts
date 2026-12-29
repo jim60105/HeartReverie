@@ -121,4 +121,14 @@ describe("PromptEditorPage — content of the preview request", () => {
       body: { message: "draft for b" },
     });
   });
+
+  it("uses the text of a story that was loaded before the page opened", async () => {
+    wrapper.unmount();
+    sessionStorage.setItem("heartreverie:chat-input:s:b", "draft for b");
+    context.story = "b";
+    wrapper = mount(PromptEditorPage);
+    await flushPromises();
+    await openPreview();
+    expect(previews()[0]!.body).toMatchObject({ message: "draft for b" });
+  });
 });

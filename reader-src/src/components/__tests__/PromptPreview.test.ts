@@ -173,7 +173,7 @@ describe("PromptPreview", () => {
     });
     await flushPromises();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(wrapper.find(".preview-error").exists()).toBe(true);
+    expect(wrapper.get(".preview-error").text()).toContain("沒有內容");
   });
 
   it("ignores the answers to older requests", async () => {

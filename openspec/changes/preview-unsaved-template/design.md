@@ -51,10 +51,10 @@ A maintainer reads these texts. They follow the skills `writing-style-guideline`
 ````diff
 diff --git a/reader-src/src/components/__tests__/PromptEditorPage.preview.test.ts b/reader-src/src/components/__tests__/PromptEditorPage.preview.test.ts
 new file mode 100644
-index 0000000..69c4b1b
+index 0000000..ca3852c
 --- /dev/null
 +++ b/reader-src/src/components/__tests__/PromptEditorPage.preview.test.ts
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,134 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +/**
 + * What the prompt editor page sends to the preview endpoint, with the real
@@ -178,9 +178,19 @@ index 0000000..69c4b1b
 +      body: { message: "draft for b" },
 +    });
 +  });
++
++  it("uses the text of a story that was loaded before the page opened", async () => {
++    wrapper.unmount();
++    sessionStorage.setItem("heartreverie:chat-input:s:b", "draft for b");
++    context.story = "b";
++    wrapper = mount(PromptEditorPage);
++    await flushPromises();
++    await openPreview();
++    expect(previews()[0]!.body).toMatchObject({ message: "draft for b" });
++  });
 +});
 diff --git a/reader-src/src/components/__tests__/PromptPreview.test.ts b/reader-src/src/components/__tests__/PromptPreview.test.ts
-index 38eaf55..15290c5 100644
+index 38eaf55..280604f 100644
 --- a/reader-src/src/components/__tests__/PromptPreview.test.ts
 +++ b/reader-src/src/components/__tests__/PromptPreview.test.ts
 @@ -138,4 +138,71 @@ describe("PromptPreview", () => {
@@ -222,7 +232,7 @@ index 38eaf55..15290c5 100644
 +    });
 +    await flushPromises();
 +    expect(fetchMock).not.toHaveBeenCalled();
-+    expect(wrapper.find(".preview-error").exists()).toBe(true);
++    expect(wrapper.get(".preview-error").text()).toContain("沒有內容");
 +  });
 +
 +  it("ignores the answers to older requests", async () => {
