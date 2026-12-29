@@ -13,8 +13,8 @@ Use the code in `design.md` verbatim. Run commands from the repository root of t
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
-- [ ] 3.2 Build an image with `podman build -t f1-ws:latest .` and run the container check of `design.md` with `IMG=f1-ws:latest`. The output is the expected one. Remove the image and `$T`.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 3.2 Build an image with `podman build -t f1-ws:latest .` and run the container check of `design.md` with `IMG=f1-ws:latest`. The output is the expected one. Remove the image and `$T`.
 
 ## Workflow follow-up
 
