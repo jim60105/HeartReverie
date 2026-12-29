@@ -32,7 +32,7 @@ None.
 
 ## Impact
 
-`PluginSettingsPage.vue`, the styles of `TemplateEditorPage.vue` and `VentoCodeEditor.vue`, one changed and one new test file.
+`PluginSettingsPage.vue`, `widgets/useFieldOptions.ts`, the form context in `lib/widget-registry.ts`, the styles of `TemplateEditorPage.vue` and `VentoCodeEditor.vue`, three changed and one new file with tests.
 
 The wording of the error notification is human-reviewed; see "Human review" in `design.md`.
 

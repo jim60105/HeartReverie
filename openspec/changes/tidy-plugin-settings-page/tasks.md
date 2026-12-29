@@ -13,16 +13,16 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. In `reader-src/`, verify that `bun --bun x --no-install vitest run src/components/__tests__/PluginSettingsPage.test.ts src/styles/__tests__/theme-properties.test.ts` fails in the added tests about failed saves, the reset, the repeated fetch of options and the custom properties, and that all other tests pass.
+- [x] 1.1 Apply the patch `tests`. In `reader-src/`, verify that `bun --bun x --no-install vitest run src/components/__tests__/PluginSettingsPage.test.ts src/components/__tests__/widgets/dynamic-widgets.test.ts src/styles/__tests__/theme-properties.test.ts` fails in the added tests about failed saves, the reset, the repeated fetch of options and the custom properties, and that all other tests pass.
 
 ## 2. Code
 
-- [ ] 2.1 Apply the patch `reader`. Verify that the command of 1.1 passes.
+- [x] 2.1 Apply the patch `reader`. Verify that the command of 1.1 passes.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.
-- [ ] 3.2 Look at the page in a browser. Start the server with an empty directory `$T/pg` outside the repository: `PLAYGROUND_DIR="$T/pg" PASSPHRASE=p PORT=18963 bun --no-env-file writer/server.ts & SERVER=$!`. With `agent-browser` (its own headless Chromium), open `http://127.0.0.1:18963/settings/plugins/dialogue-colorize`, enter the passphrase `p`, and change a field. Run `kill "$SERVER"`, then click the save button. An error notification with "對話著色" appears, and the form still shows the changed value. Run `agent-browser close`.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.2 Look at the page in a browser. Start the server with an empty directory `$T/pg` outside the repository: `PLAYGROUND_DIR="$T/pg" PASSPHRASE=p PORT=18963 bun --no-env-file writer/server.ts & SERVER=$!`. With `agent-browser` (its own headless Chromium), open `http://127.0.0.1:18963/settings/plugins/dialogue-colorize`, enter the passphrase `p`, and change a field. Run `kill "$SERVER"`, then click the save button. An error notification with "對話著色" appears, and the form still shows the changed value. Run `agent-browser close`.
 
 ## Workflow follow-up
 
