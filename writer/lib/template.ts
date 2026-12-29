@@ -24,6 +24,7 @@ import { PLAYGROUND_DIR, ROOT_DIR } from "./config.ts";
 import { buildVentoError } from "./errors.ts";
 import { generateLoreVariables, resolveLoreVariables } from "./lore.ts";
 import { createLogger } from "./logger.ts";
+import { findMisspelledVariables } from "./misspelled-variables.ts";
 import {
   assertHasUserMessage,
   filterEmptyMessages,
@@ -263,7 +264,7 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
 
     try {
       const startTime = performance.now();
-      const result = await ventoEnv.runString(systemTemplate, {
+      const variables = {
         ...dynamicVars,
         previous_context: previousContext || [],
         user_input: userInput || "",
@@ -274,6 +275,9 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
         ...renderedPluginVariables,
         plugin_fragments: pluginVars.fragments || [],
         ...(extraVariables ?? {}),
+      };
+      const result = await ventoEnv.runString(systemTemplate, {
+        ...variables,
         __messageState: messageState,
       });
       const rawMessages: ChatMessage[] = splitRenderedMessages(
@@ -313,7 +317,13 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
         messageCount: messages.length,
         roleCounts,
       });
-      return { messages, error: null };
+      const misspelledVariables = findMisspelledVariables(systemTemplate, Object.keys(variables));
+      if (misspelledVariables.length > 0) {
+        log.warn("Template variables do not exist and render as empty text", {
+          misspelledVariables,
+        });
+      }
+      return { messages, error: null, misspelledVariables };
     } catch (err: unknown) {
       log.error("Template rendering failed", {
         error: errorMessage(err),

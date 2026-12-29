@@ -163,7 +163,7 @@ export async function buildPromptFromStory(
   // may be empty if a chapter consisted only of stripped tags)
   const filteredContext = previousContext.filter((c) => c.length > 0);
 
-  const { messages, error: ventoError } = await renderSystemPrompt(series, name, {
+  const rendered = await renderSystemPrompt(series, name, {
     previousContext: filteredContext,
     userInput: message,
     isFirstRound,
@@ -176,10 +176,11 @@ export async function buildPromptFromStory(
   });
 
   return {
-    messages: ventoError ? [] : messages,
+    messages: rendered.messages,
     previousContext: filteredContext,
     isFirstRound,
-    ventoError,
+    ventoError: rendered.error,
+    misspelledVariables: rendered.error ? undefined : rendered.misspelledVariables,
     chapterFiles,
     chapters,
   };

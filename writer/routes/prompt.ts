@@ -157,13 +157,8 @@ export function registerPromptRoutes(
         }
       }
 
-      const { messages, previousContext, isFirstRound, ventoError } = await buildPromptFromStory(
-        series,
-        name,
-        storyDir,
-        message,
-        templateOverride,
-      );
+      const { messages, previousContext, isFirstRound, ventoError, misspelledVariables } =
+        await buildPromptFromStory(series, name, storyDir, message, templateOverride);
 
       if (ventoError) {
         return c.json({ type: "vento-error", ...ventoError }, 422);
@@ -174,12 +169,11 @@ export function registerPromptRoutes(
         messages,
         fragments: Object.keys(pluginVars.variables),
         variables: {
-          scenario: "(loaded)",
           previous_context: `${previousContext.length} chapters`,
           user_input: message,
           isFirstRound,
         },
-        errors: [],
+        misspelledVariables: misspelledVariables ?? [],
       });
     } catch (err: unknown) {
       log.error("Preview prompt error", { error: errorMessage(err), path: c.req.path });

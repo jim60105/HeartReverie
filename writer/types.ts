@@ -56,6 +56,7 @@ export type {
   ChapterRewindResponse,
   ChatMessage,
   ContinuePromptResult,
+  MisspelledVariable,
   RenderOptions,
   RenderResult,
   StateDiffEntry,
