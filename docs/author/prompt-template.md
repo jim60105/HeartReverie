@@ -34,6 +34,8 @@
 
 除上述核心變數外，外掛亦可透過 `promptFragments` 提供額外的具名變數；後端模組也可匯出 `getDynamicVariables()` 提供動態變數。典籍變數的產生規則請見[作者 → 典籍系統][lore-codex]。
 
+有些名稱不能作為變數，也不能作為迴圈變數：JavaScript 的保留字、伺服器執行環境的全域名稱（例如 `process`、`prompt`）、`Object.prototype` 的屬性名稱（例如 `constructor`），以及 `it` 和 `echo`。模板使用這些名稱時，驗證會拒絕該標籤，並列出該名稱。完整規則請見[外掛開發者 → 安全機制][security]。
+
 ## Vento 語法
 
 ### 變數插值
@@ -167,7 +169,7 @@ Vento 的 `set` / `/set` / `include` 區塊指令在本專案中**已被 SSTI �
 
 - **抽出一段 Markdown 重用** → 由外掛在 `promptFragments` 宣告該檔案，指定 `variable` 名稱，模板中以 `{{ my_instructions }}` 引用。
 - **根據資料動態組裝字串** → 由外掛後端模組匯出 `getDynamicVariables()`，把計算好的字串回傳；模板僅做純插值。
-- **暫存中間結果** → 改在資料來源端處理；模板層僅允許 `|> trim` 之類的管道過濾器。
+- **暫存中間結果** → 改在資料來源端處理；模板層只能使用 `empty`、`escape`、`unescape`、`trim`、`trimStart`、`trimEnd`、`toUpperCase`、`toLowerCase` 這幾個管道過濾器。
 
 範例：
 
@@ -272,7 +274,7 @@ Vento 會把不存在的變數渲染成空白，而且不會報錯。「預覽 P
 頁面採三欄佈局：
 
 1. **左欄 — 檔案樹**：列出可編輯的 `system.md`、所有外掛的 `promptFragments[].file`、以及三層 lore 篇章（global／series／story）。外掛 fragment 節點旁顯示**唯讀**徽章。
-2. **中欄 — CodeMirror 6 編輯器**：內建 Vento tokenizer 與自動完成（從 `VENTO_HELPERS` const 取得 filter 列表）。`set` / `/set` / `include` / `{{> jsExpression }}` token 會被標為紅色錯誤。
+2. **中欄 — CodeMirror 6 編輯器**：內建 Vento tokenizer 與自動完成（從 `TEMPLATE_FILTERS` const 取得 filter 列表）。`set` / `/set` / `include` / `{{> jsExpression }}` token 會被標為紅色錯誤。
 3. **右欄 — 預覽**：對主模板與外掛片段依序列出最終的 messages 陣列；對 lore 條目回退為純 Markdown 區塊。
 
 <!-- screenshot-recipe
@@ -296,7 +298,7 @@ app_commit: 4534325
 
 每次編輯後，前端會把當前緩衝送到 `POST /api/templates/lint`，後端走 `ventoEnv.compile()` AST 路徑收集：
 
-- `vento.unsafe-expression`：碰到 `set` / `/set` / `include` / `{{> jsExpression }}` 等被白名單拒絕的 token。
+- `vento.unsafe-expression`：碰到 `set` / `/set` / `include` / `{{> jsExpression }}` 等被白名單拒絕的 token、清單以外的管道過濾器，或不能作為變數的名稱。
 - `vento.unknown-variable`：模板引用了不在 catalog 內的變數名稱。Lint 不會回報模板以 `{{ if }}` 檢查過的變數，也不會回報 `{{ for }}` 的迴圈變數。故事可能沒有使用某個標籤的篇章，因此對於不在 catalog 內的 `lore_*` 變數，Lint 只在名稱與現有變數非常接近時回報。
 - `vento.message-nested` / `vento.message-invalid-role`：`{{ message }}` 多訊息標籤的編譯期錯誤。
 
@@ -370,3 +372,4 @@ Lore 篇章在引擎中**早於**外掛 fragment 渲染，因此 lint catalog �
 [vento]: https://vento.js.org/
 [hooks]: ../plugin-dev/hooks.md
 [lore-codex]: lore-codex.md
+[security]: ../plugin-dev/security.md

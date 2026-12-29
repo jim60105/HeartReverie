@@ -452,7 +452,7 @@ Key files:
 - **Authentication**: Passphrase via `X-Passphrase` header (HTTP) or first-message auth (WebSocket), timing-safe comparison (`timingSafeEqual` from `node:crypto`). Below `/api/`, only `GET /api/themes`, `GET /api/themes/:id` and the WebSocket endpoint answer without the header; a public route is registered before the check in `writer/app.ts`
 - **Rate limiting**: Global 300 req/min, auth 30 req/min, chat 30 req/min, preview-prompt 60 req/min (WebSocket bypasses rate limiting)
 - **Path traversal prevention**: `isValidParam()`, `safePath()`, `isPathContained()`, `isValidPluginName()` — all enforce directory boundaries
-- **SSTI prevention**: `validateTemplate()` whitelist-only parser for user-submitted Vento templates — blocks function calls, property access, `process.env`
+- **SSTI prevention**: `validateTemplate()` whitelist-only parser for user-submitted Vento templates — blocks function calls, property access, `process.env`, every pipe filter that is not in `TEMPLATE_FILTERS` (`writer/lib/vento-helpers.ts`), and every name that cannot be a template variable (reserved words, globals, `Object.prototype`, `it`, `echo`)
 - **Frontend security**: DOMPurify on all rendered HTML, CSP via `<meta>` tag with SRI hashes
 - **HTTP hardening**: Hono secureHeaders middleware
 

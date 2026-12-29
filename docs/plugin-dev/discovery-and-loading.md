@@ -77,6 +77,11 @@ export async function getDynamicVariables({
 - 多個 plugin 提供相同鍵時，先載入的 plugin 優先（first-loaded wins），記錄警告
 - 動態變數的優先順序低於核心變數與典籍變數（spread 在最前方）
 
+**名稱與內容：**
+
+- 變數不能取名為 JavaScript 的保留字、執行環境的全域名稱、`Object.prototype` 的屬性名稱、`it` 或 `echo`，例如 `process`、`constructor`；模板無法引用這類變數。完整規則見[安全機制](security.md)
+- 變數的值只應包含資料，也就是字串、數字、布林值，以及由這些值組成的陣列或物件。模板的迴圈不會呼叫函式
+
 若 plugin 透過 `getDynamicVariables()` 提供變數，建議同時在 `plugin.json` 的 `parameters` 陣列中宣告該變數，使 API 端點 `GET /api/plugins/parameters` 能正確列出。
 
 ## 後端外掛遷移至 Bun
