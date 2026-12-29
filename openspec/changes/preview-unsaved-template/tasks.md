@@ -18,8 +18,8 @@ patch_from() {
 ## 2. Code and documentation
 
 - [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
-- [ ] 2.2 Apply the patch `docs`. Verify that the section 「預覽與拼錯的變數」 names the button 「更新預覽」.
+- [x] 2.2 Apply the patch `docs`. Verify that the section 「預覽與拼錯的變數」 names the button 「更新預覽」.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.
