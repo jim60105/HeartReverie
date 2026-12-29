@@ -90,7 +90,7 @@ The server SHALL track open WebSocket connections and release the subscription, 
 #### Scenario: Client disconnects during LLM generation
 - **WHEN** the WebSocket connection closes while a generation or plugin action that it started is running
 - **THEN** the server SHALL abort it, including the request to the LLM provider
-- **AND** a chapter file that a `chat:send`, `chat:resend` or `chat:continue` has opened SHALL keep the text written before the abort
+- **AND** a chapter file that a `chat:send` or `chat:continue` has opened SHALL keep the text written before the abort, and a `chat:resend` SHALL restore the old chapter
 - **AND** a plugin action aborted while its response arrives SHALL leave the chapter files unchanged
 
 #### Scenario: Server detects stale connection

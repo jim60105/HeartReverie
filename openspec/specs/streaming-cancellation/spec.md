@@ -101,7 +101,7 @@ On the Chat Completions transport, the SSE parser SHALL detect mid-stream errors
 
 ### Requirement: Partial chapter content preserved on abort paths
 
-When an in-flight generation is cancelled by HTTP client disconnect, WebSocket `chat:abort`, or WebSocket close, the chapter file (if already opened) SHALL retain exactly the bytes flushed at cancellation, including the leading `<user_message>` block, and the server SHALL NOT delete, truncate, or rewrite it. If the abort fires before the upstream `fetch()` resolves, no file is opened and the route handler SHALL NOT expect one.
+When an in-flight generation other than a resend is cancelled by HTTP client disconnect, WebSocket `chat:abort`, or WebSocket close, the chapter file (if already opened) SHALL retain exactly the bytes flushed at cancellation, including the leading `<user_message>` block, and the server SHALL NOT delete, truncate, or rewrite it. If the abort fires before the upstream `fetch()` resolves, no file is opened. A resend SHALL restore the old chapter instead.
 
 #### Scenario: Abort preserves user message block
 
@@ -118,7 +118,7 @@ When an in-flight generation is cancelled by HTTP client disconnect, WebSocket `
 
 ### Requirement: Partial chapter content preserved on mid-stream provider error
 
-When the upstream LLM signals a mid-stream error, the chapter file SHALL retain exactly the bytes flushed before the error chunk arrived, including the leading `<user_message>` block, and the server SHALL NOT delete, truncate, or rewrite it. Mid-stream errors SHALL yield `ChatError` / 502 / `chat:error`, distinct from cancellation's `ChatAbortError` / 499 / `chat:aborted`.
+When the upstream LLM signals a mid-stream error in any generation but a resend, the chapter file SHALL retain exactly the bytes flushed before the error chunk arrived, including the leading `<user_message>` block, and the server SHALL NOT delete, truncate, or rewrite it. Mid-stream errors SHALL yield `ChatError` / 502 / `chat:error`, distinct from cancellation's `ChatAbortError` / 499 / `chat:aborted`. A resend SHALL restore the old chapter.
 
 #### Scenario: Mid-stream error preserves streamed deltas
 
@@ -128,7 +128,7 @@ When the upstream LLM signals a mid-stream error, the chapter file SHALL retain 
 
 ### Requirement: Generation lock also guards chapter-edit and rewind mutations
 
-The per-story generation lock, acquired by `runUnderGenerationLock` and `tryMarkGenerationActive` in the chapter-mutation routes, SHALL be one mutual-exclusion domain covering generations and chapter mutations. Neither an edit/rewind nor a generation SHALL proceed while the other holds the lock for the same `<series>/<name>` key, and both SHALL use the same registry instance. This SHALL hold despite the chat path acquiring the lock late and mutations acquiring it just before their mutation.
+The per-story generation lock, acquired by `runUnderGenerationLock` and `tryMarkGenerationActive` in the chapter-mutation routes, SHALL be one mutual-exclusion domain covering generations and chapter mutations. Neither an edit/rewind nor a generation SHALL proceed while the other holds the lock for the same `<series>/<name>` key, and both SHALL use the same registry instance. A chat, resend or continue request SHALL acquire the lock before it reads the story for its prompt.
 
 #### Scenario: Edit and generation cannot interleave on the same story
 - **WHEN** a chapter edit or rewind for `(series, story)` and an LLM generation for the same `(series, story)` are both attempted with overlapping timing

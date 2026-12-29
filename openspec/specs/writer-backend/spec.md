@@ -456,7 +456,7 @@ The upstream `fetch` call SHALL accept an optional `signal: AbortSignal` forward
 
 #### Scenario: Abort during streaming preserves partial chapter
 
-- **GIVEN** an HTTP chat request that has streamed N content deltas to the chapter file
+- **GIVEN** a request to `POST /api/stories/:series/:name/chat` that has streamed N content deltas to the chapter file
 - **WHEN** the request signal is aborted while `await reader.read()` is pending in the SSE loop
 - **THEN** `executeChat()` SHALL throw `ChatAbortError`, the chapter file SHALL retain the leading user-message block plus exactly the N deltas already written, and the LLM interaction log SHALL include one entry with `aborted: true`
 
@@ -527,7 +527,7 @@ The writer backend SHALL expose `GET /api/auth/verify` that returns `{ "ok": tru
 
 ### Requirement: Rate limiting
 
-The server SHALL limit the requests per minute and client address with fixed-window counters: 300 on all `/api` routes except `/api/ws`; 30 on `/api/auth/verify`, on `/api/stories/:series/:name/chat`, on `/api/stories/:series/:name/chat/continue`, and on `/api/plugins/:pluginName/run-prompt`; 60 on `/api/stories/:series/:name/preview-prompt`. A request SHALL count for every limit that matches its path, and an exceeded limit SHALL return HTTP 429 with a Problem Details body.
+The server SHALL limit the requests per minute and client address with fixed-window counters: 300 on all `/api` routes except `/api/ws`; 30 on `/api/auth/verify`, on `/chat`, `/chat/resend` and `/chat/continue` below `/api/stories/:series/:name`, and on `/api/plugins/:pluginName/run-prompt`; 60 on `/api/stories/:series/:name/preview-prompt`. A request SHALL count for every limit that matches its path, and an exceeded limit SHALL return HTTP 429 with a Problem Details body.
 
 #### Scenario: Global rate limit enforced
 - **WHEN** a client exceeds 300 requests per minute to `/api` routes
@@ -538,7 +538,7 @@ The server SHALL limit the requests per minute and client address with fixed-win
 - **THEN** the server SHALL return HTTP 429 before the global limit is reached
 
 #### Scenario: Chat endpoint rate limit enforced
-- **WHEN** a client exceeds 30 requests per minute to the chat endpoint
+- **WHEN** a client exceeds 30 requests per minute to the chat endpoint or to the resend endpoint
 - **THEN** the server SHALL return HTTP 429 before the global limit is reached
 
 #### Scenario: Preview prompt rate limit enforced
@@ -944,3 +944,19 @@ The writer backend SHALL register `GET /api/themes` and `GET /api/themes/:id` in
 - **GIVEN** `THEME_DIR` points at a directory containing `default.toml`, `light.toml`, `dark.toml`
 - **WHEN** the server has finished initialising
 - **THEN** the in-memory theme index SHALL contain three entries keyed by id, and `GET /api/themes` SHALL return all three
+
+### Requirement: Chat resend endpoint
+
+The server SHALL expose `POST /api/stories/:series/:name/chat/resend`. It SHALL accept the same body as `POST /api/stories/:series/:name/chat` and answer with the same results and errors. The generated text SHALL replace the last chapter, as the requirements of `chapter-editing` about resends describe.
+
+#### Scenario: Successful resend
+- **WHEN** a client sends `{ "message": "retry" }` to the endpoint for a story with two chapters and the generation completes
+- **THEN** the server SHALL return HTTP 200 with the `chapter` 2 and its new content
+
+#### Scenario: Provider returns no text
+- **WHEN** the provider ends the response without any text
+- **THEN** the server SHALL return HTTP 502, and both chapters SHALL have their old content
+
+#### Scenario: Invalid message
+- **WHEN** `message` is missing, empty or not a string
+- **THEN** the server SHALL return HTTP 400 and change no file

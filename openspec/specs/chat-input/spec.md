@@ -114,31 +114,11 @@ The reader frontend SHALL render a `ChatInput.vue` below the story content with 
 
 #### Scenario: Resend via HTTP fallback with passphrase header
 - **WHEN** the user clicks the resend button and WebSocket is disconnected
-- **THEN** the component SHALL emit a `resend` event, and the API composable SHALL include the `X-Passphrase` header on both the DELETE and POST HTTP requests
+- **THEN** the component SHALL emit a `resend` event, and the API composable SHALL send one `POST` request to `/api/stories/:series/:name/chat/resend` with the `X-Passphrase` header
 
 #### Scenario: Empty message prevention
 - **WHEN** the user clicks submit with an empty or whitespace-only message
 - **THEN** the component SHALL NOT emit a `send` event and SHALL indicate that a message is required
-
-### Requirement: Resend button
-
-`ChatInput.vue` SHALL include a resend button (labeled "🔄 重送") alongside send. Clicking it SHALL emit a `resend` event with the current message text; the parent or API composable SHALL call `DELETE /api/stories/:series/:name/chapters/last` then POST the chat endpoint. Both buttons SHALL be disabled during the resend via the shared `isLoading` ref, and a `sent` event SHALL be emitted on completion to reload chapters.
-
-#### Scenario: Resend deletes last chapter and re-sends message
-- **WHEN** the user clicks the resend button with a non-empty message
-- **THEN** the component SHALL emit a `resend` event, the API composable SHALL first DELETE the last chapter then POST the message, and finally a `sent` event SHALL be emitted
-
-#### Scenario: Resend with empty textarea
-- **WHEN** the user clicks the resend button with an empty textarea
-- **THEN** the component SHALL NOT emit a `resend` event and SHALL display an error indicating that a message is required
-
-#### Scenario: Resend error handling
-- **WHEN** the DELETE request or subsequent chat request fails during a resend
-- **THEN** the component SHALL display the error message via a reactive ref and re-enable all input controls by setting `isLoading` to `false`
-
-#### Scenario: Controls disabled during resend
-- **WHEN** a resend operation is in progress (`isLoading` is `true`)
-- **THEN** the textarea, send button, and resend button SHALL all be disabled with a loading indicator on the resend button
 
 ### Requirement: Append text to chat input programmatically
 
@@ -184,7 +164,7 @@ The `ChatInput.vue` component SHALL define typed emits using `defineEmits<{ send
 - **THEN** the component SHALL emit a typed `send` event with the message string, and the parent component SHALL receive it via `@send="handleSend"`
 
 ### Requirement: API logic in composable
-All API calls (WebSocket messages, POST chat, DELETE chapter) SHALL live in a `useChatApi()` composable, keeping `ChatInput.vue` UI-only. It SHALL take the connection from shared `useWebSocket` and fall back to HTTP with auth headers from the shared auth composable. `abortCurrentRequest()` SHALL send `{ type: "chat:abort", id }` over WebSocket or call `AbortController.abort()` on HTTP, coordinated by module-level request-ID and `AbortController` state.
+All API calls (WebSocket messages, POST requests for chat, resend and continue) SHALL live in a `useChatApi()` composable, keeping `ChatInput.vue` UI-only. It SHALL take the connection from shared `useWebSocket` and fall back to HTTP with auth headers from the shared auth composable. `abortCurrentRequest()` SHALL send `{ type: "chat:abort", id }` over WebSocket or call `AbortController.abort()` on HTTP, coordinated by module-level request-ID and `AbortController` state.
 
 #### Scenario: Component does not call fetch or WebSocket directly
 - **WHEN** inspecting the `ChatInput.vue` component source
@@ -484,3 +464,23 @@ When sending, resending or continuing fails because the prompt template cannot b
 #### Scenario: New request
 - **WHEN** the user starts another chat request or a plugin action after a template error
 - **THEN** the card SHALL disappear
+
+### Requirement: Resend button and request
+
+`ChatInput.vue` SHALL include a resend button (labeled "🔄 重送") alongside send. Clicking it SHALL emit a `resend` event with the current message text; the parent or API composable SHALL send one resend request, `chat:resend` over WebSocket or `POST /api/stories/:series/:name/chat/resend`. Both buttons SHALL be disabled during the resend via the shared `isLoading` ref, and a `sent` event SHALL be emitted on completion to reload chapters.
+
+#### Scenario: Resend sends one request
+- **WHEN** the user clicks the resend button with a non-empty message
+- **THEN** the component SHALL emit a `resend` event, the API composable SHALL send one request with the message and SHALL NOT delete a chapter itself, and after a success a `sent` event SHALL be emitted
+
+#### Scenario: Resend with empty textarea
+- **WHEN** the user clicks the resend button with an empty textarea
+- **THEN** the component SHALL NOT emit a `resend` event and SHALL display an error indicating that a message is required
+
+#### Scenario: Resend error handling
+- **WHEN** the resend request fails
+- **THEN** the component SHALL display the error message via a reactive ref and re-enable all input controls by setting `isLoading` to `false`
+
+#### Scenario: Controls disabled during resend
+- **WHEN** a resend operation is in progress (`isLoading` is `true`)
+- **THEN** the textarea, send button, and resend button SHALL all be disabled with a loading indicator on the resend button
