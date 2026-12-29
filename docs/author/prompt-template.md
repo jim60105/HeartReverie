@@ -159,7 +159,7 @@
 | `multi-message:no-user-message` | 組裝後找不到 `user` 訊息 | 渲染後 |
 | `multi-message:assembly-corrupt` | 內部哨兵索引損毀（一般不應出現） | 渲染後 |
 
-所有錯誤皆透過 `buildVentoError()` 包裝為 RFC 9457 Problem Details，並由 Prompt Editor 的 `VentoErrorCard` 顯示對應修正建議。
+所有錯誤皆透過 `buildVentoError()` 包裝為 RFC 9457 Problem Details。發送、重送或續寫因模板錯誤而失敗時，聊天頁會在輸入框下方的 `VentoErrorCard` 顯示原因與修正建議。
 
 ### 區域變數與子模板的替代寫法
 

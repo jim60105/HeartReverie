@@ -26,7 +26,7 @@ None.
 
 ## Impact
 
-`reader-src/src/composables/useChatApi.ts`, `components/ChatInput.vue`, `components/VentoErrorCard.vue`, `styles/base.css`, `types/index.ts` and three test files. Other failures look as before.
+`reader-src/src/composables/useChatApi.ts`, `components/ChatInput.vue`, `components/VentoErrorCard.vue`, `styles/base.css`, `types/index.ts` and three test files. `docs/author/prompt-template.md` named the Prompt Editor as the place that shows the card; it now names the chat. Other failures look as before.
 
 ## Batch:
 

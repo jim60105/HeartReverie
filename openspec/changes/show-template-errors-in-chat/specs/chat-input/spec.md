@@ -65,6 +65,7 @@ When sending, resending or continuing fails because the prompt template cannot b
 #### Scenario: Error during HTTP submission shows generic message
 - **WHEN** the chat HTTP API returns an error (e.g., HTTP 500)
 - **THEN** the component SHALL display a generic, user-friendly error message via a reactive `errorMessage` ref and SHALL NOT expose the raw server error response
+- **AND** the requirement "Reason of a template error" SHALL apply when the response describes a template error
 
 #### Scenario: Network error shows generic message
 - **WHEN** a network error occurs during the chat request (either channel)

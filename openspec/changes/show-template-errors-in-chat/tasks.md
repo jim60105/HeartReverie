@@ -13,12 +13,17 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run ChatInput.test VentoErrorCard useChatApi-coverage` fails in exactly 11 tests: "shows why the template did not render below the generic message" of `ChatInput`, "lists the rejected expressions as text" of `VentoErrorCard`, and nine tests below "template errors" of `useChatApi`.
+- [x] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run ChatInput.test VentoErrorCard useChatApi-coverage` fails in exactly 11 tests: "shows why the template did not render below the generic message" of `ChatInput`, "lists the rejected expressions as text" of `VentoErrorCard`, and nine tests below "template errors" of `useChatApi`.
+
+- [x] 1.2 Add the tests that `design.md` lists under "Additions to the patches". Verify that the tests for `line` and for the plugin action fail when the code they cover is removed.
 
 ## 2. Reader
 
-- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
+- [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
+
+- [x] 2.2 Make the edits of the styles that `design.md` lists under "Additions to the patches", and correct the sentence about `VentoErrorCard` in `docs/author/prompt-template.md`.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.2 In a browser, with an own server, an empty playground and a stub of the LLM: a broken template shows its reason below the generic message for send, resend and continue, over WebSocket and over the HTTP fallback. The card disappears after a successful send. It is readable in the light and in the dark theme.
