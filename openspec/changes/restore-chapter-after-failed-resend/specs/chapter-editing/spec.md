@@ -23,6 +23,10 @@ A resend SHALL generate a new version of the last chapter `N`, over WebSocket an
 - **WHEN** a resend is requested while a generation is active for the story
 - **THEN** it SHALL be refused with the code `concurrent` (HTTP 409), and no file SHALL change
 
+#### Scenario: Another request is building its prompt
+- **WHEN** a resend is requested while a chat or continue request for the story builds its prompt
+- **THEN** it SHALL be refused in the same way, so the other request never sees the story while a chapter is set aside
+
 ### Requirement: A resend that does not complete restores the old chapter
 
 When a resend ends in any other way than a completed generation, the server SHALL restore the old chapter and its companion files with their old content before it reports the error and releases the generation lock. Text that the resend had written SHALL be discarded. This SHALL take precedence over every requirement that keeps the partial text of a generation.
@@ -32,16 +36,20 @@ When a resend ends in any other way than a completed generation, the server SHAL
 - **THEN** every file of the story SHALL have its content from before the resend
 
 #### Scenario: Provider breaks off
-- **WHEN** the provider reports an error, or ends without any text, after the new chapter file has been opened
+- **WHEN** the provider reports an error, ends without any text, or ends its response without a final mark (`[DONE]`, a `finish_reason`, `response.completed` or `response.incomplete`), after the new chapter file has been opened
 - **THEN** every file of the story SHALL have its content from before the resend, and the partial text SHALL be gone
 
 #### Scenario: User stops the resend
-- **WHEN** the user aborts a resend after some text has arrived, or the connection that requested it closes
+- **WHEN** the user aborts a resend while its text arrives, or the connection that requested it closes meanwhile
 - **THEN** every file of the story SHALL have its content from before the resend, and a following resend SHALL be accepted
+
+#### Scenario: Stop comes after the last text
+- **WHEN** the user aborts a resend after its text has arrived completely, for example while a `post-response` handler runs
+- **THEN** the resend SHALL complete, and the new version SHALL stay
 
 ### Requirement: Interrupted resends are recovered
 
-When the server process ends during a resend, the next start SHALL restore the old chapter before the server accepts requests, unless the new version was already final. A story that cannot be recovered SHALL be logged as an error and SHALL NOT stop the start. A chat or continue request for a story that still waits for its recovery SHALL recover it first. A server in reader-only mode SHALL NOT recover anything.
+When the server process ends during a resend, the next start SHALL restore the old chapter before the server accepts requests, unless the new version was already final. A story that cannot be recovered SHALL be logged as an error and SHALL NOT stop the start. A chat or continue request for a story that still waits for its recovery SHALL recover it first. The start of a server in reader-only mode SHALL NOT recover anything.
 
 #### Scenario: Process ends at any point before the new version is final
 - **WHEN** the process ends at any step of setting the old chapter aside, writing the new one or restoring the old one, and the server starts again
@@ -54,3 +62,7 @@ When the server process ends during a resend, the next start SHALL restore the o
 #### Scenario: One story cannot be recovered
 - **WHEN** the files of one story cannot be moved back at the start
 - **THEN** the server SHALL log an error, recover the other stories and start
+
+#### Scenario: Directory that cannot be read
+- **WHEN** the data directory contains a directory that the server may not read, such as `lost+found`
+- **THEN** the server SHALL recover the other stories and start

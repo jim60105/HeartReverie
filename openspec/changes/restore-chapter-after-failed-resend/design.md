@@ -3,7 +3,7 @@
 ## Context
 
 - `handleChatResend()` in `writer/routes/ws-chat.ts` called `deleteLastChapter()` and then `handleChatSend()`. The HTTP fallback in `useChatApi.ts` sent `DELETE …/chapters/last` and then `POST …/chat`. Between the two steps, neither held the generation lock.
-- `executeChat()` in `writer/lib/chat-shared.ts` builds the prompt before it takes the lock. `streamLlmAndPersist()` writes the new chapter while the text arrives and runs the hook `post-response` before it returns.
+- `executeChat()` and `executeContinue()` in `writer/lib/chat-shared.ts` build the prompt before they take the lock. `streamLlmAndPersist()` writes the new chapter while the text arrives and runs the hook `post-response` before it returns.
 - The external plugin `state` reads its files from the story directory while the prompt is built, and writes them in `post-response`. It has to see the story without the old chapter, on the disk.
 
 What belongs to chapter `N` in a story directory:
@@ -42,13 +42,19 @@ What belongs to chapter `N` in a story directory:
 
 At every moment the names say what to do: `_resend.discard/` means delete, `_resend/` means restore. While the chapter is in `_resend/`, the files of `N` in the story directory belong to the new version. Once it is back, the remaining files in `_resend/` are the old ones. Restoring can therefore be interrupted and repeated. The test "an interrupted resend is recovered" stops the process at every single file operation.
 
-**Hold the generation lock from the first move to the last.** For a resend, the prompt is built under the lock. The checks that need no files (API key, story settings, template) run before the chapter moves. A normal message keeps its order.
+**Hold the generation lock from the first move to the last.** The story settings and the template are read before the chapter moves, because they do not depend on it.
+
+**Build every prompt under the lock.** Sending and continuing used to build the prompt first. Such a request could then list the chapters while a resend has chapter `N` set aside, wait until the resend is over, and write its answer to `N`, over the restored or the new chapter. Both now take the lock first, as the plugin actions already do. A second request for the same story is refused a little earlier than before, with the same error.
 
 **Restore before the error leaves `executeChat()`.** The client gets `chat:aborted`, `chat:error` or the HTTP error when the old chapter is back, so a reload shows it. When restoring fails, the error is logged, the files stay in `_resend/`, and the next chance is the next request or the next start.
 
-**Recover at three places.** `writer/server.ts` recovers all stories before it listens, so no lock is needed. `executeChat()` and `executeContinue()` recover the story of the request under the lock when `_resend/` exists. `setAsideLastChapter()` recovers first as well. Without the second place, a new chapter `N` could be written while `_resend/` still waits, and a later restore would overwrite it. When a resend is running, the lock is taken and the request gets the usual `concurrent` error.
+**Recover at three places.** `writer/server.ts` recovers all stories before it listens, so no lock is needed. `executeChat()` and `executeContinue()` recover the story of the request under the lock. `setAsideLastChapter()` recovers first as well. Without the second place, a new chapter `N` could be written while `_resend/` still waits, and a later restore would overwrite it.
 
-**Skip the recovery at the start in reader-only mode.** Such a server may share the story directory with a writer that is generating.
+**The start looks at the directories that the story list shows.** It skips hidden and reserved names such as `lost+found`, and follows no symbolic links. A directory that it cannot read is logged and skipped, so it cannot stop the server.
+
+**Skip the recovery at the start in reader-only mode.** Such a server may share the story directory with a writer that is generating. A chat request to a reader-only server still recovers its own story; two processes that generate for one story are not supported in any case.
+
+**Treat an answer without a final mark as cut off.** A proxy can end a response cleanly in the middle of the text. For a new chapter this only leaves a short text, but a resend would then delete the old chapter. `consumeLlmStream()` therefore reports whether it saw `[DONE]`, a `finish_reason`, `response.completed` or `response.incomplete`, and `streamLlmAndPersist()` fails with `llm-stream` (502) when a replacement lacks all of them. An answer that ends because of the token limit has a `finish_reason` and counts as complete. Sending and continuing keep their behaviour.
 
 **Discard the partial text of a resend, for a stop as well as for a break-off.** The user asked for a replacement and did not get one. Keeping the partial text would mean choosing between two versions of `N`. For sending and continuing nothing is replaced, so they keep it.
 
@@ -60,6 +66,8 @@ Requirements that keep the partial text of a generation (`streaming-cancellation
 
 ## Risks / Trade-offs
 
+- [A provider never sends a final mark] → Every resend with it fails and keeps the old chapter. Both protocols define a mark, so this would be a fault of the provider.
+- [The rename to `_resend.discard/` fails after a complete answer] → The resend fails, the old chapter comes back, and the new text is lost although it was paid for. The story never contains a mixture.
 - [Another program changes the story during a resend] → The same risk exists for every generation. The lock covers all routes of the server that change chapters.
 - [A chapter is edited or removed while `_resend/` waits after a failed restore] → The next recovery brings the old last chapter back. This needs a failed restore and a failed recovery at the start, which are both in the log as errors.
 - [A user looks into the story directory during a resend and sees `_resend/`] → The names are in `AGENTS.md`.
@@ -192,10 +200,10 @@ index 6386437..6ac0565 100644
    it("sendMessage does not include template in body", async () => {
 diff --git a/tests/writer/lib/chat_resend_test.ts b/tests/writer/lib/chat_resend_test.ts
 new file mode 100644
-index 0000000..44656b3
+index 0000000..a64edd0
 --- /dev/null
 +++ b/tests/writer/lib/chat_resend_test.ts
-@@ -0,0 +1,338 @@
+@@ -0,0 +1,393 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +//
 +// This program is free software: you can redistribute it and/or modify
@@ -214,7 +222,6 @@ index 0000000..44656b3
 +import fs from "node:fs/promises";
 +import { join } from "node:path";
 +import { assert, assertEquals, assertNotEquals, assertRejects } from "@std/assert";
-+import { stub } from "@std/testing/mock";
 +import { makeTempDir, test } from "../../_support/harness.ts";
 +import {
 +  discardSetAside,
@@ -299,14 +306,18 @@ index 0000000..44656b3
 +  onDelta?: (content: string) => void;
 +  signal?: AbortSignal;
 +  replaceLastChapter?: boolean;
++  hooks?: HookDispatcher;
++  /** Runs while the prompt is built. */
++  onPrompt?: () => Promise<void>;
 +}
 +
 +/** Runs `executeChat` and returns its result with the files that the prompt builder saw. */
 +async function resend(options: Resend) {
 +  const { playground, storyDir, respond = () => new Response(sse("new") + DONE) } = options;
 +  let seen: string[] = [];
-+  const fetchStub = stub(globalThis, "fetch", (async (_url: unknown, init?: RequestInit) =>
-+    respond(init?.signal ?? undefined)) as typeof fetch);
++  const originalFetch = globalThis.fetch;
++  globalThis.fetch = (async (_url: unknown, init?: RequestInit) =>
++    respond(init?.signal ?? undefined)) as typeof fetch;
 +  try {
 +    const result = await executeChat({
 +      series: "s",
@@ -321,8 +332,9 @@ index 0000000..44656b3
 +        llmDefaults: { model: "m" },
 +      } as unknown as AppConfig,
 +      safePath: createSafePath(playground),
-+      hookDispatcher: new HookDispatcher(),
++      hookDispatcher: options.hooks ?? new HookDispatcher(),
 +      buildPromptFromStory: async () => {
++        await options.onPrompt?.();
 +        seen = (await fs.readdir(storyDir)).sort();
 +        return {
 +          messages: [{ role: "user", content: "p" }],
@@ -337,7 +349,7 @@ index 0000000..44656b3
 +    });
 +    return { result, seen };
 +  } finally {
-+    fetchStub.restore();
++    globalThis.fetch = originalFetch;
 +  }
 +}
 +
@@ -391,6 +403,9 @@ index 0000000..44656b3
 +      respond: () =>
 +        new Response(`${sse("partial")}data: {"error":{"message":"overloaded"}}\n\n${DONE}`),
 +    }),
++    "the answer ends without a mark of its end": () => ({
++      respond: () => new Response(sse("partial")),
++    }),
 +    "the answer is empty": () => ({ respond: () => new Response(DONE) }),
 +    "the user aborts after some text": (abort) => ({
 +      respond: (signal) => openEnded(sse("partial"), signal),
@@ -407,6 +422,29 @@ index 0000000..44656b3
 +      assertEquals((await resend(story)).result.chapter, 2);
 +    });
 +  }
++
++  await t.step("a stop after the answer is complete comes too late", async () => {
++    const story = await createStory(STORY);
++    const abort = new AbortController();
++    const hooks = new HookDispatcher();
++    hooks.register("post-response", async () => abort.abort());
++    assertEquals((await resend({ ...story, hooks, signal: abort.signal })).result.chapter, 2);
++    assert(!(await read(story.storyDir))["002.md"]!.includes("old"));
++  });
++
++  await t.step("another request builds its prompt", async () => {
++    const story = await createStory(STORY);
++    let refused: unknown;
++    const { result } = await resend({
++      ...story,
++      replaceLastChapter: false,
++      onPrompt: async () => {
++        refused = await assertRejects(() => resend(story), ChatError);
++      },
++    });
++    assertEquals((refused as ChatError).code, "concurrent");
++    assertEquals(result.chapter, 1); // The prompt builder of this test reports no chapters.
++  });
 +
 +  await t.step("another generation is running", async () => {
 +    const story = await createStory(STORY);
@@ -505,6 +543,31 @@ index 0000000..44656b3
 +    await setAsideLastChapter(storyDir);
 +    await recoverAllSetAside(playground);
 +    assertEquals(await read(storyDir), STORY);
++  });
++
++  await t.step("a directory that cannot be read does not stop the others", async () => {
++    const { playground, storyDir } = await createStory(STORY);
++    for (const name of ["lost+found", "private"]) await fs.mkdir(join(playground, name));
++    await setAsideLastChapter(storyDir);
++    const listed: string[] = [];
++    const original = fs.readdir as (...args: unknown[]) => Promise<unknown>;
++    Object.assign(fs, {
++      readdir: async (...args: unknown[]) => {
++        listed.push(String(args[0]));
++        if (/lost\+found|private/.test(String(args[0]))) {
++          throw Object.assign(new Error("denied"), { code: "EACCES" });
++        }
++        return await original.apply(fs, args);
++      },
++    });
++    try {
++      await recoverAllSetAside(playground);
++    } finally {
++      Object.assign(fs, { readdir: original });
++    }
++    assertEquals(await read(storyDir), STORY);
++    assert(listed.includes(join(playground, "private")));
++    assert(!listed.includes(join(playground, "lost+found")));
 +  });
 +
 +  await t.step("the next message or continue request recovers it first", async () => {
@@ -756,10 +819,10 @@ index 9237e90..ed83519 100644
    app.use(
 diff --git a/writer/lib/chapter-set-aside.ts b/writer/lib/chapter-set-aside.ts
 new file mode 100644
-index 0000000..7644f6f
+index 0000000..c9234ce
 --- /dev/null
 +++ b/writer/lib/chapter-set-aside.ts
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,196 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +//
 +// This program is free software: you can redistribute it and/or modify
@@ -798,6 +861,7 @@ index 0000000..7644f6f
 +import { join } from "node:path";
 +import { errorMessage, isNotFound } from "./errors.ts";
 +import { createLogger } from "./logger.ts";
++import { isReservedDirectoryName } from "./middleware.ts";
 +import { ensureSharedFileMode } from "./shared-file-mode.ts";
 +import { listChapterFiles } from "./story-chapter-io.ts";
 +import { pruneUsage, USAGE_FILENAME } from "./usage.ts";
@@ -825,8 +889,8 @@ index 0000000..7644f6f
 +  }
 +}
 +
-+/** Whether a resend of this story was interrupted or is running. */
-+export async function hasSetAside(storyDir: string): Promise<boolean> {
++/** Whether the chapter of a resend still waits in this story. */
++async function hasSetAside(storyDir: string): Promise<boolean> {
 +  try {
 +    return (await fs.stat(join(storyDir, SET_ASIDE_DIR))).isDirectory();
 +  } catch (err: unknown) {
@@ -920,15 +984,20 @@ index 0000000..7644f6f
 +  await fs.rm(asideDir, { recursive: true, force: true });
 +}
 +
++/** The directories that the story list shows too. One that cannot be read counts as empty. */
 +async function subdirectories(dir: string): Promise<string[]> {
 +  let entries: Dirent[];
 +  try {
 +    entries = await fs.readdir(dir, { withFileTypes: true });
 +  } catch (err: unknown) {
-+    if (isNotFound(err)) return [];
-+    throw err;
++    if (!isNotFound(err)) {
++      log.warn("Cannot look for interrupted resends", { path: dir, error: errorMessage(err) });
++    }
++    return [];
 +  }
-+  return entries.filter((e) => e.isDirectory()).map((e) => join(dir, e.name));
++  return entries
++    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !isReservedDirectoryName(e.name))
++    .map((e) => join(dir, e.name));
 +}
 +
 +/**
@@ -951,19 +1020,14 @@ index 0000000..7644f6f
 +  }
 +}
 diff --git a/writer/lib/chat-shared.ts b/writer/lib/chat-shared.ts
-index 95d1769..43d73a2 100644
+index 95d1769..26ae983 100644
 --- a/writer/lib/chat-shared.ts
 +++ b/writer/lib/chat-shared.ts
-@@ -44,11 +44,17 @@ import {
+@@ -44,11 +44,12 @@ import {
    type StreamLlmResult,
    type WriteMode,
  } from "./chat-types.ts";
-+import {
-+  discardSetAside,
-+  hasSetAside,
-+  recoverSetAside,
-+  setAsideLastChapter,
-+} from "./chapter-set-aside.ts";
++import { discardSetAside, recoverSetAside, setAsideLastChapter } from "./chapter-set-aside.ts";
  import { normaliseAppendContent } from "./chat-chapter-io.ts";
  import { streamLlmAndPersist } from "./chat-stream-and-persist.ts";
  import { errorMessage, isNotFound } from "./errors.ts";
@@ -973,24 +1037,10 @@ index 95d1769..43d73a2 100644
  import { resolveStoryLlmConfig, StoryConfigValidationError } from "./story-config.ts";
  import { clearGenerationActive, tryMarkGenerationActive } from "./generation-registry.ts";
  
-@@ -162,12 +168,57 @@ async function runUnderGenerationLock<T>(
+@@ -162,12 +163,44 @@ async function runUnderGenerationLock<T>(
    }
  }
  
-+/**
-+ * Restore the chapter of a resend that a crash interrupted while the server kept running, or that
-+ * the start of the server could not restore. Otherwise a later restore would overwrite chapters
-+ * that were written in the meantime.
-+ */
-+async function repairInterruptedResend(
-+  storyDir: string,
-+  series: string,
-+  name: string,
-+): Promise<void> {
-+  if (!(await hasSetAside(storyDir))) return;
-+  await runUnderGenerationLock(series, name, () => recoverSetAside(storyDir));
-+}
-+
 +/**
 + * Run `generate` while the last chapter is set aside. The chapter is discarded when `generate`
 + * succeeds and restored in every other case. The caller holds the generation lock.
@@ -1026,12 +1076,13 @@ index 95d1769..43d73a2 100644
   * that handles the chat-specific prep work (auth, story config, prompt build,
   * generation-lock acquisition).
 + *
-+ * With `replaceLastChapter` the prompt is built under the generation lock,
-+ * because it has to see the story without the chapter that is set aside.
++ * The prompt is built under the generation lock. Otherwise it could see the
++ * story while a resend has its last chapter set aside, and the answer would
++ * then overwrite this chapter.
   */
  export async function executeChat(options: ChatOptions): Promise<ChatResult> {
    const {
-@@ -181,10 +232,16 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
+@@ -181,10 +214,16 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
      buildPromptFromStory,
      onDelta,
      signal,
@@ -1049,7 +1100,7 @@ index 95d1769..43d73a2 100644
  
    // Mint the per-request correlationId at the inbound boundary so both
    // `prompt-assembly` (via buildPromptFromStory) and `pre-llm-fetch`
-@@ -202,34 +259,31 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
+@@ -202,41 +241,43 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
    );
    const templateOverride = await resolveTemplateOverride(template, config, log);
  
@@ -1107,40 +1158,193 @@ index 95d1769..43d73a2 100644
        llmConfig,
        series,
        name,
-@@ -247,7 +301,22 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
+       storyDir,
+       rootDir: config.ROOT_DIR,
+       signal,
+-      writeMode: { kind: "write-new-chapter", userMessage: message, targetChapterNumber },
++      writeMode: {
++        kind: "write-new-chapter",
++        userMessage: message,
++        targetChapterNumber,
++        replacesChapter: replaceLastChapter,
++      },
+       onDelta,
+       hookDispatcher,
+       config,
+@@ -247,6 +288,19 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
        content: result.chapterContentAfter ?? result.content,
        usage: result.usage,
      };
--  });
 +  };
 +
-+  if (replaceLastChapter) {
-+    return await runUnderGenerationLock(series, name, () =>
-+      replacingLastChapter(storyDir, async (replaced) => {
++  return await runUnderGenerationLock(series, name, async () => {
++    if (replaceLastChapter) {
++      return await replacingLastChapter(storyDir, async (replaced) => {
 +        const prompt = await buildPrompt();
 +        return await generate(prompt.messages, replaced ?? prompt.targetChapterNumber);
-+      }),
-+    );
-+  }
-+
-+  await repairInterruptedResend(storyDir, series, name);
-+  const prompt = await buildPrompt();
-+  return await runUnderGenerationLock(series, name, () =>
-+    generate(prompt.messages, prompt.targetChapterNumber),
-+  );
++      });
++    }
++    // Left over when neither the failed resend nor the start of the server could restore it.
++    await recoverSetAside(storyDir);
++    const prompt = await buildPrompt();
++    return await generate(prompt.messages, prompt.targetChapterNumber);
+   });
  }
  
- /**
-@@ -287,6 +356,7 @@ export async function executeContinue(options: ContinueOptions): Promise<Continu
-     name,
+@@ -288,32 +342,33 @@ export async function executeContinue(options: ContinueOptions): Promise<Continu
    );
    const templateOverride = await resolveTemplateOverride(template, config, log);
-+  await repairInterruptedResend(storyDir, series, name);
  
-   let promptResult: ContinuePromptResult;
-   try {
+-  let promptResult: ContinuePromptResult;
+-  try {
+-    promptResult = await buildContinuePromptFromStory(
+-      series,
+-      name,
+-      storyDir,
+-      templateOverride,
+-      correlationId,
+-    );
+-  } catch (err) {
+-    if (err instanceof ContinuePromptError) {
+-      throw new ChatError(err.code, err.message, err.httpStatus);
++  return await runUnderGenerationLock(series, name, async () => {
++    await recoverSetAside(storyDir);
++    let promptResult: ContinuePromptResult;
++    try {
++      promptResult = await buildContinuePromptFromStory(
++        series,
++        name,
++        storyDir,
++        templateOverride,
++        correlationId,
++      );
++    } catch (err) {
++      if (err instanceof ContinuePromptError) {
++        throw new ChatError(err.code, err.message, err.httpStatus);
++      }
++      throw err;
+     }
+-    throw err;
+-  }
+ 
+-  const { messages, ventoError, targetChapterNumber, existingContent } = promptResult;
++    const { messages, ventoError, targetChapterNumber, existingContent } = promptResult;
+ 
+-  if (ventoError) {
+-    throw new ChatError("vento", "Template rendering error", 422, ventoError);
+-  }
+-  if (messages.length === 0) {
+-    throw new ChatError("no-prompt", "Failed to generate prompt", 500);
+-  }
++    if (ventoError) {
++      throw new ChatError("vento", "Template rendering error", 422, ventoError);
++    }
++    if (messages.length === 0) {
++      throw new ChatError("no-prompt", "Failed to generate prompt", 500);
++    }
+ 
+-  return await runUnderGenerationLock(series, name, async () => {
+     const result = await streamLlmAndPersist({
+       messages,
+       llmConfig,
+diff --git a/writer/lib/chat-stream-and-persist.ts b/writer/lib/chat-stream-and-persist.ts
+index 73b5641..e226322 100644
+--- a/writer/lib/chat-stream-and-persist.ts
++++ b/writer/lib/chat-stream-and-persist.ts
+@@ -203,7 +203,7 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
+   });
+ 
+   // ── Consume the SSE stream (takes ownership of `file`) ──
+-  const { aiContent, sawModelContent, aborted, reasoningLength, tokenUsage } =
++  const { aiContent, sawModelContent, sawEnd, aborted, reasoningLength, tokenUsage } =
+     await consumeLlmStream({
+       apiResponse: served.apiResponse,
+       file,
+@@ -251,6 +251,19 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
+     throw new ChatError("no-content", "No content in AI response", 502);
+   }
+ 
++  if (writeMode.kind === "write-new-chapter" && writeMode.replacesChapter && !sawEnd) {
++    const error = "The answer of the AI service was cut off";
++    llmLog.info("LLM error", {
++      type: "error",
++      errorCode: "stream-error",
++      latencyMs: Math.round(performance.now() - llmStartTime),
++      error,
++      partialLength: aiContent.length,
++      reasoningLength,
++    });
++    throw new ChatError("llm-stream", error, 502);
++  }
++
+   const fullContent = preContent + aiContent;
+   const latencyMs = Math.round(performance.now() - llmStartTime);
+   reqLog.info("LLM response completed", {
+diff --git a/writer/lib/chat-stream.ts b/writer/lib/chat-stream.ts
+index 80ce6a9..3d61fc8 100644
+--- a/writer/lib/chat-stream.ts
++++ b/writer/lib/chat-stream.ts
+@@ -21,7 +21,11 @@ import { createLogger } from "./logger.ts";
+ import type { Logger } from "./logger.ts";
+ import { ChatError, type WriteMode } from "./chat-types.ts";
+ import type { ChapterTarget, StoryContext } from "./chat-chapter-io.ts";
+-import { parseChatCompletionsFrame, parseResponsesFrame } from "./llm-stream-frames.ts";
++import {
++  isFinalFrame,
++  parseChatCompletionsFrame,
++  parseResponsesFrame,
++} from "./llm-stream-frames.ts";
+ 
+ const log = createLogger("llm");
+ 
+@@ -33,6 +37,8 @@ const log = createLogger("llm");
+ export type StreamConsumeResult = {
+   readonly aiContent: string;
+   readonly sawModelContent: boolean;
++  /** Whether the provider marked the end of its answer before the stream ended. */
++  readonly sawEnd: boolean;
+   readonly aborted: boolean;
+   readonly reasoningLength: number;
+   readonly tokenUsage: {
+@@ -104,6 +110,7 @@ export async function consumeLlmStream(args: {
+ 
+     let aiContent = "";
+     let sawModelContent = false;
++    let sawEnd = false;
+     let aborted = false;
+     let inThinkBlock = false;
+     let reasoningLength = 0;
+@@ -164,7 +171,10 @@ export async function consumeLlmStream(args: {
+     };
+ 
+     const handlePayload = async (payload: string): Promise<void> => {
+-      if (payload === "[DONE]") return;
++      if (payload === "[DONE]") {
++        sawEnd = true;
++        return;
++      }
+       let raw: unknown;
+       try {
+         raw = JSON.parse(payload);
+@@ -175,6 +185,7 @@ export async function consumeLlmStream(args: {
+         return;
+       }
+       if (typeof raw !== "object" || raw === null) return;
++      if (isFinalFrame(raw)) sawEnd = true;
+ 
+       const frame =
+         transport === "responses" ? parseResponsesFrame(raw) : parseChatCompletionsFrame(raw);
+@@ -284,7 +295,7 @@ export async function consumeLlmStream(args: {
+       }
+     }
+ 
+-    return { aiContent, sawModelContent, aborted, reasoningLength, tokenUsage };
++    return { aiContent, sawModelContent, sawEnd, aborted, reasoningLength, tokenUsage };
+   } finally {
+     // A failed close must not replace the stream's own result or error.
+     await file?.close().catch((err: unknown) => {
 diff --git a/writer/lib/chat-types.ts b/writer/lib/chat-types.ts
-index 85810e9..0b77651 100644
+index 85810e9..a84c1b9 100644
 --- a/writer/lib/chat-types.ts
 +++ b/writer/lib/chat-types.ts
 @@ -46,6 +46,11 @@ export interface ChatOptions {
@@ -1155,6 +1359,36 @@ index 85810e9..0b77651 100644
  }
  
  /** Successful chat result. */
+@@ -188,6 +193,8 @@ export type WriteMode =
+       readonly kind: "write-new-chapter";
+       readonly userMessage: string;
+       readonly targetChapterNumber: number;
++      /** The old chapter is deleted afterwards, so a cut-off answer has to fail. */
++      readonly replacesChapter?: boolean;
+     }
+   | {
+       readonly kind: "append-to-existing-chapter";
+diff --git a/writer/lib/llm-stream-frames.ts b/writer/lib/llm-stream-frames.ts
+index dbabe04..23b4cb8 100644
+--- a/writer/lib/llm-stream-frames.ts
++++ b/writer/lib/llm-stream-frames.ts
+@@ -46,6 +46,16 @@ export interface LlmStreamFrame {
+   readonly error: string | null;
+ }
+ 
++/** Whether one parsed SSE payload is the last one of a complete answer, on either transport. */
++export function isFinalFrame(raw: object): boolean {
++  const event = raw as LLMStreamChunk & { type?: unknown };
++  return (
++    typeof event.choices?.[0]?.finish_reason === "string" ||
++    event.type === "response.completed" ||
++    event.type === "response.incomplete"
++  );
++}
++
+ /** Shared empty frame; every normaliser spreads it and overrides what it read. */
+ const EMPTY_FRAME: LlmStreamFrame = {
+   content: "",
 diff --git a/writer/lib/story-chapter-io.ts b/writer/lib/story-chapter-io.ts
 index 8bbb859..81e72b9 100644
 --- a/writer/lib/story-chapter-io.ts

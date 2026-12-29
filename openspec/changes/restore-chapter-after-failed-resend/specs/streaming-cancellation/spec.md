@@ -28,3 +28,15 @@ When the upstream LLM signals a mid-stream error in any generation but a resend,
 - **GIVEN** a chat request that has streamed N content deltas before a mid-stream error chunk arrives
 - **WHEN** `executeChat()` throws `ChatError("llm-stream", ...)`
 - **THEN** the chapter file SHALL contain the user message block plus exactly those N deltas, and SHALL NOT be deleted or truncated
+
+### Requirement: Generation lock also guards chapter-edit and rewind mutations
+
+The per-story generation lock, acquired by `runUnderGenerationLock` and `tryMarkGenerationActive` in the chapter-mutation routes, SHALL be one mutual-exclusion domain covering generations and chapter mutations. Neither an edit/rewind nor a generation SHALL proceed while the other holds the lock for the same `<series>/<name>` key, and both SHALL use the same registry instance. A chat, resend or continue request SHALL acquire the lock before it reads the story for its prompt.
+
+#### Scenario: Edit and generation cannot interleave on the same story
+- **WHEN** a chapter edit or rewind for `(series, story)` and an LLM generation for the same `(series, story)` are both attempted with overlapping timing
+- **THEN** whichever acquires the lock first SHALL proceed and the other SHALL be rejected (HTTP 409 for the edit/rewind, or the generation's existing concurrent-generation refusal) until the holder releases the lock
+
+#### Scenario: Single registry domain
+- **WHEN** the chat path acquires the lock via `runUnderGenerationLock` and an edit handler attempts `tryMarkGenerationActive` for the same story
+- **THEN** the edit handler's acquisition SHALL fail because both operate on the same registry keyed by `"<series>/<name>"`
