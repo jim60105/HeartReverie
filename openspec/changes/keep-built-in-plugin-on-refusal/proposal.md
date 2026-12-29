@@ -20,7 +20,7 @@ None.
 
 ### Modified Capabilities
 
-- `plugin-core`: registry and precedence of plugins; loading at startup; check of the prompt fragments.
+- `plugin-core`: registry and precedence of plugins; loading at startup; check of the prompt fragments; result of a failed consistency check of the hooks.
 - `writer-backend`: result of a failed `register()`.
 
 ## Impact

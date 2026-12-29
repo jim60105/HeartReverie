@@ -20,19 +20,19 @@
 
 ## Decisions
 
-**Remember the replaced entry in the loader.** `scanDir()` stores it in `#replaced` right before it overwrites it, that is after the external manifest has passed its checks. `refuse(name)` removes the current entry and its provider of dynamic variables, puts the replaced one back and returns it. The alternative, checking the fragments and loading the module while the directory is read, would load modules before all manifests are known.
+**Remember the replaced entry in the loader.** `scanDir()` stores it in `#replaced` right before it overwrites it, that is after the external manifest has passed its checks. `refuse(name)` removes the current entry, puts the replaced one back and returns it. The alternative, checking the fragments and loading the module while the directory is read, would load modules before all manifests are known.
 
 **The manager decides what happens next.** `loadBackendModule()` returns whether the module was loaded and no longer deletes the entry. `#refusePlugin()` calls `refuse()` and checks the fragments of the built-in plugin, because the check before only saw those of the external one. `init()` then loads the module of the restored entry in the same loop, so it is loaded once, and only when it is needed.
 
 **Log the warning after all modules have loaded.** Only then is it certain that the built-in plugin is in use. If its own module fails, the log has two errors and no warning.
 
-**Convert the priority of a handler while it is staged.** The dispatcher sorts by priority when a handler is committed. A Symbol or a BigInt made that sort throw after some handlers were already active, and the dispatcher cannot remove a handler. `Number()` throws for a Symbol inside `register()`, before anything is committed, and turns the other values into the number that the sort used anyway.
+**Convert the priority of a handler while it is staged.** The dispatcher sorts by priority when a handler is committed. A Symbol or a BigInt made that sort throw after some handlers were already active, and the dispatcher cannot remove a handler. `Number()` throws for a Symbol inside `register()`, before anything is committed. A BigInt becomes a number and is accepted. Other values, such as a numeric string, sort as before.
 
 **Load a restored plugin at the position of its name.** The map keeps the position of a key, so the order of the handlers with equal priority does not change.
 
 **Rename the function of the fragment check.** `findPluginsWithUnsafeFragments()` returns the names and changes nothing. Its error log is unchanged apart from the words "refusing plugin".
 
-The spec `plugin-core` had a scenario that demanded the old behaviour. A changed requirement cannot drop a scenario, so the delta removes "Registry of loaded plugins" and adds "Registry and precedence of plugins". The spec `writer-backend` said that a plugin whose `register()` throws is removed; its delta adds the exception.
+The spec `plugin-core` had a scenario that demanded the old behaviour. A changed requirement cannot drop a scenario, so the delta removes "Registry of loaded plugins" and adds "Registry and precedence of plugins". Two other requirements, "Declared hooks match the registered handlers" and "Plugin loader initialization" of `writer-backend`, said that the name of a failed plugin leaves the registry; the delta adds the exception to them.
 
 ## Risks / Trade-offs
 
@@ -51,10 +51,10 @@ A maintainer reads these texts. They follow the skills `writing-style-guideline`
 ````diff
 diff --git a/tests/writer/lib/plugin-manager_refusal_test.ts b/tests/writer/lib/plugin-manager_refusal_test.ts
 new file mode 100644
-index 0000000..c9d763f
+index 0000000..c4af612
 --- /dev/null
 +++ b/tests/writer/lib/plugin-manager_refusal_test.ts
-@@ -0,0 +1,273 @@
+@@ -0,0 +1,281 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +//
 +// SPDX-License-Identifier: AGPL-3.0-or-later
@@ -105,17 +105,21 @@ index 0000000..c9d763f
 +  }
 +}
 +
-+/** Load a built-in and an external plugin, both named `same`. */
-+async function load(builtin: Source, external: Source, others: Record<string, Source> = {}) {
++/** Load a built-in and an external plugin, both named `name`, next to other built-in plugins. */
++async function load(
++  builtin: Source,
++  external: Source,
++  { name = NAME, others = {} }: { name?: string; others?: Record<string, Source> } = {},
++) {
 +  seen.length = 0;
 +  const root = await makeTempDir({ prefix: "pm-refusal-" });
 +  const builtinDir = join(root, "builtin");
 +  const externalDir = join(root, "external");
-+  await writePlugin(builtinDir, NAME, "built-in", builtin);
-+  for (const [name, source] of Object.entries(others)) {
-+    await writePlugin(builtinDir, name, name, source);
++  // Sorted, because the file system may list the directories as they were created.
++  for (const [dir, source] of Object.entries({ ...others, [name]: builtin }).sort()) {
++    await writePlugin(builtinDir, dir, dir === name ? "built-in" : dir, source);
 +  }
-+  await writePlugin(externalDir, NAME, "external", external);
++  await writePlugin(externalDir, name, "external", external);
 +
 +  const warnStub = stub(console, "warn", () => {});
 +  const errorStub = stub(console, "error", () => {});
@@ -125,13 +129,14 @@ index 0000000..c9d763f
 +    await pm.init();
 +    const kept = warnStub.calls
 +      .map((call) => call.args.map(String).join(" "))
-+      .filter((line) => line.includes("the built-in plugin stays loaded"));
++      .filter((line) => line.includes("the built-in plugin stays loaded"))
++      .map((line) => JSON.parse(line.slice(line.indexOf("{"))) as Record<string, unknown>);
 +    return {
 +      pm,
 +      hooks,
 +      kept,
-+      builtinDir: join(builtinDir, NAME),
-+      externalDir: join(externalDir, NAME),
++      builtinDir: join(builtinDir, name),
++      externalDir: join(externalDir, name),
 +    };
 +  } finally {
 +    warnStub.restore();
@@ -230,9 +235,9 @@ index 0000000..c9d763f
 +          importsExternal ? ["import external", "import built-in"] : ["import built-in"],
 +        );
 +        assertEquals(await useBackend(loaded), usedBuiltin);
-+        assertEquals(loaded.kept.length, 1);
-+        assertEquals(loaded.kept[0]!.includes(loaded.builtinDir), true);
-+        assertEquals(loaded.kept[0]!.includes(loaded.externalDir), true);
++        assertEquals(loaded.kept, [
++          { plugin: NAME, refusedDir: loaded.externalDir, dir: loaded.builtinDir },
++        ]);
 +      });
 +    }
 +
@@ -283,21 +288,24 @@ index 0000000..c9d763f
 +    });
 +
 +    await t.step("the order of the plugins does not change", async () => {
-+      const other = (label: string): Source => ({
-+        manifest: BACKEND,
-+        files: { "handler.js": backend(label) },
-+      });
-+      const others = { aaa: other("aaa"), zzz: other("zzz") };
-+      const order = async (external: Source) => {
-+        const { pm, hooks } = await load(healthy, external, others);
-+        return [
-+          pm.getPlugins().map((p) => p.name),
-+          hooks.introspect()["post-response"].map((h) => h.plugin),
-+        ];
-+      };
-+      const replaced = await order(healthy);
-+      assertEquals(await order(throwing), replaced);
-+      assertEquals(await order(unsafe), replaced);
++      // Refuse each plugin in turn: whatever order the file system lists them
++      // in, only one of them is the last one.
++      const all = ["aaa", "mmm", "zzz"];
++      for (const name of all) {
++        const others = Object.fromEntries(
++          all.filter((other) => other !== name).map((other) => [other, healthy]),
++        );
++        const order = async (external: Source) => {
++          const { pm, hooks } = await load(healthy, external, { name, others });
++          return [
++            pm.getPlugins().map((p) => p.name),
++            hooks.introspect()["post-response"].map((h) => h.plugin),
++          ];
++        };
++        const replaced = await order(healthy);
++        assertEquals(await order(throwing), replaced);
++        assertEquals(await order(unsafe), replaced);
++      }
 +    });
 +
 +    await t.step("no plugin is left when both are refused", async () => {
@@ -362,7 +370,7 @@ index 87bbbb2..736fd0a 100644
          readOnly: (manifestDecl?.readOnly as boolean) ?? false,
          concurrency: manifestDecl?.concurrency as number | undefined,
 diff --git a/writer/lib/plugin-loader.ts b/writer/lib/plugin-loader.ts
-index fa8d745..920075d 100644
+index fa8d745..b27ab3e 100644
 --- a/writer/lib/plugin-loader.ts
 +++ b/writer/lib/plugin-loader.ts
 @@ -17,7 +17,7 @@
@@ -374,7 +382,7 @@ index fa8d745..920075d 100644
   *
   * 1. {@link PluginLoader.scanDir} — walk a directory, parse each
   *    `plugin.json`, validate manifests, audit settings schemas, and
-@@ -30,10 +30,13 @@
+@@ -30,10 +30,12 @@
   *    per-plugin buffer, validated against manifest declarations, and
   *    committed to the live {@link HookDispatcher} only when the plugin's
   *    full `register()` callback resolves successfully. On any failure
@@ -386,20 +394,18 @@ index fa8d745..920075d 100644
 + *    handler-event subscriptions opened during the failed call are torn
 + *    down so the dispatcher retains no dangling references.
 + *
-+ * 3. {@link PluginLoader.refuse} — remove a plugin from `#plugins` and
-+ *    `#dynamicVarProviders`, and put back the built-in plugin that it
-+ *    replaced.
++ * 3. {@link PluginLoader.refuse} — remove a plugin from `#plugins`, and
++ *    put back the built-in plugin that it replaced.
   *
   * The bulk of each operation is delegated to focused helper modules:
   *
-@@ -112,14 +115,16 @@ export function isValidPluginName(name: unknown): name is string {
+@@ -112,14 +114,15 @@ export function isValidPluginName(name: unknown): name is string {
   * Encapsulates plugin manifest discovery and backend-module loading.
   *
   * Holds mutable references to the manager-owned state maps; mutations are
 - * always confined to `scanDir` / `loadBackendModule` (insertions and the
 - * `loadBackendModule` failure-path deletions).
-+ * always confined to `scanDir` / `loadBackendModule` (insertions) and
-+ * `refuse` (deletions).
++ * always confined to `scanDir`, `loadBackendModule` and `refuse`.
   */
  export class PluginLoader {
    readonly #plugins: Map<string, PluginEntry>;
@@ -411,7 +417,7 @@ index fa8d745..920075d 100644
  
    constructor(
      plugins: Map<string, PluginEntry>,
-@@ -186,6 +191,7 @@ export class PluginLoader {
+@@ -186,6 +189,7 @@ export class PluginLoader {
            source,
            overriddenDir: existing.dir,
          });
@@ -419,7 +425,7 @@ index fa8d745..920075d 100644
        }
  
        // Validate and normalize frontendStyles
-@@ -219,13 +225,30 @@ export class PluginLoader {
+@@ -219,13 +223,29 @@ export class PluginLoader {
      }
    }
  
@@ -432,7 +438,6 @@ index fa8d745..920075d 100644
 +  refuse(name: string): PluginEntry | undefined {
 +    const replaced = this.#replaced.get(name);
 +    this.#replaced.delete(name);
-+    this.#dynamicVarProviders.delete(name);
 +    if (replaced) this.#plugins.set(name, replaced);
 +    else this.#plugins.delete(name);
 +    return replaced;
@@ -454,7 +459,7 @@ index fa8d745..920075d 100644
      const modulePath: string = resolve(entry.dir, entry.manifest.backendModule!);
  
      if (!isPathContained(entry.dir, modulePath)) {
-@@ -233,8 +256,7 @@ export class PluginLoader {
+@@ -233,8 +253,7 @@ export class PluginLoader {
          plugin: name,
          path: modulePath,
        });
@@ -464,7 +469,7 @@ index fa8d745..920075d 100644
      }
  
      // Hoisted so the failure path can tear down subscriptions even when the
-@@ -301,6 +323,7 @@ export class PluginLoader {
+@@ -301,6 +320,7 @@ export class PluginLoader {
          entry.registerRoutes = mod.registerRoutes as PluginEntry["registerRoutes"];
          log.debug("Plugin exports registerRoutes", { plugin: name });
        }
@@ -472,7 +477,7 @@ index fa8d745..920075d 100644
      } catch (err: unknown) {
        log.error("Failed to load backend module", {
          plugin: name,
-@@ -316,11 +339,7 @@ export class PluginLoader {
+@@ -316,11 +336,8 @@ export class PluginLoader {
            /* ignore teardown errors */
          }
        }
@@ -480,7 +485,7 @@ index fa8d745..920075d 100644
 -      // ensures #plugins, the route registrar map, dynamic var providers,
 -      // and the live HookDispatcher remain consistent.
 -      this.#plugins.delete(name);
--      this.#dynamicVarProviders.delete(name);
+       this.#dynamicVarProviders.delete(name);
 +      return false;
      }
    }
