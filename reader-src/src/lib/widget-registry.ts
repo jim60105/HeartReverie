@@ -41,6 +41,8 @@ export interface FormContextValue {
   schemaMeta: SchemaMeta | null;
   basePath: string;
   rootModel: Record<string, unknown>;
+  /** A new value makes the widgets fetch the options of their `x-options-url` again. */
+  optionsRevision: number;
 }
 
 export const FormContextKey: InjectionKey<FormContextValue> = Symbol("HeartReverie:FormContext");

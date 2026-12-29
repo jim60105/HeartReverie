@@ -31,6 +31,7 @@ export function mountWidget(
 ): {
   wrapper: VueWrapper;
   emitted: () => unknown[][] | undefined;
+  context: FormContextValue;
 } {
   const registry = createDefaultWidgetRegistry();
   const ctx: FormContextValue = reactive({
@@ -43,6 +44,7 @@ export function mountWidget(
     },
     basePath: "",
     rootModel: opts.rootModel ?? {},
+    optionsRevision: 0,
   }) as unknown as FormContextValue;
 
   const Host = defineComponent({
@@ -64,5 +66,5 @@ export function mountWidget(
     props: { modelValue: opts.modelValue },
     global: { provide: { [FormContextKey as symbol]: ctx } },
   });
-  return { wrapper, emitted: () => wrapper.emitted("update:modelValue") };
+  return { wrapper, emitted: () => wrapper.emitted("update:modelValue"), context: ctx };
 }

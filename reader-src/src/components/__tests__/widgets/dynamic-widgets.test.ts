@@ -77,6 +77,38 @@ describe("SelectWidget", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("fetches again on a new options revision and ignores the overtaken answer", async () => {
+    const answers: Array<(response: Response) => void> = [];
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => answers.push(resolve)));
+    const answer = async (index: number, status: number, value: string) => {
+      answers[index]!(new Response(JSON.stringify({ options: [{ value }] }), { status }));
+      await flushPromises();
+    };
+    try {
+      const { wrapper, context } = mountWidget(SelectWidget, {
+        schema: { type: "string", enum: ["fallback"], "x-options-url": "/api/x" },
+        modelValue: "",
+      });
+      const values = () => wrapper.findAll("option").map((option) => option.attributes("value"));
+      context.optionsRevision++;
+      await flushPromises();
+      expect(answers).toHaveLength(2);
+      await answer(1, 200, "new");
+      await answer(0, 200, "old");
+      expect(values()).toContain("new");
+      expect(values()).not.toContain("old");
+
+      context.optionsRevision++;
+      await flushPromises();
+      await answer(2, 500, "");
+      expect(wrapper.find(".widget-fetch-error").exists()).toBe(true);
+      expect(values()).toContain("fallback");
+      expect(values()).not.toContain("new");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("MultiSelectWidget", () => {

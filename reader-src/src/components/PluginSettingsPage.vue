@@ -71,6 +71,7 @@ const formContext = reactive({
   schemaMeta: schemaMeta.value,
   basePath: "",
   rootModel: settings.value as Record<string, unknown>,
+  optionsRevision: 0,
 }) as unknown as FormContextValue;
 provide(FormContextKey, formContext);
 
@@ -143,6 +144,8 @@ async function loadSettings(): Promise<void> {
     legacyWarnings.value = Array.isArray(lw) ? (lw as ValidationError[]) : [];
     const clone: Record<string, unknown> = { ...body };
     delete clone["x-legacy-warnings"];
+    // These values replace every edit, also one made while they were loading.
+    discardValidation();
     settings.value = clone;
     originalSettings.value = JSON.parse(JSON.stringify(clone));
   } catch {
@@ -207,9 +210,17 @@ function computeChangedPaths(): string[] {
   return filtered;
 }
 
+/** A notification also reaches a user who has already left this page. */
+function notifySaveFailure(reason: string): void {
+  notify({
+    title: "儲存失敗",
+    body: `${pluginDisplayName.value || pluginName}：${reason}`,
+    level: "error",
+  });
+}
+
 async function save(): Promise<void> {
   saving.value = true;
-  generalError.value = "";
   try {
     // The form stays editable while the request runs, so keep what was sent.
     const sent = JSON.parse(JSON.stringify(settings.value)) as Record<string, unknown>;
@@ -243,13 +254,14 @@ async function save(): Promise<void> {
         settings: { ...sent },
       });
     } else {
-      // Only fall back to a generic message when no structured errors arrived.
-      if (errors.value.length === 0) {
-        generalError.value = payload.detail || payload.title || `儲存失敗 (${res.status})`;
-      }
+      notifySaveFailure(
+        errors.value.length > 0
+          ? "部分欄位不符合規則"
+          : payload.detail || payload.title || `HTTP ${res.status}`,
+      );
     }
   } catch {
-    generalError.value = "網路錯誤，無法儲存設定";
+    notifySaveFailure("網路錯誤，無法儲存設定");
   } finally {
     saving.value = false;
   }
@@ -260,8 +272,7 @@ async function reset(): Promise<void> {
     const ok = globalThis.confirm("確定要捨棄目前的編輯，重新讀取已儲存的設定嗎？");
     if (!ok) return;
   }
-  errors.value = [];
-  warnings.value = [];
+  discardValidation();
   await loadSettings();
 }
 
@@ -275,6 +286,7 @@ function cancel(): void {
 
 // Debounced live validation
 let validateTimer: ReturnType<typeof setTimeout> | null = null;
+let validateRun = 0;
 function scheduleValidate(): void {
   if (validateTimer !== null) clearTimeout(validateTimer);
   validateTimer = setTimeout(() => {
@@ -282,11 +294,19 @@ function scheduleValidate(): void {
   }, 300);
 }
 
-onBeforeUnmount(() => {
+/**
+ * Drops the shown result of a validation, one that waits for its delay, and the answer to one
+ * already sent.
+ */
+function discardValidation(): void {
   if (validateTimer !== null) clearTimeout(validateTimer);
-});
+  validateRun++;
+  errors.value = [];
+  warnings.value = [];
+}
 
-let validateRun = 0;
+onBeforeUnmount(discardValidation);
+
 async function runValidate(): Promise<void> {
   if (!schema.value) return;
   const run = ++validateRun;
@@ -332,6 +352,7 @@ async function executeAction(action: SchemaAction): Promise<void> {
     });
     const data = (await res.json()) as { ok: boolean; error?: string };
     actionResult.value = { ...actionResult.value, [action.id]: data };
+    if (data.ok && action.reloadOptionsOnSuccess) formContext.optionsRevision++;
   } catch {
     actionResult.value = {
       ...actionResult.value,

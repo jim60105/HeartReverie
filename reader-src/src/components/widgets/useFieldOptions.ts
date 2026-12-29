@@ -1,12 +1,13 @@
 // Shared composable for resolving widget options:
-// - prefers `x-options-url` (fetched once on mount via apiFetch with auth header)
+// - prefers `x-options-url` (fetched via apiFetch with auth header, on mount and again when the
+//   `optionsRevision` of the form context changes)
 // - falls back to `enum` on failure or when no URL
 //
 // Returns reactive { options, loading, fetchError }.
 
-import { onMounted, ref } from "vue";
+import { inject, onMounted, ref, watch } from "vue";
 import type { Ref } from "vue";
-import type { JsonSchema } from "@/lib/widget-registry";
+import { FormContextKey, type JsonSchema } from "@/lib/widget-registry";
 import { apiFetch } from "@/lib/api";
 
 export interface ResolvedOption {
@@ -33,12 +34,16 @@ export function useFieldOptions(schema: JsonSchema): OptionResolverState {
 
   const url = schema["x-options-url"];
   if (typeof url === "string" && url.length > 0) {
-    onMounted(async () => {
+    let latest = 0;
+    const load = async (): Promise<void> => {
+      const run = ++latest;
       loading.value = true;
+      let list = enumOptions(schema);
+      let error: string | null = null;
       try {
         const res = await apiFetch(url, { throwOnError: false });
         if (!res.ok) {
-          fetchError.value = `載入選項失敗（${res.status}）`;
+          error = `載入選項失敗（${res.status}）`;
           return;
         }
         const data: unknown = await res.json();
@@ -47,7 +52,7 @@ export function useFieldOptions(schema: JsonSchema): OptionResolverState {
           typeof data === "object" &&
           Array.isArray((data as { options?: unknown }).options)
         ) {
-          const list = (data as { options: unknown[] }).options
+          list = (data as { options: unknown[] }).options
             .map((item) => {
               if (item && typeof item === "object") {
                 const o = item as Record<string, unknown>;
@@ -61,22 +66,29 @@ export function useFieldOptions(schema: JsonSchema): OptionResolverState {
               return null;
             })
             .filter((x): x is ResolvedOption => x !== null);
-          options.value = list;
         } else if (Array.isArray(data)) {
           // Tolerate older `string[]` shape from existing endpoints.
-          options.value = (data as unknown[]).map((v) => ({
+          list = (data as unknown[]).map((v) => ({
             value: String(v),
             label: String(v),
           }));
         } else {
-          fetchError.value = "選項格式無效";
+          error = "選項格式無效";
         }
       } catch (err) {
-        fetchError.value = err instanceof Error ? err.message : "網路錯誤";
+        error = err instanceof Error ? err.message : "網路錯誤";
       } finally {
-        loading.value = false;
+        // Skip an answer that a newer request has overtaken.
+        if (run === latest) {
+          options.value = list;
+          fetchError.value = error;
+          loading.value = false;
+        }
       }
-    });
+    };
+    onMounted(load);
+    const context = inject(FormContextKey, null);
+    watch(() => context?.optionsRevision, load);
   }
 
   return { options, loading, fetchError };
