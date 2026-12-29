@@ -7,7 +7,7 @@ Test coverage for the writer backend including utility functions, middleware, ro
 ## Requirements
 
 ### Requirement: Utility function tests
-Unit tests SHALL cover all pure utility functions: `isValidParam()`, `safePath()`, `validateTemplate()`, `levenshtein()`, `findClosestMatch()`, `stripPromptTags()`, `escapeRegex()`, `isValidPluginName()`, `isPathContained()`. Test files SHALL reside in `tests/writer/lib/` with relative imports back to `writer/lib/`.
+Unit tests SHALL cover all pure utility functions: `isValidParam()`, `safePath()`, `validateTemplate()`, `levenshtein()`, `stripPromptTags()`, `escapeRegex()`, `isValidPluginName()`, `isPathContained()`. Test files SHALL reside in `tests/writer/lib/` with relative imports back to `writer/lib/`.
 
 #### Scenario: Path traversal rejection
 - **WHEN** `isValidParam()` receives a string containing `..` or null bytes

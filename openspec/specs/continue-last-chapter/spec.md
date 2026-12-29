@@ -19,8 +19,8 @@ The server SHALL resume LLM generation on the latest existing chapter without cr
 - **THEN** it SHALL resolve the story directory via `safePath(series, name)` and reject traversal with `ChatError("bad-path", …, 400)`; SHALL refuse with `ChatError("no-chapter", "Cannot continue: no existing chapter file", 400)` when no `NNN.md` files exist; SHALL throw `ChatError("concurrent", "Another generation is already in progress for this story", 409)` when `tryMarkGenerationActive(series, name)` fails and release the lock in `finally`
 - **AND** `parseChapterForContinue()` SHALL return `userMessageText` as the content of the first `<user_message>…</user_message>` block with tags removed (`""` when absent) and `assistantPrefill` as the chapter bytes with that block removed and run through `stripPromptTags()`
 - **AND** it SHALL throw `ChatError("no-content", "Latest chapter is empty; nothing to continue", 400)` only when both `userMessageText.trim()` and `assistantPrefill.trim()` are empty, then call `streamLlmAndPersist()` with `{ kind: "continue-last-chapter"; targetChapterNumber: <n>; existingContent: <unstripped chapter-n bytes> }`
-- **AND** `parseChapterForContinue()` SHALL return `{ userMessageText, assistantPrefill }`, and `assertNoEmptyMessages()` SHALL reject an assembled request whose parsed parts are all blank — `userMessageText.trim() === ""` with an empty prefill — before any generation starts
-- **AND** `buildPromptFromStory()` SHALL assemble the upstream prompt from the parsed chapter and the story metadata, and a second concurrent request SHALL still be refused as `ChatError("concurrent", …, 409)` until the first releases the lock
+- **AND** `parseChapterForContinue()` SHALL return `{ userMessageText, assistantPrefill }`, and a request whose parsed parts are both blank SHALL be refused before any generation starts
+- **AND** `buildContinuePromptFromStory()` SHALL assemble the upstream prompt from the parsed chapter and the story metadata, and a second concurrent request SHALL still be refused as `ChatError("concurrent", …, 409)` until the first releases the lock
 
 #### Scenario: Transport guards and snapshot conflict check
 
@@ -62,7 +62,7 @@ The upstream request produced by `executeContinue()` SHALL contain a `messages` 
 #### Scenario: Leading messages and prefill parser details
 
 - **WHEN** `executeContinue()` builds the request body
-- **THEN** entries 0..k−1 SHALL be the messages from `renderSystemPrompt()` with `userInput: userMessageText`, the same template, prior context and plugin hooks as `executeChat()`; when `userMessageText === ""` the trailing user turn carries empty content exactly as on the first-round case
+- **THEN** entries 0..k−1 SHALL be the messages from `renderSystemPrompt()` with `userInput: userMessageText`, the same template, prior context and plugin hooks as `executeChat()`; when `userMessageText === ""`, a user message of the template that renders to blank text SHALL be dropped like every empty message
 - **AND** when non-empty, `assistantPrefill` SHALL be chapter n's bytes with the first `<user_message>…</user_message>` block removed and run through `stripPromptTags()`, appended after `renderSystemPrompt()` returns without modifying `system.md`
 - **AND** if the rendered prompt already ends with an assistant message, the prefill SHALL still be appended separately, producing two consecutive assistant messages
 - **AND** the prompt SHALL otherwise follow the shared `prompt-assembly` pipeline, so plugin fragments and prior-context stripping are identical to `executeChat()`
@@ -111,6 +111,13 @@ The upstream request produced by `executeContinue()` SHALL contain a `messages` 
 - **GIVEN** chapters 1..n−1 each contain a leading `<user_message>…</user_message>` block, plugin tags (e.g. `<state>…</state>`), and prose
 - **WHEN** `executeContinue()` builds `previous_context`
 - **THEN** entries for chapters 1..n−1 SHALL be the result of running `stripPromptTags()` on each chapter's raw bytes — i.e. the same stripping policy `executeChat()` uses today (only chapter n is handled differently, by the parse-and-route path described above)
+
+#### Scenario: Chapter without a user message
+
+- **GIVEN** the latest chapter contains prose but no `<user_message>` block
+- **WHEN** the client invokes continue and `{{ message "user" }}{{ user_input }}{{ /message }}` is the only user message of the template
+- **THEN** the server SHALL refuse the request with the error `multi-message:no-user-message` and SHALL NOT call the upstream LLM API
+- **AND** with a template whose user message contains other text, such as the built-in `system.md`, the server SHALL continue the chapter
 
 ### Requirement: Persistence appends in place without truncation
 
