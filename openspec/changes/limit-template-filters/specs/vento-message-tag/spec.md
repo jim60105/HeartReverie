@@ -22,3 +22,28 @@ The `validateTemplate()` SSTI whitelist SHALL accept the opener with a literal r
 #### Scenario: Disallowed role expression rejected
 - **WHEN** a user-uploaded template contains `{{ message foo() }}…{{ /message }}`, `{{ message obj.role }}…{{ /message }}` or `{{ message process }}…{{ /message }}`
 - **THEN** `validateTemplate()` SHALL return a non-empty error array including an `Unsafe template expression` entry for the opening tag
+
+### Requirement: Parse-time multi-message errors map to vento.message-* lint diagnostics
+
+The lint pipeline SHALL translate parse-time `SourceError` instances tagged with `multi-message:nested` and `multi-message:invalid-role` into lint diagnostics with rule IDs `vento.message-nested` and `vento.message-invalid-role` respectively. The runtime-only error `multi-message:no-user-message` SHALL NOT be surfaced by the lint endpoint; it appears only when the preview endpoint actually renders the template.
+
+#### Scenario: Nested message blocks become vento.message-nested
+
+- **WHEN** the lint pipeline compiles a source that passes the check and contains nested `{{ message }}` blocks
+- **THEN** the response `diagnostics[]` contains a diagnostic with `ruleId === "vento.message-nested"`
+
+#### Scenario: Invalid role becomes vento.message-invalid-role
+
+- **WHEN** the lint pipeline compiles a source containing `{{ message }}...{{ /message }}`, which passes the check but has no role
+- **THEN** the response `diagnostics[]` contains a diagnostic with `ruleId === "vento.message-invalid-role"`
+
+#### Scenario: Literal role outside the list is refused by the check
+
+- **WHEN** the lint pipeline receives a source containing `{{ message "bogus" }}...{{ /message }}`
+- **THEN** the response `diagnostics[]` contains a diagnostic with `ruleId === "vento.unsafe-expression"`, whose message names the role and the allowed roles
+
+#### Scenario: Runtime-only errors do not appear at lint time
+
+- **WHEN** the lint pipeline compiles a source that has no `{{ message "user" }}` block
+- **THEN** the response `diagnostics[]` does NOT contain a `vento.no-user-message` diagnostic
+- **AND** the diagnostic only appears on `POST /api/templates/preview` actual render

@@ -32,6 +32,10 @@ In a variable tag, `validateTemplate()` SHALL accept after `|>` only the names i
 - **WHEN** a tag uses `this`, `it`, `echo`, `constructor` or an inherited name of the global object in the same way
 - **THEN** `validateTemplate()` SHALL return an error that contains the name
 
+#### Scenario: Internal name
+- **WHEN** a tag contains a name that starts with `__`, such as `{{ __messageState }}`
+- **THEN** `validateTemplate()` SHALL return an error that contains the name as the reason
+
 #### Scenario: Name that the engine looks up in the data
 - **WHEN** a template contains `{{ name }}`
 - **THEN** `validateTemplate()` SHALL return no error, even in a runtime that has a global `name`
@@ -87,3 +91,27 @@ The template engine SHALL NOT call a function that is the operand of a `for` loo
 #### Scenario: Dash with a space beside the braces
 - **WHEN** a template contains `{{ - user_input }}` or `{{ user_input - }}`
 - **THEN** `validateTemplate()` SHALL return an error for the tag
+
+## MODIFIED Requirements
+
+### Requirement: Lint pipeline uses compile() AST path
+
+The engine SHALL expose `ventoEnv.compile(source, filename?, defaults?): VentoTemplate` (synchronous), typed by the declarations that the `ventojs` package ships, and the lint pipeline SHALL use `compile()` rather than `runString()` to collect parse-time diagnostics. The lint SHALL compile only sources that pass `validateTemplate()`. The pipeline SHALL pass the compiled template on to later steps, such as the check of the variables.
+
+#### Scenario: compile() catches parse-time SourceError
+
+- **GIVEN** a template that passes the check and includes nested `{{ message }}` blocks
+- **WHEN** the lint pipeline calls `ventoEnv.compile(source, "<lint>")` (sync)
+- **THEN** the call throws a `SourceError` whose `name === "SourceError"`
+- **AND** the lint pipeline maps this to a `vento.message-nested` diagnostic
+
+#### Scenario: compile() does not invoke filesystem IO
+
+- **WHEN** the lint pipeline compiles a template that passes the check and references variables it does not have
+- **THEN** the call throws a parse error OR returns a compiled template, which the pipeline does not call
+- **AND** no filesystem reads occur, because only the in-memory source is compiled
+
+#### Scenario: Refused source
+
+- **WHEN** `validateTemplate()` refuses the source that the lint pipeline receives
+- **THEN** the pipeline SHALL NOT call `compile()`
