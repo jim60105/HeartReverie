@@ -368,10 +368,10 @@ describe("PluginSettingsPage", () => {
     const wrapper = mount(PluginSettingsPage);
     await flushPromises();
     let finishLoading = (): void => {};
-    let answer = (_response: Response): void => {};
+    const answers: Array<(response: Response) => void> = [];
     vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
       url.endsWith("/settings/validate")
-        ? new Promise<Response>((resolve) => (answer = resolve))
+        ? new Promise<Response>((resolve) => answers.push(resolve))
         : new Promise<Response>((resolve) => (finishLoading = () => resolve(inner(url, init)))),
     );
     await wrapper
@@ -385,10 +385,11 @@ describe("PluginSettingsPage", () => {
     } finally {
       vi.useRealTimers();
     }
+    expect(answers).toHaveLength(1);
     finishLoading();
     await flushPromises();
     const error = { path: "greeting", keyword: "type", message: "x", params: {} };
-    answer(makeResponse(200, { errors: [error], warnings: [] }));
+    answers[0]!(makeResponse(200, { errors: [error], warnings: [] }));
     await flushPromises();
     const input = wrapper.find("input[type='text']");
     expect((input.element as HTMLInputElement).value).toBe("hi");
