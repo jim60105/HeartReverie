@@ -13,7 +13,7 @@
 
 **Non-Goals:**
 
-- The static mounts `/assets/*`, `/plugins/*`, `/js/utils.js` and the reader itself. They are outside `/api/`, serve only files that a manifest or the build names, and have to load before the user can enter the passphrase.
+- The static mounts `/assets/*`, `/plugins/*`, `/js/utils.js` and the reader itself. They are outside `/api/`, serve static files of the front end, and have to load before the user can enter the passphrase.
 - Reserving `themes` as the name of a series. With a passphrase such a series works like any other.
 - Public routes of plugins. All of them stay behind the check.
 
