@@ -4,7 +4,7 @@
 
 ### Requirement: Frontend panel
 
-The reader UI SHALL include `PromptPreview.vue`, rendered inline in `PromptEditorPage.vue`'s flex layout behind a parent-controlled `v-if`/`v-show` toggle, with no fixed positioning, Teleport, `close` emit, or semi-transparent backdrop. Every request SHALL contain the current content of the editor as `template`, saved or not, and the text of the chat input as `message`, without surrounding whitespace, as the chat input sends it; series/story context SHALL come from `useChapterNav().getBackendContext()`.
+The reader UI SHALL include `PromptPreview.vue`, rendered inline in `PromptEditorPage.vue`'s flex layout behind a parent-controlled `v-if`/`v-show` toggle, with no fixed positioning, Teleport, `close` emit, or semi-transparent backdrop. Every request SHALL contain the current content of the editor as `template`, saved or not, and the text of the chat input as `message`; series/story context SHALL come from `useChapterNav().getBackendContext()`.
 
 #### Scenario: Preview rendered inline within editor page
 - **WHEN** the user toggles the preview on within the prompt editor page
@@ -45,6 +45,10 @@ The reader UI SHALL include `PromptPreview.vue`, rendered inline in `PromptEdito
 #### Scenario: Another story is loaded
 - **WHEN** the user loads another story while the prompt editor is open, and then requests a preview
 - **THEN** the request SHALL name the new story and contain the text of the chat input for that story, and SHALL NOT contain text that was typed for the previous one
+
+#### Scenario: Whitespace around the message
+- **WHEN** the text of the chat input starts or ends with whitespace
+- **THEN** the component SHALL send it without that whitespace, as the chat input does
 
 #### Scenario: Empty chat input
 - **WHEN** the chat input is empty or contains only whitespace
