@@ -82,13 +82,13 @@ Handlers for `pre-llm-fetch` MAY read any field for observation, but SHALL NOT i
 - **WHEN** a handler reassigns `context.model`, `context.writeMode`, `context.correlationId`, `context.storyDir`, `context.series`, or `context.name`, or the outer context object itself, on its local view
 - **THEN** the bytes posted upstream SHALL remain unchanged because the engine fetches from its locally built `requestBody`, not the dispatched context
 - **AND** the dispatcher SHALL provide NO peer-isolation guarantee for those non-frozen fields when handlers run in parallel, so handlers MUST treat the entire stage as observe-only and MUST NOT depend on peer handlers leaving any field untouched
-- **AND** the `Readonly` typing and deep freeze SHALL cover both the top-level `array/object` and every nested object
+- **AND** the `Readonly` typing SHALL cover the top-level array and object, and the deep freeze SHALL cover every nested object too
 
 #### Scenario: Stage is parallel-eligible under readOnly contract
-- **WHEN** a plugin manifest declares `hooks: [{ stage: "pre-llm-fetch", parallel: true, readOnly: true }]` or a plugin calls `hooks.register("pre-llm-fetch", h, { parallel: true, readOnly: true })`
+- **WHEN** a plugin manifest declares `hooks: [{ stage: "pre-llm-fetch", parallel: true, readOnly: true }]` and the plugin registers a handler for this stage
 - **THEN** the dispatcher SHALL register the handler in the parallel bucket (it SHALL NOT coerce `parallel: true` to `false`), and at the next dispatch the handler SHALL be invoked concurrently with other parallel `pre-llm-fetch` handlers
 - **AND** the deep-freeze invariant on `messages` and `requestMetadata` SHALL apply equally to parallel handlers — any nested mutation attempt from a parallel handler SHALL throw `TypeError`
-- **AND** this SHALL follow the standard `PARALLEL_ALLOWED` + `readOnly: true` rules of the `hook-parallel-dispatch` capability, including registering `{ readOnly: true }` alone and relying on Track B auto-promote, with fan-out via `Promise.allSettled`; the observe-only guarantee SHALL hold in either bucket
+- **AND** this SHALL follow the standard `PARALLEL_ALLOWED` + `readOnly: true` rules of the `hook-parallel-dispatch` capability, including declaring `readOnly: true` alone and relying on Track B auto-promote, with fan-out via `Promise.allSettled`; the observe-only guarantee SHALL hold in either bucket
 
 #### Scenario: Parallel handler mutation does not affect peer handlers
 - **WHEN** two parallel `pre-llm-fetch` handlers are dispatched concurrently and one of them attempts `context.messages.push(...)`

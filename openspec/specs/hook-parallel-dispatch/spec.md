@@ -182,7 +182,7 @@ The dispatcher SHALL collect parallel results with `Promise.allSettled`; for eac
 
 ### Requirement: Parallel opt-in and Track B default-on
 
-The dispatcher SHALL derive each entry's effective `parallel` flag: explicit `true` stays parallel after the allowlist and readOnly gates; explicit `false` stays serial; `undefined` with `readOnly: true` defaults to parallel (Track B) with a `log.debug`; `undefined` without `readOnly: true`, or no `hooks[]`, is serial. Per-handler `register()` options SHALL apply the same rules with manifest entries as defaults.
+The dispatcher SHALL derive each entry's effective `parallel` flag: explicit `true` stays parallel after the allowlist and readOnly gates; explicit `false` stays serial; `undefined` with `readOnly: true` defaults to parallel in the stages of the allowlist (Track B) with a `log.debug`; `undefined` without `readOnly: true`, or no `hooks[]`, is serial. For a plugin, these values SHALL come only from its manifest.
 
 #### Scenario: readOnly:true without parallel is treated as parallel by default
 
@@ -206,17 +206,17 @@ The dispatcher SHALL derive each entry's effective `parallel` flag: explicit `tr
 
 #### Scenario: Per-handler register() options follow the same evaluation rules
 
-- **GIVEN** a plugin calls `hooks.register("post-response", h, { readOnly: true })` with no explicit `parallel`
+- **GIVEN** a plugin without `hooks` in its manifest calls `hooks.register("post-response", h, { parallel: true, readOnly: true })`
 - **WHEN** the handler is dispatched
-- **THEN** the effective `parallel` SHALL be `true` per Track B
-- **AND** manifest entries SHALL supply the defaults for any field the register option omits
+- **THEN** it SHALL run in the serial bucket, because both options have no effect
+- **AND** a caller of `HookDispatcher.register()` inside the core SHALL be able to set both, under the rules of this requirement
 
 #### Scenario: effective parallel flag evaluation matrix
 
 - **WHEN** the effective flag for an entry is computed
 - **THEN** `parallel === true` SHALL yield `parallel = true` after the allowlist and readOnly gates, while `parallel === false` SHALL yield `parallel = false`
-- **AND** `parallel === undefined` with `readOnly === true` SHALL yield Track B parallel, while `parallel === undefined` with `readOnly !== true` SHALL yield `parallel = false`
-- **AND** per-handler `register(stage, handler, options)` overrides from `plugin-core` SHALL follow the same rules with manifest entry defaults
+- **AND** `parallel === undefined` with `readOnly === true` SHALL yield Track B parallel in the stages of the allowlist, while `parallel === undefined` with `readOnly !== true` SHALL yield `parallel = false`
+- **AND** the options that a plugin passes to `register()` SHALL NOT change the flag, as `plugin-core` describes
 
 ### Requirement: Concurrency cap for parallel bucket
 
@@ -408,7 +408,7 @@ SSE SHALL be replay-free: a reconnecting client receives only events emitted aft
 
 ### Requirement: Parallel hook dispatch (opt-in + readOnly default-on, backend-only)
 
-The backend `HookDispatcher` SHALL support selective parallel dispatch within a stage, gated by per-handler declarations on `HandlerEntry` sourced from the manifest `hooks[]` field or `register()` options. Serial handlers SHALL run first in priority order; parallel handlers SHALL run afterwards regardless of priority, ordered by `dependsOn` then priority and chunked by effective concurrency. Priority SHALL be a sort key only within a bucket.
+The backend `HookDispatcher` SHALL support selective parallel dispatch within a stage, gated by per-handler declarations on `HandlerEntry` sourced from the manifest `hooks[]` field. Serial handlers SHALL run first in priority order; parallel handlers SHALL run afterwards regardless of priority, ordered by `dependsOn` then priority and chunked by effective concurrency. Priority SHALL be a sort key only within a bucket.
 
 #### Scenario: Serial-first ordering — mixed bucket
 
@@ -552,15 +552,15 @@ The backend `HookDispatcher` SHALL support selective parallel dispatch within a 
 #### Scenario: Debug SSE endpoint emits payload per dispatch
 
 - **GIVEN** an authenticated SSE connection to `GET /api/_debug/hooks/stream`
-- **WHEN** the engine completes a single `dispatch()` call
+- **WHEN** the engine completes a single `dispatch()` call for a stage with at least one handler
 - **THEN** the client SHALL receive exactly one SSE `data:` event whose JSON payload contains `stage`, `dispatchPhase`, `durationMs`, `serialCount`, `parallelCount`, and `plugins[]`
 
 #### Scenario: bucket partition, declaration source, and ownership
 
-- **GIVEN** a stage whose handlers carry manifest `hooks[]` declarations or `register()` options
+- **GIVEN** a stage whose handlers carry manifest `hooks[]` declarations
 - **WHEN** dispatch partitions the handlers
 - **THEN** entries with effective `parallel !== true` SHALL form `serial[]` and entries with effective `parallel === true` SHALL form `parallel[]`
-- **AND** the declarations SHALL be sourced from the `plugin-core` manifest `hooks[]` field or per-handler `register()` options
+- **AND** the declarations SHALL be sourced from the `plugin-core` manifest `hooks[]` field
 - **AND** the detailed algorithm, allowlist, readOnly contract, response-stream fan-out, concurrency cap, and DAG SHALL be normatively defined in the `hook-parallel-dispatch` capability
 - **AND** the priority ordering rule SHALL be `BREAKING`: a parallel handler runs after every serial handler regardless of priority
 
