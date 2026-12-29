@@ -19,7 +19,6 @@ import { join } from "node:path";
 import process from "node:process";
 import { assertEquals, assertExists } from "@std/assert";
 import type { WSContext, WSEvents } from "@hono/hono/ws";
-import { stub } from "@std/testing/mock";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import {
   authenticate,
@@ -382,58 +381,6 @@ test({
         await waitForClose(ws);
       });
 
-      await t.step("chat:resend: empty story dir returns no-chapters error", async () => {
-        const ws = await openWs(port);
-        await authenticate(ws);
-
-        await fs.mkdir(join(tmpDir, "resend-s", "resend-n"), { recursive: true });
-        ws.send(
-          JSON.stringify({
-            type: "chat:resend",
-            id: "req-4",
-            series: "resend-s",
-            story: "resend-n",
-            message: "hello",
-          }),
-        );
-        const msg = await readMessage(ws, 3000);
-        assertEquals(msg.type, "chat:error");
-        assertEquals(msg.id, "req-4");
-        assertEquals(msg.detail, "No chapters to delete");
-        ws.close();
-        await waitForClose(ws);
-      });
-
-      await t.step("chat:resend: chapter vanishing before removal is story-not-found", async () => {
-        const ws = await openWs(port);
-        await authenticate(ws);
-        const dir = join(tmpDir, "resend-s", "vanish");
-        await fs.mkdir(dir, { recursive: true });
-        await fs.writeFile(join(dir, "001.md"), "short-lived");
-        const realRm = fs.rm;
-        const rmStub = stub(fs, "rm", async (path, options) => {
-          if (String(path).endsWith("001.md")) await realRm(path);
-          return await realRm(path, options);
-        });
-        try {
-          ws.send(
-            JSON.stringify({
-              type: "chat:resend",
-              id: "req-vanish",
-              series: "resend-s",
-              story: "vanish",
-              message: "hello",
-            }),
-          );
-          const msg = await readMessage(ws, 3000);
-          assertEquals([msg.type, msg.detail], ["chat:error", "Story not found"]);
-        } finally {
-          rmStub.restore();
-          ws.close();
-          await waitForClose(ws);
-        }
-      });
-
       await t.step("chat:resend: invalid params returns error", async () => {
         const ws = await openWs(port);
         await authenticate(ws);
@@ -488,43 +435,27 @@ test({
         await waitForClose(ws);
       });
 
-      await t.step("chat:resend: deletes last chapter state artifacts before send", async () => {
+      await t.step("chat:resend: a failed request keeps the last chapter", async () => {
         const ws = await openWs(port);
         await authenticate(ws);
 
-        const storyDir = join(tmpDir, "resend-cleanup", "story");
+        const storyDir = join(tmpDir, "resend-failed", "story");
         await fs.mkdir(storyDir, { recursive: true });
-        await fs.writeFile(join(storyDir, "001.md"), "Chapter 1");
-        await fs.writeFile(join(storyDir, "002.md"), "Chapter 2");
-        await fs.writeFile(join(storyDir, "001-state.yaml"), "state: keep");
-        await fs.writeFile(join(storyDir, "002-state.yaml"), "state: remove");
-        await fs.writeFile(join(storyDir, "002-state-diff.yaml"), "diff: remove");
-        await fs.writeFile(join(storyDir, "current-status.yaml"), "status: remove");
+        const files = ["001.md", "002-state.yaml", "002.md", "current-status.yaml"];
+        for (const file of files) await fs.writeFile(join(storyDir, file), file);
 
         ws.send(
           JSON.stringify({
             type: "chat:resend",
-            id: "req-5-cleanup",
-            series: "resend-cleanup",
+            id: "req-5-failed",
+            series: "resend-failed",
             story: "story",
             message: "retry",
           }),
         );
         const msg = await readMessage(ws, 5000);
-        assertEquals(msg.type, "chat:error");
-        assertEquals(msg.id, "req-5-cleanup");
-
-        const entries: string[] = [];
-        for (const entry of await fs.readdir(storyDir, { withFileTypes: true })) {
-          entries.push(entry.name);
-        }
-        entries.sort();
-        assertEquals(entries.includes("001.md"), true);
-        assertEquals(entries.includes("001-state.yaml"), true);
-        assertEquals(entries.includes("002.md"), false);
-        assertEquals(entries.includes("002-state.yaml"), false);
-        assertEquals(entries.includes("002-state-diff.yaml"), false);
-        assertEquals(entries.includes("current-status.yaml"), false);
+        assertEquals([msg.type, msg.id], ["chat:error", "req-5-failed"]);
+        assertEquals((await fs.readdir(storyDir)).sort(), files);
 
         ws.close();
         await waitForClose(ws);

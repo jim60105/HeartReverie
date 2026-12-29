@@ -127,45 +127,15 @@ describe("useChatApi", () => {
     expect(api.isLoading.value).toBe(false);
   });
 
-  it("resendMessage calls DELETE then POST", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({}),
-        headers: new Headers(),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({}),
-        headers: new Headers(),
-      })
-      .mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: () =>
-          Promise.resolve({
-            records: [],
-            totals: { promptTokens: 0, completionTokens: 0, totalTokens: 0, count: 0 },
-          }),
-        headers: new Headers(),
-      });
-    vi.stubGlobal("fetch", fetchMock);
-
+  it("resendMessage sends one request, which replaces the last chapter", async () => {
+    mockFetch({ usage: { chapter: 1 } }, 200);
     const api = await getChatApi();
-    const result = await api.resendMessage("s", "t", "msg");
-    expect(result).toBe(true);
-    expect(fetchMock.mock.calls[0]![1]).toHaveProperty("method", "DELETE");
-    expect(fetchMock.mock.calls[1]![1]).toHaveProperty("method", "POST");
-  });
-
-  it("resendMessage returns false when delete fails", async () => {
-    mockFetch({}, 500);
-    const api = await getChatApi();
-    const result = await api.resendMessage("s", "t", "msg");
-    expect(result).toBe(false);
+    expect(await api.resendMessage("s", "t", "msg")).toBe(true);
+    const { calls } = vi.mocked(fetch).mock;
+    expect(calls.map(([url, init]) => [init?.method, url])).toEqual([
+      ["POST", "/api/stories/s/t/chat/resend"],
+    ]);
+    expect(JSON.parse(String(calls[0]![1]!.body))).toEqual({ message: "msg" });
   });
 
   it("sendMessage does not include template in body", async () => {

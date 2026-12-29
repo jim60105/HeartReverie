@@ -46,6 +46,11 @@ export interface ChatOptions {
   readonly buildPromptFromStory: BuildPromptFn;
   readonly onDelta?: (content: string) => void;
   readonly signal?: AbortSignal;
+  /**
+   * Generate a replacement for the last chapter. The prompt does not contain the old chapter,
+   * which comes back unless the generation completes.
+   */
+  readonly replaceLastChapter?: boolean;
 }
 
 /** Successful chat result. */
@@ -188,6 +193,8 @@ export type WriteMode =
       readonly kind: "write-new-chapter";
       readonly userMessage: string;
       readonly targetChapterNumber: number;
+      /** The old chapter is deleted afterwards, so a cut-off answer has to fail. */
+      readonly replacesChapter?: boolean;
     }
   | {
       readonly kind: "append-to-existing-chapter";

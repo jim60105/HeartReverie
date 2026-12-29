@@ -203,7 +203,7 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
   });
 
   // ── Consume the SSE stream (takes ownership of `file`) ──
-  const { aiContent, sawModelContent, aborted, reasoningLength, tokenUsage } =
+  const { aiContent, sawModelContent, sawEnd, aborted, reasoningLength, tokenUsage } =
     await consumeLlmStream({
       apiResponse: served.apiResponse,
       file,
@@ -249,6 +249,19 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
       reasoningLength,
     });
     throw new ChatError("no-content", "No content in AI response", 502);
+  }
+
+  if (writeMode.kind === "write-new-chapter" && writeMode.replacesChapter && !sawEnd) {
+    const error = "The answer of the AI service was cut off";
+    llmLog.info("LLM error", {
+      type: "error",
+      errorCode: "stream-error",
+      latencyMs: Math.round(performance.now() - llmStartTime),
+      error,
+      partialLength: aiContent.length,
+      reasoningLength,
+    });
+    throw new ChatError("llm-stream", error, 502);
   }
 
   const fullContent = preContent + aiContent;

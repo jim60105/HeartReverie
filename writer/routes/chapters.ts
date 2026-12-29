@@ -16,7 +16,7 @@
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import { validateParams } from "../lib/middleware.ts";
-import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
+import { errorMessage, isAlreadyExists, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import { atomicWriteChapter, listChapterFiles, readStateDiff } from "../lib/story.ts";
@@ -325,15 +325,15 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
     try {
       await fs.mkdir(dirPath, { recursive: true, mode: 0o775 });
       try {
-        await fs.stat(filePath);
-        return c.json({ message: "Story already exists" }, 200);
+        // `wx` never truncates: a resend may put chapter 1 back at this very moment.
+        await fs.writeFile(filePath, "", { mode: 0o664, flag: "wx" });
       } catch (err: unknown) {
-        if (!isNotFound(err)) throw err;
-        await fs.writeFile(filePath, "", { mode: 0o664 });
-        await ensureSharedFileMode(filePath);
-        log.info("Story initialized", { op: "write", path: filePath, bytes: 0 });
-        return c.json({ message: "Story initialized" }, 201);
+        if (!isAlreadyExists(err)) throw err;
+        return c.json({ message: "Story already exists" }, 200);
       }
+      await ensureSharedFileMode(filePath);
+      log.info("Story initialized", { op: "write", path: filePath, bytes: 0 });
+      return c.json({ message: "Story initialized" }, 201);
     } catch (err: unknown) {
       const message = errorMessage(err);
       log.error(`[POST /api/stories/:series/:name/init] ${message}`);

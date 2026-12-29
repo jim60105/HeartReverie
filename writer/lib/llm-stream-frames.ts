@@ -46,6 +46,20 @@ export interface LlmStreamFrame {
   readonly error: string | null;
 }
 
+/**
+ * Whether one parsed SSE payload marks the end of a complete answer, on either transport. Some
+ * providers send an empty `finish_reason` with every chunk, which marks nothing.
+ */
+export function isFinalFrame(raw: object): boolean {
+  const event = raw as LLMStreamChunk & { type?: unknown };
+  const finishReason: unknown = event.choices?.[0]?.finish_reason;
+  return (
+    (typeof finishReason === "string" && finishReason !== "") ||
+    event.type === "response.completed" ||
+    event.type === "response.incomplete"
+  );
+}
+
 /** Shared empty frame; every normaliser spreads it and overrides what it read. */
 const EMPTY_FRAME: LlmStreamFrame = {
   content: "",

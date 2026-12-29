@@ -13,21 +13,16 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import fs from "node:fs/promises";
 import type { WSContext } from "@hono/hono/ws";
-import { errorMessage, isNotFound } from "../lib/errors.ts";
 import { isValidParam } from "../lib/middleware.ts";
 import { createLogger } from "../lib/logger.ts";
 import { executeChat, executeContinue } from "../lib/chat-shared.ts";
 import { translateChatError } from "../lib/chat-error-translate.ts";
 import type { TranslatedChatError } from "../lib/chat-error-translate.ts";
-import { deleteLastChapter } from "../lib/story-chapter-io.ts";
-import { isGenerationActive } from "../lib/generation-registry.ts";
 import { MAX_MESSAGE_LENGTH } from "./ws-auth.ts";
 import type { WsConnection } from "./ws-connection.ts";
 
 const log = createLogger("ws");
-const fileLog = createLogger("file");
 
 /**
  * Send a translated chat error over the WebSocket. An `aborted` outcome maps to
@@ -68,10 +63,28 @@ function sendChatError(
   conn.wsSend(ws, { type: "chat:error", id, detail: t.problem.detail });
 }
 
-export async function handleChatSend(
+export function handleChatSend(
   conn: WsConnection,
   ws: WSContext,
   msg: Record<string, unknown>,
+): Promise<void> {
+  return runChat(conn, ws, msg, false);
+}
+
+/** Like `chat:send`, but the answer replaces the last chapter. */
+export function handleChatResend(
+  conn: WsConnection,
+  ws: WSContext,
+  msg: Record<string, unknown>,
+): Promise<void> {
+  return runChat(conn, ws, msg, true);
+}
+
+async function runChat(
+  conn: WsConnection,
+  ws: WSContext,
+  msg: Record<string, unknown>,
+  replaceLastChapter: boolean,
 ): Promise<void> {
   const id = msg.id;
   const series = msg.series;
@@ -84,7 +97,8 @@ export async function handleChatSend(
     typeof story !== "string" ||
     typeof message !== "string"
   ) {
-    conn.wsSend(ws, { type: "error", detail: "Invalid chat:send parameters" });
+    const type = replaceLastChapter ? "chat:resend" : "chat:send";
+    conn.wsSend(ws, { type: "error", detail: `Invalid ${type} parameters` });
     return;
   }
 
@@ -113,6 +127,7 @@ export async function handleChatSend(
         conn.wsSend(ws, { type: "chat:delta", id, content });
       },
       signal,
+      replaceLastChapter,
     });
     conn.wsSend(ws, { type: "chat:done", id, usage: result.usage });
   } catch (err: unknown) {
@@ -169,85 +184,6 @@ export async function handleChatContinue(
   } finally {
     conn.endGeneration(signal, ws);
   }
-}
-
-export async function handleChatResend(
-  conn: WsConnection,
-  ws: WSContext,
-  msg: Record<string, unknown>,
-): Promise<void> {
-  const id = msg.id;
-  const series = msg.series;
-  const story = msg.story;
-
-  if (
-    typeof id !== "string" ||
-    typeof series !== "string" ||
-    typeof story !== "string" ||
-    typeof msg.message !== "string"
-  ) {
-    conn.wsSend(ws, { type: "error", detail: "Invalid chat:resend parameters" });
-    return;
-  }
-
-  if (!isValidParam(series) || !isValidParam(story)) {
-    conn.wsSend(ws, { type: "chat:error", id, detail: "Invalid series or story name" });
-    return;
-  }
-
-  if ((msg.message as string).length > MAX_MESSAGE_LENGTH) {
-    conn.wsSend(ws, { type: "chat:error", id, detail: "Message exceeds maximum length" });
-    return;
-  }
-
-  // Delete last chapter before re-sending. Validate the path first so an
-  // invalid identifier resolves to "Invalid path" before any business guard.
-  const storyDir = conn.deps.safePath(series, story);
-  if (!storyDir) {
-    conn.wsSend(ws, { type: "chat:error", id, detail: "Invalid path" });
-    return;
-  }
-
-  // Reject deletion while a generation is streaming into this story so the
-  // resend cannot unlink the chapter file mid-stream.
-  if (isGenerationActive(series, story)) {
-    conn.wsSend(ws, { type: "chat:error", id, detail: "Generation in progress for this story" });
-    return;
-  }
-
-  try {
-    // Distinguish a missing story directory ("Story not found") from an
-    // existing-but-empty story ("No chapters to delete"); listChapterFiles
-    // returns [] on NotFound, so stat first to preserve that distinction.
-    await fs.stat(storyDir);
-    const result = await deleteLastChapter(storyDir);
-    if (!result.ok) {
-      conn.wsSend(ws, { type: "chat:error", id, detail: "No chapters to delete" });
-      return;
-    }
-    fileLog.info("Chapter deleted (resend)", {
-      op: "delete",
-      storyDir,
-      chapter: result.deleted,
-    });
-  } catch (err: unknown) {
-    if (isNotFound(err)) {
-      conn.wsSend(ws, { type: "chat:error", id, detail: "Story not found" });
-      return;
-    }
-    fileLog.error("Failed to delete last chapter (resend)", {
-      op: "delete",
-      id,
-      series,
-      story,
-      error: errorMessage(err),
-    });
-    conn.wsSend(ws, { type: "chat:error", id, detail: "Failed to delete last chapter" });
-    return;
-  }
-
-  // Proceed with chat:send logic
-  await handleChatSend(conn, ws, msg);
 }
 
 export function handleChatAbort(conn: WsConnection, msg: Record<string, unknown>): void {

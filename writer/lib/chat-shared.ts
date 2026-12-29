@@ -44,11 +44,12 @@ import {
   type StreamLlmResult,
   type WriteMode,
 } from "./chat-types.ts";
+import { discardSetAside, recoverSetAside, setAsideLastChapter } from "./chapter-set-aside.ts";
 import { normaliseAppendContent } from "./chat-chapter-io.ts";
 import { streamLlmAndPersist } from "./chat-stream-and-persist.ts";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { readTemplate } from "./prompt-file.ts";
-import type { ContinuePromptResult, LlmConfig } from "../types.ts";
+import type { ChatMessage, ContinuePromptResult, LlmConfig } from "../types.ts";
 import { resolveStoryLlmConfig, StoryConfigValidationError } from "./story-config.ts";
 import { clearGenerationActive, tryMarkGenerationActive } from "./generation-registry.ts";
 
@@ -163,11 +164,43 @@ async function runUnderGenerationLock<T>(
 }
 
 /**
+ * Run `generate` while the last chapter is set aside. The chapter is discarded when `generate`
+ * succeeds and restored in every other case. The caller holds the generation lock.
+ */
+async function replacingLastChapter(
+  storyDir: string,
+  generate: (replacedChapter: number | null) => Promise<ChatResult>,
+): Promise<ChatResult> {
+  try {
+    const replaced = await setAsideLastChapter(storyDir);
+    const result = await generate(replaced);
+    if (replaced !== null) await discardSetAside(storyDir);
+    return result;
+  } catch (err: unknown) {
+    try {
+      await recoverSetAside(storyDir);
+    } catch (restoreErr: unknown) {
+      // The files stay in place for the next request or the next start of the server.
+      log.error("Failed to restore the chapter after a resend", {
+        op: "rename",
+        storyDir,
+        error: errorMessage(restoreErr),
+      });
+    }
+    throw err;
+  }
+}
+
+/**
  * Execute a chat request: resolve template, build prompt, call LLM with
  * streaming, write to file incrementally, and run lifecycle hooks. Thin
  * wrapper around `streamLlmAndPersist({ writeMode: { kind: "write-new-chapter" } })`
  * that handles the chat-specific prep work (auth, story config, prompt build,
  * generation-lock acquisition).
+ *
+ * The prompt is built under the generation lock. Otherwise it could see the
+ * story while a resend has its last chapter set aside, and the answer would
+ * then overwrite this chapter.
  */
 export async function executeChat(options: ChatOptions): Promise<ChatResult> {
   const {
@@ -181,10 +214,16 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
     buildPromptFromStory,
     onDelta,
     signal,
+    replaceLastChapter = false,
   } = options;
   const reqLog = log;
 
-  reqLog.info("Chat execution started", { series, story: name, messageLength: message.length });
+  reqLog.info("Chat execution started", {
+    series,
+    story: name,
+    messageLength: message.length,
+    replaceLastChapter,
+  });
 
   // Mint the per-request correlationId at the inbound boundary so both
   // `prompt-assembly` (via buildPromptFromStory) and `pre-llm-fetch`
@@ -202,41 +241,44 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
   );
   const templateOverride = await resolveTemplateOverride(template, config, log);
 
-  const {
-    messages: templateMessages,
-    ventoError,
-    chapterFiles,
-    chapters,
-  } = await buildPromptFromStory(
-    series,
-    name,
-    storyDir,
-    message,
-    templateOverride,
-    undefined,
-    correlationId,
-  );
+  const buildPrompt = async () => {
+    const { messages, ventoError, chapterFiles, chapters } = await buildPromptFromStory(
+      series,
+      name,
+      storyDir,
+      message,
+      templateOverride,
+      undefined,
+      correlationId,
+    );
+    if (ventoError) {
+      throw new ChatError("vento", "Template rendering error", 422, ventoError);
+    }
+    if (messages.length === 0) {
+      throw new ChatError("no-prompt", "Failed to generate prompt", 500);
+    }
+    return { messages, targetChapterNumber: resolveTargetChapterNumber(chapterFiles, chapters) };
+  };
 
-  if (ventoError) {
-    throw new ChatError("vento", "Template rendering error", 422, ventoError);
-  }
-
-  if (templateMessages.length === 0) {
-    throw new ChatError("no-prompt", "Failed to generate prompt", 500);
-  }
-
-  const targetChapterNumber = resolveTargetChapterNumber(chapterFiles, chapters);
-
-  return await runUnderGenerationLock(series, name, async () => {
+  const generate = async (
+    messages: ChatMessage[],
+    targetChapterNumber: number,
+    replacesChapter: boolean,
+  ): Promise<ChatResult> => {
     const result = await streamLlmAndPersist({
-      messages: templateMessages,
+      messages,
       llmConfig,
       series,
       name,
       storyDir,
       rootDir: config.ROOT_DIR,
       signal,
-      writeMode: { kind: "write-new-chapter", userMessage: message, targetChapterNumber },
+      writeMode: {
+        kind: "write-new-chapter",
+        userMessage: message,
+        targetChapterNumber,
+        replacesChapter,
+      },
       onDelta,
       hookDispatcher,
       config,
@@ -247,6 +289,20 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
       content: result.chapterContentAfter ?? result.content,
       usage: result.usage,
     };
+  };
+
+  return await runUnderGenerationLock(series, name, async () => {
+    if (replaceLastChapter) {
+      return await replacingLastChapter(storyDir, async (replaced) => {
+        const prompt = await buildPrompt();
+        const target = replaced ?? prompt.targetChapterNumber;
+        return await generate(prompt.messages, target, replaced !== null);
+      });
+    }
+    // Left over when neither the failed resend nor the start of the server could restore it.
+    await recoverSetAside(storyDir);
+    const prompt = await buildPrompt();
+    return await generate(prompt.messages, prompt.targetChapterNumber, false);
   });
 }
 
@@ -288,32 +344,33 @@ export async function executeContinue(options: ContinueOptions): Promise<Continu
   );
   const templateOverride = await resolveTemplateOverride(template, config, log);
 
-  let promptResult: ContinuePromptResult;
-  try {
-    promptResult = await buildContinuePromptFromStory(
-      series,
-      name,
-      storyDir,
-      templateOverride,
-      correlationId,
-    );
-  } catch (err) {
-    if (err instanceof ContinuePromptError) {
-      throw new ChatError(err.code, err.message, err.httpStatus);
-    }
-    throw err;
-  }
-
-  const { messages, ventoError, targetChapterNumber, existingContent } = promptResult;
-
-  if (ventoError) {
-    throw new ChatError("vento", "Template rendering error", 422, ventoError);
-  }
-  if (messages.length === 0) {
-    throw new ChatError("no-prompt", "Failed to generate prompt", 500);
-  }
-
   return await runUnderGenerationLock(series, name, async () => {
+    await recoverSetAside(storyDir);
+    let promptResult: ContinuePromptResult;
+    try {
+      promptResult = await buildContinuePromptFromStory(
+        series,
+        name,
+        storyDir,
+        templateOverride,
+        correlationId,
+      );
+    } catch (err) {
+      if (err instanceof ContinuePromptError) {
+        throw new ChatError(err.code, err.message, err.httpStatus);
+      }
+      throw err;
+    }
+
+    const { messages, ventoError, targetChapterNumber, existingContent } = promptResult;
+
+    if (ventoError) {
+      throw new ChatError("vento", "Template rendering error", 422, ventoError);
+    }
+    if (messages.length === 0) {
+      throw new ChatError("no-prompt", "Failed to generate prompt", 500);
+    }
+
     const result = await streamLlmAndPersist({
       messages,
       llmConfig,

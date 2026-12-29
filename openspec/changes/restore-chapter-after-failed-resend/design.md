@@ -56,6 +56,16 @@ At every moment the names say what to do: `_resend.discard/` means delete, `_res
 
 **Treat an answer without a final mark as cut off.** A proxy can end a response cleanly in the middle of the text. For a new chapter this only leaves a short text, but a resend would then delete the old chapter. `consumeLlmStream()` therefore reports whether it saw `[DONE]`, a `finish_reason`, `response.completed` or `response.incomplete`, and `streamLlmAndPersist()` fails with `llm-stream` (502) when a replacement lacks all of them. An answer that ends because of the token limit has a `finish_reason` and counts as complete. Sending and continuing keep their behaviour.
 
+An empty `finish_reason` is no mark, because some providers send it with every chunk. Once the mark has arrived, a stop or a lost connection comes too late: the new version is complete and becomes final.
+
+**Corrections to the patches below.** The review of the plan led to these changes, which the patches do not contain:
+
+- A resend that replaces nothing, because the story has no chapter, needs no final mark. It behaves like a normal message.
+- The new chapter file is synced before the old chapter is deleted. Some file systems report a full disk or an exceeded quota only then.
+- When an imported story has `2.md` and `002.md`, the resend sets `002.md` aside, because the replacement gets this name.
+- A `_resend.discard/` that cannot be deleted does not block messages. A resend fails before it moves anything, because its last step could not succeed.
+- `POST …/init` creates `001.md` only if it does not exist (`wx`). It could otherwise empty a chapter 1 that a resend moves back at the same moment.
+
 **Discard the partial text of a resend, for a stop as well as for a break-off.** The user asked for a replacement and did not get one. Keeping the partial text would mean choosing between two versions of `N`. For sending and continuing nothing is replaced, so they keep it.
 
 **One new route, one flag.** `ChatOptions.replaceLastChapter` selects the behaviour. `chat:resend` and `chat:send` share `runChat()`, and `/chat/resend` and `/chat` share `handleChat()`. The texts "No chapters to delete", "Generation in progress for this story" and "Story not found" of `chat:resend` are gone; the reader never showed them.

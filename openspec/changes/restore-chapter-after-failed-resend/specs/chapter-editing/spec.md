@@ -36,7 +36,7 @@ When a resend ends in any other way than a completed generation, the server SHAL
 - **THEN** every file of the story SHALL have its content from before the resend
 
 #### Scenario: Provider breaks off
-- **WHEN** the provider reports an error, ends without any text, or ends its response without a final mark (`[DONE]`, a `finish_reason`, `response.completed` or `response.incomplete`), after the new chapter file has been opened
+- **WHEN** the provider reports an error, ends without any text, or ends its response without a final mark (`[DONE]`, a non-empty `finish_reason`, `response.completed` or `response.incomplete`), after the new chapter file has been opened
 - **THEN** every file of the story SHALL have its content from before the resend, and the partial text SHALL be gone
 
 #### Scenario: User stops the resend
@@ -44,7 +44,7 @@ When a resend ends in any other way than a completed generation, the server SHAL
 - **THEN** every file of the story SHALL have its content from before the resend, and a following resend SHALL be accepted
 
 #### Scenario: Stop comes after the last text
-- **WHEN** the user aborts a resend after its text has arrived completely, for example while a `post-response` handler runs
+- **WHEN** the user aborts a resend, or its connection closes, after the final mark of the answer has arrived, for example while a `post-response` handler runs
 - **THEN** the resend SHALL complete, and the new version SHALL stay
 
 ### Requirement: Interrupted resends are recovered

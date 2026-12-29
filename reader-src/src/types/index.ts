@@ -701,7 +701,7 @@ export interface WsChatSendMessage {
   message: string;
 }
 
-/** Client-to-server: resend (delete last chapter + re-send). */
+/** Client-to-server: resend (the answer replaces the last chapter). */
 export interface WsChatResendMessage {
   type: "chat:resend";
   id: string;

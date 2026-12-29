@@ -18,7 +18,7 @@ import { errorMessage, problemJson } from "../lib/errors.ts";
 import { executeChat, executeContinue } from "../lib/chat-shared.ts";
 import { translateChatError } from "../lib/chat-error-translate.ts";
 import { createLogger } from "../lib/logger.ts";
-import type { Hono } from "@hono/hono";
+import type { Context, Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
 import type { ContentfulStatusCode } from "@hono/hono/utils/http-status";
 
@@ -38,13 +38,13 @@ export function registerChatRoutes(
   const { safePath, hookDispatcher, buildPromptFromStory, buildContinuePromptFromStory, config } =
     deps;
 
-  app.post("/api/stories/:series/:name/chat", validateParams, async (c) => {
+  const handleChat = async (c: Context, replaceLastChapter: boolean): Promise<Response> => {
     // Validate message body
     let body: Record<string, unknown>;
     try {
       body = await c.req.json();
     } catch (err: unknown) {
-      log.warn(`[POST /api/chat] Malformed request body: ${errorMessage(err)}`);
+      log.warn(`[POST ${c.req.path}] Malformed request body: ${errorMessage(err)}`);
       return c.json(problemJson("Bad Request", 400, "Invalid JSON in request body"), 400);
     }
     const message: unknown = body.message;
@@ -71,6 +71,7 @@ export function registerChatRoutes(
         hookDispatcher,
         buildPromptFromStory,
         signal: c.req.raw.signal,
+        replaceLastChapter,
       });
 
       return c.json(result);
@@ -93,7 +94,11 @@ export function registerChatRoutes(
       }
       return c.json(t.problem, t.status as ContentfulStatusCode);
     }
-  });
+  };
+
+  app.post("/api/stories/:series/:name/chat", validateParams, (c) => handleChat(c, false));
+  // Same request and answer as above; the answer replaces the last chapter.
+  app.post("/api/stories/:series/:name/chat/resend", validateParams, (c) => handleChat(c, true));
 
   app.post("/api/stories/:series/:name/chat/continue", validateParams, async (c) => {
     // Body is ignored per spec — continue always uses the resolved
