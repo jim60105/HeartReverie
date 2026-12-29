@@ -13,21 +13,21 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/routes/directory_mode_test.ts ./scripts/__tests__/shell-scripts_test.ts` fails in exactly two tests: "routes create directories with mode 0o775" and "podman-build-run.sh keeps the paths and the port of the container".
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/routes/directory_mode_test.ts ./scripts/__tests__/shell-scripts_test.ts` fails in exactly two tests: "routes create directories with mode 0o775" and "podman-build-run.sh keeps the paths and the port of the container".
 
 ## 2. Image, script and routes
 
-- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes and that `git check-ignore .worktrees/x` prints `.worktrees/x`.
-- [ ] 2.2 `bash -n scripts/podman-build-run.sh` succeeds. Do not run the script itself.
+- [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes and that `git check-ignore .worktrees/x` prints `.worktrees/x`.
+- [x] 2.2 `bash -n scripts/podman-build-run.sh` succeeds. Do not run the script itself.
 
 ## 3. Changelog
 
-- [ ] 3.1 Apply the patch `changelog`. Verify that every entry describes what the archived changes of this batch really do, and correct an entry that does not. Verify that `git diff CHANGELOG.md` shows changes only in the section `[Unreleased]`.
+- [x] 3.1 Apply the patch `changelog`. Verify that every entry describes what the archived changes of this batch really do, and correct an entry that does not. Verify that `git diff CHANGELOG.md` shows changes only in the section `[Unreleased]`.
 
 ## 4. Acceptance
 
-- [ ] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
-- [ ] 4.2 Check the image. The name `hr-runtime-files` belongs to this change only. Run each `podman` command that stops or removes something as a command of its own.
+- [x] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 4.2 Check the image. The name `hr-runtime-files` belongs to this change only. Run each `podman` command that stops or removes something as a command of its own.
 
   ```bash
   mkdir -p "$T/pg"

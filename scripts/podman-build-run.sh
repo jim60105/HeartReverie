@@ -44,11 +44,17 @@ echo "=== Running container: $CONTAINER_NAME ==="
 # host UID 1000 to container UID 0, leaving appuser unable to write.
 # The :z label option lets SELinux relabel the host directories with a shared
 # container context (use :Z for a private label if no other container needs them).
+# The paths and the port in .env are meant for the host, so the values of the
+# container follow --env-file and win.
 podman run -d \
   --name "$CONTAINER_NAME" \
   -p "${PORT}:8080" \
   --userns=keep-id \
   --env-file "$PROJECT_DIR/.env" \
+  -e PORT=8080 \
+  -e PLAYGROUND_DIR=/app/playground \
+  -e READER_DIR=/app/reader-dist \
+  -e PLUGIN_DIR=/app/external-plugins \
   -v "$PROJECT_DIR/playground:/app/playground:z" \
   -v "$PROJECT_DIR/plugins:/app/plugins:z" \
   -v "$PLUGINS_DIR:/app/external-plugins:z" \

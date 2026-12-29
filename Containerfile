@@ -105,7 +105,7 @@ COPY --link --chown=$UID:0 --chmod=775 --from=frontend-build /app/reader-dist/ /
 COPY --link --chown=$UID:0 --chmod=775 assets/ /app/assets/
 COPY --link --chown=$UID:0 --chmod=775 plugins/ /app/plugins/
 COPY --link --chown=$UID:0 --chmod=775 themes/ /app/themes/
-COPY --link --chown=$UID:0 --chmod=775 scripts/ /app/scripts/
+COPY --link --chown=$UID:0 --chmod=775 scripts/introspect-hooks.ts /app/scripts/
 
 WORKDIR /app
 

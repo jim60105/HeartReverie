@@ -30,7 +30,7 @@ The container `CMD` and `scripts/serve.sh` MUST set `umask 0002` at process star
 
 ### Requirement: Git executable permissions
 
-`scripts/serve.sh` MUST be tracked in git with the executable permission bit set (filemode `100755`), not `100644`. This ensures the script is executable when checked out and when copied into the container image. The `entrypoint.sh` script no longer exists in the repository (deleted as part of removing in-application TLS), so its filemode requirement is dropped.
+`scripts/serve.sh` MUST be tracked in git with the executable permission bit set (filemode `100755`), not `100644`. This ensures the script is executable when checked out. The `entrypoint.sh` script no longer exists in the repository (deleted as part of removing in-application TLS), so its filemode requirement is dropped.
 
 #### Scenario: serve.sh is executable in git
 - **WHEN** `git ls-files -s scripts/serve.sh` is examined
@@ -130,3 +130,7 @@ Affected files:
 #### Scenario: mkdir in prompt route uses mode 0o775
 - **WHEN** `writer/routes/prompt.ts` calls `mkdir()` to create a prompt directory
 - **THEN** the call MUST include `{ recursive: true, mode: 0o775 }` in its options
+
+#### Scenario: Directories created through the routes
+- **WHEN** the process has no umask and clients create a story, a lore passage in a new directory, a branch of a story with images, and a prompt file through the API
+- **THEN** every directory that the server creates SHALL have mode `775`
