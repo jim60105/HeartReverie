@@ -53,12 +53,12 @@ async function makeRequest(
   };
 }
 
-async function buildApp() {
+async function buildApp(promptName = "system.md") {
   const tmpDir = await makeTempDir({ prefix: "tpl-route-test-" });
   const pluginsDir = await makeTempDir();
   process.env.PASSPHRASE = "test-pass";
   const safePath = createSafePath(tmpDir);
-  const promptFile = join(tmpDir, "_prompts", "system.md");
+  const promptFile = join(tmpDir, "_prompts", promptName);
   await fs.mkdir(join(tmpDir, "_prompts"), { recursive: true });
   await fs.writeFile(promptFile, "You are a writer.");
 
@@ -370,4 +370,19 @@ test({
       await fs.rm(tmpDir, { recursive: true });
     }
   },
+});
+
+test("PUT /api/templates saves a PROMPT_FILE whose name has a backslash", async () => {
+  const { app, tmpDir, promptFile } = await buildApp("a\\b.md");
+  try {
+    const res = await makeRequest(app, "PUT", "/api/templates", {
+      templatePath: "system.md",
+      source: "Revision A",
+    });
+    assertEquals(res.status, 200);
+    assertEquals(await fs.readFile(promptFile, "utf8"), "Revision A");
+    assertEquals((await fs.readdir(join(tmpDir, "_prompts"))).sort(), ["a\\b.md", "a\\b.md.bak"]);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true });
+  }
 });
