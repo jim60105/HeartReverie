@@ -375,7 +375,7 @@ defineExpose({
 .cm-vento-host :deep(.cm-editor) {
   flex: 1;
   min-height: 0;
-  font-family: var(--font-monospace, monospace);
+  font-family: monospace;
   font-size: 0.9rem;
 }
 

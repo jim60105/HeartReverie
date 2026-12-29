@@ -140,7 +140,7 @@ Phase 1 內建 widget 集合（priority 高 → 低）：
 | `number` | `type: number\|integer` |
 | `text` | fallback |
 
-**Phase 1 不允許 plugin 註冊自訂 widget**；前端 `register(context)` 不會新增 widget API。`x-options-url` 維持原樣，由 `select` / `multi-select` / `combobox` 在掛載時抓取選項（passphrase 標頭一併送出），失敗時降級到 `enum` 並顯示 inline 錯誤。
+**Phase 1 不允許 plugin 註冊自訂 widget**；前端 `register(context)` 不會新增 widget API。`x-options-url` 維持原樣，由 `select` / `multi-select` / `combobox` 在掛載時抓取選項（passphrase 標頭一併送出），`x-actions` 中設有 `reloadOptionsOnSuccess: true` 的動作成功後會再抓取一次；失敗時降級到 `enum` 並顯示 inline 錯誤。
 
 `x-show-when` 在前端評估：條件為 false 時欄位以 `v-if` 從 DOM 移除；模型值仍保留在 form 狀態中，重新顯示時恢復。隱藏欄位的 path 會從 `_changedPaths` 中排除，使其違規不會阻擋存檔。
 

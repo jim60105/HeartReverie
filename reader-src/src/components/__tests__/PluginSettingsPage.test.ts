@@ -274,6 +274,173 @@ describe("PluginSettingsPage", () => {
     expect(wrapper.find("button[type='submit']").attributes("disabled")).toBeUndefined();
   });
 
+  it.each([
+    [true, true, 2],
+    [true, false, 1],
+    [false, true, 1],
+  ])(
+    "after an action with ok=%s and reload=%s has fetched the options %i time(s)",
+    async (ok, reloadOptionsOnSuccess, times) => {
+      installFetch({
+        schema: {
+          type: "object",
+          "x-actions": [{ id: "test", label: "Test", url: "/api/test", reloadOptionsOnSuccess }],
+          properties: {
+            nested: {
+              type: "object",
+              properties: { model: { type: "string", "x-options-url": "/api/options" } },
+            },
+            hosts: { type: "array", items: { type: "string" } },
+          },
+        },
+        settings: { nested: { model: "saved" }, hosts: [] },
+      });
+      const inner = globalThis.fetch;
+      let optionRequests = 0;
+      vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+        if (url === "/api/test") return Promise.resolve(makeResponse(200, { ok }));
+        if (url !== "/api/options") return inner(url, init);
+        optionRequests++;
+        const value = `option-${optionRequests}`;
+        return Promise.resolve(makeResponse(200, { options: [{ value, label: value }] }));
+      });
+      const wrapper = mount(PluginSettingsPage);
+      await flushPromises();
+      expect(optionRequests).toBe(1);
+      await wrapper.find(".combobox-widget input").setValue("edited");
+      await wrapper.find(".tag-input").setValue("half-typed");
+      await wrapper.find(".action-item button").trigger("click");
+      await flushPromises();
+      expect(optionRequests).toBe(times);
+      expect(wrapper.find("datalist option").attributes("value")).toBe(`option-${times}`);
+      const value = (selector: string) =>
+        (wrapper.find(selector).element as HTMLInputElement).value;
+      expect(value(".combobox-widget input")).toBe("edited");
+      expect(value(".tag-input")).toBe("half-typed");
+    },
+  );
+
+  it("drops a validation that is still open when the user resets the form", async () => {
+    installFetch({
+      schema: { type: "object", properties: { greeting: { type: "string" } } },
+      settings: { greeting: "hi" },
+    });
+    const inner = globalThis.fetch;
+    const answers: Array<(response: Response) => void> = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.endsWith("/settings/validate")
+        ? new Promise<Response>((resolve) => answers.push(resolve))
+        : inner(url, init),
+    );
+    vi.stubGlobal("confirm", () => true);
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    const input = () => wrapper.find("input[type='text']");
+    const reset = () =>
+      wrapper
+        .findAll("button")
+        .find((button) => button.text().includes("重設"))!
+        .trigger("click");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await input().setValue("sent");
+      vi.runAllTimers();
+      await input().setValue("waiting");
+      await reset();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(answers).toHaveLength(1);
+    const error = { path: "greeting", keyword: "type", message: "x", params: {} };
+    answers[0]!(makeResponse(200, { errors: [error], warnings: [] }));
+    await flushPromises();
+    expect((input().element as HTMLInputElement).value).toBe("hi");
+    expect(wrapper.find("button[type='submit']").attributes("disabled")).toBeUndefined();
+  });
+
+  it("drops an edit made while the reset loads, and its validation", async () => {
+    installFetch({
+      schema: { type: "object", properties: { greeting: { type: "string" } } },
+      settings: { greeting: "hi" },
+    });
+    const inner = globalThis.fetch;
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    let finishLoading = (): void => {};
+    const answers: Array<(response: Response) => void> = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.endsWith("/settings/validate")
+        ? new Promise<Response>((resolve) => answers.push(resolve))
+        : new Promise<Response>((resolve) => (finishLoading = () => resolve(inner(url, init)))),
+    );
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("重設"))!
+      .trigger("click");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await wrapper.find("input[type='text']").setValue("typed too early");
+      vi.runAllTimers();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(answers).toHaveLength(1);
+    finishLoading();
+    await flushPromises();
+    const error = { path: "greeting", keyword: "type", message: "x", params: {} };
+    answers[0]!(makeResponse(200, { errors: [error], warnings: [] }));
+    await flushPromises();
+    const input = wrapper.find("input[type='text']");
+    expect((input.element as HTMLInputElement).value).toBe("hi");
+    expect(wrapper.find("button[type='submit']").attributes("disabled")).toBeUndefined();
+  });
+
+  it.each([
+    ["server", { status: 500, body: { detail: "disk full" } }, "disk full"],
+    ["schema", { status: 400, body: { errors: [{ path: "greeting", keyword: "type" }] } }, ""],
+  ])("reports a failed save (%s) and keeps the edits", async (_kind, put, reason) => {
+    installFetch({
+      schema: { type: "object", properties: { greeting: { type: "string" } } },
+      settings: { greeting: "hi" },
+      put,
+    });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    await wrapper.find("input[type='text']").setValue("changed");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    const notification = notifyMock.mock.calls[0]![0];
+    expect(notification.level).toBe("error");
+    expect(notification.body).toContain("示範外掛");
+    expect(notification.body).toContain(reason);
+    const input = wrapper.find("input[type='text']");
+    expect((input.element as HTMLInputElement).value).toBe("changed");
+  });
+
+  it("reports a save that fails after the user has left the page", async () => {
+    installFetch({
+      schema: { type: "object", properties: { greeting: { type: "string" } } },
+      settings: { greeting: "hi" },
+    });
+    const inner = globalThis.fetch;
+    let fail = (_reason: Error): void => {};
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      init?.method === "PUT"
+        ? new Promise<Response>((_resolve, reject) => (fail = reject))
+        : inner(url, init),
+    );
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    await wrapper.find("form").trigger("submit");
+    wrapper.unmount();
+    expect(notifyMock).not.toHaveBeenCalled();
+    fail(new TypeError("offline"));
+    await flushPromises();
+    expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ level: "error" }));
+  });
+
   it("renders displayName from /api/plugins in heading and toast (uses slug for API URLs)", async () => {
     const { putCalls } = installFetch({
       schema: {
