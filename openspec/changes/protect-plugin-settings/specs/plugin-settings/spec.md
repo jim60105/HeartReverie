@@ -8,7 +8,7 @@ A `config.json` that exists but cannot be read, or does not contain a JSON objec
 
 #### Scenario: Damaged file
 - **GIVEN** a `config.json` that is cut off, empty, or contains an array
-- **WHEN** a client sends `GET` or `PUT /api/plugins/:name/settings`
+- **WHEN** a client sends `GET` or `PUT /api/plugins/:name/settings`, also with a body that the schema refuses
 - **THEN** the server SHALL respond with 409, name the path of the file below `playground/` in `detail`, and leave the file unchanged
 - **AND** neither the response nor the log SHALL contain text from the file
 

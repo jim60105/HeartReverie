@@ -32,7 +32,7 @@ Other places that could send settings to the browser:
 
 **`#readDiskConfig()` returns `{ ok: true, config } | { ok: false }`.** `ENOENT` is the only failure that counts as an empty file. No permission, a directory of that name, invalid JSON, and JSON that is no object count as unreadable. The log names the file but not the message of the JSON parser, because that message can quote the content.
 
-**Refuse in `commit()`.** Every write passes through it: the route and `saveSettings()` of the plugins. It reads the file directly before writing, so it does not depend on an earlier check. It throws `PluginSettingsUnreadableError`, which the route maps to 409.
+**Refuse in `commit()`, and check before the validation in the `PUT` route.** Without the check, the validation would treat the saved values as missing and could blame a field, such as a masked password, instead of the file. Every write passes through `commit()`: the route and `saveSettings()` of the plugins. It reads the file directly before writing, so it does not depend on an earlier check. It throws `PluginSettingsUnreadableError`, which the route maps to 409.
 
 **Keep `getSettings()` tolerant.** Hooks call it during a generation. An exception there would turn a damaged settings file into a failing chat. The notification in the reader tells the user that the defaults are in use.
 
@@ -175,10 +175,10 @@ index 6496af3..543b080 100644
      const p = await getPlugins();
 diff --git a/tests/writer/routes/plugin-settings-file_test.ts b/tests/writer/routes/plugin-settings-file_test.ts
 new file mode 100644
-index 0000000..79dad3a
+index 0000000..246abd4
 --- /dev/null
 +++ b/tests/writer/routes/plugin-settings-file_test.ts
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,180 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +//
 +// This program is free software: you can redistribute it and/or modify
@@ -292,6 +292,7 @@ index 0000000..79dad3a
 +        for (const [method, body] of [
 +          ["GET", undefined],
 +          ["PUT", { note: "new" }],
++          ["PUT", { note: 5 }],
 +        ] as const) {
 +          const res = await request(method, "/demo/settings", body);
 +          assertEquals([res.status, res.body.type], [409, "plugin-settings:unreadable"], method);
@@ -725,7 +726,7 @@ index d3d42b6..c16780b 100644
    }
  }
 diff --git a/writer/routes/plugin-settings.ts b/writer/routes/plugin-settings.ts
-index 6f6e5ac..9b07b69 100644
+index 6f6e5ac..015ac19 100644
 --- a/writer/routes/plugin-settings.ts
 +++ b/writer/routes/plugin-settings.ts
 @@ -14,11 +14,12 @@
@@ -773,7 +774,19 @@ index 6f6e5ac..9b07b69 100644
      const body: Record<string, unknown> = { ...settings };
      if (legacyWarnings.length > 0) {
        body["x-legacy-warnings"] = legacyWarnings;
-@@ -138,7 +154,12 @@ export function registerPluginSettingsRoutes(
+@@ -119,6 +135,11 @@ export function registerPluginSettingsRoutes(
+       );
+     }
+ 
++    // Before the validation, which would treat the saved values as missing.
++    if ((await pluginManager.getPluginSettingsForResponse(name)).unreadable) {
++      return unreadableResponse(c, name);
++    }
++
+     const result = await pluginManager.validateAndPreparePluginSettings(
+       name,
+       body as Record<string, unknown>,
+@@ -138,7 +159,12 @@ export function registerPluginSettingsRoutes(
        );
      }
  
@@ -787,7 +800,7 @@ index 6f6e5ac..9b07b69 100644
      log.info("Plugin settings updated", {
        plugin: name,
        changedPaths: result.changedPaths,
-@@ -148,6 +169,25 @@ export function registerPluginSettingsRoutes(
+@@ -148,6 +174,25 @@ export function registerPluginSettingsRoutes(
      return c.json({ errors: [], warnings: result.warnings });
    });
  
