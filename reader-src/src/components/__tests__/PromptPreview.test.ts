@@ -138,4 +138,71 @@ describe("PromptPreview", () => {
     await flushPromises();
     expect(wrapper.find(".preview-error").text()).toContain("bad request");
   });
+
+  it("sends the template and the message, and names the refused expressions", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 422,
+      json: async () => ({ message: "not allowed", expressions: ["{{ a.b }}", "{{ c() }}"] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const wrapper = mount(PromptPreview, {
+      props: { series: "s", story: "t", message: " \n", template: "edited" },
+    });
+    await flushPromises();
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({
+      message: "(preview)",
+      template: "edited",
+    });
+    expect(wrapper.find(".preview-error").text()).toContain("{{ c() }}");
+
+    await wrapper.setProps({ message: " hello\n", template: "edited again" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await wrapper.get(".preview-refresh").trigger("click");
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({
+      message: "hello",
+      template: "edited again",
+    });
+  });
+
+  it("sends no request for an empty template", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const wrapper = mount(PromptPreview, {
+      props: { series: "s", story: "t", message: "hello", template: " \n" },
+    });
+    await flushPromises();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(wrapper.get(".preview-error").text()).toContain("沒有內容");
+  });
+
+  it("ignores the answers to older requests", async () => {
+    const answers: Array<(ok: boolean, body: unknown) => void> = [];
+    vi.stubGlobal(
+      "fetch",
+      () =>
+        new Promise((resolve) =>
+          answers.push((ok, body) =>
+            resolve({ ok, status: ok ? 200 : 422, json: async () => body }),
+          ),
+        ),
+    );
+    const wrapper = mount(PromptPreview, {
+      props: { series: "s", story: "t", message: "hello", template: "x" },
+    });
+    void wrapper.vm.fetchPreview();
+    void wrapper.vm.fetchPreview();
+
+    answers[0]!(true, { messages: [{ role: "user", content: "old" }] });
+    await flushPromises();
+    expect(wrapper.find(".message-card").exists()).toBe(false);
+    expect(wrapper.get(".preview-refresh").attributes("disabled")).toBeDefined();
+
+    answers[2]!(true, { messages: [{ role: "user", content: "new" }] });
+    await flushPromises();
+    answers[1]!(false, { message: "old error" });
+    await flushPromises();
+    expect(wrapper.get(".message-card__body").text()).toBe("new");
+    expect(wrapper.find(".preview-error").exists()).toBe(false);
+  });
 });

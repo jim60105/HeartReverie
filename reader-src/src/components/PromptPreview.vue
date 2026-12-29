@@ -18,17 +18,33 @@ const ROLE_LABELS: Record<ChatMessage["role"], string> = {
 };
 
 onMounted(() => {
-  if (props.series && props.story) {
-    fetchPreview();
-  } else {
-    messages.value = [];
-    errorText.value = "尚未選擇故事，無法預覽";
-  }
+  void fetchPreview();
 });
 
 defineExpose({ fetchPreview });
 
+/** Why there is nothing to render, or `null`. */
+function missingInput(): string | null {
+  if (!props.series || !props.story) return "尚未選擇故事，無法預覽";
+  // For an empty override the server would render the default template.
+  if (props.template !== undefined && props.template.trim() === "") return "範本沒有內容，無法預覽";
+  return null;
+}
+
+// Only the answer to the latest request counts.
+let latestRequest = 0;
+
 async function fetchPreview() {
+  const request = ++latestRequest;
+  const missing = missingInput();
+  if (missing !== null) {
+    loading.value = false;
+    messages.value = [];
+    misspelledVariables.value = [];
+    metaInfo.value = "";
+    errorText.value = missing;
+    return;
+  }
   loading.value = true;
   errorText.value = "";
   messages.value = [];
@@ -37,7 +53,7 @@ async function fetchPreview() {
 
   try {
     const body: Record<string, string> = {
-      message: props.message || "(preview)",
+      message: props.message.trim() || "(preview)", // trimmed, as the chat input sends it
     };
     if (typeof props.template === "string") {
       body.template = props.template;
@@ -58,9 +74,11 @@ async function fetchPreview() {
       try {
         const err = await res.json();
         detail = err.message || err.detail || detail;
+        if (Array.isArray(err.expressions)) detail = [detail, ...err.expressions].join("\n");
       } catch {
         /* non-JSON error response */
       }
+      if (request !== latestRequest) return;
       messages.value = [];
       metaInfo.value = "";
       errorText.value = `Error: ${detail}`;
@@ -68,6 +86,7 @@ async function fetchPreview() {
     }
 
     const data: PromptPreviewResult = await res.json();
+    if (request !== latestRequest) return;
     messages.value = Array.isArray(data.messages) ? data.messages : [];
 
     const metaParts: string[] = [`Messages: ${messages.value.length}`];
@@ -76,11 +95,12 @@ async function fetchPreview() {
     metaInfo.value = metaParts.join(" | ");
     misspelledVariables.value = data.misspelledVariables ?? [];
   } catch (err) {
+    if (request !== latestRequest) return;
     messages.value = [];
     metaInfo.value = "";
     errorText.value = `Error: ${err instanceof Error ? err.message : "Unknown error"}`;
   } finally {
-    loading.value = false;
+    if (request === latestRequest) loading.value = false;
   }
 }
 </script>
@@ -89,6 +109,9 @@ async function fetchPreview() {
   <div class="preview-root">
     <div class="preview-header">
       <h3>📝 Prompt Preview</h3>
+      <button type="button" class="themed-btn preview-refresh" :disabled="loading" @click="fetchPreview">
+        更新預覽
+      </button>
     </div>
     <div v-if="metaInfo" class="preview-meta">{{ metaInfo }}</div>
     <div v-if="errorText" class="preview-error">{{ errorText }}</div>
@@ -142,6 +165,9 @@ async function fetchPreview() {
 }
 
 .preview-error {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   padding: 8px 16px;
   color: #ff6b6b;
   font-size: 0.85em;

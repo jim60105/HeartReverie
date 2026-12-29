@@ -36,11 +36,19 @@ The reader UI SHALL include `PromptPreview.vue`, rendered inline in `PromptEdito
 
 #### Scenario: Empty template
 - **WHEN** the content of the editor is empty or contains only whitespace
-- **THEN** the component SHALL show that there is nothing to preview, and SHALL NOT send a request, because the server renders the default template for an empty override
+- **THEN** the component SHALL show that there is nothing to preview, and SHALL NOT send a request
 
 #### Scenario: Answers arrive in another order
 - **WHEN** the component has sent two requests and the answer to the first one arrives last
 - **THEN** the component SHALL show the result of the second one
+
+#### Scenario: Another story is loaded
+- **WHEN** the user loads another story while the prompt editor is open, and then requests a preview
+- **THEN** the request SHALL name the new story and contain the text of the chat input for that story, and SHALL NOT contain text that was typed for the previous one
+
+#### Scenario: Whitespace around the message
+- **WHEN** the text of the chat input starts or ends with whitespace
+- **THEN** the component SHALL send it without that whitespace, as the chat input does
 
 #### Scenario: Empty chat input
 - **WHEN** the chat input is empty or contains only whitespace

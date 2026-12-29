@@ -13,13 +13,13 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run PromptPreview PromptEditorPage` fails in exactly four tests: "sends the template and the message, and names the refused expressions", "sends no request for an empty template", "ignores the answer to an older request" and "previews what the editor contains, with the text of the chat input".
+- [x] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run PromptPreview PromptEditorPage` fails in exactly six tests: "sends the template and the message, and names the refused expressions", "sends no request for an empty template", "ignores the answers to older requests", "previews unsaved cards and unsaved raw text without saving them", "uses the text of the story that is active now" and "uses the text of a story that was loaded before the page opened".
 
 ## 2. Code and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
-- [ ] 2.2 Apply the patch `docs`. Verify that the section 「預覽與拼錯的變數」 names the button 「更新預覽」.
+- [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes.
+- [x] 2.2 Apply the patch `docs`. Verify that the section 「預覽與拼錯的變數」 names the button 「更新預覽」.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:frontend` and `bun run build:reader` pass.
