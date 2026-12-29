@@ -25,10 +25,11 @@ const ROOT = join(import.meta.dirname!, "..", "..");
 
 /** Starts the server for a data directory, and ends it as soon as it accepts requests. */
 async function startOnce(dir: string, readerOnly: "0" | "1"): Promise<void> {
-  const child = spawn(process.execPath, ["--no-env-file", "writer/server.ts"], {
-    cwd: ROOT,
+  const child = spawn(process.execPath, ["--no-env-file", join(ROOT, "writer/server.ts")], {
+    // The server reads `.env` from the working directory. It must not get the settings of a user.
+    cwd: dir,
     env: {
-      ...process.env,
+      THEME_DIR: join(ROOT, "themes"),
       PLAYGROUND_DIR: dir,
       LOG_FILE: join(dir, "audit.jsonl"),
       LLM_LOG_FILE: join(dir, "llm.jsonl"),
@@ -38,6 +39,8 @@ async function startOnce(dir: string, readerOnly: "0" | "1"): Promise<void> {
       HEARTREVERIE_READER_ONLY: readerOnly,
     },
     stdio: ["ignore", "pipe", "pipe"],
+    timeout: 30_000,
+    killSignal: "SIGKILL",
   });
   const closed = once(child, "close");
   let output = "";
@@ -57,7 +60,7 @@ async function startOnce(dir: string, readerOnly: "0" | "1"): Promise<void> {
       }),
     ]);
   } finally {
-    child.kill();
+    child.kill("SIGKILL");
     await closed;
   }
 }

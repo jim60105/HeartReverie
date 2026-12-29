@@ -59,10 +59,11 @@ export function readAnswerEnd(raw: object): AnswerEnd | null {
     response?: { incomplete_details?: { reason?: unknown } | null } | null;
   };
   if (event.type === "response.completed") return "complete";
-  const reason: unknown =
-    event.type === "response.incomplete"
-      ? (event.response?.incomplete_details?.reason ?? "unknown")
-      : event.choices?.[0]?.finish_reason;
+  if (event.type === "response.incomplete") {
+    const cause = event.response?.incomplete_details?.reason;
+    return cause === "content_filter" ? "content-filter" : "complete";
+  }
+  const reason: unknown = event.choices?.[0]?.finish_reason;
   if (typeof reason !== "string" || reason === "") return null;
   return reason === "content_filter" ? "content-filter" : "complete";
 }
