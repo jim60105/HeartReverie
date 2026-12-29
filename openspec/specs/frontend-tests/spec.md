@@ -6,26 +6,6 @@ Test coverage for the reader frontend's Vue components, composables, pure parser
 
 ## Requirements
 
-### Requirement: Pure function tests for parsers
-
-Unit tests SHALL cover all pure parser/renderer functions from the original frontend: `escapeHtml()`, `extractStatusBlocks()`, `parseStatus()`, `renderStatusPanel()`, `extractOptionsBlocks()`, `parseOptions()`, `extractVariableBlocks()`, `renderVariableBlock()`, `renderVentoError()`. All existing 113 test cases across 7 files SHALL be preserved and ported to the Vitest + `expect()` assertion style. Test files SHALL reside in colocated `__tests__/` directories within `reader-src/src/`.
-
-#### Scenario: Status block extraction
-- **WHEN** `extractStatusBlocks()` receives text containing a `<status>` XML block
-- **THEN** it returns the extracted block content and the text with the block replaced by a placeholder
-
-#### Scenario: Options parsing
-- **WHEN** `parseOptions()` receives a raw options block string
-- **THEN** it returns a structured array of option objects with text and metadata
-
-#### Scenario: HTML escaping
-- **WHEN** `escapeHtml()` receives a string with `<`, `>`, `&`, `"` characters
-- **THEN** it returns the string with all special characters replaced by HTML entities
-
-#### Scenario: All 113 existing test cases preserved
-- **WHEN** the ported test suite is executed
-- **THEN** all 113 original test cases SHALL be present and passing, covering the same input/output assertions as the original Deno-based tests
-
 ### Requirement: FrontendHookDispatcher tests
 
 Unit tests SHALL cover the `FrontendHookDispatcher` class: registration, dispatch order, and priority sorting. The dispatcher class is preserved as-is for backward compatibility, so existing test logic SHALL be ported directly to Vitest assertions.
@@ -51,15 +31,15 @@ Unit tests SHALL cover the `reinjectPlaceholders()` function. Test files SHALL r
 The test suite SHALL include component tests for Vue SFCs using `@vue/test-utils`. Component tests SHALL verify rendering output, prop handling, event emission, and composable integration for key components. Component tests SHALL mount components with `mount()` or `shallowMount()` and assert on the rendered DOM and emitted events.
 
 #### Scenario: Component renders with props
-- **WHEN** a Vue component (e.g., `StatusBar.vue`) is mounted with test props via `@vue/test-utils`
+- **WHEN** a Vue component (e.g., `VentoErrorCard.vue`) is mounted with test props via `@vue/test-utils`
 - **THEN** the rendered HTML SHALL reflect the prop values correctly
 
 #### Scenario: Component emits events
-- **WHEN** a user interaction is simulated on a Vue component (e.g., clicking a close button)
-- **THEN** the component SHALL emit the expected event (e.g., `close`) verifiable via `wrapper.emitted()`
+- **WHEN** a user interaction is simulated on a Vue component (e.g., submitting `ChatInput.vue`)
+- **THEN** the component SHALL emit the expected event (e.g., `send`) verifiable via `wrapper.emitted()`
 
 #### Scenario: Composable logic tested in isolation
-- **WHEN** a composable (e.g., `useBackground()`) is tested directly
+- **WHEN** a composable (e.g., `useSidebarDrawer()`) is tested directly
 - **THEN** it SHALL be testable by calling the composable function and asserting on its returned reactive refs and methods
 
 ### Requirement: Frontend test expansion SHALL target uncovered reader flows
@@ -82,7 +62,7 @@ New frontend test cases SHALL be designed from OpenSpec scenario expectations fo
 
 ### Requirement: Vitest is the frontend test runner
 
-The frontend test suite SHALL use Vitest as the test runner and `@vue/test-utils` for Vue component testing, replacing the previous `Deno.test` + `@std/assert` framework. Tests SHALL be invoked via `bun run test:frontend`, which runs `vitest run`, and SHALL assert through Vitest's `expect()` API rather than `@std/assert`. Test files SHALL use the `.test.ts` extension and reside in colocated `__tests__/` directories within `reader-src/src/`.
+The frontend test suite SHALL use Vitest as the test runner and `@vue/test-utils` for Vue component testing. Tests SHALL be invoked via `bun run test:frontend`, which runs `vitest run`, and SHALL assert through Vitest's `expect()` API rather than `@std/assert`. Test files SHALL use the `.test.ts` extension and reside in colocated `__tests__/` directories within `reader-src/src/`.
 
 #### Scenario: Tests run via package script
 - **WHEN** a developer runs `bun run test:frontend`
