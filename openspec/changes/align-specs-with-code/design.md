@@ -6,6 +6,7 @@
 - `HookDispatcher.register()` accepts the same type `RegisterOptions` and does use `parallel` and `readOnly`. Only the core calls it directly.
 - `usePlugins()` imports `/plugins/<name>/frontend.js`. `GET /api/plugins` tells the reader only `hasFrontendModule`.
 - `verifyPassphrase()` answers 503 without `PASSPHRASE`. `writer/app.ts` lets `/api/themes`, `/api/themes/*` and `/api/ws` through.
+- `chapter:change` has more dispatch sites in `useChapterNav.ts` than the specs named: also `refreshAfterEdit()`, polling and `chapters:updated`.
 - `MAX_CHAPTERS` in `writer/lib/story-prompt-builder.ts` is 200.
 - `getPromptVariables()` skips a disabled plugin.
 
@@ -18,6 +19,7 @@
 - Any change of behaviour, also no warning for ignored options.
 - A complete check of all specs.
 - The requirement "Error response sanitization" of `writer-backend`. It forbids forwarding the error text of the provider, while a newer requirement of the same spec and the code forward a shortened form of it. Which of the two is right is a decision about behaviour.
+- Suspected defects of the reader. The specs keep what they promise. `story:switch` does not fire for a story without chapters, also not when its first chapter arrives. After such a story, the return to the previous one fires neither `story:switch` nor `chapter:change`. `chapter:change` does not fire when chapters disappear and the index moves back. `pendingKey` holds one button, so a second click releases the first one early.
 - Removing `parallel` and `readOnly` from `RegisterOptions`. The dispatcher and its tests use the type.
 
 ## Decisions

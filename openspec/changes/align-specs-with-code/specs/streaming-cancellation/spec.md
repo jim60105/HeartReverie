@@ -4,14 +4,14 @@
 
 ### Requirement: Mid-stream provider errors detected and surfaced
 
-The SSE parser in `executeChat()` SHALL detect mid-stream errors per OpenRouter's format by inspecting `parsed.error` and `parsed.choices?.[0]?.finish_reason === "error"`. On either signal it SHALL extract a message, log exactly one `errorCode: "stream-error"` entry, and throw `ChatError("llm-stream", <extracted message>, 502)`. The outer catch SHALL rethrow `ChatError` without a second `"stream"` log, and `ChatError.code` SHALL include `"llm-stream"`.
+On the Chat Completions transport, the SSE parser SHALL detect mid-stream errors per OpenRouter's format by an object in `parsed.error` or `parsed.choices?.[0]?.finish_reason === "error"`. On either signal it SHALL extract a message, log exactly one `errorCode: "stream-error"` entry, and throw `ChatError("llm-stream", <extracted message>, 502)`. The outer catch SHALL rethrow `ChatError` without a second `"stream"` log, and `ChatError.code` SHALL include `"llm-stream"`.
 
 #### Scenario: Mid-stream error chunk after partial output
 
 - **GIVEN** the upstream LLM has streamed two normal `data: {"choices":[{"delta":{"content":"…"}}]}` chunks and then a chunk `data: {"id":"…","object":"chat.completion.chunk","created":…,"error":{"message":"Provider connection lost","code":502},"choices":[{"finish_reason":"error","delta":{}}]}`
 - **WHEN** `executeChat()` parses that error chunk
 - **THEN** the function SHALL throw `ChatError("llm-stream", "Provider connection lost", 502)`, the chapter file SHALL contain the two streamed deltas, and the LLM interaction log SHALL include an entry with `errorCode: "stream-error"`
-- **AND** the log entry SHALL carry `type: "error"`, the extracted message, the partial content length, and `latencyMs` elapsed since `executeChat()` started; the chapter file SHALL be closed via the existing `finally` block, and the outer catch SHALL NOT log a second `errorCode: "stream"` entry
+- **AND** the log entry SHALL carry `type: "error"`, the extracted message, the partial content length, and `latencyMs` elapsed since the first upstream request started; the chapter file SHALL be closed via the existing `finally` block, and the outer catch SHALL NOT log a second `errorCode: "stream"` entry
 - **AND** detection SHALL run outside the `try/catch` that swallows only `SyntaxError` from `JSON.parse`, so the thrown `ChatError` is not silently dropped
 
 #### Scenario: Mid-stream error without a message field falls back
@@ -22,7 +22,7 @@ The SSE parser in `executeChat()` SHALL detect mid-stream errors per OpenRouter'
 
 #### Scenario: SSE error indicated only by finish_reason
 
-- **GIVEN** an SSE chunk whose `parsed.choices[0].finish_reason === "error"` but `parsed.error` is missing
+- **GIVEN** an SSE chunk of the Chat Completions transport whose `parsed.choices[0].finish_reason === "error"` but `parsed.error` is missing
 - **WHEN** `executeChat()` parses that chunk
 - **THEN** the function SHALL still abort the stream, throw `ChatError("llm-stream", ...)`, and log `errorCode: "stream-error"`
 - **AND** the parser SHALL read the payload with `JSON.parse(payload)`, whose `try/catch` SHALL only swallow parse failures, and inspect `parsed.error` / `parsed.choices` outside it

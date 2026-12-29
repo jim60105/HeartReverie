@@ -4,7 +4,7 @@
 
 ### Requirement: Parallel opt-in and Track B default-on
 
-The dispatcher SHALL derive each entry's effective `parallel` flag: explicit `true` stays parallel after the allowlist and readOnly gates; explicit `false` stays serial; `undefined` with `readOnly: true` defaults to parallel (Track B) with a `log.debug`; `undefined` without `readOnly: true`, or no `hooks[]`, is serial. For a plugin, these values SHALL come only from its manifest.
+The dispatcher SHALL derive each entry's effective `parallel` flag: explicit `true` stays parallel after the allowlist and readOnly gates; explicit `false` stays serial; `undefined` with `readOnly: true` defaults to parallel in the stages of the allowlist (Track B) with a `log.debug`; `undefined` without `readOnly: true`, or no `hooks[]`, is serial. For a plugin, these values SHALL come only from its manifest.
 
 #### Scenario: readOnly:true without parallel is treated as parallel by default
 
@@ -37,7 +37,7 @@ The dispatcher SHALL derive each entry's effective `parallel` flag: explicit `tr
 
 - **WHEN** the effective flag for an entry is computed
 - **THEN** `parallel === true` SHALL yield `parallel = true` after the allowlist and readOnly gates, while `parallel === false` SHALL yield `parallel = false`
-- **AND** `parallel === undefined` with `readOnly === true` SHALL yield Track B parallel, while `parallel === undefined` with `readOnly !== true` SHALL yield `parallel = false`
+- **AND** `parallel === undefined` with `readOnly === true` SHALL yield Track B parallel in the stages of the allowlist, while `parallel === undefined` with `readOnly !== true` SHALL yield `parallel = false`
 - **AND** the options that a plugin passes to `register()` SHALL NOT change the flag, as `plugin-core` describes
 
 ### Requirement: Parallel hook dispatch (opt-in + readOnly default-on, backend-only)
@@ -186,7 +186,7 @@ The backend `HookDispatcher` SHALL support selective parallel dispatch within a 
 #### Scenario: Debug SSE endpoint emits payload per dispatch
 
 - **GIVEN** an authenticated SSE connection to `GET /api/_debug/hooks/stream`
-- **WHEN** the engine completes a single `dispatch()` call
+- **WHEN** the engine completes a single `dispatch()` call for a stage with at least one handler
 - **THEN** the client SHALL receive exactly one SSE `data:` event whose JSON payload contains `stage`, `dispatchPhase`, `durationMs`, `serialCount`, `parallelCount`, and `plugins[]`
 
 #### Scenario: bucket partition, declaration source, and ownership

@@ -4,13 +4,14 @@
 
 ### Requirement: Plugin asset allowlist enforcement on the wildcard `.js` route
 
-The server SHALL expose `GET /plugins/:plugin/:path{.+\.js}` to serve plugin `.js` assets. A request SHALL be served only when its path appears in `PluginManager.getPluginAllowedJsFiles(name)`; every other request SHALL return `404`. The route SHALL be registered after `/plugins/_shared/*`, and SHALL reject, before normalization, any path containing a literal backslash. After the allowlist gate it SHALL enforce dotfile-segment rejection and raw plus symlink-resolved plugin-directory containment.
+The server SHALL expose `GET /plugins/:plugin/:path{.+\.js}` to serve plugin `.js` assets. A request SHALL be served only when its path appears in `PluginManager.getPluginAllowedJsFiles(name)`; every other request SHALL return `404`. The route SHALL be registered after `/plugins/_shared/*`. Before the allowlist gate it SHALL reject any path with a dotfile segment or a literal backslash; after it, it SHALL enforce raw plus symlink-resolved plugin-directory containment.
 
 #### Scenario: Declared frontendModule is served
 
 - **GIVEN** a plugin `acme` whose manifest has `frontendModule: "frontend.js"` and the file exists on disk
-- **WHEN** the SPA requests `GET /plugins/acme/frontend.js` with a valid passphrase
+- **WHEN** the SPA requests `GET /plugins/acme/frontend.js`
 - **THEN** the server SHALL respond `200` with `Content-Type: application/javascript`
+- **AND** it SHALL do so without an `X-Passphrase` header, because the passphrase protects only routes below `/api/` and an `import()` cannot send headers
 
 #### Scenario: Declared frontendImports sibling is served
 
@@ -38,9 +39,9 @@ The server SHALL expose `GET /plugins/:plugin/:path{.+\.js}` to serve plugin `.j
 
 #### Scenario: Path that escapes the plugin directory is rejected
 
-- **WHEN** a client requests `GET /plugins/acme/../../etc/passwd.js`
+- **WHEN** a client requests `GET /plugins/acme/..%2F..%2Fetc/passwd.js`
 - **THEN** the server SHALL respond `404` and SHALL NOT read any file outside the plugin directory
-- **AND** the containment check SHALL use raw `String.startsWith(pluginDir + SEP)` on the request path
+- **AND** the containment check SHALL use raw `String.startsWith(pluginDir + SEP)` on the resolved file path
 
 #### Scenario: Symlink escaping the plugin directory is rejected
 
@@ -65,13 +66,13 @@ The server SHALL expose `GET /plugins/:plugin/:path{.+\.js}` to serve plugin `.j
 
 #### Scenario: URL-encoded traversal is rejected before disk access
 
-- **WHEN** a client requests `GET /plugins/acme/%2e%2e/%2e%2e/etc/passwd.js`
-- **THEN** the server SHALL respond `404`
-- **AND** the server SHALL NOT read any file outside the plugin directory
+- **WHEN** a client requests `GET /plugins/acme/../../etc/passwd.js` or `GET /plugins/acme/%2e%2e/%2e%2e/etc/passwd.js`
+- **THEN** the server SHALL treat the request as `GET /etc/passwd.js`, because parsing the URL resolves both forms, so that it reaches no plugin route
+- **AND** the server SHALL NOT read any file outside the plugin directory for it, except files of the reader build
 
 ### Requirement: `getPluginAllowedJsFiles` composition
 
-`PluginManager.getPluginAllowedJsFiles(name): Set<string>` SHALL return the normalized union of (a) `manifest.frontendModule` if it ends in `.js` and (b) every entry in the plugin's `validatedImports`. Normalization for both sources SHALL replace `\` with `/` and strip any leading `./` segments. For unknown plugin names, the method SHALL return an empty `Set`.
+`PluginManager.getPluginAllowedJsFiles(name): Set<string>` SHALL return the normalized union of (a) `manifest.frontendModule` if it ends in `.js` and (b) every entry in the plugin's `validatedImports`. Both sources SHALL be normalized without leading `./` segments; a `\` in `frontendModule` SHALL become `/`, while the validator refuses an import with one. For unknown plugin names, the method SHALL return an empty `Set`.
 
 #### Scenario: Union of frontendModule and frontendImports
 

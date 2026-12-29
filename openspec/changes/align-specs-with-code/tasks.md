@@ -22,8 +22,8 @@ patch_from() {
 
 ## 3. Specs
 
-- [ ] 3.1 Compare each delta in `specs/` with the code that the context in `design.md` names. Correct a delta that no longer fits, and run `openspec validate align-specs-with-code --strict`.
+- [x] 3.1 Compare each delta in `specs/` with the code that the context in `design.md` names. Correct a delta that no longer fits, and run `openspec validate align-specs-with-code --strict`.
 
 ## 4. Acceptance
 
-- [ ] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
