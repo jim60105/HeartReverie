@@ -14,5 +14,5 @@ Unit tests SHALL cover all pure utility functions: `isValidParam()`, `safePath()
 - **THEN** it returns no errors
 
 #### Scenario: Template validation rejects unsafe expressions
-- **WHEN** `validateTemplate()` receives a template with function calls, property access, `process.env`, or a pipe filter that is not allowed
+- **WHEN** `validateTemplate()` receives a template with function calls, property access, `process.env`, a pipe filter that is not allowed, or a name that cannot be a variable
 - **THEN** it returns an error describing the rejected expression

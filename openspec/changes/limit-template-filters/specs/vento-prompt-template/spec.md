@@ -19,6 +19,43 @@
 - **WHEN** the user asks for a completion after `|>` in the code editor
 - **THEN** the editor SHALL offer exactly the allowed filters
 
+### Requirement: Names in template tags
+
+`validateTemplate()` SHALL refuse a name that cannot be a variable of the template, wherever a tag uses a name for a value: alone, at the head of a filter chain, as an operand of `for`, `if` or `message`, and as a loop variable. Such names are those that the Vento engine reserves, the own and inherited names of the global object, the names on `Object.prototype`, and the variable that holds the template data. The error SHALL name what it refuses.
+
+#### Scenario: Name of a global
+- **WHEN** a template contains `{{ process }}`, `{{ process |> trim }}`, `{{ if process }}`, `{{ message process }}`, `{{ for x of process }}` or `{{ for process of items }}`
+- **THEN** `validateTemplate()` SHALL return one error for the tag, which contains the position and the name `process`
+- **AND** the template lint SHALL show this error with the rule `vento.unsafe-expression`
+
+#### Scenario: Other names that are no variables
+- **WHEN** a tag uses `this`, `it`, `constructor` or an inherited name of the global object in the same way
+- **THEN** `validateTemplate()` SHALL return an error that contains the name
+
+#### Scenario: Name that the engine looks up in the data
+- **WHEN** a template contains `{{ name }}`
+- **THEN** `validateTemplate()` SHALL return no error, even in a runtime that has a global `name`
+
+#### Scenario: Variables of the server
+- **WHEN** a template uses the variables that the variable catalog lists for the core and the built-in plugins
+- **THEN** `validateTemplate()` SHALL return no error for them
+
+#### Scenario: Constant condition
+- **WHEN** a template contains `{{ if false }}` or `{{ if true }}`
+- **THEN** `validateTemplate()` SHALL return no error for the tag
+
+### Requirement: Loops do not call functions
+
+The template engine SHALL NOT call a function that is the operand of a `for` loop. Such a loop SHALL produce no output.
+
+#### Scenario: Function in the template data
+- **WHEN** a template iterates over a variable whose value is a function
+- **THEN** the function SHALL NOT be called, and the loop SHALL produce no output
+
+#### Scenario: Function inside an object
+- **WHEN** a template iterates over an object, and a loop inside it iterates over a member that is a function
+- **THEN** the function SHALL NOT be called, and the loop over the other members SHALL work as before
+
 ### Requirement: Comment tags
 
 `validateTemplate()` SHALL accept a tag as a comment only when `#` directly follows `{{`. These are the tags that the Vento engine treats as comments.
