@@ -4,12 +4,12 @@
 
 ### Requirement: Passphrase verification middleware
 
-The writer backend SHALL mount a `verifyPassphrase` middleware on `/api/*`. Only `GET /api/themes`, `GET /api/themes/:id`, the `HEAD` requests that Hono answers through these two routes, and `/api/ws` SHALL answer without it; every other request below `/api/` SHALL pass it. It checks the `X-Passphrase` header against `process.env.PASSPHRASE` using `crypto.timingSafeEqual`. If `PASSPHRASE` is not set or empty, it SHALL return HTTP 503, and for a missing or incorrect header HTTP 401, both with an RFC 9457 Problem Details body.
+The writer backend SHALL mount a `verifyPassphrase` middleware on `/api/*`. Only `GET /api/themes`, `GET /api/themes/:id` and `/api/ws` SHALL answer without it; every other request below `/api/` SHALL pass it. It checks the `X-Passphrase` header against `process.env.PASSPHRASE` using `crypto.timingSafeEqual`. If `PASSPHRASE` is not set or empty, it SHALL return HTTP 503, and for a missing or incorrect header HTTP 401, both with an RFC 9457 Problem Details body.
 
 #### Scenario: Middleware mounted before all API routes
 - **WHEN** the server starts
 - **THEN** the `verifyPassphrase` middleware SHALL be mounted for `/api/*` before every API route handler except those of the two theme routes and of the WebSocket
-- **AND** these routes SHALL answer without it
+- **AND** these routes SHALL answer without it, the two theme routes also to a `HEAD` request
 - **AND** the WebSocket SHALL check the passphrase in its first message, and refuse every passphrase while `PASSPHRASE` is not set
 
 #### Scenario: PASSPHRASE not set returns 503
