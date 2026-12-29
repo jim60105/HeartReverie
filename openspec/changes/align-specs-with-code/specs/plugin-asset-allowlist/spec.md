@@ -71,7 +71,7 @@ The server SHALL expose `GET /plugins/:plugin/:path{.+\.js}` to serve plugin `.j
 
 ### Requirement: `getPluginAllowedJsFiles` composition
 
-`PluginManager.getPluginAllowedJsFiles(name): Set<string>` SHALL return the normalized union of (a) `manifest.frontendModule` if present and (b) every entry in the plugin's `validatedImports`. Normalization for both sources SHALL replace `\` with `/` and strip any leading `./` segments. For unknown plugin names, the method SHALL return an empty `Set`.
+`PluginManager.getPluginAllowedJsFiles(name): Set<string>` SHALL return the normalized union of (a) `manifest.frontendModule` if it ends in `.js` and (b) every entry in the plugin's `validatedImports`. Normalization for both sources SHALL replace `\` with `/` and strip any leading `./` segments. For unknown plugin names, the method SHALL return an empty `Set`.
 
 #### Scenario: Union of frontendModule and frontendImports
 

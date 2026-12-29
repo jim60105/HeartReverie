@@ -81,7 +81,7 @@ Built-in plugins SHALL ship with the project in the `plugins/` directory. Extern
 - **THEN** it SHALL be loaded and registered using the same process as built-in plugins
 
 #### Scenario: External plugin depends on built-in plugin
-- **WHEN** a `hooks[]` entry of an external plugin for a parallel stage names a built-in plugin in `dependsOn`
+- **WHEN** a `hooks[]` entry of an external plugin for a parallel stage names a built-in plugin in `dependsOn`, and both handlers are in the parallel bucket
 - **THEN** the handler of the built-in plugin SHALL run first; a manifest has no field for dependencies between whole plugins
 
 ### Requirement: Plugin manifest `frontendImports` field

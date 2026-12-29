@@ -4,7 +4,7 @@
 
 ### Requirement: Reactive state management
 
-All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar values, `reactive()` for objects, `computed()` for derived values, and `watch()`/`watchEffect()` for side effects. State that a template renders SHALL NOT be a plain module-scoped variable. No component SHALL directly mutate state owned by another component; parent-child communication SHALL use props (down) and emits (up).
+All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar values, `reactive()` for objects, `computed()` for derived values, and `watch()`/`watchEffect()` for side effects. State that a template renders SHALL NOT be a plain module-scoped variable unless a `ref` announces its changes. No component SHALL directly mutate state owned by another component; parent-child communication SHALL use props (down) and emits (up).
 
 #### Scenario: Scalar state uses ref
 - **WHEN** a composable or component declares a single-value reactive state (e.g., current chapter index, loading flag)
@@ -20,7 +20,7 @@ All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar val
 
 #### Scenario: No non-reactive module-scoped mutable state
 - **WHEN** a composable keeps state at module scope that a template renders, directly or through `computed()`
-- **THEN** this state SHALL use `ref()`, `reactive()` or `shallowRef()`
+- **THEN** this state SHALL use `ref()`, `reactive()` or `shallowRef()`, or a `ref` that the rendering reads SHALL announce its changes, as `pluginsReady` does for the compiled strip patterns
 - **AND** plain variables MAY hold what no template renders, such as timers, sequence numbers, sockets and caches
 
 #### Scenario: Parent-child communication via props and emits
