@@ -9,7 +9,7 @@ The type `WsClientMessage` of the server also lacks `chat:continue`, although th
 ## What Changes
 
 - The connection tracks each generation by its own signal. `chat:abort` stops every running generation with the given `id`.
-- `writer/types/ws.ts` describes `chat:continue`.
+- `writer/types/ws.ts` describes `chat:continue`, and `writer/types.ts` exports the type.
 - The specs no longer say that an idle timeout can end a running generation, or that a generation continues after the connection is lost, and they name the real timeout of the reader.
 
 ## Capabilities
@@ -22,10 +22,12 @@ None.
 
 - `websocket-chat-streaming`: abort with an `id` that was used twice; corrections about idle timeout, lost connections and the timeout of the reader.
 - `streaming-cancellation`: how the WebSocket route tracks its controllers; idle timeout.
+- `continue-last-chapter`: how the connection tracks the controller of a continue request.
+- `vue-component-architecture`: the timeout of the shared WebSocket helper of the reader.
 
 ## Impact
 
-`writer/routes/ws-connection.ts`, `ws-chat.ts`, `ws-plugin-action.ts`, `writer/types/ws.ts` and two test files. The messages do not change. The effect is not visible in the reader, so the changelog does not mention it.
+`writer/routes/ws-connection.ts`, `ws-chat.ts`, `ws-plugin-action.ts`, `writer/types/ws.ts`, `writer/types.ts` and two test files. The messages do not change. The effect is not visible in the reader, so the changelog does not mention it.
 
 ## Batch:
 

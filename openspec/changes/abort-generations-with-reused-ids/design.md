@@ -23,6 +23,8 @@
 
 **Abort all generations with the `id`.** The client cannot tell them apart, and a generation that goes on costs money.
 
+**Beyond the patches.** The implementation differs from the patches below in two places: `writer/types.ts` also exports `WsChatContinueMessage`, and the last step of `ws_connection_test.ts` became three steps that cover both orders of ending, `chat:abort` for the generation that is left, and closing the connection.
+
 ### Patch: tests
 
 ````diff

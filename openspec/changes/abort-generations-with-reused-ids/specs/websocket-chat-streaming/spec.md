@@ -2,6 +2,38 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Chat send over WebSocket
+
+An authenticated client SHALL send `{ type: "chat:send", id: string, series: string, story: string, message: string }` to start a generation, with `id` correlating request and responses. The server SHALL process it identically to `POST /chat` and SHALL additionally forward each LLM delta as `{ type: "chat:delta", id, content }` and terminate with `{ type: "chat:done", id, usage: TokenUsageRecord | null }` or `{ type: "chat:error", id, detail }`.
+
+#### Scenario: `chat:done` includes usage when provider emits it
+- **GIVEN** a successful generation where the upstream LLM emits `usage: { prompt_tokens, completion_tokens, total_tokens }`
+- **WHEN** the server sends `chat:done`
+- **THEN** the frame SHALL include a non-null `usage` field containing a `TokenUsageRecord` matching the record appended to `_usage.json`
+- **AND** `usage` SHALL be the token usage record defined by the `token-usage-tracking` capability
+
+#### Scenario: `chat:done` sets usage to null when provider omits it
+- **GIVEN** a successful generation where the upstream LLM does not emit a `usage` object
+- **WHEN** the server sends `chat:done`
+- **THEN** the frame SHALL include `usage: null` and no record SHALL be appended to `_usage.json`
+
+#### Scenario: Successful streaming chat over WebSocket
+- **WHEN** the client sends `{ type: "chat:send", id: "msg-1", series: "s1", story: "n1", message: "走向藥妝店" }`
+- **THEN** the server SHALL stream LLM deltas as `{ type: "chat:delta", id: "msg-1", content: "..." }` messages, write each chunk to the chapter file, and send `{ type: "chat:done", id: "msg-1" }` when complete
+- **AND** the server SHALL call the LLM API with `stream: true` exactly as `POST /chat` does
+
+#### Scenario: Chat error returns error message
+- **WHEN** the LLM API returns an error during WebSocket chat
+- **THEN** the server SHALL send `{ type: "chat:error", id: "msg-1", detail: "LLM API error" }` and SHALL NOT close the WebSocket connection
+
+#### Scenario: Request-response correlation
+- **WHEN** the client sends a chat message with `id: "msg-1"`
+- **THEN** all `chat:delta`, `chat:done`, `chat:error`, and `chat:aborted` messages related to this request SHALL include `id: "msg-1"`
+
+#### Scenario: Abort controller created per generation
+- **WHEN** a `chat:send` or `chat:resend` generation starts
+- **THEN** the server SHALL create an `AbortController`, track it on the connection together with the request `id`, pass its `signal` to the LLM fetch, and stop tracking it when this generation ends by completion, error, or abort
+
 ### Requirement: Dual-write file and WebSocket
 
 During WebSocket-initiated generation the server SHALL dual-write each upstream SSE chunk: first write the chunk content to the chapter file with the incremental `file.write()` pattern, then send it as a `chat:delta` message, both sequentially within the same async iteration. A chunk for a closed WebSocket SHALL NOT be sent and SHALL NOT cause an error. The requirement "Connection close aborts in-flight generations" then ends the generation.
@@ -20,11 +52,11 @@ During WebSocket-initiated generation the server SHALL dual-write each upstream 
 
 ### Requirement: Chat abort over WebSocket
 
-An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `id` is that of a running generation or plugin action. The server SHALL call `abort()` on the `AbortController` of every one with that `id` on this connection. `executeChat()` SHALL detect the abort via `signal.aborted === true`, close the chapter file with the content written so far, and cause `{ type: "chat:aborted", id }` to be sent.
+An authenticated client SHALL send `{ type: "chat:abort", id: string }`, where `id` is that of a running generation or plugin action. The server SHALL call `abort()` on the `AbortController` of every one with that `id` on this connection. `executeChat()` and `executeContinue()` SHALL detect the abort via `signal.aborted === true` and close the chapter file with the content written so far. For each aborted generation the server SHALL send `{ type: "chat:aborted", id }`, and for each aborted plugin action `{ type: "plugin-action:aborted", correlationId }`.
 
 #### Scenario: Abort active generation
 - **WHEN** the client sends `{ type: "chat:abort", id: "msg-1" }` while the server is streaming LLM output for `id: "msg-1"`
-- **THEN** the server SHALL call `abort()` on the `AbortController` of `msg-1` with no `reason` argument, abort the upstream LLM fetch, stop streaming `chat:delta` messages, close the chapter file with partial content, send `{ type: "chat:aborted", id: "msg-1" }`, remove the controller from the connection-scoped map, and SHALL NOT send `chat:done`
+- **THEN** the server SHALL call `abort()` on the `AbortController` of `msg-1` with no `reason` argument, abort the upstream LLM fetch, stop streaming `chat:delta` messages, close the chapter file with partial content, send `{ type: "chat:aborted", id: "msg-1" }`, stop tracking the controller, and SHALL NOT send `chat:done`
 
 #### Scenario: Abort during initial fetch resolution emits chat:aborted (not chat:error)
 - **GIVEN** the WebSocket route has dispatched `chat:send` to `executeChat()` and the per-request controller is registered
@@ -86,7 +118,7 @@ An authenticated client SHALL send `{ type: "chat:continue", id: string, series:
 
 ### Requirement: Chat continue terminal frames and error reporting
 
-On `chat:done` the server SHALL report the `usage` record appended to `_usage.json`, or `null` when the upstream LLM omits usage. Aborts SHALL emit `{ type: "chat:aborted", id }` while the connection is open and SHALL leave the bytes already appended in the chapter file. A `ChatError` from `executeContinue()` SHALL surface as `{ type: "chat:error", id, detail }`. The idle timer SHALL start anew on every terminal path.
+On `chat:done` the server SHALL report the `usage` record appended to `_usage.json`, or `null` when the upstream LLM omits usage. Aborts SHALL emit `{ type: "chat:aborted", id }` while the connection is open and SHALL leave the bytes already appended in the chapter file. A `ChatError` from `executeContinue()` SHALL surface as `{ type: "chat:error", id, detail }`. On every terminal path the idle timer SHALL start anew, unless another generation or a story subscription is active.
 
 #### Scenario: Continue refused for empty story
 
