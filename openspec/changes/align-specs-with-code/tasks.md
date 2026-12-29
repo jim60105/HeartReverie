@@ -13,7 +13,7 @@ patch_from() {
 
 ## 1. Test
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/plugin-loader-staging_test.ts` passes. In `writer/lib/plugin-loader-staging.ts`, change `parallel: (manifestDecl` to `parallel: opts.parallel ?? (manifestDecl`, verify that the test fails, and undo the change.
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/plugin-loader-staging_test.ts` passes. In `writer/lib/plugin-loader-staging.ts`, change `parallel: (manifestDecl` to `parallel: opts.parallel ?? (manifestDecl`, verify that the test fails, and undo the change.
 
 ## 2. Comments and documentation
 
