@@ -16,7 +16,7 @@ The backend SHALL expose a WebSocket upgrade endpoint at `GET /api/ws` using Hon
 
 #### Scenario: Non-WebSocket request to upgrade endpoint
 - **WHEN** a client sends a regular HTTP GET to `/api/ws` without WebSocket upgrade headers
-- **THEN** the server SHALL return HTTP 426 Upgrade Required
+- **THEN** the server SHALL return HTTP 404
 
 ### Requirement: First-message authentication
 

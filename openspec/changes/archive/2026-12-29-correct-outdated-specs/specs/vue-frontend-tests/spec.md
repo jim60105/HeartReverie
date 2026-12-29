@@ -26,11 +26,11 @@ Test files SHALL mirror the component and composable source hierarchy. Component
 
 #### Scenario: Composable test file exists for each composable
 - **WHEN** a composable exists at `reader-src/src/composables/useAuth.ts`
-- **THEN** a corresponding test file SHALL exist (e.g., `useAuth.test.ts` or `__tests__/useAuth.test.ts`)
+- **THEN** a corresponding test file SHALL exist (e.g., `__tests__/useAuth.test.ts`)
 
 #### Scenario: Utility test file exists for parser modules
-- **WHEN** a utility module exists (e.g., `reader-src/src/lib/string-utils.ts`)
-- **THEN** a corresponding test file SHALL exist covering its exported functions
+- **WHEN** a utility module exists at `reader-src/src/lib/string-utils.ts`
+- **THEN** a corresponding test file SHALL exist covering its exported functions (e.g., `__tests__/string-utils.test.ts`)
 
 ### Requirement: Component tests with mount and shallowMount
 
@@ -50,7 +50,7 @@ Vue component tests SHALL use `@vue/test-utils` `mount()` or `shallowMount()` in
 
 #### Scenario: shallowMount isolates child components
 - **WHEN** `MainLayout` is shallow-mounted
-- **THEN** child components (`AppHeader`, `ContentArea`, `ChatInput`) SHALL be rendered as stubs, not their full implementations
+- **THEN** child components (`AppHeader`, `ContentArea`, `UsagePanel`) SHALL be rendered as stubs, not their full implementations
 
 ### Requirement: Frontend tests run on Vitest
 

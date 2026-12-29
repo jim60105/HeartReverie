@@ -20,9 +20,6 @@ tests/
 serve.sh
 AGENTS.md
 
-# Rust source (binary is at plugins/state/state-patches)
-plugins/state/rust/
-
 # Editor / OS
 .vscode/
 .idea/

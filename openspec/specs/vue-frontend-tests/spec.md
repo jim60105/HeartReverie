@@ -8,39 +8,39 @@ Test suite for the Vue 3 + TypeScript frontend, written with Vitest and `@vue/te
 
 ### Requirement: Test file structure mirroring source hierarchy
 
-Test files SHALL mirror the component and composable source hierarchy. Component tests SHALL reside in `reader-src/src/components/__tests__/` or colocated as `*.test.ts` files. Composable tests SHALL reside in `reader-src/src/composables/__tests__/` or colocated as `*.test.ts` files. Utility/parser tests SHALL reside alongside their source files or in a dedicated `__tests__/` directory. Each source module SHALL have a corresponding test file.
+Test files SHALL mirror the component and composable source hierarchy. Component tests SHALL reside in `reader-src/src/components/__tests__/`, composable tests in `reader-src/src/composables/__tests__/`, and tests of utilities in the `__tests__/` directory beside their source files. Vitest SHALL only collect `*.test.ts` files below a `__tests__/` directory.
 
 #### Scenario: Component test file exists for each component
-- **WHEN** a Vue component exists at `reader-src/src/components/StatusBar.vue`
-- **THEN** a corresponding test file SHALL exist (e.g., `StatusBar.test.ts` or `__tests__/StatusBar.test.ts`)
+- **WHEN** a Vue component exists at `reader-src/src/components/ChatInput.vue`
+- **THEN** a corresponding test file SHALL exist (e.g., `__tests__/ChatInput.test.ts`)
 
 #### Scenario: Composable test file exists for each composable
 - **WHEN** a composable exists at `reader-src/src/composables/useAuth.ts`
-- **THEN** a corresponding test file SHALL exist (e.g., `useAuth.test.ts` or `__tests__/useAuth.test.ts`)
+- **THEN** a corresponding test file SHALL exist (e.g., `__tests__/useAuth.test.ts`)
 
 #### Scenario: Utility test file exists for parser modules
-- **WHEN** a utility module exists (e.g., status block parser, options parser)
-- **THEN** a corresponding test file SHALL exist covering its exported functions
+- **WHEN** a utility module exists at `reader-src/src/lib/string-utils.ts`
+- **THEN** a corresponding test file SHALL exist covering its exported functions (e.g., `__tests__/string-utils.test.ts`)
 
 ### Requirement: Component tests with mount and shallowMount
 
-Vue component tests SHALL use `@vue/test-utils` `mount()` or `shallowMount()` in the test DOM environment, verifying rendering from props, emitted events with correct payloads, conditional rendering (`v-if`/`v-show`), and slot content where applicable. `shallowMount()` SHALL be preferred for unit tests isolating children, while `mount()` SHALL serve integration tests verifying parent-child interaction.
+Vue component tests SHALL use `@vue/test-utils` `mount()` or `shallowMount()` in the test DOM environment, verifying rendering from props, emitted events with correct payloads, conditional rendering (`v-if`/`v-show`), and slot content where applicable. `shallowMount()` isolates a component from its children, while `mount()` verifies the interaction of parent and child.
 
 #### Scenario: Component renders correctly with props
-- **WHEN** `StatusBar` is mounted with a `statusData` prop containing health, mood, and location fields
-- **THEN** the rendered HTML SHALL contain elements displaying each field value
+- **WHEN** `VentoErrorCard` is mounted with the props `message` and `suggestion`
+- **THEN** the rendered HTML SHALL contain both texts
 
 #### Scenario: Component emits events on interaction
 - **WHEN** `ChatInput` is mounted and the user triggers a submit action
-- **THEN** the component SHALL emit a `submit` event with the message string as payload, verifiable via `wrapper.emitted('submit')`
+- **THEN** the component SHALL emit a `send` event with the message string as payload, verifiable via `wrapper.emitted('send')`
 
 #### Scenario: Conditional rendering based on props
-- **WHEN** `Header` is mounted with `showNavigation: false`
-- **THEN** the navigation buttons (prev/next) SHALL NOT be present in the rendered DOM
+- **WHEN** `VentoErrorCard` is mounted without the prop `suggestion`
+- **THEN** no element for a suggestion SHALL be present in the rendered DOM
 
 #### Scenario: shallowMount isolates child components
 - **WHEN** `MainLayout` is shallow-mounted
-- **THEN** child components (`Header`, `ContentArea`, `Sidebar`) SHALL be rendered as stubs, not their full implementations
+- **THEN** child components (`AppHeader`, `ContentArea`, `UsagePanel`) SHALL be rendered as stubs, not their full implementations
 
 ### Requirement: Composable tests
 
@@ -66,33 +66,9 @@ Composable functions SHALL be tested by invoking them inside a Vue component con
 - **WHEN** `usePromptEditor().templateContent` is modified
 - **THEN** the new value SHALL be persisted to localStorage (verifiable via mock)
 
-### Requirement: Parser and utility pure function tests
-
-All pure parser and utility functions extracted from the vanilla JS codebase SHALL retain dedicated unit tests. These include: `escapeHtml()`, `extractStatusBlocks()`, `parseStatus()`, `extractOptionsBlocks()`, `parseOptions()`, `extractVariableBlocks()`, `renderVentoError()` (as a pure function if applicable), and `reinjectPlaceholders()`. These tests SHALL NOT require a Vue component context or DOM environment — they SHALL run as plain function tests using Vitest `describe`/`it`/`expect`.
-
-#### Scenario: Status block extraction
-- **WHEN** `extractStatusBlocks()` receives text containing a `<status>` XML block
-- **THEN** it SHALL return the extracted block content and the text with the block replaced by a placeholder
-
-#### Scenario: Options parsing
-- **WHEN** `parseOptions()` receives a raw options block string
-- **THEN** it SHALL return a structured array of option objects with text and metadata
-
-#### Scenario: HTML escaping
-- **WHEN** `escapeHtml()` receives a string with `<`, `>`, `&`, `"` characters
-- **THEN** it SHALL return the string with all special characters replaced by HTML entities
-
-#### Scenario: Placeholder reinsertion
-- **WHEN** `reinjectPlaceholders()` receives HTML with comment placeholders and a map of extracted blocks
-- **THEN** it SHALL replace each placeholder with the corresponding block content
-
-#### Scenario: Variable block extraction
-- **WHEN** `extractVariableBlocks()` receives text containing `<UpdateVariable>` XML blocks
-- **THEN** it SHALL return an array of extracted block objects and the text with blocks replaced by placeholders
-
 ### Requirement: FrontendHookDispatcher tests preserved
 
-The `FrontendHookDispatcher` class SHALL have dedicated tests covering: handler registration, priority-ordered dispatch, context mutation propagation across handlers, and error isolation (a failing handler SHALL NOT prevent subsequent handlers from executing). These tests SHALL be equivalent to the current 9 test steps in `plugin-hooks_test.js`.
+The `FrontendHookDispatcher` class SHALL have dedicated tests covering: handler registration, priority-ordered dispatch, context mutation propagation across handlers, and error isolation (a failing handler SHALL NOT prevent subsequent handlers from executing).
 
 #### Scenario: Priority-ordered dispatch
 - **WHEN** multiple handlers are registered for the same stage with different priorities
@@ -109,22 +85,6 @@ The `FrontendHookDispatcher` class SHALL have dedicated tests covering: handler 
 #### Scenario: Error isolation between handlers
 - **WHEN** a handler throws an error during dispatch
 - **THEN** subsequent handlers for the same stage SHALL still be executed
-
-### Requirement: Test coverage matching or exceeding current baseline
-
-The migrated test suite SHALL contain at least 113 test cases (matching the current 13 top-level tests with 113 subtests across 7 files). New component and composable tests SHALL expand coverage beyond the current baseline. The test suite SHALL cover all 7 original test domains: markdown rendering, options panel parsing, plugin hooks, status bar parsing, HTML utilities, variable display parsing, and Vento error display.
-
-#### Scenario: Minimum test count met
-- **WHEN** `bun run test:frontend` completes
-- **THEN** the total number of test cases (Vitest `it()` blocks) SHALL be at least 113
-
-#### Scenario: All 7 original domains covered
-- **WHEN** the test file listing is examined
-- **THEN** test files SHALL exist covering: markdown rendering pipeline, options panel parsing, plugin hook dispatcher, status bar parsing, HTML utility functions, variable display parsing, and Vento error display
-
-#### Scenario: New component tests expand coverage
-- **WHEN** the total test count is compared to the baseline
-- **THEN** component mount/render tests and composable state tests SHALL represent additional test cases beyond the 113 parser/utility baseline
 
 ### Requirement: Mock patterns for browser APIs
 
@@ -144,7 +104,7 @@ Tests requiring browser APIs SHALL use Vitest mocking utilities (`vi.fn()`, `vi.
 
 ### Requirement: Frontend tests run on Vitest
 
-All frontend tests SHALL use Vitest as the runner and assertion library, replacing `Deno.test` and `@std/assert`, with `@vue/test-utils` for mounting components. `bun run test:frontend` SHALL run the Vitest version pinned in `bun.lock`, and `bun run test` SHALL include it. Configuration SHALL live in `reader-src/vite.config.ts` or a dedicated `reader-src/vitest.config.ts` with `jsdom` or `happy-dom`.
+All frontend tests SHALL use Vitest as the runner and assertion library with `@vue/test-utils` for mounting components. `bun run test:frontend` SHALL run the Vitest version pinned in `bun.lock`, and `bun run test` SHALL include it. Configuration SHALL live in `reader-src/vite.config.ts` with `happy-dom` as the environment.
 
 #### Scenario: Tests run via package script
 - **WHEN** `bun run test:frontend` is executed
@@ -152,7 +112,7 @@ All frontend tests SHALL use Vitest as the runner and assertion library, replaci
 
 #### Scenario: Vitest environment configured
 - **WHEN** the Vitest configuration is loaded
-- **THEN** it SHALL specify a DOM environment (`jsdom` or `happy-dom`) for browser API simulation
+- **THEN** it SHALL specify a DOM environment (`happy-dom`) for browser API simulation
 
 #### Scenario: No Deno.test references remain
 - **WHEN** the frontend test directory is searched for `Deno.test` or `@std/assert` imports
@@ -178,3 +138,15 @@ The frontend test environment SHALL answer every HTTP request that a test makes 
 #### Scenario: Stylesheet link is inserted
 - **WHEN** a test inserts a `<link rel="stylesheet">` element into the document
 - **THEN** no request is made and the test does not fail because of the link
+
+### Requirement: Text utilities have plain function tests
+
+`escapeHtml()` and `reinjectPlaceholders()` SHALL have dedicated unit tests that call them as plain functions and mount no Vue component, using Vitest `describe`/`it`/`expect`. Functions that extract or render a plugin's tags are tested in the repository of that plugin.
+
+#### Scenario: HTML escaping
+- **WHEN** `escapeHtml()` receives a string with `<`, `>`, `&`, `"` characters
+- **THEN** it SHALL return the string with all special characters replaced by HTML entities
+
+#### Scenario: Placeholder reinsertion
+- **WHEN** `reinjectPlaceholders()` receives HTML with comment placeholders and a map of extracted blocks
+- **THEN** it SHALL replace each placeholder with the corresponding block content
