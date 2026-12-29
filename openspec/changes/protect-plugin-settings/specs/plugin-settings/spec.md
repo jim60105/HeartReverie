@@ -4,13 +4,17 @@
 
 ### Requirement: Unreadable settings files are not overwritten
 
-A `config.json` that exists but cannot be read, or does not contain a JSON object, SHALL be treated as unreadable. The server SHALL NOT write to it: reading and saving the settings through the API SHALL fail with HTTP 409 and a Problem Details body of the type `plugin-settings:unreadable`, and `saveSettings()` SHALL throw. `getSettings()` SHALL return the defaults, so the plugin keeps running. A missing file SHALL count as empty. This requirement SHALL take precedence over the answers for an unsupported `x-schema-version`.
+A `config.json` that exists but cannot be read, or does not contain a JSON object, SHALL be treated as unreadable. The server SHALL NOT write to it: reading and saving the settings through the API SHALL fail with HTTP 409 and a Problem Details body of the type `plugin-settings:unreadable`, and `saveSettings()` SHALL throw. `getSettings()` SHALL return the defaults, so the plugin keeps running. A missing file SHALL count as empty.
 
 #### Scenario: Damaged file
 - **GIVEN** a `config.json` that is cut off, empty, or contains an array
-- **WHEN** a client sends `GET` or `PUT /api/plugins/:name/settings`, also with a body that the schema refuses or with a schema whose version is not supported
+- **WHEN** a client sends `GET` or `PUT /api/plugins/:name/settings`, also with a body that the schema refuses
 - **THEN** the server SHALL respond with 409, name the path of the file below `playground/` in `detail`, and leave the file unchanged
 - **AND** neither the response nor the log SHALL contain text from the file
+
+#### Scenario: Unsupported schema version
+- **WHEN** a client sends `GET` or `PUT /api/plugins/:name/settings` while the file is damaged and the plugin declares an unsupported `x-schema-version`
+- **THEN** the server SHALL respond as for a damaged file, which takes precedence over the answers of the requirement "Mandatory `x-schema-version`"
 
 #### Scenario: A read fails during a save
 - **GIVEN** a readable `config.json` with a value for a `writeOnly` field
