@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Optional passphrase-based access control module that protects the application behind a shared secret, with server-side middleware enforcement and a frontend unlock overlay.
+Passphrase-based access control that protects the application behind a shared secret, with server-side middleware enforcement and a frontend unlock overlay. The passphrase is required: without one the server refuses the protected API routes.
 
 ## Requirements
 
