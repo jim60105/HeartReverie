@@ -129,6 +129,10 @@ describe("a saved value that is not among the fetched options", () => {
     expect(select.element.value).toBe("gone");
     await select.setValue("new");
     expect(emitted()?.at(-1)).toEqual(["new"]);
+
+    await wrapper.setProps({ modelValue: "new" });
+    expect(select.element.value).toBe("new");
+    expect(wrapper.find("option[value='gone']").exists()).toBe(false);
   });
 
   it("is a checked box in a multi-select, and stays away once removed", async () => {
