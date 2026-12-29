@@ -23,6 +23,7 @@ patch_from() {
 ## 3. Documentation
 
 - [x] 3.1 Apply the patch `documentation`. Verify that the table of refused writes names the codes 400, 403, 409 and 422.
+- [x] 3.2 The same patch corrects `docs/author/lore-codex.md`. Verify that `grep -n "lore_characters\|_lore/characters" docs/author/lore-codex.md` prints nothing, and, with a server as in 4.2 and a passage in `$T/pg/_lore/character/hero.md`, that a preview without `template` contains the passage and an empty `misspelledVariables`.
 
 ## 4. Acceptance
 

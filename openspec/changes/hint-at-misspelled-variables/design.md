@@ -23,7 +23,9 @@
 
 ## Decisions
 
-**Only near matches.** A list of all unknown variables would name every variable of a plugin that is not installed. The comparison ignores the letter case and underscores, so `is_first_round` leads to `isFirstRound`. It then allows two edits for names from 8 characters, one from 4, none below. For two lore variables only the tag is compared, with one edit from 6 characters. Names that differ only in digits are never reported, and the underscore is ignored there, too: `lore_chapter_2` is no misspelling of `lore_chapter`. Of the variable names that this repository and the plugin repository use, only `lore_character` and `lore_characters` are close enough to be reported; see the risks.
+**Only near matches.** A list of all unknown variables would name every variable of a plugin that is not installed. The comparison ignores the letter case and underscores, so `is_first_round` leads to `isFirstRound`. It then allows two edits for names from 8 characters, one from 4, none below. For two lore variables only the tag is compared, with one edit from 6 characters. Names that differ only in digits are never reported, and the underscore is ignored there, too: `lore_chapter_2` is no misspelling of `lore_chapter`. Of the variable names that this repository and the plugin repository used, only `lore_character` and `lore_characters` are close enough to be reported, and that hint is right; see the next decision.
+
+**The documentation uses `lore_character`.** `docs/author/lore-codex.md` put character passages into `_lore/characters/`, which yields `lore_characters`, while the shipped `system.md` and `docs/author/prompt-template.md` read `lore_character`. The passages of a reader who followed the page were missing from the default prompt. The page now uses `_lore/character/` and names the reason. The rules stay: a story that still has `_lore/characters/` and no tag `character` gets the hint, which names the mistake.
 
 **`if` silences the hint.** A template that tests a variable expects that it can be absent.
 
@@ -597,6 +599,52 @@ index add3b5e..d09b61e 100644
 ### Patch: documentation
 
 ````diff
+diff --git a/docs/author/lore-codex.md b/docs/author/lore-codex.md
+index 6f80c8d..835286e 100644
+--- a/docs/author/lore-codex.md
++++ b/docs/author/lore-codex.md
+@@ -12,7 +12,7 @@
+ playground/
+ ├── _lore/                          # 全域篇章 — 套用於所有故事
+ │   ├── world-rules.md
+-│   └── characters/                 # 子目錄即為隱式標籤
++│   └── character/                  # 子目錄即為隱式標籤
+ │       ├── hero.md
+ │       └── villain.md
+ ├── <series>/
+@@ -25,6 +25,8 @@ playground/
+ │       └── 02.md
+ ```
+ 
++內建的 `system.md` 透過 `{{ lore_character }}` 讀取角色篇章，因此角色篇章要放在 `_lore/character/` 目錄下，或是加上 `character` 標籤。
++
+ | 作用域 | 目錄 | 套用範圍 |
+ |--------|------|---------|
+ | global | `playground/_lore/` | 所有故事 |
+@@ -69,7 +71,7 @@ Frontmatter 為選填。若省略，篇章以預設值載入（無標籤、prior
+ 2. **目錄隱式標籤**：篇章所在子目錄名稱。
+ 3. **檔名隱式標籤**：檔名（去除 `.md` 副檔名後）正規化結果。
+ 
+-例如：`_lore/characters/hero.md` 篇章，frontmatter 為 `tags: [protagonist]`，有效標籤為 `[protagonist, characters, hero]`。
++例如：`_lore/character/hero.md` 篇章，frontmatter 為 `tags: [protagonist]`，有效標籤為 `[protagonist, character, hero]`。
+ 
+ 檔名隱式標籤的額外規則：純 CJK 字元的檔名正規化後為空字串，不會產生標籤。保留名稱（`all`、`tags`）同樣不會產生標籤。
+ 
+@@ -103,10 +105,10 @@ Frontmatter 為選填。若省略，篇章以預設值載入（無標籤、prior
+ ```vento
+ {{ lore_scenario }}
+ 
+-{{ if lore_characters }}
+-<characters>
+-{{ lore_characters }}
+-</characters>
++{{ if lore_character }}
++<character>
++{{ lore_character }}
++</character>
+ {{ /if }}
+ ```
+ 
 diff --git a/docs/author/prompt-template.md b/docs/author/prompt-template.md
 index 8307ed2..08049ff 100644
 --- a/docs/author/prompt-template.md
@@ -674,11 +722,11 @@ index 8307ed2..08049ff 100644
 A person reviews wording and tone of these texts; no test checks them:
 
 - `docs/author/prompt-template.md` in Traditional Chinese as used in Taiwan (full-width punctuation, a space between Chinese and alphanumeric characters).
+- The sentence below the directory tree in `docs/author/lore-codex.md`: "內建的 `system.md` 透過 `{{ lore_character }}` 讀取角色篇章，因此角色篇章要放在 `_lore/character/` 目錄下，或是加上 `character` 標籤。"
 - The hint in `PromptPreview.vue`: "變數 … 不存在，會輸出空白。是否要寫成 …？"
 
 ## Risks / Trade-offs
 
 - [Two lore tags of different stories differ in one letter, such as `lore_mountain` and `lore_fountain`] → one unnecessary hint in the preview and one warning per generation. An `if` around the variable silences it; the documentation says so.
-- [`system.md` reads `lore_character`, and the documented directory `_lore/characters/` yields `lore_characters`] → a story without the tag `character` gets a hint with the shipped template. The variable is really empty there and the passages are missing from the prompt, so the hint is correct, but the author made no typing error.
 - [An absent variable is by chance two edits away from an existing one, such as `story_date` from `story_name`] → one unnecessary hint; no variable of the two repositories is affected. An `if` silences it.
 - [The warning is logged at every generation] → it names a mistake that affects every prompt, and it ends when the template is corrected.
