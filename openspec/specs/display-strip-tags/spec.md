@@ -8,7 +8,7 @@ Declarative frontend tag stripping via the `displayStripTags` manifest field, re
 
 ### Requirement: Declarative frontend strip tag support
 
-The plugin system SHALL support an optional `displayStripTags` string array in `plugin.json`, formatted like `promptStripTags`: a plain tag name SHALL be auto-wrapped as the case-insensitive pattern `<tagName>[\s\S]*?</tagName>`, and a string starting with `/` SHALL be parsed as a regex. `usePlugins()` SHALL compile all loaded plugins' patterns into one combined regex and expose typed `applyDisplayStrip`.
+The plugin system SHALL support an optional `displayStripTags` string array in `plugin.json`, formatted like `promptStripTags`: a plain tag name SHALL be auto-wrapped as the case-insensitive pattern `<tagName>[\s\S]*?</tagName>`, and a string starting with `/` SHALL be parsed as a regex. The flags `i`, `m` and `s` of a pattern SHALL apply to that pattern only. Every match SHALL be removed, with or without `g`.
 
 #### Scenario: Plain tag name in displayStripTags
 - **WHEN** a plugin declares `"displayStripTags": ["disclaimer"]` in its `plugin.json`
@@ -17,6 +17,12 @@ The plugin system SHALL support an optional `displayStripTags` string array in `
 #### Scenario: Regex pattern in displayStripTags
 - **WHEN** a plugin declares `"displayStripTags": ["/<T-task\\b[^>]+>[\\s\\S]*?<\\/T-task>/g"]` in its `plugin.json`
 - **THEN** the frontend rendering pipeline SHALL remove all blocks matching the regex pattern from the rendered output
+- **AND** a block written as `<t-task …>…</t-task>` SHALL stay, because the pattern has no `i` flag
+
+#### Scenario: Flags apply only to their own pattern
+- **WHEN** one plugin declares `"/<a>.*?<\\/a>/i"` and another declares `"/<b>.*?<\\/b>/s"`
+- **THEN** `<A>x</A>` and a `<b>` block that spans lines SHALL be removed
+- **AND** `<B>x</B>` and an `<a>` block that spans lines SHALL stay
 
 #### Scenario: Multiple plugins contribute displayStripTags
 - **WHEN** plugin A declares `"displayStripTags": ["imgthink"]` and plugin B declares `"displayStripTags": ["disclaimer"]`
@@ -27,8 +33,8 @@ The plugin system SHALL support an optional `displayStripTags` string array in `
 - **THEN** that plugin SHALL not contribute any frontend strip patterns
 
 #### Scenario: Invalid regex in displayStripTags
-- **WHEN** a plugin declares a `displayStripTags` entry with `/` prefix but invalid regex syntax
-- **THEN** the frontend SHALL skip that entry without crashing and process remaining entries normally
+- **WHEN** a plugin declares an entry with an empty pattern, invalid regex syntax, a repeated flag, or a flag other than `g`, `i`, `m` and `s`
+- **THEN** the frontend SHALL skip that entry with a console warning and process the remaining entries normally
 
 #### Scenario: Unsafe regex in displayStripTags (ReDoS)
 - **WHEN** a plugin declares a `displayStripTags` regex pattern that exhibits catastrophic backtracking
@@ -40,8 +46,8 @@ The plugin system SHALL support an optional `displayStripTags` string array in `
 
 #### Scenario: Compilation occurs in usePlugins composable
 - **WHEN** the `usePlugins()` composable initializes after fetching plugin metadata
-- **THEN** it SHALL compile all `displayStripTags` patterns into a combined regex
-- **AND** the compiled regex and `applyDisplayStrip()` SHALL be exposed as typed TypeScript exports from the composable
+- **THEN** it SHALL compile the `displayStripTags` patterns of all loaded plugins once
+- **AND** `applyDisplayStrip()` SHALL be exposed as a typed TypeScript export from the composable
 
 #### Scenario: applyDisplayStrip is consumed by the markdown strip phase
 
@@ -53,7 +59,7 @@ The plugin system SHALL support an optional `displayStripTags` string array in `
 
 - **WHEN** a plugin declares a plain tag name `(e.g.,` `"disclaimer"`) in `displayStripTags`
 - **THEN** the frontend SHALL auto-wrap it as the case-insensitive pattern `<tagName>[\s\S]*?</tagName>`
-- **AND** `applyDisplayStrip()` and the compiled regex SHALL be exposed from the `usePlugins()` composable or a dedicated `composable/utility` module
+- **AND** `applyDisplayStrip()` SHALL be exposed from the `usePlugins()` composable
 
 ### Requirement: Backend API exposes displayStripTags
 
