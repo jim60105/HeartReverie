@@ -88,14 +88,6 @@ function makeFetch(
         headers: new Headers(),
       });
     }
-    if (typeof url === "string" && url.includes("/preview-prompt")) {
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({ messages: [] }),
-        headers: new Headers(),
-      });
-    }
     return Promise.resolve({
       ok: true,
       status: 200,
@@ -501,7 +493,7 @@ describe("usePromptEditor — card actions", () => {
   });
 });
 
-describe("usePromptEditor — preview & misc", () => {
+describe("usePromptEditor — misc", () => {
   beforeEach(() => {
     vi.resetModules();
     stubSessionStorage();
@@ -509,54 +501,6 @@ describe("usePromptEditor — preview & misc", () => {
     mockSelectedStory.value = "";
   });
   afterEach(() => vi.unstubAllGlobals());
-
-  it("previewTemplate sends serialised template when dirty", async () => {
-    const fetchMock = makeFetch({ content: PARSEABLE });
-    const e = await freshEditor();
-    await e.loadTemplate();
-    e.cards.value[1]!.body = "dirty";
-    const result = await e.previewTemplate("s", "t", "");
-    expect(result).toEqual({ messages: [] });
-    const previewCall = fetchMock.mock.calls.find((c) => String(c[0]).includes("/preview-prompt"));
-    const body = JSON.parse((previewCall![1] as FetchInit).body!) as {
-      message: string;
-      template?: string;
-    };
-    expect(body.message).toBe("(preview)");
-    expect(body.template).toContain('{{ message "user" }}\ndirty\n{{ /message }}');
-  });
-
-  it("previewTemplate throws backend message on failure", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string, _init?: FetchInit) => {
-        if (url.includes("/api/plugins/parameters")) {
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            json: () => Promise.resolve([]),
-            headers: new Headers(),
-          });
-        }
-        if (url.includes("/preview-prompt")) {
-          return Promise.resolve({
-            ok: false,
-            status: 422,
-            json: () => Promise.resolve({ message: "bad preview" }),
-            headers: new Headers(),
-          });
-        }
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve({ content: PARSEABLE, source: "default" }),
-          headers: new Headers(),
-        });
-      }),
-    );
-    const e = await freshEditor();
-    await expect(e.previewTemplate("s", "t", "msg")).rejects.toThrow("bad preview");
-  });
 
   it("dismissParseError clears the parseError ref", async () => {
     makeFetch({ content: UNPARSEABLE });

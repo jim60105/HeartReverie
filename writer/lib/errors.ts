@@ -152,12 +152,7 @@ export const pluginActionProblems = {
   },
 } as const;
 
-export function buildVentoError(
-  err: Error,
-  templatePath: string,
-  knownVariables: { variables?: Record<string, string> },
-  extraKnownVars?: string[],
-): VentoError {
+export function buildVentoError(err: Error, templatePath: string): VentoError {
   const error: VentoError = {
     type: "vento-error",
     stage: "prompt-assembly",
@@ -181,24 +176,6 @@ export function buildVentoError(
     return error;
   }
 
-  const varMatch = err.message.match(/(?:Variable|variable) ['"]?(\w+)['"]? (?:is )?not defined/i);
-  if (varMatch) {
-    const missing = varMatch[1]!;
-    const allVarNames = Object.keys(knownVariables.variables || {}).concat(
-      [
-        "previous_context",
-        "user_input",
-        "isFirstRound",
-        "series_name",
-        "story_name",
-        "plugin_fragments",
-      ],
-      extraKnownVars || [],
-    );
-    const closest = findClosestMatch(missing, allVarNames);
-    if (closest) error.suggestion = `Did you mean '${closest}'?`;
-  }
-
   return error;
 }
 
@@ -206,7 +183,6 @@ const MULTI_MESSAGE_TAGS = [
   "multi-message:invalid-role",
   "multi-message:nested",
   "multi-message:no-user-message",
-  "multi-message:empty-message",
   "multi-message:assembly-corrupt",
 ] as const;
 
@@ -227,8 +203,6 @@ function multiMessageTitle(tag: MultiMessageTag): string {
       return "Nested Message Block";
     case "multi-message:no-user-message":
       return "Missing User Message";
-    case "multi-message:empty-message":
-      return "Empty Message Content";
     case "multi-message:assembly-corrupt":
       return "Message Assembly Error";
   }
@@ -247,24 +221,9 @@ function multiMessageSuggestion(tag: MultiMessageTag, message: string): string {
       return "Split the inner {{ message }} block out to the top level — nested message blocks are not supported.";
     case "multi-message:no-user-message":
       return 'Add a {{ message "user" }}{{ user_input }}{{ /message }} block (typically at the end of the template) so the request ends on a user turn.';
-    case "multi-message:empty-message":
-      return "Every {{ message }} block must contain non-whitespace content. Either add content or remove the block.";
     case "multi-message:assembly-corrupt":
       return "Internal error assembling the rendered messages. Please report this with the template that triggered it.";
   }
-}
-
-export function findClosestMatch(target: string, candidates: string[]): string | null {
-  let best: string | null = null;
-  let bestDist: number = Infinity;
-  for (const c of candidates) {
-    const d = levenshtein(target, c);
-    if (d < bestDist && d <= 3) {
-      best = c;
-      bestDist = d;
-    }
-  }
-  return best;
 }
 
 export function levenshtein(a: string, b: string): number {

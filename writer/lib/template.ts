@@ -334,8 +334,6 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
         error: buildVentoError(
           err instanceof Error ? err : new Error(String(err)),
           systemTemplatePath,
-          pluginVars,
-          [...Object.keys(loreVars), ...Object.keys(dynamicVars)],
         ),
       };
     }

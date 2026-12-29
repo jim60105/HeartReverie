@@ -26,7 +26,6 @@ export const RESERVED_VARIABLE_NAMES: readonly string[] = [
   "previous_context",
   "user_input",
   "userInput",
-  "status_data",
   "isFirstRound",
   "series_name",
   "story_name",

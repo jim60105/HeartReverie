@@ -93,43 +93,21 @@ test("problemJson", async (t) => {
 test("buildVentoError", async (t) => {
   await t.step("extracts line number from error message", () => {
     const err = new Error("Something failed at line 42");
-    const result = buildVentoError(err, "/path/to/template.md", {
-      variables: {},
-    });
+    const result = buildVentoError(err, "/path/to/template.md");
     assertEquals(result.line, 42);
     assertEquals(result.source, "template.md");
   });
 
-  await t.step("generates variable suggestion for undefined variable", () => {
-    const err = new Error("Variable 'series_nme' is not defined");
-    const result = buildVentoError(err, "/path/to/system.md", {
-      variables: {},
-    });
-    assertEquals(result.suggestion, "Did you mean 'series_name'?");
-  });
-
   await t.step("handles missing line info", () => {
     const err = new Error("Some generic error");
-    const result = buildVentoError(err, "/path/to/template.md", {
-      variables: {},
-    });
+    const result = buildVentoError(err, "/path/to/template.md");
     assertEquals(result.line, null);
   });
 
   await t.step("sets type and stage correctly", () => {
     const err = new Error("test");
-    const result = buildVentoError(err, "/path/to/file.md", {
-      variables: {},
-    });
+    const result = buildVentoError(err, "/path/to/file.md");
     assertEquals(result.type, "vento-error");
     assertEquals(result.stage, "prompt-assembly");
-  });
-
-  await t.step("returns null suggestion when no close match", () => {
-    const err = new Error("Variable 'xyzabc' is not defined");
-    const result = buildVentoError(err, "/path/to/file.md", {
-      variables: {},
-    });
-    assertEquals(result.suggestion, null);
   });
 });

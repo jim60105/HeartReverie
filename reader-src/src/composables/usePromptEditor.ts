@@ -36,12 +36,7 @@
  */
 
 import { computed, ref, watch } from "vue";
-import type {
-  MessageCard,
-  ParameterPill,
-  PromptPreviewResult,
-  UsePromptEditorReturn,
-} from "@/types";
+import type { MessageCard, ParameterPill, UsePromptEditorReturn } from "@/types";
 import { useStorySelector } from "@/composables/useStorySelector";
 import { apiFetch } from "@/lib/api";
 import { parseSystemTemplate, serializeMessageCards } from "@/lib/template-parser";
@@ -335,40 +330,6 @@ function ensureInit(): Promise<void> {
   return initPromise;
 }
 
-async function previewTemplate(
-  series: string,
-  story: string,
-  message: string,
-): Promise<PromptPreviewResult> {
-  const body: Record<string, string> = { message: message || "(preview)" };
-
-  // Send current editor content for preview if it differs from saved.
-  if (isDirty.value) {
-    body["template"] = serializeCurrent();
-  }
-
-  const res = await apiFetch(
-    `/api/stories/${encodeURIComponent(series)}/${encodeURIComponent(story)}/preview-prompt`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      throwOnError: false,
-    },
-  );
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(
-      (err as { message?: string; detail?: string }).message ??
-        (err as { detail?: string }).detail ??
-        "Unknown error",
-    );
-  }
-
-  return res.json() as Promise<PromptPreviewResult>;
-}
-
 let watcherInitialized = false;
 function initStoryWatcher(): void {
   if (watcherInitialized) return;
@@ -412,6 +373,5 @@ export function usePromptEditor(): UsePromptEditorReturn {
     moveCardDown,
     serializeCurrent,
     dismissParseError,
-    previewTemplate,
   };
 }

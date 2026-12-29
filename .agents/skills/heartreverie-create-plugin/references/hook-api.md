@@ -531,7 +531,7 @@ Behaviour:
 - Shares the global `isLoading` / `streamingContent` / `errorMessage` / `abortCurrentRequest` with normal chat — the user's "⏹ Stop" button can interrupt a plugin action mid-stream.
 - Rejects when another generation (chat or plugin action) holds the per-story lock (HTTP 409).
 - WebSocket path streams progress via `streamingContent`; HTTP fallback returns the final JSON only.
-- `replace: true` injects the pre-write chapter content as the reserved Vento variable `{{ draft }}` (after `promptStripTags` cleanup). `extraVariables` MUST NOT clash with `previousContext`, any `lore_*`, `status_data`, `draft`, or other reserved names.
+- `replace: true` injects the pre-write chapter content as the reserved Vento variable `{{ draft }}` (after `promptStripTags` cleanup). `extraVariables` MUST NOT clash with `previousContext`, any `lore_*`, `user_input`, `draft`, or other reserved names.
 - The prompt template MUST emit at least one `{{ message "user" }}…{{ /message }}` block — `user_input` defaults to `""` for plugin actions but the engine still requires a user-role message (returns HTTP 422 `multi-message:no-user-message` otherwise).
 - Per-route rate limit: 30/min/client (shared with normal chat); global 300/min still applies.
 

@@ -194,8 +194,7 @@ export async function buildPromptFromStory(
  * prefill is non-empty, an extra `{ role: "assistant", content: prefill }`
  * entry is appended after the rendered messages so the upstream LLM
  * continues from where the chapter left off; otherwise the rendered array
- * is returned unchanged (an empty assistant message would be rejected by
- * `assertNoEmptyMessages` and by some providers).
+ * is returned unchanged (some providers reject an empty assistant message).
  */
 export async function buildContinuePromptFromStory(
   deps: PromptDeps,
@@ -264,11 +263,10 @@ export async function buildContinuePromptFromStory(
   // `isFirstRound` mirrors the semantics of `buildPromptFromStory`: it is
   // true when there is no previous narrative context to display. Custom
   // system.md templates commonly gate the "previous context" assistant
-  // message on `!isFirstRound`; without this flag the template would emit
-  // an empty assistant message (e.g. when continuing the very first
+  // message on `!isFirstRound`; without this flag they would present a
+  // context that is empty (e.g. when continuing the very first
   // chapter, or when all prior chapters contain only stripped-away tags
-  // like `<user_message>`). `assertNoEmptyMessages` would then reject the
-  // render with `multi-message:empty-message`.
+  // like `<user_message>`).
   const isFirstRound = filteredContext.length === 0;
 
   const { messages: renderedMessages, error: ventoError } = await renderSystemPrompt(series, name, {
@@ -293,9 +291,8 @@ export async function buildContinuePromptFromStory(
     };
   }
 
-  // Append trailing assistant prefill ONLY when non-empty — empty
-  // assistant messages are rejected by `assertNoEmptyMessages` and by
-  // strict providers.
+  // Append trailing assistant prefill ONLY when non-empty, because strict
+  // providers reject empty assistant messages.
   const messages: ChatMessage[] =
     assistantPrefill.trim().length > 0
       ? [...renderedMessages, { role: "assistant", content: assistantPrefill }]

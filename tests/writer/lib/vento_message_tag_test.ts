@@ -19,7 +19,6 @@ import { createTemplateEngine, validateTemplate } from "../../../writer/lib/temp
 import {
   ALLOWED_MESSAGE_ROLES,
   assertHasUserMessage,
-  assertNoEmptyMessages,
   filterEmptyMessages,
   splitRenderedMessages,
 } from "../../../writer/lib/vento-message-tag.ts";
@@ -645,23 +644,5 @@ test("vento-message-tag: empty / whitespace-only message content silently droppe
     assertEquals(result.kept.length, 2);
     assertEquals(result.kept[0]?.content, "hi");
     assertEquals(result.kept[1]?.content, "ok");
-  });
-
-  await t.step(
-    "direct unit: assertNoEmptyMessages still throws for empty content (opt-in strict check)",
-    () => {
-      assertThrows(
-        () => assertNoEmptyMessages([{ role: "user", content: "   " }]),
-        Error,
-        "multi-message:empty-message",
-      );
-    },
-  );
-
-  await t.step("direct unit: assertNoEmptyMessages passes for non-empty content", () => {
-    assertNoEmptyMessages([
-      { role: "user", content: "hi" },
-      { role: "system", content: "ok" },
-    ]);
   });
 });

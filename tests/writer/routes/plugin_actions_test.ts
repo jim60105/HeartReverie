@@ -497,6 +497,51 @@ test({
       }
     });
 
+    await t.step(
+      "extraVariables may use the name of a variable that no core code sets",
+      async () => {
+        const { app, cleanup } = await makeScenario({
+          promptContent: '{{ message "user" }}{{ status_data }}{{ /message }}',
+          extraPluginFiles: {
+            "../provider/plugin.json": JSON.stringify({
+              name: "provider",
+              displayName: "provider",
+              version: "1.0.0",
+              backendModule: "./handler.js",
+            }),
+            "../provider/handler.js":
+              'export const getDynamicVariables = () => ({ status_data: "from plugin" });\n',
+          },
+        });
+        const sent: unknown[] = [];
+        mockLLMFetch("ok");
+        const answer = globalThis.fetch;
+        globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+          sent.push(JSON.parse(String(init?.body)).messages);
+          return await answer(url, init);
+        }) as typeof globalThis.fetch;
+        try {
+          for (const extraVariables of [undefined, { status_data: "from action" }]) {
+            const res = await callRoute(app, "tester", {
+              series: "s1",
+              name: "n1",
+              promptFile: "prompts/summary.md",
+              append: false,
+              extraVariables,
+            });
+            assertEquals(res.status, 200);
+          }
+          assertEquals(sent, [
+            [{ role: "user", content: "from plugin" }],
+            [{ role: "user", content: "from action" }],
+          ]);
+        } finally {
+          globalThis.fetch = originalFetch;
+          await cleanup();
+        }
+      },
+    );
+
     await t.step("extraVariables key collision returns 400", async () => {
       const { app, cleanup } = await makeScenario();
       try {
