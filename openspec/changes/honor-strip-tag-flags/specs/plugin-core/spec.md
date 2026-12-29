@@ -18,6 +18,11 @@ The system SHALL support both plain tag names and regex pattern strings of the f
 - **THEN** `<A>x</A>` and a `<b>` block that spans lines SHALL be removed
 - **AND** `<B>x</B>` and an `<a>` block that spans lines SHALL stay
 
+#### Scenario: Back-references
+- **WHEN** `"/(?<tag>P|Q)-\\k<tag>/"` and `"/(?<tag>R|S)-\\k<tag>/"` are entries of `promptStripTags`
+- **THEN** `P-P` and `R-R` SHALL be removed, and `P-Q` SHALL stay
+- **AND** numbered back-references such as `\\1` SHALL NOT be supported, because the server joins all patterns into one
+
 #### Scenario: Invalid regex pattern
 - **WHEN** an entry has an empty pattern, invalid regex syntax, a repeated flag, or a flag other than `g`, `i`, `m` and `s`
 - **THEN** the system SHALL log a warning, skip the entry and process the remaining entries

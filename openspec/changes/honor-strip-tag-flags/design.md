@@ -24,6 +24,7 @@ An entry of `promptStripTags` or `displayStripTags` is one of these:
 
 - A flag applies to its own entry only.
 - An entry is skipped with a warning, and the others still work, when the pattern is empty, the closing `/` is missing, the pattern is no valid regular expression, a flag is repeated, or a flag other than `g`, `i`, `m` and `s` is present. The reader also skips a pattern that needs more than 100 ms for its probe text.
+- A back-reference needs a named group, such as `(?<tag>a|b)` with `\k<tag>`. Entries may use the same name, because each is an alternative of its own. A number such as `\1` is not supported: the backend joins all entries, so it counts the groups of the others too.
 - What changes: `/<Task>.*?<\/Task>/g` used to remove `<task>` too and now does not. `/…/` without flags behaves like `/…/g`. `/…/gi` behaves as before. `m` and `s`, which had no effect, have one now.
 
 ## Goals / Non-Goals
@@ -33,7 +34,7 @@ An entry of `promptStripTags` or `displayStripTags` is one of these:
 **Non-Goals:**
 
 - The flags `u`, `v`, `y` and `d`. They change the syntax of the pattern or the position of the match, and no plugin uses them.
-- Numbered backreferences such as `\1` in the backend. The combined expression counts the groups of all entries, as before; named groups work.
+- Numbered back-references. They did not work in the backend before either.
 - A probe for slow patterns in the backend.
 - Manifests of the separate plugin repository.
 
@@ -91,10 +92,10 @@ index ab6a16d..5f13381 100644
      mockFetch([{ name: "no-strip", hasFrontendModule: false }]);
      const p = await getPlugins();
 diff --git a/tests/writer/lib/plugin-manager_test.ts b/tests/writer/lib/plugin-manager_test.ts
-index 36f4bd2..e251e64 100644
+index 36f4bd2..5522ef6 100644
 --- a/tests/writer/lib/plugin-manager_test.ts
 +++ b/tests/writer/lib/plugin-manager_test.ts
-@@ -134,6 +134,40 @@ test("PluginManager", async (t) => {
+@@ -134,6 +134,43 @@ test("PluginManager", async (t) => {
  
          assertEquals(pm.getStripTagPatterns(), null);
        });
@@ -115,6 +116,8 @@ index 36f4bd2..e251e64 100644
 +              "/loose/i",
 +              "/^line$/gm",
 +              "/dot.all/s",
++              "/(?<tag>P|Q)-\\k<tag>/",
++              "/(?<tag>R|S)-\\k<tag>/",
 +              "/twice/gg",
 +              "/sticky/y",
 +            ],
@@ -130,6 +133,7 @@ index 36f4bd2..e251e64 100644
 +        assertEquals(strip("loose LOOSE"), "_ _");
 +        assertEquals(strip("a\nline\nLINE"), "a\n_\nLINE");
 +        assertEquals(strip("dot\nall Dot\nall"), "_ Dot\nall");
++        assertEquals(strip("P-P P-Q R-R S-R"), "_ P-Q _ S-R");
 +        assertEquals(strip("twice sticky"), "twice sticky");
 +      });
      });
@@ -233,6 +237,19 @@ index 1bc47a5..d40a1c3 100644
  }
  
  function injectPluginStyles(pluginList: PluginDescriptor[]): void {
+diff --git a/writer/lib/chapter-paragraphs.ts b/writer/lib/chapter-paragraphs.ts
+index ebac9de..8399a8c 100644
+--- a/writer/lib/chapter-paragraphs.ts
++++ b/writer/lib/chapter-paragraphs.ts
+@@ -55,7 +55,7 @@ export interface ChapterParagraph {
+  * SAME length (and SAME UTF-16 code-unit count) as `rawContent`.
+  *
+  * `stripRegex` MUST be a global RegExp (the engine's `getStripTagPatterns()`
+- * returns a `/.../gi` pattern). When `null`, the raw content is returned
++ * returns a `/.../g` pattern). When `null`, the raw content is returned
+  * unchanged (it is already its own mask).
+  */
+ export function buildMaskedView(rawContent: string, stripRegex: RegExp | null): string {
 diff --git a/writer/lib/plugin-strip-tags.ts b/writer/lib/plugin-strip-tags.ts
 index ec6bb47..e2a9bd8 100644
 --- a/writer/lib/plugin-strip-tags.ts
@@ -343,7 +360,7 @@ index 644e20c..8d3013d 100644
  
  ## Code Style
 diff --git a/.agents/skills/heartreverie-create-plugin/references/manifest-schema.md b/.agents/skills/heartreverie-create-plugin/references/manifest-schema.md
-index 9459401..b6a5883 100644
+index 9459401..6f27fc8 100644
 --- a/.agents/skills/heartreverie-create-plugin/references/manifest-schema.md
 +++ b/.agents/skills/heartreverie-create-plugin/references/manifest-schema.md
 @@ -90,7 +90,7 @@ Both `promptStripTags` and `displayStripTags` accept the same two formats:
@@ -364,11 +381,13 @@ index 9459401..b6a5883 100644
  
  ```json
  {
-@@ -114,10 +114,11 @@ Start the pattern with `/` and end with `/flags`. The system parses it as a `Reg
+@@ -114,10 +114,13 @@ Start the pattern with `/` and end with `/flags`. The system parses it as a `Reg
  
  Use when tags may have attributes (e.g., `<T-task type="think">`).
  
 +The supported flags are `i`, `m`, `s` and `g`. Each flag applies only to the pattern that declares it, in the prompt and in the reader. A pattern without `i` is case-sensitive, so the example above keeps `<t-task …>`; write `/gi` to remove both. `g` is optional, because every match is removed either way.
++
++Use a named group for a back-reference, for example `/<(?<tag>a|b)>[\\s\\S]*?<\\/\\k<tag>>/g`. Numbered ones such as `\\1` point to the wrong group, because the backend joins all patterns into one.
 +
  **Safety notes:**
 -- Empty patterns (`//g`) are skipped with a warning
@@ -379,8 +398,30 @@ index 9459401..b6a5883 100644
  
  ### When to Use Each
  
+diff --git a/docs/plugin-dev/hooks.md b/docs/plugin-dev/hooks.md
+index 8a42ae7..34c5b26 100644
+--- a/docs/plugin-dev/hooks.md
++++ b/docs/plugin-dev/hooks.md
+@@ -209,7 +209,7 @@ export function register({ hooks, logger }) {
+ 
+ | 欄位 | 型別 | 必填 | 說明 |
+ |------|------|:----:|------|
+-| `stage` | `string` | ✅ | 目標階段。枚舉：`prompt-assembly`、`post-response`、`response-stream`、`pre-llm-fetch` |
++| `stage` | `string` | ✅ | 目標階段。能平行執行的有：`prompt-assembly`、`post-response`、`response-stream`、`pre-llm-fetch` |
+ | `parallel` | `boolean` | ❌ | 是否啟用並行分派。預設 `false`（但見下方 Track B） |
+ | `readOnly` | `boolean` | ❌ | 宣告 handler 不寫入 context（並行安全契約） |
+ | `concurrency` | `integer` | ❌ | 並行上限。取同 stage 內所有宣告值的 `Math.min`；未設則無上限。register-time 偵測到異質宣告會 `log.warn`（見下方） |
+@@ -227,7 +227,7 @@ export function register({ hooks, logger }) {
+ ```
+ 
+ > [!NOTE]
+-> `hooks[]` 的 `stage` 列舉接受 **`PARALLEL_ALLOWED`** 白名單中的四個值：`prompt-assembly`、`post-response`、`response-stream`、`pre-llm-fetch`。`pre-write` 與 `strip-tags` 一律為序列，不可出現在 `hooks[]` 宣告中。所有前端 stage 名稱在 schema 中被排除。
++> `hooks[]` 的 `stage` 可以是 `strip-tags` 以外的任何階段名稱，每個階段只能宣告一次；違反時會記錄錯誤，整個 plugin 不會載入。只有 **`PARALLEL_ALLOWED`** 白名單中的四個階段能平行執行：`prompt-assembly`、`post-response`、`response-stream`、`pre-llm-fetch`。其他階段（例如 `pre-write` 與所有前端階段）寫上 `parallel: true` 時，系統會記錄警告並改為 `false`。
+ 
+ #### Stage 白名單與特殊條件
+ 
 diff --git a/docs/plugin-dev/strip-tags.md b/docs/plugin-dev/strip-tags.md
-index 3e5c692..b9de12f 100644
+index 3e5c692..b7880c5 100644
 --- a/docs/plugin-dev/strip-tags.md
 +++ b/docs/plugin-dev/strip-tags.md
 @@ -18,7 +18,7 @@ LLM 回應中包含 plugin 定義的 XML 標籤，這些標籤會隨回應一同
@@ -392,7 +433,7 @@ index 3e5c692..b9de12f 100644
  
  ## 正規表達式模式
  
-@@ -31,10 +31,18 @@ LLM 回應中包含 plugin 定義的 XML 標籤，這些標籤會隨回應一同
+@@ -31,10 +31,20 @@ LLM 回應中包含 plugin 定義的 XML 標籤，這些標籤會隨回應一同
  }
  ```
  
@@ -407,6 +448,8 @@ index 3e5c692..b9de12f 100644
 +| `g` | 可省略。無論有沒有寫，符合的內容都會全部移除 |
 +
 +因此上例只會移除 `<task>`，不會移除 `<Task>`。兩者都要移除時，請把結尾寫成 `/gi`。
++
++pattern 需要反向參照時，請使用具名群組，例如 `/<(?<tag>a|b)>[\\s\\S]*?<\\/\\k<tag>>/g`。後端會把所有 pattern 合併成單一正規表達式，因此 `\\1` 這類以編號表示的反向參照會指向錯誤的群組。
  
  正規表達式模式具有以下防護：
  
@@ -422,7 +465,7 @@ index 3e5c692..b9de12f 100644
 
 A person reviews wording and tone of these texts; no test checks them:
 
-- `docs/plugin-dev/strip-tags.md` in Traditional Chinese as used in Taiwan (full-width punctuation, a space between Chinese and alphanumeric characters).
+- `docs/plugin-dev/strip-tags.md` and `docs/plugin-dev/hooks.md` in Traditional Chinese as used in Taiwan (full-width punctuation, a space between Chinese and alphanumeric characters).
 - `.agents/skills/heartreverie-create-plugin/references/manifest-schema.md` and `references/hook-api.md`.
 
 ## Risks / Trade-offs
