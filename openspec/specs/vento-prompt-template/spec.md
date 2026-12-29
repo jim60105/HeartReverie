@@ -8,15 +8,15 @@ Defines the template variable contract and prompt structure requirements for the
 
 ### Requirement: Dynamic known-variables for error suggestions
 
-The Vento error handler (`buildVentoError()` in `errors.ts`) SHALL accept an optional set of extra known variable names so that dynamic lore variables are included in "Did you mean?" Levenshtein suggestions when a template references an undefined variable.
+`buildVentoError()` SHALL accept an optional list of further variable names, so that the names of lore variables are among the candidates for the suggestion when an error message names an undefined variable.
 
 #### Scenario: Lore variable typo gets suggestion
-- **WHEN** a template references `{{ lore_charcter }}` (typo) and a lore variable `lore_character` exists in the current context
-- **THEN** the error response SHALL include a "Did you mean `lore_character`?" suggestion
+- **WHEN** `buildVentoError()` receives an error with the message `Variable 'lore_charcter' is not defined` and the additional name `lore_character`
+- **THEN** the `suggestion` SHALL name `lore_character`
 
 #### Scenario: No lore context still works
-- **WHEN** a template references an undefined variable and no extra known variables are provided
-- **THEN** the error handler SHALL behave identically to its current behavior, using only the hardcoded known-variables list
+- **WHEN** `buildVentoError()` receives such an error without additional names
+- **THEN** it SHALL consider only the core variables and the given plugin variables
 
 ### Requirement: Core prompt sections MUST NOT be extracted into plugins
 
