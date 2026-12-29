@@ -233,7 +233,7 @@ export class PluginSettingsService {
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
 
     const configDir = join(this.#playgroundDir, "_plugins", name);
-    await fs.mkdir(configDir, { recursive: true });
+    await fs.mkdir(configDir, { recursive: true, mode: 0o775 });
     const configPath = join(configDir, "config.json");
     await fs.writeFile(configPath, JSON.stringify(finalSettings, null, 2) + "\n");
     log.debug("Plugin settings saved", { plugin: name });

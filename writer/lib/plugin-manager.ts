@@ -92,6 +92,7 @@ export class PluginManager {
     // Ensure _plugins config directory exists
     await fs.mkdir(join(this.#playgroundDir, "_plugins"), {
       recursive: true,
+      mode: 0o775,
     });
 
     // Scan built-in plugins

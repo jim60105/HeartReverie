@@ -3,12 +3,13 @@
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { assertEquals } from "@std/assert";
 import { makeTempDir, test } from "../../_support/harness.ts";
-import { createApp } from "../../../writer/app.ts";
+import { createApp, initPluginRoutes } from "../../../writer/app.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
-import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import type { AppConfig, AppDeps } from "../../../writer/types.ts";
 
 test("routes create directories with mode 0o775", async () => {
@@ -79,4 +80,65 @@ test("routes create directories with mode 0o775", async () => {
     expected.map(() => "775"),
   );
   assertEquals([...new Set(Object.values(modes))], ["775"]);
+});
+
+test("the plugin system creates directories with mode 0o775", async () => {
+  process.env.PASSPHRASE = "test-pass";
+  const root = await makeTempDir({ prefix: "dir-mode-plugins-" });
+  const hookDispatcher = new HookDispatcher();
+  const builtinDir = fileURLToPath(new URL("../../../plugins", import.meta.url));
+  const pluginManager = new PluginManager(builtinDir, undefined, hookDispatcher, root);
+
+  const previous = process.umask(0);
+  try {
+    await pluginManager.init();
+    const app = createApp({
+      config: {
+        READER_DIR: "/nonexistent-reader",
+        PLAYGROUND_DIR: root,
+        ROOT_DIR: "/nonexistent-root",
+      } as AppConfig,
+      safePath: createSafePath(root),
+      pluginManager,
+      hookDispatcher,
+      templateEngine: null,
+      verifyPassphrase,
+    } as unknown as AppDeps);
+    await initPluginRoutes(app);
+    const send = async (method: string, path: string, body: unknown) => {
+      const response = await app.fetch(
+        new Request(`http://localhost${path}`, {
+          method,
+          headers: { "x-passphrase": "test-pass", "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+      assertEquals(response.ok, true, `${path}: ${response.status}`);
+    };
+    await send("PUT", "/api/plugins/dialogue-colorize/settings", {});
+    const progress = { chapterIndex: 0, scrollRatio: 0, lastReadAt: "2025-01-15T00:00:00Z" };
+    await send("PUT", "/api/plugins/reading-progress/progress/s/a", progress);
+    await send("POST", "/api/plugins/reading-progress/import-local", {
+      entries: [{ ...progress, series: "imported", story: "a" }],
+    });
+  } finally {
+    process.umask(previous);
+  }
+
+  const paths = [
+    "_plugins",
+    "_plugins/dialogue-colorize",
+    "_plugins/reading-progress",
+    "_plugins/reading-progress/progress",
+    "_plugins/reading-progress/progress/s",
+    "_plugins/reading-progress/progress/imported",
+  ];
+  const modes = await Promise.all(
+    paths.map(async (path) => ((await fs.stat(join(root, path))).mode & 0o777).toString(8)),
+  );
+  await fs.rm(root, { recursive: true });
+  assertEquals(
+    modes,
+    paths.map(() => "775"),
+  );
 });
