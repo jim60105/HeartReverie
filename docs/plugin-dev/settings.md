@@ -161,7 +161,7 @@
 
 ### 結構化錯誤封套
 
-`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
+除了 `config.json` 無法讀取時的 409，`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
 
 ```
 { "path": "items[0].name", "keyword": "pattern", "messageKey": "pattern", "params": { "pattern": "^[a-z]+$" } }
