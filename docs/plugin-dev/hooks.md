@@ -209,7 +209,7 @@ export function register({ hooks, logger }) {
 
 | 欄位 | 型別 | 必填 | 說明 |
 |------|------|:----:|------|
-| `stage` | `string` | ✅ | 目標階段。枚舉：`prompt-assembly`、`post-response`、`response-stream`、`pre-llm-fetch` |
+| `stage` | `string` | ✅ | 目標階段。能平行執行的有：`prompt-assembly`、`post-response`、`response-stream`、`pre-llm-fetch` |
 | `parallel` | `boolean` | ❌ | 是否啟用並行分派。預設 `false`（但見下方 Track B） |
 | `readOnly` | `boolean` | ❌ | 宣告 handler 不寫入 context（並行安全契約） |
 | `concurrency` | `integer` | ❌ | 並行上限。取同 stage 內所有宣告值的 `Math.min`；未設則無上限。register-time 偵測到異質宣告會 `log.warn`（見下方） |
@@ -227,7 +227,7 @@ export function register({ hooks, logger }) {
 ```
 
 > [!NOTE]
-> `hooks[]` 的 `stage` 列舉接受 **`PARALLEL_ALLOWED`** 白名單中的四個值：`prompt-assembly`、`post-response`、`response-stream`、`pre-llm-fetch`。`pre-write` 與 `strip-tags` 一律為序列，不可出現在 `hooks[]` 宣告中。所有前端 stage 名稱在 schema 中被排除。
+> `hooks[]` 的 `stage` 可以是 `strip-tags` 以外的任何階段名稱，每個階段只能宣告一次；違反時會記錄錯誤，整個 plugin 不會載入。只有 **`PARALLEL_ALLOWED`** 白名單中的四個階段能平行執行：`prompt-assembly`、`post-response`、`response-stream`、`pre-llm-fetch`。其他階段（例如 `pre-write` 與所有前端階段）寫上 `parallel: true` 時，系統會記錄警告並改為 `false`。
 
 #### Stage 白名單與特殊條件
 

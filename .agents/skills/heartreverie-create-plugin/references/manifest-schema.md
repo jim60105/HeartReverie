@@ -90,7 +90,7 @@ Both `promptStripTags` and `displayStripTags` accept the same two formats:
 
 ### Plain Text (Simple Tags)
 
-Provide the tag name as a string. The system auto-wraps it as `<tagname>[\s\S]*?</tagname>`:
+Provide the tag name as a string. The system auto-wraps it as `<tagname>[\s\S]*?</tagname>` and ignores case:
 
 ```json
 {
@@ -103,7 +103,7 @@ Use for tags without attributes (e.g., `<options>...</options>`).
 
 ### Regex (Tags with Attributes)
 
-Start the pattern with `/` and end with `/flags`. The system parses it as a `RegExp`:
+Start the pattern with `/` and end with `/flags`:
 
 ```json
 {
@@ -114,10 +114,13 @@ Start the pattern with `/` and end with `/flags`. The system parses it as a `Reg
 
 Use when tags may have attributes (e.g., `<T-task type="think">`).
 
+The supported flags are `i`, `m`, `s` and `g`. Each flag applies only to the pattern that declares it, in the prompt and in the reader. A pattern without `i` is case-sensitive, so the example above keeps `<t-task …>`; write `/gi` to remove both. `g` is optional, because every match is removed either way.
+
+Use a named group for a back-reference, for example `/<(?<tag>a|b)>[\\s\\S]*?<\\/\\k<tag>>/g`. Numbered ones such as `\\1` point to the wrong group, because the backend joins all patterns into one.
+
 **Safety notes:**
-- Empty patterns (`//g`) are skipped with a warning
-- Invalid regex syntax is caught and skipped
-- Frontend `displayStripTags` undergo ReDoS safety checks; dangerous patterns are skipped
+- Empty patterns (`//g`), invalid regex syntax, repeated flags and any other flag (such as `u` or `y`) are skipped with a warning
+- Frontend `displayStripTags` undergo ReDoS safety checks; dangerous patterns are skipped with a warning
 
 ### When to Use Each
 
