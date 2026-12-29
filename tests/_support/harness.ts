@@ -5,11 +5,11 @@
 
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
-import { mkdtempSync } from "node:fs";
+import { closeSync, fstatSync, lstatSync, mkdtempSync, openSync, realpathSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { sep } from "node:path";
 import process from "node:process";
-import { test as bunTest } from "bun:test";
+import { afterAll, test as bunTest } from "bun:test";
 
 export interface TestContext {
   readonly name: string;
@@ -108,13 +108,47 @@ export const test: TestFunction = (
 // Not `join()`: it would drop the separator for an empty prefix.
 const tempPrefix = (prefix = "test-") => `${tmpdir()}${sep}${prefix}`;
 
-/** Creates a new directory in the system's temporary directory. */
-export function makeTempDir(options?: { prefix?: string }): Promise<string> {
-  return fs.mkdtemp(tempPrefix(options?.prefix));
+/**
+ * The directories to remove, by path. Each one stays open, so that the file system cannot give its
+ * inode number to another file or directory.
+ */
+const tempDirs = new Map<string, number>();
+
+/** Whether the directory at `path` is still the one that is open as `fd`. */
+function isSameDirectory(path: string, fd: number): boolean {
+  const found = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  const created = fstatSync(fd, { bigint: true });
+  return found?.dev === created.dev && found.ino === created.ino;
 }
 
+// Runs once per test file, because `bun test --isolate` loads this module for each of them.
+afterAll(async () => {
+  const errors: unknown[] = [];
+  for (const [dir, fd] of tempDirs) {
+    try {
+      // Leave alone what a test has put in the place of the directory.
+      if (isSameDirectory(dir, fd)) await fs.rm(dir, { recursive: true });
+    } catch (error) {
+      errors.push(error);
+    } finally {
+      closeSync(fd);
+    }
+  }
+  if (errors.length > 0) throw new AggregateError(errors, "temporary directories remain");
+});
+
+/** Creates a new directory, which is removed after the last test of the file. */
 export function makeTempDirSync(options?: { prefix?: string }): string {
-  return mkdtempSync(tempPrefix(options?.prefix));
+  const dir = mkdtempSync(tempPrefix(options?.prefix));
+  // The real path stays right when a test changes the working directory or a link in `TMPDIR`.
+  const path = realpathSync(dir);
+  tempDirs.set(path, openSync(path, "r"));
+  return dir;
+}
+
+/** Like {@link makeTempDirSync}. Nothing can change `TMPDIR` before the directory is recorded. */
+export async function makeTempDir(options?: { prefix?: string }): Promise<string> {
+  return makeTempDirSync(options);
 }
 
 export interface ScriptResult {

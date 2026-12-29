@@ -175,3 +175,122 @@ process.exit(3);
     assert.match(result.stderr, /to stderr/);
   });
 });
+
+test("temporary directories are removed after the tests of a file", async () => {
+  await withTempDir(async (dir) => {
+    const list = join(dir, "list");
+    const { status, output } = await runFixture(
+      dir,
+      `import fs from "node:fs/promises";
+import { makeTempDir, makeTempDirSync } from ${JSON.stringify(HARNESS_URL)};
+test("fixture", async () => {
+  const dirs = [await makeTempDir(), makeTempDirSync()];
+  await fs.writeFile(dirs[0] + "/file", "");
+  await fs.writeFile(${JSON.stringify(list)}, dirs.join("\\n"));
+});
+`,
+    );
+    assert.equal(status, 0, output);
+    for (const created of (await fs.readFile(list, "utf8")).split("\n")) {
+      await assert.rejects(fs.stat(created), { code: "ENOENT" });
+    }
+  });
+});
+
+test("the removal of temporary directories spares everything else", async () => {
+  await withTempDir(async (dir) => {
+    // The fixture prints the paths that have to be gone and the ones that have to stay.
+    const { status, output } = await runFixture(
+      dir,
+      `import fs from "node:fs/promises";
+import { basename, join } from "node:path";
+import process from "node:process";
+import { makeTempDir, makeTempDirSync } from ${JSON.stringify(HARNESS_URL)};
+const at = (...names) => join(${JSON.stringify(dir)}, ...names);
+const gone = [], kept = [];
+async function put(...names) {
+  await fs.mkdir(at(...names), { recursive: true });
+  await fs.writeFile(at(...names, "file"), "");
+  kept.push(at(...names, "file"));
+}
+test("fixture", async () => {
+  await put("outside");
+  await put("tmp");
+  await put("other-tmp");
+
+  // A link in TMPDIR that later leads to a directory with the same content.
+  await fs.symlink(at("tmp"), at("link"));
+  process.env.TMPDIR = at("link");
+  const linked = basename(await makeTempDir());
+  gone.push(at("tmp", linked));
+  await fs.unlink(at("link"));
+  await fs.symlink(at("other-tmp"), at("link"));
+  await put("other-tmp", linked);
+
+  process.env.TMPDIR = at("tmp");
+  const withLink = makeTempDirSync();
+  await fs.symlink(at("outside"), join(withLink, "link"));
+  gone.push(withLink);
+
+  const becameLink = makeTempDirSync();
+  await fs.rmdir(becameLink);
+  await fs.symlink(at("outside"), becameLink);
+  kept.push(becameLink);
+
+  const replaced = basename(makeTempDirSync());
+  await fs.rmdir(at("tmp", replaced));
+  await put("tmp", replaced);
+
+  // A parent that becomes a link to a directory with the same content.
+  await fs.mkdir(at("parent"));
+  process.env.TMPDIR = at("parent");
+  const nested = basename(makeTempDirSync());
+  await fs.rename(at("parent"), at("moved"));
+  await put("decoy", nested);
+  await fs.symlink(at("decoy"), at("parent"));
+
+  // A relative TMPDIR, also when the working directory changes while the directory is created.
+  process.env.TMPDIR = "tmp";
+  const created = makeTempDir();
+  await put("cwd", "tmp");
+  process.chdir(at("cwd"));
+  const relative = basename(await created);
+  gone.push(at("tmp", relative));
+  await put("cwd", "tmp", relative);
+
+  await fs.writeFile(${JSON.stringify(join(dir, "result"))}, JSON.stringify({ gone, kept }));
+});
+`,
+    );
+    assert.equal(status, 0, output);
+    const { gone, kept } = JSON.parse(await fs.readFile(join(dir, "result"), "utf8"));
+    assert.equal(gone.length, 3);
+    for (const path of gone) await assert.rejects(fs.lstat(path), { code: "ENOENT" }, path);
+    for (const path of kept) await fs.lstat(path);
+  });
+});
+
+test("a temporary directory that cannot be removed fails the run but not the clean-up", async () => {
+  await withTempDir(async (dir) => {
+    const list = join(dir, "list");
+    const { status, output } = await runFixture(
+      dir,
+      `import fs from "node:fs/promises";
+import { makeTempDirSync } from ${JSON.stringify(HARNESS_URL)};
+test("fixture", async () => {
+  process.env.TMPDIR = await fs.realpath(${JSON.stringify(dir)});
+  const dirs = [makeTempDirSync(), makeTempDirSync()];
+  await fs.writeFile(${JSON.stringify(list)}, dirs.join("\\n"));
+  const rm = fs.rm;
+  fs.rm = (path, options) =>
+    path === dirs[0] ? Promise.reject(new Error("still in use")) : rm(path, options);
+});
+`,
+    );
+    assert.notEqual(status, 0);
+    assert.match(output, /still in use/);
+    const [stuck, removed] = (await fs.readFile(list, "utf8")).split("\n");
+    await fs.stat(stuck!);
+    await assert.rejects(fs.stat(removed!), { code: "ENOENT" });
+  });
+});

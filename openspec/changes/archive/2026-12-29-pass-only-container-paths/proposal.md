@@ -9,7 +9,7 @@ Two gaps of the tests are closed with it. The test of `useAuth().verify()` accep
 ## What Changes
 
 - The script replaces absolute host paths of these four variables with the default paths of the container and prints a notice. A relative path, for example below `playground/`, works in both places and stays.
-- `makeTempDir()` of the test harness removes its directories after the last test of a file.
+- `makeTempDir()` of the test harness removes its directories after the last test of a file, and nothing else, even when a test has changed `TMPDIR`, the working directory or a link.
 - The test of `verify()` checks the address, the method and the header.
 - `CHANGELOG.md` describes the effects of the whole batch for users.
 

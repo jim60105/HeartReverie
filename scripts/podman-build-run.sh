@@ -32,6 +32,29 @@ echo ""
 echo "=== Installing plugin packages: $PLUGINS_DIR ==="
 (cd "$PLUGINS_DIR" && bun install --frozen-lockfile)
 
+# The other paths in .env may point below playground/, which works in both
+# places. An absolute path of the host does not exist in the container, so the
+# default of the container replaces it. This runs before the old container is
+# removed, because it fails without .env, and after the builds, whose output
+# would hide the notices.
+echo ""
+echo "=== Checking the paths in .env ==="
+CONTAINER_PATHS=()
+for entry in \
+  THEME_DIR=/app/themes \
+  PROMPT_FILE=/app/playground/_prompts/system.md \
+  LOG_FILE=/app/playground/_logs/audit.jsonl \
+  LLM_LOG_FILE=/app/playground/_logs/llm.jsonl; do
+  name="${entry%%=*}"
+  # The last value counts, as for podman. The server on the host ignores the
+  # quotes and the spaces, so a path that has them is in use there.
+  value="$(sed -nE "s/^[[:space:]]*$name=[[:space:]]*[\"'\`]?//p" "$PROJECT_DIR/.env" | tail -n 1)"
+  if [[ "$value" == /* && "$value" != /app/* && "$value" != /dev/* ]]; then
+    echo "⚠️ The container uses $entry, because the path in .env belongs to the host"
+    CONTAINER_PATHS+=(-e "$entry")
+  fi
+done
+
 echo ""
 echo "=== Stopping existing container ==="
 podman rm -f "$CONTAINER_NAME" 2>/dev/null || true
@@ -55,6 +78,7 @@ podman run -d \
   -e PLAYGROUND_DIR=/app/playground \
   -e READER_DIR=/app/reader-dist \
   -e PLUGIN_DIR=/app/external-plugins \
+  "${CONTAINER_PATHS[@]}" \
   -v "$PROJECT_DIR/playground:/app/playground:z" \
   -v "$PROJECT_DIR/plugins:/app/plugins:z" \
   -v "$PLUGINS_DIR:/app/external-plugins:z" \

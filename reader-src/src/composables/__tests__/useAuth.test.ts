@@ -46,6 +46,16 @@ describe("useAuth", () => {
     expect(auth.passphrase.value).toBe("secret123");
   });
 
+  it("verify() asks the server with the passphrase in the header", async () => {
+    const auth = await getUseAuth();
+    await auth.verify("secret123");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = vi.mocked(fetch).mock.calls[0]!;
+    expect(url).toBe("/api/auth/verify");
+    expect(init?.method ?? "GET").toBe("GET");
+    expect(new Headers(init?.headers).get("X-Passphrase")).toBe("secret123");
+  });
+
   it("verify() saves passphrase to sessionStorage", async () => {
     mockFetch(200);
     const auth = await getUseAuth();
