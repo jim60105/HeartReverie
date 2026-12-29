@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **The settings of two plugins no longer mix.** When you opened another plugin before the settings of the first had arrived, the page could show the settings of the first and save them for the second. An edit just before the switch could validate the wrong plugin or block the save button of the other one. Edits that you make while a save is running now stay marked as unsaved.
 - **Plugin settings that contain a list take effect when you save them.** The reader kept the old settings of such a plugin, for example `dialogue-colorize`, until you reloaded the page.
 - **The template editor no longer requests a preview after it is closed.**
-- **The quick start works with rootless Podman.** The `podman run` command in the README now creates the story directory and maps your user ID, so the server can write to it.
+- **The quick start works with rootless Podman.** The commands in the README now create the story directory and map your user ID, so the server can write to it.
 - **`scripts/serve.sh` runs from any checkout.** It no longer expects the project in `~/repos/HeartReverie`, and it respects `PORT`, `PLUGIN_DIR`, `PLAYGROUND_DIR` and `READER_DIR` from your shell.
 
 ### Security

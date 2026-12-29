@@ -228,7 +228,7 @@ The project uses a single `Containerfile` — a multi-stage build on `docker.io/
 # Build
 podman build -t heartreverie:latest .
 
-# Run (with rootful Podman or Docker, replace --userns with --user "$(id -u):0"; the container cannot write to the mount otherwise)
+# Run (with rootful Podman or Docker, replace --userns with --user "$(id -u):0"; the container may be unable to write to the mount otherwise)
 mkdir -p playground
 podman run -d --name heartreverie \
   -p 8080:8080 \
