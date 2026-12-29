@@ -20,11 +20,15 @@ When the cap is reached and a WebSocket opens, the server SHALL close the oldest
 
 ### Requirement: Largest WebSocket message
 
-The server SHALL accept WebSocket messages of up to 1 MiB (1,048,576 bytes). It SHALL close a connection that sends a larger message with code 1009, and the message SHALL NOT reach the message handler.
+The server SHALL accept WebSocket messages of up to 1 MiB (1,048,576 bytes) on an authenticated connection. Before authentication, the smaller cap of the pre-authentication payload guard SHALL apply. On every connection, the server SHALL close the connection with code 1009 when a message is larger than 1 MiB, and that message SHALL NOT reach the message handler.
 
 #### Scenario: Message above the limit
 - **WHEN** a client sends a message of 1,048,577 bytes
 - **THEN** the server SHALL close the connection with code 1009
+
+#### Scenario: Message at the limit
+- **WHEN** an authenticated client sends a message of 1,048,576 bytes
+- **THEN** the message SHALL reach the message handler
 
 #### Scenario: Longest chat message
 - **WHEN** an authenticated client sends a JSON message whose `message` field has 100,000 characters that JSON writes as `\u0001`
@@ -32,7 +36,7 @@ The server SHALL accept WebSocket messages of up to 1 MiB (1,048,576 bytes). It 
 
 ### Requirement: Limit for unread outgoing data
 
-The server SHALL keep at most 1 MiB of outgoing WebSocket data per connection that the client has not read, except for a single message that is larger. When a client reaches this limit, the server SHALL send it nothing further and SHALL start to close the connection.
+The server SHALL limit the outgoing WebSocket data that it keeps for a client that does not read to 1 MiB per connection, plus the one message that passes the limit. When the server has another message for a connection above this limit, it SHALL NOT queue that message and SHALL start to close the connection.
 
 #### Scenario: Client never reads
 - **WHEN** a client that has not authenticated sends pings without a pause and reads none of the answers

@@ -25,7 +25,7 @@
 
 **The oldest unauthenticated connection makes room.** The frontend sends its passphrase right after the connection opens, so a connection without it is either a moment old or not a client. A refusal per address was rejected, because all clients share one address behind a reverse proxy.
 
-**1 MiB per message, and 1 MiB of unread outgoing data.** A chat message has at most 100,000 characters. In the longest JSON form (`\u0001`) this is 600,000 bytes. The largest message of the server is the text of one chapter, once per second. The limit for outgoing data applies before the next message, so one message above it still goes out.
+**1 MiB per message, and 1 MiB of unread outgoing data.** A chat message has at most 100,000 characters. In the longest JSON form (`\u0001`) this is 600,000 bytes. The largest message of the server is the text of one chapter, once per second. Bun checks the limit for outgoing data before it queues a message, so the message that passes the limit still goes out and the next one closes the connection.
 
 **Close instead of dropping.** Without `closeOnBackpressureLimit`, Bun drops messages silently at the limit, and a slow client would miss parts of a chapter. The frontend connects again after a close. In one case Bun 1.4.4 delays the close until the deadline: when the message handler catches an exception, as for malformed JSON. The memory stays within the limit there too, so the protocol for malformed JSON does not change.
 
@@ -192,23 +192,28 @@ test({
         assertEquals(getLiveWsConnectionCount(), 2);
         await until(() => sockets.filter((ws) => ws.readyState === WebSocket.CLOSED).length === 6);
         assertEquals(sockets.filter((ws) => ws.readyState === WebSocket.OPEN).length, 2);
+        for (const ws of sockets.filter((ws) => ws.readyState !== WebSocket.OPEN)) {
+          assertEquals((await waitForClose(ws)).code, 1013);
+        }
         await closeAll(...sockets);
       });
 
       await t.step("a new connection replaces the oldest unauthenticated one", async () => {
+        const oldest = await openWs(port);
         const first = await openWs(port);
-        await authenticate(first);
-        const silent = await openWs(port);
         const second = await openWs(port);
-        assertEquals((await waitForClose(silent)).code, 1013);
-        await authenticate(second);
+        assertEquals((await waitForClose(oldest)).code, 1013);
+        await authenticate(first);
+        const third = await openWs(port);
+        assertEquals((await waitForClose(second)).code, 1013);
+        await authenticate(third);
 
         const refused = await openWs(port);
         assertEquals((await waitForClose(refused)).code, 1013);
         assertEquals(first.readyState, WebSocket.OPEN);
-        assertEquals(second.readyState, WebSocket.OPEN);
+        assertEquals(third.readyState, WebSocket.OPEN);
         assertEquals(getLiveWsConnectionCount(), 2);
-        await closeAll(first, second);
+        await closeAll(first, third);
       });
 
       await t.step("a message above 1 MiB closes the connection", async () => {
@@ -217,6 +222,8 @@ test({
         // The longest chat message in its longest JSON form still arrives.
         ws.send(JSON.stringify({ type: "unknown", message: "\u0001".repeat(100_000) }));
         ws.send("no JSON");
+        assertEquals((await readMessage(ws)).detail, "Invalid JSON");
+        ws.send(" ".repeat(1024 * 1024));
         assertEquals((await readMessage(ws)).detail, "Invalid JSON");
         ws.send(new Uint8Array(1024 * 1024 + 1));
         assertEquals((await waitForClose(ws)).code, 1009);
@@ -286,3 +293,5 @@ Expected with the change: every line of status codes is `404 404 404 404`, then 
 
 - [A client that keeps opening connections can replace a real one in the moment before it authenticates] → the frontend reconnects by itself, and an authenticated connection keeps its slot. Before, the same client locked out everybody.
 - [A plugin sends `extraVariables` that make a message larger than 1 MiB] → only `polish` sends them, with an instruction that the user types. The connection closes with 1009.
+- [An authenticated client that reads more slowly than a chat streams reaches the limit for outgoing data, and closing the connection aborts the generation] → this needs more than 1 MiB in the server on top of the buffers of the operating system. Before, Bun dropped messages at 16 MiB instead. The frontend connects again.
+- [Bun keeps the unread data of a closed connection for 10 to 15 seconds, and such a connection holds no slot] → each one keeps little more than 1 MiB, and the client has to send about three bytes for each byte that stays. Measured with a cap of 16 and 200 connections one after another: the memory rose from 50 MB to about 250 MB and fell again. Terminating connections at the cap would not end this, because every other close leaves the same data.
