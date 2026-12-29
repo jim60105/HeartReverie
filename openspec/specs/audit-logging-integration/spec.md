@@ -6,19 +6,19 @@ Defines the integration points where the backend emits structured audit entries 
 
 ### Requirement: LLM request/response logging
 
-The chat execution logic SHALL log every LLM API call. At `info` level: model name, token counts (prompt/completion/total), latency in ms, and HTTP status. At `debug` level: additionally log the full system prompt, user message, model parameters, and complete response content.
+The main log SHALL contain entries about generations with category `"llm"`: at `info` level the model, the duration and the length of the text of each completed generation, and at `debug` level also a summary of each request and the text. The text SHALL be the answer together with what handlers of `pre-write` put in front of it. The LLM log that `llm-interaction-log` describes SHALL contain the messages in full and the token counts.
 
 #### Scenario: Info-level LLM logging
-- **WHEN** an LLM API call completes successfully and `LOG_LEVEL` is `info`
-- **THEN** the logger SHALL emit an info entry with category `"llm"` containing: model, latency_ms, status, and token counts (if provided by the API)
+- **WHEN** a generation completes successfully
+- **THEN** the logger SHALL emit an info entry with `model`, `latencyMs`, `contentLength`, `chapter`, `mode` and `transport`
 
 #### Scenario: Debug-level LLM logging
-- **WHEN** an LLM API call completes and `LOG_LEVEL` is `debug`
-- **THEN** the logger SHALL additionally emit a debug entry with the full request body (messages array, all parameters) and the full response content
+- **WHEN** a generation runs and `LOG_LEVEL` is `debug`
+- **THEN** the logger SHALL emit a debug entry with `messageCount`, `roleCounts` and the main parameters before the request, and a debug entry with the `content` when the generation has completed
 
 #### Scenario: LLM error logging
-- **WHEN** an LLM API call returns a non-OK HTTP status
-- **THEN** the logger SHALL emit an error entry with category `"llm"` containing: status code, error body, model, and latency_ms
+- **WHEN** an LLM API call returns a non-OK HTTP status that ends the generation
+- **THEN** the logger SHALL emit an error entry with `status`, `errorBody`, `model` and `latencyMs`
 
 ### Requirement: File operation logging
 
@@ -42,27 +42,27 @@ All file system operations performed by the backend (chapter writes, chapter del
 
 ### Requirement: Template rendering logging
 
-Template rendering (system prompt generation) SHALL be logged. At `info` level: template path, number of variables resolved, render latency. At `debug` level: additionally log the full rendered output and all template variables.
+The rendering of the system prompt SHALL be logged with category `"template"`: at `info` level its latency, the number of variables and the number of messages, and at `debug` level also the path of the template and the names of the lore and plugin variables. The rendered text and the values of the variables SHALL NOT be part of these entries.
 
 #### Scenario: Template render info logging
 - **WHEN** a system prompt template is rendered
-- **THEN** the logger SHALL emit an info entry with category `"template"` containing: template path, variable count, and latency_ms
+- **THEN** the logger SHALL emit an info entry with `latencyMs`, `variableCount` and `messageCount`
 
 #### Scenario: Template render debug logging
-- **WHEN** template is rendered and `LOG_LEVEL` is `debug`
-- **THEN** the logger SHALL additionally emit a debug entry with the full rendered prompt text and all template variable names/values
+- **WHEN** a template is rendered and `LOG_LEVEL` is `debug`
+- **THEN** the logger SHALL also emit a debug entry with `templatePath`, which is `(override)` for a custom template, and `variableNames`
 
 #### Scenario: Template error logging
 - **WHEN** template rendering produces a Vento error
-- **THEN** the logger SHALL emit an error entry with category `"template"` containing the error details
+- **THEN** the logger SHALL emit an error entry with the message of the error and `templatePath`
 
 ### Requirement: Plugin hook dispatch logging
 
-Every plugin hook dispatch SHALL be logged at `debug` level with category `"plugin"`. The entry SHALL include: hook stage name, number of handlers called, total dispatch latency, and plugin names that handled the hook.
+Every dispatch of a backend hook that has handlers SHALL be logged at `debug` level with category `"plugin"`. The entry SHALL include the stage, the number of serial and of parallel handlers, the dispatch phase, and the latency in milliseconds.
 
 #### Scenario: Hook dispatch logged
-- **WHEN** a backend hook is dispatched (e.g., `prompt-assembly`, `pre-write`, `post-response`)
-- **THEN** the logger SHALL emit a debug entry with `{ category: "plugin", data: { stage: "...", handlers: N, plugins: [...], latency_ms: N } }`
+- **WHEN** a backend hook with handlers is dispatched (e.g., `prompt-assembly`, `pre-write`, `post-response`)
+- **THEN** the logger SHALL emit a debug entry with the data `{ stage, serialCount, parallelCount, dispatchPhase, latencyMs }`
 
 ### Requirement: Authentication logging
 
@@ -94,11 +94,15 @@ WebSocket connections SHALL be logged at `info` level with category `"ws"`. Even
 
 ### Requirement: HTTP request logging
 
-Each HTTP request SHALL be logged at `info` level with category `"http"`. The entry SHALL include: method, path, status code, and latency_ms. Request bodies SHALL NOT be logged at info level (only at debug level for non-sensitive endpoints).
+Each request to `/api/` SHALL be logged with category `"http"` when it completes: at `info` level for a status below 400, and at `warn` level from there on. The entry SHALL include method, path, status code, and the latency in milliseconds, and SHALL NOT include the request body.
 
 #### Scenario: HTTP request logged
-- **WHEN** an HTTP request completes
-- **THEN** the logger SHALL emit an info entry with `{ category: "http", data: { method: "POST", path: "/api/stories/...", status: 200, latency_ms: N } }`
+- **WHEN** a request completes with status 200
+- **THEN** the logger SHALL emit an info entry with the data `{ method, path, status, latencyMs }`
+
+#### Scenario: Failed request logged
+- **WHEN** a request completes with status 404
+- **THEN** the logger SHALL emit a warn entry with the same fields
 
 ### Requirement: Replace existing console calls
 

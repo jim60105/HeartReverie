@@ -28,7 +28,7 @@ Unit tests SHALL cover the `reinjectPlaceholders()` function. Test files SHALL r
 
 ### Requirement: Vue component tests
 
-The test suite SHALL include component tests for Vue SFCs using `@vue/test-utils`. Component tests SHALL verify rendering output, prop handling, event emission, and composable integration for key components. Component tests SHALL mount components with `mount()` or `shallowMount()` and assert on the rendered DOM and emitted events.
+The test suite SHALL include component tests for Vue SFCs using `@vue/test-utils`. Component tests SHALL verify rendering output, prop handling, event emission, and composable integration for key components. Component tests SHALL mount components with `mount()` and assert on the rendered DOM and emitted events.
 
 #### Scenario: Component renders with props
 - **WHEN** a Vue component (e.g., `VentoErrorCard.vue`) is mounted with test props via `@vue/test-utils`

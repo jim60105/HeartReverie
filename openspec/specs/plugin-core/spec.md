@@ -8,15 +8,14 @@ Plugin manifest format, loader, registry, and lifecycle management for extending
 
 ### Requirement: Plugin manifest format
 
-Each plugin SHALL have a `plugin.json` (or `plugin.yaml`) manifest file in its root directory containing a required `name` and `version` plus optional `description`, `type`, `prompts`, `frontend`, `frontendStyles`, `hooks`, `dependencies`, and `settingsSchema`, with omitted optional fields defaulting to empty values. The `hooks` array SHALL declare hook entries whose shape, validation rules, and parallel-dispatch constraints are specified by the scenarios below.
+Each plugin SHALL have a `plugin.json` manifest in its root directory with a required `name` and `displayName`. All other fields SHALL be optional, among them `version`, `description`, `type`, `tags`, `parameters`, `promptFragments`, `promptStripTags`, `displayStripTags`, `backendModule`, `frontendModule`, `frontendImports`, `frontendStyles`, `actionButtons`, `settingsSchema`, and `hooks`. The scenarios below specify the shape and validation of `hooks` entries.
 
 #### Scenario: Manifest field types and defaults
 
 - **WHEN** a manifest's fields are inspected
-- **THEN** `name` SHALL be a unique identifier string and `version` SHALL be a semver string, both required
-- **AND** `type` SHALL be one of `full-stack`, `prompt-only`, `frontend-only`, `hook-only`
-- **AND** `prompts` SHALL list relative paths to prompt files, `frontend` relative paths to frontend ES module scripts, `frontendStyles` relative paths to CSS files to inject into the frontend, `hooks` declarative hook entries, and `dependencies` plugin names this plugin depends on
-- **AND** all other fields SHALL be optional with sensible defaults (empty arrays/objects)
+- **THEN** `name` SHALL be the name of the plugin directory and `displayName` a non-empty string, both required
+- **AND** `version`, `description` and `type` SHALL be optional strings that `GET /api/plugins` returns as written; the loader SHALL NOT check or default them
+- **AND** `promptFragments` SHALL list prompt files, each with an optional `variable` that it provides, `backendModule` and `frontendModule` SHALL be relative paths to one module each (the reader imports the frontend module only from `frontend.js`), `frontendImports` SHALL list the modules that the frontend module imports, and `frontendStyles` SHALL list CSS files to inject into the frontend
 
 #### Scenario: `PluginHookDeclaration` shape
 
@@ -42,29 +41,27 @@ interface PluginHookDeclaration {
 }
 ```
 
-- **AND** **the `hooks[]` array SHALL serve dual purposes**: for ALL stages it declares `reads`/`writes`/`note` annotations for the hook-inspector's conflict detection (C1 multi-write, C2 stale-read); for stages in `PARALLEL_ALLOWED = {"prompt-assembly", "post-response", "response-stream"}` it additionally declares `parallel`/`readOnly`/`concurrency`/`dependsOn` for the backend parallel-dispatch system
-- **AND** any valid hook stage name MAY appear in `hooks[]`, while frontend hook subscriptions are enforced at SPA boot by `FrontendHookDispatcher.finalizeBoot()` (see the `plugin-hooks` capability)
+- **AND** **the `hooks[]` array SHALL serve dual purposes**: for ALL stages it declares `reads`/`writes`/`note` annotations for the hook-inspector's conflict detection (C1 multi-write, C2 stale-read); for stages in `PARALLEL_ALLOWED = {"prompt-assembly", "post-response", "response-stream", "pre-llm-fetch"}` it additionally declares `parallel`/`readOnly`/`concurrency`/`dependsOn` for the backend parallel-dispatch system
+- **AND** any stage name except `strip-tags` MAY appear in `hooks[]`, while frontend hook subscriptions are enforced at SPA boot by `FrontendHookDispatcher.finalizeBoot()` (see the `plugin-hooks` capability)
 
 #### Scenario: hooks omission and declaration consistency
 
 - **WHEN** the `hooks` field is omitted or supplied as `[]`
-- **THEN** the plugin SHALL be treated as "undeclared" for conflict analysis and for parallel dispatch (see the `plugin-hooks` capability's "Parallel hook dispatch" requirement)
-- **AND** when present and non-empty, entries MAY target any valid hook stage, and the plugin's manifest declaration set for PARALLEL_ALLOWED stages MUST match the subset of its actual `register()` calls that target PARALLEL_ALLOWED stages (see the "Hook declaration consistency check at plugin load" requirement)
+- **THEN** the plugin SHALL be treated as "undeclared" for conflict analysis and for parallel dispatch (see the requirement "Parallel hook dispatch (opt-in + readOnly default-on, backend-only)" of `hook-parallel-dispatch`)
+- **AND** when the field is present, entries MAY target any stage except `strip-tags`, and, even for `[]`, the plugin's manifest declaration set for PARALLEL_ALLOWED stages MUST match the subset of its actual `register()` calls that target PARALLEL_ALLOWED stages (see the "Declared hooks match the registered handlers" requirement)
 - **AND** non-PARALLEL_ALLOWED entries in `hooks[]` SHALL be informational (for hook-inspector annotations) and excluded from the consistency cross-check
 - **AND** the previous schema describing `hooks` as `object mapping hook stage names to handler file paths` SHALL be removed; that shape was never implemented and is replaced by the imperative `register()` + declarative-metadata pattern
 
 #### Scenario: hooks entry validation rules
 
-- **WHEN** the manifest validator inspects `hooks[]` entries
-- **THEN** it SHALL reject an entry that lacks a `stage` field, specifies a `note` longer than 200 characters, or specifies a `reads` / `writes` member that is not a non-empty string
-- **AND** it SHALL reject any `hooks[]` array containing two or more entries with the same `stage` value (one declaration per `(plugin, stage)` pair), keeping the one-handler-per-`(plugin, stage)` invariant the conflict-detector relies on
-- **AND** a manifest carrying any entry whose `stage` is empty or missing SHALL be reported via `log.error` and that entry dropped; remaining well-formed entries SHALL still be processed (a single malformed entry SHALL NOT abort the plugin load by itself, but failing the consistency check downstream still can)
+- **WHEN** an entry of `hooks[]` lacks a non-empty `stage`, declares `strip-tags`, repeats the `stage` of another entry, has a `note` longer than 200 characters, or has a field of another type than in `PluginHookDeclaration`
+- **THEN** the loader SHALL log an error and SHALL NOT load the plugin, even when the other entries are correct
 
 #### Scenario: Parallel-dispatch field constraints (v1)
 
 - **WHEN** a `hooks[]` entry declares parallel-dispatch fields (`parallel`, `readOnly`, `concurrency`, `dependsOn`)
 - **THEN** those fields SHALL only be meaningful for entries whose `stage` is in `PARALLEL_ALLOWED`; on other stages `parallel: true` SHALL be coerced to `false` with `log.warn` containing `parallel:true is only allowed for stages in PARALLEL_ALLOWED`, and Track B auto-promotion (`readOnly:true` without `parallel` → `parallel:true`) SHALL only apply to PARALLEL_ALLOWED stages (full normative semantics live in the `hook-parallel-dispatch` capability)
-- **AND** `parallel: true` SHALL require `readOnly: true` on the same entry: for `prompt-assembly` and `post-response`, a missing `readOnly` SHALL coerce `parallel` to `false` with `log.warn`; for `response-stream`, it SHALL be **rejected** (`log.error`) and `parallel` SHALL be set to `false` (the plugin SHALL still load)
+- **AND** `parallel: true` SHALL require `readOnly: true` on the same entry: for `prompt-assembly`, `post-response` and `pre-llm-fetch`, a missing `readOnly` SHALL coerce `parallel` to `false` with `log.warn`; for `response-stream`, it SHALL be **rejected** (`log.error`) and `parallel` SHALL be set to `false` (the plugin SHALL still load)
 - **AND** `readOnly: true` with `parallel` undefined SHALL be treated as `parallel: true` (Track B default-on; `log.debug`, not warn)
 - **AND** `parallel: true` with `priority < 100` SHALL trigger a `log.warn` reminding the author that parallel handlers run after all serial handlers regardless of priority
 - **AND** `concurrency` SHALL be an integer `>= 1`; non-integer or `<1` values SHALL be coerced to `undefined` with `log.warn`
@@ -72,8 +69,9 @@ interface PluginHookDeclaration {
 
 #### Scenario: hooks array JSON schema fragment
 
-- **WHEN** the plugin manager validates `hooks[]` against its JSON schema fragment
-- **THEN** the fragment SHALL enforce the field shape below, with the `stage` field accepting any non-empty string rather than an enum:
+- **WHEN** a plugin author writes `hooks[]`
+- **THEN** the loader SHALL accept entries of the shape below, except that it refuses the stage `strip-tags` and a second entry for the same stage; the `stage` field takes any other non-empty string rather than an enum
+- **AND** an invalid `concurrency` number SHALL be dropped with a warning instead of refusing the plugin:
 
 ```json
 {
@@ -82,18 +80,15 @@ interface PluginHookDeclaration {
     "type": "object",
     "required": ["stage"],
     "properties": {
-      "stage": {
-        "type": "string",
-        "minLength": 1
-      },
-      "priority": { "type": "integer", "minimum": 0, "maximum": 1000 },
-      "reads": { "type": "array", "items": { "type": "string", "minLength": 1 } },
-      "writes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+      "stage": { "type": "string", "minLength": 1 },
+      "priority": { "type": "number" },
+      "reads": { "type": "array", "items": { "type": "string" } },
+      "writes": { "type": "array", "items": { "type": "string" } },
       "note": { "type": "string", "maxLength": 200 },
       "parallel": { "type": "boolean" },
       "readOnly": { "type": "boolean" },
       "concurrency": { "type": "integer", "minimum": 1 },
-      "dependsOn": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+      "dependsOn": { "type": "array", "items": { "type": "string" } }
     }
   }
 }
@@ -101,23 +96,23 @@ interface PluginHookDeclaration {
 
 #### Scenario: Valid full-stack plugin manifest
 
-- **WHEN** a plugin directory contains a `plugin.json` with `name`, `version`, `type` set to `full-stack`, `prompts`, `frontend`, and `hooks` (as an array of declaration objects with valid `stage` values)
+- **WHEN** a plugin directory contains a `plugin.json` with `name`, `displayName`, `promptFragments`, `backendModule`, `frontendModule`, and `hooks` (as an array of declaration objects with valid `stage` values)
 - **THEN** the loader SHALL parse the manifest and register the plugin with all declared capabilities
 
 #### Scenario: Minimal prompt-only plugin manifest
 
-- **WHEN** a plugin directory contains a `plugin.json` with only `name`, `version`, and `prompts` fields
-- **THEN** the loader SHALL parse the manifest successfully, defaulting `type` to `prompt-only`, `frontend` to `[]`, `frontendStyles` to `[]`, `hooks` to `[]`, and `dependencies` to `[]`
+- **WHEN** a plugin directory contains a `plugin.json` with only `name`, `displayName`, and `promptFragments`
+- **THEN** the loader SHALL register the plugin without styles, action buttons, settings, or modules
 
 #### Scenario: Invalid manifest missing required fields
 
-- **WHEN** a plugin directory contains a `plugin.json` without a `name` or `version` field
-- **THEN** the loader SHALL log an error identifying the plugin directory and the missing field(s), and SHALL skip loading that plugin
+- **WHEN** a plugin directory contains a `plugin.json` without a `name` or `displayName` field
+- **THEN** the loader SHALL log a warning identifying the plugin directory and the missing field, and SHALL skip loading that plugin
 
 #### Scenario: YAML manifest format
 
-- **WHEN** a plugin directory contains a `plugin.yaml` instead of `plugin.json`
-- **THEN** the loader SHALL parse the YAML manifest identically to JSON and register the plugin
+- **WHEN** a plugin directory contains a `plugin.yaml` but no `plugin.json`
+- **THEN** the loader SHALL skip the directory like any other without a `plugin.json`
 
 #### Scenario: Manifest declares frontendStyles
 
@@ -159,8 +154,8 @@ interface PluginHookDeclaration {
 
 #### Scenario: Plugin backend module registers custom routes
 
-- **WHEN** a plugin's backend module exports a `registerRoutes(app, basePath)` function
-- **THEN** the plugin manager SHALL call it during plugin loading, mounting routes at `/api/plugins/<pluginName>/`
+- **WHEN** a plugin's backend module exports a `registerRoutes(context)` function
+- **THEN** the server SHALL call it once while it creates the application, with the Hono instance as `context.app` and `/api/plugins/<pluginName>` as `context.basePath`
 
 #### Scenario: GET /api/plugins exposes hooks declarations
 
@@ -232,90 +227,6 @@ interface PluginHookDeclaration {
 - **AND** if `parallel: true` is present, it SHALL be coerced to `false` with `log.warn` (since `chapter:dom:ready` is not in PARALLEL_ALLOWED)
 - **AND** the plugin's frontend hook subscription (if any) continues to be enforced at SPA boot by `FrontendHookDispatcher.finalizeBoot()`
 
-### Requirement: Hook declaration consistency check at plugin load
-
-When a manifest contains a non-empty `hooks` array, the `PluginManager` SHALL compare its PARALLEL_ALLOWED entries against the PARALLEL_ALLOWED stages on which the plugin actually registers backend handlers during `register(ctx)`, failing the load on any symmetric difference. `ctx.hooks.register(stage, …)` calls SHALL be staged in a per-plugin buffer during `register(ctx)` and committed to the live `HookDispatcher` only after the check passes.
-
-#### Scenario: Consistency comparison terms
-
-- **WHEN** the consistency check runs for a plugin with a non-empty `hooks` array
-- **THEN** `declaredParallelAllowed` SHALL be `manifest.hooks.filter(h => PARALLEL_ALLOWED.has(h.stage)).map(h => h.stage)`, with only PARALLEL_ALLOWED entries participating
-- **AND** `registeredParallelAllowed` SHALL be the stages in `PARALLEL_ALLOWED` on which `ctx.hooks.register(stage, …)` was called during `register(ctx)`
-- **AND** a mismatch SHALL exist when `symmetricDifference(declaredParallelAllowed, registeredParallelAllowed)` is non-empty
-
-#### Scenario: Non-PARALLEL_ALLOWED and frontend stages excluded
-
-- **WHEN** `hooks[]` contains backend stages outside `PARALLEL_ALLOWED` (e.g. `pre-write`, the declarative `strip-tags` channel) or frontend stages
-- **THEN** they MAY appear in `hooks[]` for introspection annotations but SHALL be excluded from this consistency check entirely
-- **AND** the declarative `strip-tags` stage SHALL NOT be declared in `manifest.hooks[]`, since strip-tag intent is conveyed via the existing `promptStripTags` / `displayStripTags` fields. Frontend stage declarations SHALL be excluded from this backend check
-- **AND** frontend `register()` cross-checking SHALL still be performed at SPA boot by `FrontendHookDispatcher.finalizeBoot()` as specified in the `plugin-hooks` capability. Frontend `finalizeBoot` SHALL flag `registeredOnly` mismatches only when the plugin declares at least one frontend stage in `hooks[]` (no false alarms when `hooks[]` has only backend stages)
-
-#### Scenario: Mismatch error contents
-
-- **WHEN** the consistency check finds a mismatch
-- **THEN** plugin loading SHALL fail with a thrown error whose message names the plugin
-- **AND** the message SHALL list every PARALLEL_ALLOWED stage declared in the manifest but not registered (`declaredOnly`)
-- **AND** it SHALL list every PARALLEL_ALLOWED stage registered but not declared (`registeredOnly`)
-- **AND** it SHALL include a one-line remediation hint suggesting the user add the registered stage(s) to `manifest.hooks[]` or remove the declared-only entries
-
-#### Scenario: Failed load discards staged registrations
-
-- **WHEN** the consistency check fails or `register(ctx)` throws any other error
-- **THEN** the per-plugin staging buffer SHALL be discarded so that **no** backend handlers from the failing plugin appear in `HookDispatcher.introspect()`
-- **AND** the plugin SHALL NOT appear in the central plugin registry exposed by `GET /api/plugins`
-
-#### Scenario: Plugins omitting hooks are exempt from cross-checking
-
-- **WHEN** a manifest omits the `hooks` field entirely or supplies `hooks: []`
-- **THEN** the plugin SHALL be exempt from this check, treated as "undeclared", and load without cross-checking
-
-#### Scenario: Breaking change and built-in plugin updates
-
-- **WHEN** this rule is introduced
-- **THEN** it SHALL be a **breaking change** because parallel handlers now run after all serial handlers regardless of priority, so any plugin relying on a low-priority parallel handler preempting a high-priority serial handler SHALL be updated
-- **AND** the `hooks[]` stage restriction SHALL NOT be a breaking change because all stages are now accepted
-- **AND** the built-in plugins `HeartReverie/plugins/context-compaction`, `dialogue-colorize`, `polish`, `response-notify`, `start-hints`, `thinking`, and `user-message` SHALL be updated in the same change
-
-#### Scenario: Manifest declares hooks matching registrations
-- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "post-response"}]` and its backend `register(ctx)` calls `ctx.hooks.register("prompt-assembly", ...)` and `ctx.hooks.register("post-response", ...)`
-- **THEN** plugin loading SHALL succeed and both handlers SHALL appear in `HookDispatcher.introspect()`
-
-#### Scenario: Manifest declares stage not registered
-- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "post-response"}]` but its backend only calls `ctx.hooks.register("prompt-assembly", ...)`
-- **THEN** plugin loading SHALL throw an `Error` naming the plugin and listing `declaredOnly: ["post-response"]`, the plugin SHALL NOT appear in the plugin registry, and `HookDispatcher.introspect()["prompt-assembly"]` SHALL NOT contain any handler from this plugin (the staged `prompt-assembly` registration is discarded)
-
-#### Scenario: Plugin registers PARALLEL_ALLOWED stage not declared
-- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}]` but its backend calls `ctx.hooks.register("prompt-assembly", ...)` AND `ctx.hooks.register("response-stream", ...)`
-- **THEN** plugin loading SHALL throw an `Error` naming the plugin and listing `registeredOnly: ["response-stream"]`, the plugin SHALL NOT appear in the plugin registry, and no handlers from this plugin SHALL appear in `HookDispatcher.introspect()`
-
-#### Scenario: Plugin omits hooks entirely is exempt
-- **WHEN** a plugin's manifest has no `hooks` field and its backend `register(ctx)` calls `ctx.hooks.register("post-response", ...)`
-- **THEN** plugin loading SHALL succeed without cross-checking and the handler SHALL be committed
-
-#### Scenario: Full-stack plugin registering non-PARALLEL_ALLOWED backend stage is unaffected
-- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}]` and its backend `register(ctx)` calls `ctx.hooks.register("prompt-assembly", ...)` AND `ctx.hooks.register("pre-write", ...)` (where `pre-write` is a known backend stage NOT in PARALLEL_ALLOWED)
-- **THEN** the consistency check SHALL ignore the `pre-write` registration (it is outside PARALLEL_ALLOWED)
-- **AND** the check SHALL pass because `declaredParallelAllowed = ["prompt-assembly"]` matches `registeredParallelAllowed = ["prompt-assembly"]`
-- **AND** the plugin SHALL load successfully with both handlers committed to `HookDispatcher.introspect()`
-
-#### Scenario: Manifest declares frontend stage in hooks[] — excluded from consistency check
-- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "chapter:dom:ready", reads: ["container"]}]` and its frontend ES module subscribes to `chapter:dom:ready`
-- **THEN** the consistency check SHALL exclude the `chapter:dom:ready` entry (it is not in PARALLEL_ALLOWED) and operate only on `declaredParallelAllowed = ["prompt-assembly"]`; if the backend `register(ctx)` registers `prompt-assembly`, plugin loading SHALL succeed
-- **AND** the `chapter:dom:ready` entry SHALL remain in the manifest's `hooks` array for hook-inspector introspection
-- **AND** the frontend `chapter:dom:ready` subscription SHALL be enforced separately by `FrontendHookDispatcher.finalizeBoot()` (the consistency check at backend plugin load has no opinion on frontend handlers)
-
-#### Scenario: strip-tags declared in hooks[] is accepted but excluded from consistency check
-- **WHEN** a plugin's manifest declares `hooks: [{stage: "strip-tags", note: "Strips custom tags"}]`
-- **THEN** the manifest validator SHALL accept the entry for introspection purposes
-- **AND** the consistency check SHALL exclude it (not in PARALLEL_ALLOWED)
-- **AND** the plugin author SHOULD still convey strip-tag intent via `promptStripTags` / `displayStripTags` fields for actual stripping behaviour
-
-#### Scenario: Unknown stage declared in hooks[] is accepted for introspection
-- **WHEN** a plugin's manifest declares `hooks: [{stage: "future-experimental-stage", writes: ["foo"]}, {stage: "prompt-assembly"}]`
-- **THEN** the manifest validator SHALL accept both entries
-- **AND** the `future-experimental-stage` entry SHALL be available for hook-inspector introspection but excluded from the consistency check (not in PARALLEL_ALLOWED)
-- **AND** the consistency check SHALL operate only on `declaredParallelAllowed = ["prompt-assembly"]`
-
 ### Requirement: `hooks.register()` options-object overload
 
 The plugin context's `hooks.register()` SHALL accept a third `priorityOrOptions` argument of type `number | RegisterOptions | undefined`. Options fields SHALL override the corresponding manifest `hooks[]` entry's value entry-by-entry, except `dependsOn`, which SHALL be unioned with the manifest's list. The allowlist and `readOnly` contract gating manifest declarations SHALL apply to the options object too, with violations coerced (or for `response-stream`, rejected) using the same log messages.
@@ -384,7 +295,7 @@ function register(
 
 ### Requirement: Plugin discovery and loading
 
-The server SHALL scan the built-in `plugins/` directory at startup, plus an external plugin path from the `PLUGIN_DIR` environment variable when set. The frontend SHALL discover available plugins through a `GET /api/plugins` endpoint returning manifest metadata and enabled status, and frontend plugin loading SHALL be managed by a `usePlugins()` composable handling discovery, dynamic import of `frontend.js` modules, and hook registration.
+The server SHALL scan the built-in `plugins/` directory at startup, plus an external plugin path from the `PLUGIN_DIR` environment variable when set. The frontend SHALL discover available plugins through a `GET /api/plugins` endpoint returning manifest metadata, and frontend plugin loading SHALL be managed by a `usePlugins()` composable handling discovery, dynamic import of the `frontend.js` modules, and hook registration.
 
 #### Scenario: Loader implementation primitives
 
@@ -410,11 +321,11 @@ The server SHALL scan the built-in `plugins/` directory at startup, plus an exte
 
 #### Scenario: Frontend plugin loading via composable
 - **WHEN** the Vue application initializes and calls `usePlugins()`
-- **THEN** the composable SHALL fetch the plugin list from `GET /api/plugins`, dynamically import each enabled plugin's `frontend.js` module, and call `register(frontendHooks)` for each module, preserving the existing plugin contract
+- **THEN** the composable SHALL fetch the plugin list from `GET /api/plugins`, dynamically import `/plugins/<name>/frontend.js` for each plugin with a `frontendModule`, and call the `register()` function of each module as the requirement "usePlugins composable" describes, preserving the existing plugin contract
 
 #### Scenario: Plugin contract preserved
 - **WHEN** an existing plugin's `frontend.js` module exports `function register(hooks)` and the `usePlugins()` composable loads it
-- **THEN** the composable SHALL call `register(frontendHooks)` with the `FrontendHookDispatcher` instance, maintaining full backward compatibility
+- **THEN** the composable SHALL call `register()` with a proxy of the `FrontendHookDispatcher` instance `frontendHooks`, maintaining full backward compatibility
 
 #### Scenario: PLUGIN_DIR not set
 - **WHEN** the `PLUGIN_DIR` environment variable is not set
@@ -422,67 +333,15 @@ The server SHALL scan the built-in `plugins/` directory at startup, plus an exte
 
 #### Scenario: Frontend plugin discovery via API
 - **WHEN** the frontend sends `GET /api/plugins`
-- **THEN** the server SHALL return a JSON array of objects, each containing the plugin's `name`, `version`, `description`, `type`, and `enabled` status
+- **THEN** the server SHALL return a JSON array of objects, each containing the plugin's `name`, `displayName`, `tags`, `hasSettings`, `settings`, `hasFrontendModule`, `displayStripTags`, `frontendStyles`, `actionButtons`, and `hooks`, and `version`, `description` and `type` when the manifest declares them
 
 #### Scenario: Plugin directory with no valid manifest
-- **WHEN** a subdirectory in `plugins/` contains no `plugin.json` or `plugin.yaml`
-- **THEN** the loader SHALL log a warning for that subdirectory and skip it without affecting other plugins
+- **WHEN** a subdirectory in `plugins/` contains no `plugin.json`
+- **THEN** the loader SHALL skip it without a log entry and without affecting other plugins
 
-### Requirement: Plugin registry
-
-The server SHALL maintain a central plugin registry object that tracks all loaded plugins, their manifest metadata, their enabled/disabled status, and provides lookup by plugin name. The registry SHALL prevent duplicate plugin names — if two plugins declare the same `name`, the second one encountered SHALL be rejected with a logged error.
-
-#### Scenario: Lookup plugin by name
-- **WHEN** a component requests a plugin by name from the registry
-- **THEN** the registry SHALL return the plugin's manifest metadata and current status, or `null` if not found
-
-#### Scenario: List all registered plugins
-- **WHEN** a component requests the full plugin list from the registry
-- **THEN** the registry SHALL return an array of all registered plugins with their metadata and status
-
-#### Scenario: Duplicate plugin name rejection
-- **WHEN** two plugin directories declare `"name": "my-plugin"` in their manifests
-- **THEN** the registry SHALL load the first one encountered and reject the second with a logged error indicating the duplicate name and both directory paths
-
-### Requirement: Plugin lifecycle
-
-Each plugin SHALL follow an `init → enabled → disabled` lifecycle. Plugins SHALL be initialized (manifest parsed, handlers registered) during server startup. Plugins SHALL default to enabled after initialization. Plugins SHALL support being enabled or disabled at runtime. When a plugin is disabled, its hook handlers SHALL NOT be invoked and its frontend scripts SHALL NOT be served to clients. When re-enabled, its handlers SHALL resume being invoked.
-
-#### Scenario: Plugin initialization at startup
-- **WHEN** the server starts and loads a plugin with a valid manifest
-- **THEN** the plugin SHALL transition to `enabled` state after successful initialization
-
-#### Scenario: Disable a plugin at runtime
-- **WHEN** a plugin is disabled via the registry API
-- **THEN** the plugin's hook handlers SHALL NOT be invoked for any subsequent hook stage execution, and `GET /api/plugins` SHALL report its status as `disabled`
-
-#### Scenario: Re-enable a disabled plugin
-- **WHEN** a previously disabled plugin is re-enabled via the registry API
-- **THEN** the plugin's hook handlers SHALL resume being invoked, and `GET /api/plugins` SHALL report its status as `enabled`
-
-#### Scenario: Plugin initialization failure
-- **WHEN** a plugin's initialization throws an error (e.g., missing dependency file)
-- **THEN** the server SHALL log the error, mark the plugin as `disabled` in the registry, and continue loading other plugins
-
-### Requirement: Plugin types
-
-The plugin system SHALL support four plugin types that determine which capabilities a plugin provides: `full-stack` (contributes prompt fragments, frontend scripts, and optionally hooks), `prompt-only` (contributes only prompt fragments for the LLM), `frontend-only` (provides only frontend tag handlers and renderers), and `hook-only` (provides only lifecycle hook handlers without prompt or frontend contributions).
-
-#### Scenario: Full-stack plugin provides all capabilities
-- **WHEN** a plugin with `type: "full-stack"` is loaded
-- **THEN** the system SHALL register its prompt fragments for prompt assembly, serve its frontend scripts via the plugin API, and register its hook handlers
-
-#### Scenario: Prompt-only plugin contributes prompts
-- **WHEN** a plugin with `type: "prompt-only"` is loaded
-- **THEN** the system SHALL register its prompt fragments for prompt assembly and SHALL NOT expect or register frontend scripts or hook handlers beyond prompt-assembly
-
-#### Scenario: Frontend-only plugin provides tag handlers
-- **WHEN** a plugin with `type: "frontend-only"` is loaded
-- **THEN** the system SHALL serve its frontend scripts and SHALL NOT expect prompt fragments
-
-#### Scenario: Hook-only plugin provides lifecycle hooks
-- **WHEN** a plugin with `type: "hook-only"` is loaded
-- **THEN** the system SHALL register its hook handlers and SHALL NOT expect prompt fragments or frontend scripts
+#### Scenario: Plugin directory with an unusable manifest
+- **WHEN** the `plugin.json` of a subdirectory is no valid JSON object, or its `name` differs from the name of the directory
+- **THEN** the loader SHALL log a warning and skip it without affecting other plugins
 
 ### Requirement: Built-in vs external plugins
 
@@ -502,11 +361,11 @@ Built-in plugins SHALL ship with the project in the `plugins/` directory. Extern
 
 ### Requirement: Plugin isolation
 
-Plugins SHALL NOT modify global state directly and SHALL interact with the system exclusively through the hook system and registry API. Plugin frontend scripts SHALL load as ES modules with their own scope — standard ES modules, not Vue components, preserving the existing `register(hooks)` contract — and plugin prompt fragments SHALL be assembled by the hook system rather than by directly modifying the system prompt template.
+Plugins SHALL NOT modify global state directly and SHALL interact with the system exclusively through the hook system and registry API. Plugin frontend scripts SHALL load as ES modules with their own scope — standard ES modules, not Vue components, preserving the existing `register(hooks)` contract — and plugin prompt fragments SHALL reach the prompt as template variables rather than by directly modifying the system prompt template.
 
 #### Scenario: Plugin uses hook system for interaction
 - **WHEN** a plugin needs to contribute to prompt assembly
-- **THEN** it SHALL register a `prompt-assembly` hook handler rather than directly modifying template files
+- **THEN** it SHALL declare `promptFragments`, export `getDynamicVariables()`, or register a `prompt-assembly` hook handler that changes `previousContext`, rather than directly modifying template files
 
 #### Scenario: Plugin frontend scripts are scoped
 - **WHEN** a plugin's frontend scripts are loaded by the `usePlugins()` composable
@@ -550,16 +409,17 @@ The system SHALL support both plain tag names and regex pattern strings of the f
 
 ### Requirement: usePlugins composable
 
-The `usePlugins()` composable SHALL manage frontend plugin lifecycle using Vue's Composition API, exposing a reactive `plugins` ref, an `isLoaded` computed, and the `FrontendHookDispatcher` instance, and SHALL use a shared singleton pattern so all components share the same plugin state. It SHALL encapsulate the full `initPlugins()` flow: fetching `GET /api/plugins`, dynamically importing each enabled plugin's `frontend.js`, and calling `register(frontendHooks)`.
+The `usePlugins()` composable SHALL manage the frontend plugins and share one state among all components. It SHALL expose the refs `plugins`, `pluginsReady` and `pluginsSettled` and the functions `initPlugins()`, `applyDisplayStrip()` and `getPluginSettingsSync()`. `initPlugins()` SHALL load the plugins and let them register their handlers on the dispatcher `frontendHooks` from `reader-src/src/lib/plugin-hooks.ts`.
 
 #### Scenario: Composable initializes plugins on first use
-- **WHEN** `usePlugins()` is called for the first time during Vue app initialization
-- **THEN** it SHALL fetch the plugin list, dynamically import frontend modules, call `register(frontendHooks)` for each, and set `isLoaded` to `true`
-- **AND** `plugins` SHALL contain the list of loaded plugin manifests, `isLoaded` SHALL indicate whether plugin initialization is complete, and the `FrontendHookDispatcher` SHALL be available for rendering components
+- **WHEN** `initPlugins()` is called for the first time
+- **THEN** it SHALL fetch `GET /api/plugins`, dynamically import `/plugins/<name>/frontend.js` for each plugin with a `frontendModule`, and call `register(hooks, { getSettings, notify })` of each module
+- **AND** `hooks` SHALL be a proxy of `frontendHooks` that records the plugin as the origin of its handlers
+- **AND** `plugins` SHALL then contain the list of loaded plugins, and `pluginsReady` and `pluginsSettled` SHALL change as the requirement "Plugin readiness signals" of `plugin-hooks` describes
 
 #### Scenario: Subsequent calls return shared state
 - **WHEN** `usePlugins()` is called from multiple components
-- **THEN** all components SHALL receive the same reactive `plugins` ref and `FrontendHookDispatcher` instance without re-initializing
+- **THEN** all components SHALL receive the same reactive refs, and a further `initPlugins()` SHALL NOT load the plugins again
 
 #### Scenario: Plugin loading error does not crash app
 - **WHEN** a plugin's `frontend.js` module fails to import or its `register()` throws
@@ -811,7 +671,7 @@ The plugin manifest schema SHALL accept an optional `frontendImports: readonly s
 
 ### Requirement: Plugin manifest declares a human-readable displayName
 
-Each plugin's `plugin.json` (or `plugin.yaml`) manifest SHALL include a required `displayName` field: a non-empty string serving as a short, human-readable label for the reader UI. The loader SHALL reject and skip any manifest whose `displayName` is missing, not a `string`, or empty after `String.prototype.trim()`, emitting a `log.warn`; the rejected plugin SHALL NOT appear in the registry or `GET /api/plugins` and SHALL have no backend hooks or routes registered.
+Each plugin's `plugin.json` manifest SHALL include a required `displayName` field: a non-empty string serving as a short, human-readable label for the reader UI. The loader SHALL reject and skip any manifest whose `displayName` is missing, not a `string`, or empty after `String.prototype.trim()`, emitting a `log.warn`; the rejected plugin SHALL NOT appear in the registry or `GET /api/plugins` and SHALL have no backend hooks or routes registered.
 
 #### Scenario: displayName purpose and distinctness
 
@@ -899,3 +759,132 @@ Plugin `frontend.js` modules SHALL be served at `/plugins/{name}/frontend.js`, a
 - **WHEN** a third-party plugin imports `escapeHtml` from `/js/utils.js`
 - **THEN** the import SHALL succeed
 - **AND** an import from another path below `/js/`, such as `/js/chat-input.js`, SHALL NOT return a module
+
+### Requirement: Registry of loaded plugins
+
+The server SHALL keep one registry of the loaded plugins, keyed by name. The directory with the built-in plugins SHALL be read first and the one in `PLUGIN_DIR` second. An external plugin with the name of a built-in one SHALL replace it completely, and the server SHALL log a warning that names the plugin and the directory that it replaces. An external plugin whose manifest or `hooks[]` entries are refused while the directory is read SHALL leave the built-in one in place.
+
+#### Scenario: Lookup plugin by name
+- **WHEN** code asks the registry for the directory, the styles or the settings schema of a plugin that is not loaded
+- **THEN** the registry SHALL answer with `null` or an empty collection
+
+#### Scenario: List all registered plugins
+- **WHEN** code asks the registry for all plugins
+- **THEN** the registry SHALL return the manifests of all loaded plugins
+
+#### Scenario: External plugin replaces a built-in one
+- **WHEN** a built-in and an external plugin both declare `"name": "my-plugin"`
+- **THEN** `GET /api/plugins` SHALL list `my-plugin` once, with the manifest of the external plugin
+- **AND** the backend module of the built-in plugin SHALL NOT be loaded
+
+#### Scenario: Refused external plugin does not remove the built-in one
+- **WHEN** an external plugin has the name of a built-in one and declares `hooks: [{stage: "strip-tags"}]`
+- **THEN** `GET /api/plugins` SHALL list the plugin with the manifest of the built-in one
+
+#### Scenario: Later failure of an external plugin does not bring back the built-in one
+- **WHEN** an external plugin has replaced a built-in one and is then removed because of a prompt fragment or its backend module
+- **THEN** `GET /api/plugins` SHALL contain no plugin of that name
+
+### Requirement: Declared hooks match the registered handlers
+
+When a plugin has a backend module with `register(ctx)` and a manifest with a `hooks` array, even an empty one, the loader SHALL compare the PARALLEL_ALLOWED entries with the PARALLEL_ALLOWED stages on which `register(ctx)` registers handlers, and SHALL refuse the plugin on any symmetric difference. `ctx.hooks.register(stage, …)` calls SHALL be staged in a per-plugin buffer during `register(ctx)` and committed to the live `HookDispatcher` only after the check passes.
+
+#### Scenario: Consistency comparison terms
+
+- **WHEN** `register(ctx)` of a plugin with a `hooks` array has returned and the consistency check runs
+- **THEN** `declaredParallelAllowed` SHALL be `manifest.hooks.filter(h => PARALLEL_ALLOWED.has(h.stage)).map(h => h.stage)`, with only PARALLEL_ALLOWED entries participating
+- **AND** `registeredParallelAllowed` SHALL be the stages in `PARALLEL_ALLOWED` on which `ctx.hooks.register(stage, …)` was called during `register(ctx)`
+- **AND** a mismatch SHALL exist when `symmetricDifference(declaredParallelAllowed, registeredParallelAllowed)` is non-empty
+
+#### Scenario: Non-PARALLEL_ALLOWED and frontend stages excluded
+
+- **WHEN** `hooks[]` contains backend stages outside `PARALLEL_ALLOWED` (e.g. `pre-write`) or frontend stages
+- **THEN** they MAY appear in `hooks[]` for introspection annotations but SHALL be excluded from this consistency check entirely
+- **AND** frontend stage declarations SHALL be excluded from this backend check
+- **AND** frontend `register()` cross-checking SHALL still be performed at SPA boot by `FrontendHookDispatcher.finalizeBoot()` as specified in the `plugin-hooks` capability. Frontend `finalizeBoot` SHALL flag `registeredOnly` mismatches only when the plugin declares at least one frontend stage in `hooks[]` (no false alarms when `hooks[]` has only backend stages)
+
+#### Scenario: Mismatch error contents
+
+- **WHEN** the consistency check finds a mismatch
+- **THEN** loading the plugin SHALL fail with an error whose message names the plugin, and the server SHALL log this message and load the other plugins
+- **AND** the message SHALL list every PARALLEL_ALLOWED stage declared in the manifest but not registered (`declaredOnly`)
+- **AND** it SHALL list every PARALLEL_ALLOWED stage registered but not declared (`registeredOnly`)
+
+#### Scenario: Failed load discards staged registrations
+
+- **WHEN** the consistency check fails or `register(ctx)` throws any other error
+- **THEN** the per-plugin staging buffer SHALL be discarded so that **no** backend handlers from the failing plugin appear in `HookDispatcher.introspect()`
+- **AND** the plugin SHALL NOT appear in the central plugin registry exposed by `GET /api/plugins`
+
+#### Scenario: Plugins omitting hooks are exempt from cross-checking
+
+- **WHEN** a manifest omits the `hooks` field entirely
+- **THEN** the plugin SHALL be exempt from this check, treated as "undeclared", and load without cross-checking
+
+#### Scenario: Empty hooks array is checked
+- **WHEN** a manifest contains `hooks: []` and the backend `register(ctx)` calls `ctx.hooks.register("post-response", ...)`
+- **THEN** loading the plugin SHALL fail with an error that lists `registeredOnly: [post-response]`
+
+#### Scenario: Manifest declares hooks matching registrations
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "post-response"}]` and its backend `register(ctx)` calls `ctx.hooks.register("prompt-assembly", ...)` and `ctx.hooks.register("post-response", ...)`
+- **THEN** plugin loading SHALL succeed and both handlers SHALL appear in `HookDispatcher.introspect()`
+
+#### Scenario: Manifest declares stage not registered
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "post-response"}]` but its backend only calls `ctx.hooks.register("prompt-assembly", ...)`
+- **THEN** loading the plugin SHALL fail with an error that names the plugin and lists `declaredOnly: [post-response]`, the plugin SHALL NOT appear in the plugin registry, and `HookDispatcher.introspect()["prompt-assembly"]` SHALL NOT contain any handler from this plugin (the staged `prompt-assembly` registration is discarded)
+
+#### Scenario: Plugin registers PARALLEL_ALLOWED stage not declared
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}]` but its backend calls `ctx.hooks.register("prompt-assembly", ...)` AND `ctx.hooks.register("response-stream", ...)`
+- **THEN** loading the plugin SHALL fail with an error that names the plugin and lists `registeredOnly: [response-stream]`, the plugin SHALL NOT appear in the plugin registry, and no handlers from this plugin SHALL appear in `HookDispatcher.introspect()`
+
+#### Scenario: Plugin omits hooks entirely is exempt
+- **WHEN** a plugin's manifest has no `hooks` field and its backend `register(ctx)` calls `ctx.hooks.register("post-response", ...)`
+- **THEN** plugin loading SHALL succeed without cross-checking and the handler SHALL be committed
+
+#### Scenario: Full-stack plugin registering non-PARALLEL_ALLOWED backend stage is unaffected
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}]` and its backend `register(ctx)` calls `ctx.hooks.register("prompt-assembly", ...)` AND `ctx.hooks.register("pre-write", ...)` (where `pre-write` is a known backend stage NOT in PARALLEL_ALLOWED)
+- **THEN** the consistency check SHALL ignore the `pre-write` registration (it is outside PARALLEL_ALLOWED)
+- **AND** the check SHALL pass because `declaredParallelAllowed = ["prompt-assembly"]` matches `registeredParallelAllowed = ["prompt-assembly"]`
+- **AND** the plugin SHALL load successfully with both handlers committed to `HookDispatcher.introspect()`
+
+#### Scenario: Manifest declares frontend stage in hooks[] — excluded from consistency check
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "prompt-assembly"}, {stage: "chapter:dom:ready", reads: ["container"]}]` and its frontend ES module subscribes to `chapter:dom:ready`
+- **THEN** the consistency check SHALL exclude the `chapter:dom:ready` entry (it is not in PARALLEL_ALLOWED) and operate only on `declaredParallelAllowed = ["prompt-assembly"]`; if the backend `register(ctx)` registers `prompt-assembly`, plugin loading SHALL succeed
+- **AND** the `chapter:dom:ready` entry SHALL remain in the manifest's `hooks` array for hook-inspector introspection
+- **AND** the frontend `chapter:dom:ready` subscription SHALL be enforced separately by `FrontendHookDispatcher.finalizeBoot()` (the consistency check at backend plugin load has no opinion on frontend handlers)
+
+#### Scenario: strip-tags declared in hooks[] is refused
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "strip-tags", note: "Strips custom tags"}]`
+- **THEN** the loader SHALL log an error that points to `promptStripTags` and `displayStripTags`, and SHALL NOT load the plugin
+
+#### Scenario: Unknown stage declared in hooks[] is accepted for introspection
+- **WHEN** a plugin's manifest declares `hooks: [{stage: "future-experimental-stage", writes: ["foo"]}, {stage: "prompt-assembly"}]`
+- **THEN** the manifest validator SHALL accept both entries
+- **AND** the `future-experimental-stage` entry SHALL be available for hook-inspector introspection but excluded from the consistency check (not in PARALLEL_ALLOWED)
+- **AND** the consistency check SHALL operate only on `declaredParallelAllowed = ["prompt-assembly"]`
+
+### Requirement: Loading of plugins at startup
+
+The server SHALL load every plugin whose manifest, hook declarations and prompt fragments pass their checks at startup, and its hook handlers SHALL stay registered until the process ends, whatever the setting `enabled` of the plugin says. A plugin whose backend module cannot be loaded SHALL be removed from the registry together with everything that it had registered.
+
+#### Scenario: Unusable prompt fragment
+- **WHEN** a file in `promptFragments` is unreadable, lies outside the directory of the plugin, or contains a forbidden template expression such as `{{ include "other.md" }}`
+- **THEN** the server SHALL log an error that names the plugin and the file, and SHALL NOT load the backend module of the plugin
+- **AND** `GET /api/plugins` SHALL NOT contain the plugin
+
+#### Scenario: Plugin with a backend module
+- **WHEN** the server starts and the `register()` function of a plugin returns without an error
+- **THEN** the hook handlers that it registered SHALL be active
+
+#### Scenario: Backend module fails
+- **WHEN** the backend module of a plugin throws while it is imported or while its `register()` runs
+- **THEN** the server SHALL log the error and continue loading the other plugins
+- **AND** `GET /api/plugins` SHALL NOT contain the plugin, and none of its hook handlers SHALL run
+
+### Requirement: Plugin type is a label
+
+The optional manifest field `type` SHALL be a label for people, with `full-stack`, `prompt-only`, `frontend-only` and `hook-only` as the usual values. The fields that a manifest declares SHALL decide what the plugin contributes, whatever its `type` says.
+
+#### Scenario: Type and fields disagree
+- **WHEN** a manifest has `type: "prompt-only"` and also declares a `frontendModule`
+- **THEN** the server SHALL serve the frontend module

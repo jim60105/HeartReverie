@@ -8,7 +8,7 @@ Vue 3 component hierarchy, Single File Component structure, composables for shar
 
 ### Requirement: Component hierarchy
 
-The Vue application SHALL follow a single root hierarchy: `App.vue` → `PassphraseGate` → router-view, rendering either `MainLayout` or `SettingsLayout`. `App.vue` SHALL be the mount point registered via `createApp()`, and `PassphraseGate` SHALL gate all content behind authentication. `MainLayout` SHALL orchestrate the grid layout and conditionally render `AppHeader`, `ContentArea`, `Sidebar`, `ChatInput`, `StorySelector`, `ChapterContent`, and `VentoErrorCard` per application state.
+The Vue application SHALL follow a single root hierarchy: `App.vue` → `PassphraseGate` → router-view, rendering `MainLayout`, `SettingsLayout` or `ToolsLayout`. `PassphraseGate` SHALL gate all content behind authentication. `MainLayout` SHALL arrange `AppHeader`, `ContentArea`, `UsagePanel`, `PluginActionBar` and `ChatInput`; `StorySelector` SHALL be part of `AppHeader`, and `Sidebar` and `ChapterContent` part of `ContentArea`.
 
 #### Scenario: App mounts root component
 - **WHEN** the application entry point (`main.ts`) is executed
@@ -16,7 +16,7 @@ The Vue application SHALL follow a single root hierarchy: `App.vue` → `Passphr
 
 #### Scenario: PassphraseGate blocks unauthenticated access
 - **WHEN** the user has not authenticated
-- **THEN** `PassphraseGate` SHALL render the passphrase overlay and SHALL NOT render `MainLayout`, `SettingsLayout`, or any child components
+- **THEN** `PassphraseGate` SHALL render the passphrase overlay and SHALL NOT render `MainLayout`, `SettingsLayout`, `ToolsLayout`, or any child components
 
 #### Scenario: MainLayout renders after authentication on reader routes
 - **WHEN** the user successfully authenticates and is on a reader route (`/`, `/:series/:story`, or `/:series/:story/chapter/:chapter`)
@@ -37,11 +37,11 @@ The Vue application SHALL follow a single root hierarchy: `App.vue` → `Passphr
 
 ### Requirement: AppHeader settings navigation and chapter navigation markup
 
-`AppHeader` in `MainLayout` SHALL replace the previous `⚙️ Prompt` button with a gear icon navigating to `/settings` via `router.push('/settings')`, and SHALL NOT contain `showEditor`, `showPreview` state, or `<Teleport>` directives for editor/preview overlays. It SHALL wrap the 5 chapter navigation controls (first/prev/progress/next/last) in a `<nav data-chapter-list>` element marking the navigation area, not a full chapter list.
+`AppHeader` in `MainLayout` SHALL replace the previous `⚙️ Prompt` button with a gear icon navigating to the route `settings-prompt-editor`, the first settings page, and SHALL NOT contain `showEditor`, `showPreview` state, or `<Teleport>` directives for editor/preview overlays. It SHALL wrap the 5 chapter navigation controls (first/prev/progress/next/last) in a `<nav data-chapter-list>` element marking the navigation area, not a full chapter list.
 
 #### Scenario: AppHeader uses gear icon for settings navigation
 - **WHEN** the `AppHeader` component is rendered within `MainLayout`
-- **THEN** it SHALL display a gear icon button that calls `router.push('/settings')` when clicked, replacing the previous `⚙️ Prompt` button and removing any `showEditor`/`showPreview` state or `<Teleport>` overlay logic
+- **THEN** it SHALL display a gear icon button that calls `router.push({ name: "settings-prompt-editor" })` when clicked, replacing the previous `⚙️ Prompt` button and removing any `showEditor`/`showPreview` state or `<Teleport>` overlay logic
 
 #### Scenario: AppHeader exposes chapter navigation via data attributes
 - **WHEN** a story with chapters is loaded and `AppHeader` renders the chapter navigation controls
@@ -51,7 +51,7 @@ The Vue application SHALL follow a single root hierarchy: `App.vue` → `Passphr
 
 #### Scenario: Deep-link loading ownership is not relocated
 - **WHEN** the plugin readiness gate is introduced for chapter rendering
-- **THEN** this change SHALL NOT relocate ownership of deep-link backend chapter loading from `App.vue#handleUnlocked`, which continues to await `Promise.all([initPlugins(), applyBackground()])` before any `loadFromBackend()` call
+- **THEN** this change SHALL NOT relocate ownership of deep-link backend chapter loading from `App.vue#handleUnlocked`, which continues to await `Promise.all([initPlugins(), applyOnMount()])` before any `loadFromBackend()` call
 - **AND** a future change MAY relocate that ownership to the route watcher; doing so is explicitly out of scope here
 
 ### Requirement: ContentArea gates ChapterContent and relocation dependencies
@@ -64,12 +64,12 @@ The Vue application SHALL follow a single root hierarchy: `App.vue` → `Passphr
 
 ### Requirement: Deep-link chapter loading ownership
 
-`App.vue#handleUnlocked` SHALL continue to await `Promise.all([initPlugins(), applyBackground()])` before any `loadFromBackend()` call; ownership of deep-link backend chapter loading SHALL NOT be relocated by this capability, and moving it to the route watcher is out of scope.
+`App.vue#handleUnlocked` SHALL continue to await `Promise.all([initPlugins(), applyOnMount()])` before any `loadFromBackend()` call; ownership of deep-link backend chapter loading SHALL NOT be relocated by this capability, and moving it to the route watcher is out of scope.
 
 #### Scenario: Deep-link loading order preserved
 
 - **WHEN** a deep link is opened and `PassphraseGate` unlocks
-- **THEN** `handleUnlocked` SHALL await `Promise.all([initPlugins(), applyBackground()])` before calling `loadFromBackend()`
+- **THEN** `handleUnlocked` SHALL await `Promise.all([initPlugins(), applyOnMount()])` before calling `loadFromBackend()`
 - **AND** the route watcher SHALL NOT take over that loading responsibility
 
 ### Requirement: Single File Component structure
@@ -88,31 +88,6 @@ All Vue components SHALL use the `<script setup lang="ts">` syntax with the Comp
 - **WHEN** listing component files
 - **THEN** all `.vue` files (except `App.vue` at `reader-src/src/App.vue`) SHALL reside under `reader-src/src/components/`
 
-### Requirement: Composables for shared state
-
-Shared reactive state SHALL live in composables named `use*()`: `useAuth()`, `useChapterNav()` (chapter index, content, navigation, polling, `renderEpoch`, `remountToken`, `notifyRenderInvalidated()`, `forceTokenRemount()`, `refreshAfterEdit(targetChapter)`), `usePlugins()` (loading, hook dispatcher init, `pluginsReady`, `pluginsSettled`), `useStorySelector()`, and `usePromptEditor()`. Composable files SHALL reside in `reader-src/src/composables/` and export typed return interfaces.
-
-#### Scenario: useAuth composable provides reactive auth state
-- **WHEN** a component calls `useAuth()`
-- **THEN** it SHALL receive a reactive `isAuthenticated` ref, a `passphrase` ref, and a `verify(passphrase: string): Promise<boolean>` method that calls `GET /api/auth/verify`
-
-#### Scenario: useChapterNav composable manages navigation
-- **WHEN** a component calls `useChapterNav()`
-- **THEN** it SHALL receive reactive refs for `currentIndex`, `chapters`, `totalChapters`, `isLastChapter`, `currentContent` (a `shallowRef`), `renderEpoch`, and `remountToken`, plus functions `next()`, `previous()`, `loadFromBackend()`, `refreshAfterEdit(targetChapter)`, `notifyRenderInvalidated()`, and `forceTokenRemount()`
-
-#### Scenario: usePlugins composable wraps hook dispatcher
-- **WHEN** a component calls `usePlugins()`
-- **THEN** it SHALL receive a `hookDispatcher` instance (FrontendHookDispatcher), a reactive `plugins` ref listing loaded plugins, an `initPlugins()` function, and reactive `pluginsReady: Ref<boolean>` and `pluginsSettled: Ref<boolean>` flags
-
-#### Scenario: useStorySelector composable provides cascading state
-- **WHEN** a component calls `useStorySelector()`
-- **THEN** it SHALL receive reactive refs for `seriesList`, `selectedSeries`, `storyList`, `selectedStory`, and functions `loadSeries()`, `loadStories()`
-- **AND** it SHALL encapsulate the `series/story` reactive selection state for the whole application
-
-#### Scenario: usePromptEditor composable syncs with localStorage
-- **WHEN** a component calls `usePromptEditor()`
-- **THEN** it SHALL receive a reactive `templateContent` ref that auto-syncs with localStorage, and functions `saveTemplate()`, `loadTemplate()`, `previewTemplate()`
-
 ### Requirement: Reactive state management
 
 All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar values, `reactive()` for objects, `computed()` for derived values, and `watch()`/`watchEffect()` for side effects. Module-scoped mutable variables (`let state = { ... }`) from the vanilla JS codebase SHALL be replaced entirely by composable-managed reactive state. No component SHALL directly mutate state owned by another component; parent-child communication SHALL use props (down) and emits (up).
@@ -122,7 +97,7 @@ All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar val
 - **THEN** it SHALL use `ref()` and access the value via `.value` in script and directly in templates
 
 #### Scenario: Derived state uses computed
-- **WHEN** state is derived from other reactive values (e.g., `isFirstChapter` from `currentIndex`)
+- **WHEN** state is derived from other reactive values (e.g., `isFirst` from `currentIndex`)
 - **THEN** it SHALL be declared with `computed()` and SHALL automatically update when dependencies change
 
 #### Scenario: Module-level reactive singletons are the approved shared state pattern
@@ -139,15 +114,15 @@ All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar val
 
 ### Requirement: TypeScript strict mode with interface definitions
 
-All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. Component props SHALL use `defineProps<T>()` and emits `defineEmits<T>()` with explicit TypeScript interfaces, and every composable SHALL export an explicit return interface. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces; these belong within their respective plugins.
+All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. Component props SHALL use `defineProps<T>()` and emits `defineEmits<T>()` with explicit interfaces, and every composable except `useChatInput()` and `usePluginActions()` SHALL declare its return type. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces; these belong in the plugins.
 
 #### Scenario: Props defined with TypeScript interface
-- **WHEN** a component accepts props (e.g., `ContentArea` receiving chapter content)
-- **THEN** it SHALL use `defineProps<ContentAreaProps>()` where `ContentAreaProps` is an explicitly defined interface
+- **WHEN** a component accepts props (e.g., `ChatInput` receiving the number of chapters)
+- **THEN** it SHALL use `defineProps<ChatInputProps>()` where `ChatInputProps` is an explicitly defined interface
 
 #### Scenario: Emits defined with TypeScript interface
 - **WHEN** a component emits events (e.g., `ChatInput` emitting a message submission)
-- **THEN** it SHALL use `defineEmits<{ submit: [message: string] }>()` with typed event payloads
+- **THEN** it SHALL use `defineEmits<…>()` with typed event payloads, such as `send: [message: string]`
 
 #### Scenario: No plugin-specific types in shared types module
 - **WHEN** inspecting `reader-src/src/types/index.ts`
@@ -449,3 +424,30 @@ The helper SHALL support both resolve-on-error (chat paths) and reject-on-error 
 - **WHEN** a plugin handler awaits `runPluginPrompt` and the request fails with a known problem `type`
 - **THEN** the rejected error SHALL still expose that slug on its `code` property, unchanged from before this refactor
 - **AND** the HTTP fallback SHALL NOT hand-parse RFC 9457 problem-details response bodies with a bespoke `!res.ok` block; `reader-src/src/composables/useChatApi.ts::runPluginPrompt` SHALL derive the rethrown error's `code` from `ApiError.type`, so cross-repo plugin handlers that branch on `err.code` continue to work unchanged
+
+### Requirement: Composables hold shared state
+
+Shared reactive state SHALL live in composables named `use*()`, among them `useAuth()`, `useChapterNav()` (chapter index, content, navigation, polling), `usePlugins()`, `useStorySelector()`, and `usePromptEditor()`. The return types of these five SHALL be interfaces in `reader-src/src/types/index.ts`. Composable files SHALL reside in `reader-src/src/composables/`.
+
+#### Scenario: useAuth composable provides reactive auth state
+- **WHEN** a component calls `useAuth()`
+- **THEN** it SHALL receive a reactive `isAuthenticated` ref, a `passphrase` ref, and a `verify(passphrase?: string): Promise<boolean>` method that calls `GET /api/auth/verify` with the argument or, without one, with the stored passphrase
+
+#### Scenario: useChapterNav composable manages navigation
+- **WHEN** a component calls `useChapterNav()`
+- **THEN** it SHALL receive reactive refs for `currentIndex`, `chapters`, `totalChapters`, `isLastChapter`, `currentContent` (a `shallowRef`), `renderEpoch`, and `remountToken`, plus functions `next()`, `previous()`, `loadFromBackend()`, `refreshAfterEdit(targetChapter)`, `notifyRenderInvalidated()`, and `forceTokenRemount()`
+
+#### Scenario: usePlugins composable manages the plugins
+- **WHEN** a component calls `usePlugins()`
+- **THEN** it SHALL receive a reactive `plugins` ref listing loaded plugins, an `initPlugins()` function, and reactive `pluginsReady: Ref<boolean>` and `pluginsSettled: Ref<boolean>` flags
+- **AND** the `FrontendHookDispatcher` SHALL be the singleton `frontendHooks` of `reader-src/src/lib/plugin-hooks.ts`
+
+#### Scenario: useStorySelector composable provides cascading state
+- **WHEN** a component calls `useStorySelector()`
+- **THEN** it SHALL receive reactive refs for `seriesList`, `selectedSeries`, `storyList`, `selectedStory`, and functions `fetchSeries()`, `fetchStories(series)`, `createStory(series, name)`, `navigateToStory(series, story)`
+- **AND** it SHALL encapsulate the `series/story` reactive selection state for the whole application
+
+#### Scenario: usePromptEditor composable manages the template
+- **WHEN** a component calls `usePromptEditor()`
+- **THEN** it SHALL receive the reactive message cards and the raw source of the template, and functions `loadTemplate()`, `save()`, `resetTemplate()`
+- **AND** the template SHALL be stored on the server through `/api/template`, not in localStorage

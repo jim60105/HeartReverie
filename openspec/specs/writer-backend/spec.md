@@ -20,7 +20,7 @@ The writer backend SHALL be a Bun application using the Hono framework with Type
 
 #### Scenario: Modular route structure
 - **WHEN** a developer inspects the `writer/routes/` directory
-- **THEN** each file contains handlers for a single API domain (auth, stories, chapters, chat, plugins, prompt, lore)
+- **THEN** each file SHALL contain the route handlers of a single API domain or helpers of such a file
 
 #### Scenario: TypeScript type checking passes
 - **WHEN** a developer runs `bun run typecheck`
@@ -117,52 +117,31 @@ The server SHALL expose endpoints to list, read, and create numbered `.md` chapt
 
 ### Requirement: Prompt construction pipeline
 
-The server SHALL construct the LLM messages array with a template-driven `renderSystemPrompt()` pipeline receiving `previous_context` (stripped chapter contents), `user_input` (the raw user message), `isFirstRound`, and `plugin_fragments` (plugin bodies from the prompt-assembly hook, in handler priority order). It SHALL spread `pluginManager.getDynamicVariables({ series, name, storyDir })` and the lore variables produced by `writer/lib/lore.ts` into the Vento template context.
+The server SHALL construct the LLM messages array with a template-driven `renderSystemPrompt()` pipeline receiving `previous_context` (stripped chapter contents), `user_input` (the raw user message), `isFirstRound`, and `plugin_fragments` (see "Prompt fragments and chapter tag stripping"). It SHALL spread the result of `pluginManager.getDynamicVariables()` and the lore variables produced by `writer/lib/lore.ts` into the Vento template context.
 
 #### Scenario: First round prompt construction
 - **WHEN** a chat request is made and no chapters with content exist yet
-- **THEN** the server SHALL invoke the `prompt-assembly` hook to collect `plugin_fragments`, pass `previous_context` as an empty array, `user_input` as the raw user message, `isFirstRound` as `true`, and `plugin_fragments` as the collected array to the template
+- **THEN** the server SHALL dispatch the `prompt-assembly` hook, pass `previous_context` as an empty array, `user_input` as the raw user message, `isFirstRound` as `true`, and `plugin_fragments` as the collected array to the template
 - **AND** the upstream `messages` array sent to the LLM API SHALL be exactly the `ChatMessage[]` returned by the template (no automatically-appended user message)
 - **AND** the prior behaviour of auto-appending `{role: "user", content: <request.message>}` is REMOVED, so the template remains the single source of truth for the message sequence
 
 #### Scenario: Subsequent round prompt construction
 - **WHEN** a chat request is made and chapters with content already exist
-- **THEN** the server SHALL invoke the `prompt-assembly` hook to collect `plugin_fragments`, pass `previous_context` as an array of stripped chapter contents in numerical order, `user_input` as the raw user message, `isFirstRound` as `false`, and `plugin_fragments` as the collected array to the template
+- **THEN** the server SHALL dispatch the `prompt-assembly` hook, whose handlers may change the array `previousContext`, pass `previous_context` as an array of stripped chapter contents in numerical order, `user_input` as the raw user message, `isFirstRound` as `false`, and `plugin_fragments` as the collected array to the template
 - **AND** the upstream `messages` array SHALL be exactly the `ChatMessage[]` returned by the template
 
 #### Scenario: Prompt pipeline returns messages instead of a prompt string
 - **WHEN** `renderSystemPrompt()` resolves
-- **THEN** it SHALL return `{ messages: ChatMessage[], error: VentoError | null }`, `BuildPromptResult` SHALL carry `messages: ChatMessage[]` instead of `prompt: string`, and `ChatMessage` SHALL be `{ role: "system" | "user" | "assistant"; content: string }` exported from `writer/types.ts`
-- **AND** the return type SHALL be declared as `{ messages: ChatMessage[]; error: VentoError | null }` and see the `vento-prompt-template` spec for template variable definitions
-
-### Requirement: Prompt assembly fragments and chapter tag stripping
-
-The server SHALL invoke the `prompt-assembly` hook stage before rendering: each registered plugin handler SHALL return a fragment body string, and all fragments SHALL be collected into `plugin_fragments` ordered by handler priority and passed to the Vento template alongside the existing variables. Before chapter content enters `previous_context`, tags declared in each plugin's `promptStripTags` manifest field SHALL be removed with a multiline-aware regex and the result SHALL be trimmed.
-
-#### Scenario: Plugin-contributed prompt fragments assembled
-- **WHEN** the `prompt-assembly` hook is invoked and multiple plugins have registered handlers
-- **THEN** each handler SHALL be called in priority order and the returned fragment strings SHALL be collected into the `plugin_fragments` array passed to the template
-
-#### Scenario: No plugins contribute prompt fragments
-- **WHEN** the `prompt-assembly` hook is invoked and no plugins have registered handlers
-- **THEN** `plugin_fragments` SHALL be an empty array and the template SHALL render without plugin prompt sections
-
-#### Scenario: Chapter tag stripping uses plugin-declared promptStripTags
-- **WHEN** a chapter's content contains tags declared by plugins in their `promptStripTags` manifest field (e.g., `<options>`, `<disclaimer>`, `<user_message>`)
-- **THEN** those tags and all content between them SHALL be removed from the chapter text before it is included in the `previous_context` array
-
-#### Scenario: Chapter without special tags
-- **WHEN** a chapter's content does not contain any tags declared in any plugin's `promptStripTags`
-- **THEN** the chapter content SHALL be included in `previous_context` unchanged (aside from trimming)
-- **AND** the content SHALL still be trimmed to remove `leading/trailing` whitespace left by removed tags
+- **THEN** it SHALL return the `messages: ChatMessage[]` with `error: null`, or empty `messages` with a `VentoError`, `BuildPromptResult` SHALL carry `messages: ChatMessage[]` instead of `prompt: string`, and `ChatMessage` SHALL be `{ role: "system" | "user" | "assistant"; content: string }` exported from `writer/types.ts`
+- **AND** the return type SHALL be declared as the discriminated union `RenderResult`; see the `vento-prompt-template` spec for template variable definitions
 
 ### Requirement: Vento message-tag rendering and buffer isolation
 
-`renderSystemPrompt()` SHALL install the message-tag Vento plugin registering the `{{ message }}` / `{{ /message }}` pair on the shared `Environment`, generate a fresh per-render UUID nonce via `crypto.randomUUID()` plus a fresh `__messages: []` buffer, and inject `__msgNonce` and `__messages` into the render context before calling `runString`. After `runString` resolves it SHALL call `splitRenderedMessages()` to assemble the final `ChatMessage[]`.
+`createTemplateEngine()` SHALL install the message-tag Vento plugin registering the `{{ message }}` / `{{ /message }}` pair on the shared `Environment` once. Each `renderSystemPrompt()` call SHALL generate a fresh UUID nonce plus an empty message buffer, inject both as `__messageState: { nonce, messages }` into the render context of `runString`, and assemble the final `ChatMessage[]` with `splitRenderedMessages()`.
 
 #### Scenario: Vento template rendering
 - **WHEN** the system prompt is constructed
-- **THEN** the server SHALL use the ventojs engine to render `system.md` with variables collected from the prompt-assembly hook and from the lore retrieval engine as the template data, with the message-tag Vento plugin installed on the environment
+- **THEN** the server SHALL use the ventojs engine to render `system.md` with the core variables, the prompt fragments and dynamic variables of the plugins, and the variables of the lore retrieval engine as the template data, with the message-tag Vento plugin installed on the environment
 - **AND** the installed tag pair is the one defined by the `vento-message-tag` capability
 
 #### Scenario: after_user_message.md elimination
@@ -175,7 +154,7 @@ The server SHALL invoke the `prompt-assembly` hook stage before rendering: each 
 
 #### Scenario: Per-render isolation of message buffer
 - **WHEN** two `renderSystemPrompt()` calls run concurrently
-- **THEN** each call SHALL receive its own `__msgNonce` and its own `__messages` buffer, and the assembled message arrays SHALL be independent
+- **THEN** each call SHALL receive its own `__messageState` with its own nonce and buffer, and the assembled message arrays SHALL be independent
 
 ### Requirement: Prompt construction error contract
 
@@ -541,7 +520,7 @@ The writer backend SHALL expose `GET /api/auth/verify` that returns `{ "ok": tru
 
 ### Requirement: Rate limiting
 
-The server SHALL enforce request rate limits on API routes using fixed-window counters across four tiers: a global limit of 300 requests per minute on all `/api` routes, 30 per minute on `/api/auth/verify`, 30 per minute on `/api/stories/:series/:name/chat`, and 60 per minute on `/api/stories/:series/:name/preview-prompt`. Stricter per-endpoint limits SHALL take precedence over the global limit, and an exceeded limit SHALL return HTTP 429 with a Problem Details JSON body.
+The server SHALL limit the requests per minute and client address with fixed-window counters: 300 on all `/api` routes except `/api/ws`; 30 on `/api/auth/verify`, on `/api/stories/:series/:name/chat`, on `/api/stories/:series/:name/chat/continue`, and on `/api/plugins/:pluginName/run-prompt`; 60 on `/api/stories/:series/:name/preview-prompt`. A request SHALL count for every limit that matches its path, and an exceeded limit SHALL return HTTP 429 with a Problem Details body.
 
 #### Scenario: Global rate limit enforced
 - **WHEN** a client exceeds 300 requests per minute to `/api` routes
@@ -585,24 +564,9 @@ The server SHALL limit the number of chapter files loaded into the chat prompt c
 - **WHEN** a story has 80 chapters and the cap is 50
 - **THEN** only the 50 most recent chapters SHALL be included in the prompt context, and the earliest 30 SHALL be excluded
 
-### Requirement: Request audit logging for security events
-The server SHALL log security-relevant events including: failed authentication attempts, rate limit hits, path traversal rejections, and API errors. Logs SHALL include the timestamp, client IP (if available), request method, request path, and event type. Logs SHALL NOT include sensitive data such as passphrase values or full request bodies.
-
-#### Scenario: Failed auth attempt is logged
-- **WHEN** a client sends a request with an invalid passphrase
-- **THEN** the server SHALL log the event with type `auth_failure`, the request path, and the client IP
-
-#### Scenario: Rate limit hit is logged
-- **WHEN** a client exceeds a rate limit
-- **THEN** the server SHALL log the event with type `rate_limit`, the request path, and the client IP
-
-#### Scenario: Successful requests are not logged
-- **WHEN** a client sends a normal successful request
-- **THEN** the server SHALL NOT generate an audit log entry for routine operations
-
 ### Requirement: Plugin loader initialization
 
-The writer backend SHALL initialize the plugin loader at server startup. The loader SHALL scan the built-in `plugins/` directory and an optional external directory named by the `PLUGIN_DIR` environment variable, and for each discovered plugin SHALL read its JSON or YAML manifest, validate its structure, register it in the plugin registry, and call its `init` lifecycle hook. A plugin that fails to load SHALL NOT crash the server.
+The writer backend SHALL initialize the plugin loader at server startup. The loader SHALL scan the built-in `plugins/` directory and an optional external directory named by the `PLUGIN_DIR` environment variable, and for each discovered plugin SHALL read its `plugin.json`, validate it, add the plugin to the registry, and call the `register()` function of its backend module. A plugin that fails to load SHALL NOT crash the server.
 
 #### Scenario: Built-in plugins loaded at startup
 - **WHEN** the server starts and the `plugins/` directory contains valid plugin manifests
@@ -621,8 +585,8 @@ The writer backend SHALL initialize the plugin loader at server startup. The loa
 - **THEN** the server SHALL log a warning identifying the plugin and the validation error, skip that plugin, and continue loading others
 
 #### Scenario: Plugin init failure
-- **WHEN** a plugin's `init` lifecycle hook throws an error
-- **THEN** the server SHALL log the error, mark the plugin as failed, and continue loading remaining plugins
+- **WHEN** the `register()` function of a plugin throws an error
+- **THEN** the server SHALL log the error, remove the plugin from the registry, and continue loading remaining plugins
 
 ### Requirement: Dynamic template variable collection from plugins
 
@@ -700,15 +664,15 @@ The `PluginModule` interface in `writer/types.ts` SHALL declare `getDynamicVaria
 
 ### Requirement: Plugin API endpoints
 
-The writer backend SHALL expose `GET /api/plugins`, protected by the same `verifyPassphrase` middleware as all other API routes, returning a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `type` (full-stack, prompt-only, frontend-only, or hook-only), `enabled` status, and the verbatim manifest `hooks` declaration array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability, defaulting to `hooks: []` when the manifest omits that field.
+The writer backend SHALL expose `GET /api/plugins`, protected by the same `verifyPassphrase` middleware as all other API routes, returning a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `displayName`, the `type` when the manifest declares one, and the manifest `hooks` declaration array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability, defaulting to `hooks: []` when the manifest omits that field.
 
 #### Scenario: List all loaded plugins
 - **WHEN** a client sends `GET /api/plugins` with a valid passphrase
-- **THEN** the server SHALL return a JSON array containing an entry for each loaded plugin with its `name`, `type`, `enabled` status, and `hooks` declaration array
+- **THEN** the server SHALL return a JSON array containing an entry for each loaded plugin with its `name`, `displayName`, declared `type`, and `hooks` declaration array
 
 #### Scenario: hooks reflects manifest declarations verbatim
 - **WHEN** a plugin's manifest contains `"hooks": [{"stage": "prompt-assembly", "priority": 50, "writes": ["previousContext"]}]`
-- **THEN** that plugin's entry in the response SHALL include `"hooks": [{"stage": "prompt-assembly", "priority": 50, "writes": ["previousContext"]}]` (the same array verbatim, modulo schema-permitted normalization such as defaulting absent `reads`/`writes` to empty arrays)
+- **THEN** that plugin's entry in the response SHALL include `"hooks": [{"stage": "prompt-assembly", "priority": 50, "writes": ["previousContext"]}]` (the same array, apart from the corrections of `parallel` and `concurrency` and the dropped `dependsOn` that `plugin-core` describes)
 
 #### Scenario: Plugin without manifest hooks field reports empty array
 - **WHEN** a plugin's manifest omits the `hooks` field
@@ -890,7 +854,7 @@ Continue-route failures SHALL be translated exactly like `POST /chat`: `ChatAbor
 
 ### Requirement: Continue endpoint middleware and template policy
 
-The continue route SHALL apply the existing `validateParams` middleware for path-traversal safety on `:series` and `:name` and the existing per-passphrase rate limiter that already guards `POST /chat`. It SHALL NOT pass a `template` field to `executeContinue()`: the prompt build SHALL always use the resolved `playground/_prompts/system.md` (or the default `system.md`), because Continue is invoked from the reading flow rather than the prompt-editor preview flow.
+The continue route SHALL apply the existing `validateParams` middleware for path-traversal safety on `:series` and `:name` and a rate limit as strict as that of `POST /chat`, counted separately. It SHALL NOT pass a `template` field to `executeContinue()`: the prompt build SHALL always use the resolved `playground/_prompts/system.md` (or the default `system.md`), because Continue is invoked from the reading flow rather than the prompt-editor preview flow.
 
 #### Scenario: Path traversal on continue is rejected
 
@@ -900,26 +864,9 @@ The continue route SHALL apply the existing `validateParams` middleware for path
 
 #### Scenario: Rate limiter applies to continue
 
-- **GIVEN** the per-passphrase rate limiter is configured and the current passphrase has exceeded its window quota for chat operations
+- **GIVEN** a client address that has used up its requests per minute for the continue route
 - **WHEN** the client sends `POST /chat/continue`
 - **THEN** the rate limiter middleware SHALL respond HTTP 429 BEFORE `executeContinue()` is invoked, identical to its behaviour on `POST /chat`
-
-### Requirement: Theme route registration
-
-The writer backend SHALL register `GET /api/themes` and `GET /api/themes/:id` from a new module `writer/routes/themes.ts` via a `registerThemeRoutes(app, deps)` helper, mounted **before** the global passphrase middleware so the routes are publicly accessible. The handlers SHALL read from an in-memory theme index populated at startup by `writer/lib/themes.ts`, which scans the directory configured by the `THEME_DIR` environment variable (default `./themes/`).
-
-#### Scenario: Routes are mounted before auth middleware
-- **WHEN** the server starts and registers routes
-- **THEN** `GET /api/themes` and `GET /api/themes/:id` SHALL be reachable without an `X-Passphrase` header (HTTP 200), exactly as the previously public `GET /api/config` was
-
-#### Scenario: THEME_DIR is loaded into config
-- **WHEN** `writer/lib/config.ts` is imported
-- **THEN** the exported config object SHALL contain a `THEME_DIR` field of type `string` defaulting to `./themes/` and SHALL NOT contain a `BACKGROUND_IMAGE` field
-
-#### Scenario: Theme index is populated at startup
-- **GIVEN** `THEME_DIR` points at a directory containing `default.toml`, `light.toml`, `dark.toml`
-- **WHEN** the server has finished initialising
-- **THEN** the in-memory theme index SHALL contain three entries keyed by id, and `GET /api/themes` SHALL return all three
 
 #### Scenario: Continue accepts any request body
 - **WHEN** a client sends `POST /api/stories/:series/:name/chat/continue` with no body, `{}`, or arbitrary JSON
@@ -928,7 +875,7 @@ The writer backend SHALL register `GET /api/themes` and `GET /api/themes/:id` fr
 #### Scenario: Continue ignores template overrides
 - **WHEN** a client sends a `template` field in the continue request body
 - **THEN** the server SHALL ignore it and build the prompt from the resolved `playground/_prompts/system.md` (or the default `system.md`)
-- **AND** the prompt-editor preview SHALL keep using the dedicated `POST /api/prompt` endpoint rather than the chat route, which is why the continue path has no per-request template override
+- **AND** the prompt-editor preview SHALL keep using `POST /api/stories/:series/:name/preview-prompt`, which accepts a `template` override
 
 ### Requirement: Parameters declared by plugins
 
@@ -946,3 +893,54 @@ When `buildVentoError()` receives an error that names an undefined variable, its
 #### Scenario: Typo in the name of a plugin variable
 - **WHEN** a loaded plugin provides the variable `mood_level` and `buildVentoError()` receives the error `Variable 'mood_levle' is not defined`
 - **THEN** the error SHALL suggest `mood_level`
+
+### Requirement: Prompt fragments and chapter tag stripping
+
+For each prompt, the server SHALL read the files that enabled plugins declare in `promptFragments`. A file with a `variable` SHALL become the template variable of that name; the contents of the others SHALL form `plugin_fragments`, ordered by `priority` with 100 as the default. Before the text of a chapter enters `previous_context`, the matches of all `promptStripTags` SHALL be removed and the result trimmed.
+
+#### Scenario: Fragments without a variable
+- **WHEN** two plugins declare fragments without a `variable` and with the priorities 50 and 10
+- **THEN** `plugin_fragments` SHALL contain the text with priority 10 first
+
+#### Scenario: No plugins contribute prompt fragments
+- **WHEN** no plugin declares `promptFragments`
+- **THEN** `plugin_fragments` SHALL be an empty array and the template SHALL render without plugin prompt sections
+
+#### Scenario: Chapter tag stripping uses plugin-declared promptStripTags
+- **WHEN** a chapter's content contains tags declared by plugins in their `promptStripTags` manifest field (e.g., `<options>`, `<disclaimer>`, `<user_message>`)
+- **THEN** those tags and all content between them SHALL be removed from the chapter text before it is included in the `previous_context` array
+
+#### Scenario: Chapter without special tags
+- **WHEN** a chapter's content does not contain any tags declared in any plugin's `promptStripTags`
+- **THEN** the chapter content SHALL be included in `previous_context` unchanged (aside from trimming)
+- **AND** the content SHALL still be trimmed to remove `leading/trailing` whitespace left by removed tags
+
+### Requirement: Log entries for API requests
+
+The server SHALL log every request to `/api/` with method, path, status and duration, at level `info` below status 400 and at `warn` from there on. The passphrase check SHALL also log each request with a missing or wrong passphrase at `warn` and each accepted one at `info`, with method and path. These entries SHALL NOT contain a passphrase or a request body.
+
+#### Scenario: Request with an invalid passphrase
+- **WHEN** a client sends a request with a missing or invalid passphrase
+- **THEN** the server SHALL log a warning with the method, the path and the reason
+- **AND** the entry SHALL NOT contain the passphrase that the client sent
+
+#### Scenario: Request above a rate limit
+- **WHEN** a client exceeds a rate limit
+- **THEN** the server SHALL log a warning with the path and the status 429
+
+### Requirement: Theme routes
+
+The writer backend SHALL register `GET /api/themes` and `GET /api/themes/:id` in `writer/routes/themes.ts` via a `registerThemeRoutes(app, deps)` helper. The global passphrase middleware SHALL let requests to these two paths pass without a check, so the routes are publicly accessible. The handlers SHALL read from an in-memory theme index populated at startup by `writer/lib/themes.ts`, which scans the directory configured by the `THEME_DIR` environment variable (default `./themes/`).
+
+#### Scenario: Themes are readable without a passphrase
+- **WHEN** a client requests `GET /api/themes`, or `GET /api/themes/:id` with the id of a loaded theme, without an `X-Passphrase` header
+- **THEN** the server SHALL answer with HTTP 200
+
+#### Scenario: THEME_DIR is loaded into config
+- **WHEN** `writer/lib/config.ts` is imported
+- **THEN** the exported config object SHALL contain a `THEME_DIR` field of type `string` defaulting to `./themes/` and SHALL NOT contain a `BACKGROUND_IMAGE` field
+
+#### Scenario: Theme index is populated at startup
+- **GIVEN** `THEME_DIR` points at a directory containing `default.toml`, `light.toml`, `dark.toml`
+- **WHEN** the server has finished initialising
+- **THEN** the in-memory theme index SHALL contain three entries keyed by id, and `GET /api/themes` SHALL return all three

@@ -24,30 +24,27 @@ The project SHALL enable strict mode in the root `tsconfig.json` with `strict: t
 
 ### Requirement: Shared type definitions
 
-A `writer/types.ts` file SHALL contain all shared interfaces and types used across the writer backend. This file SHALL be the single source of truth for cross-module type contracts, and SHALL define the configuration, dependency-injection, plugin-manifest, hook, engine, build-prompt, streaming, and error-shape contracts enumerated in the scenarios below.
+The central contracts of the writer backend, which the first scenario lists, SHALL be declared in the files under `writer/types/` and re-exported by `writer/types.ts`, the single source of truth for them within the backend. Modules SHALL import them from `writer/types.ts` or from the declaring file. Types that belong to one library module, such as `ChatOptions` in `writer/lib/chat-types.ts`, MAY be exported by that module.
 
 #### Scenario: Shared type definitions enumerate the required contracts
 
 - **WHEN** `writer/types.ts` is inspected
-- **THEN** it SHALL define:
-- `AppConfig` interface for readonly configuration from environment variables
-- `AppDeps` interface for the dependency injection bag, including properties: `config`, `safePath`, `pluginManager`, `hookDispatcher`, `buildPromptFromStory`, `verifyPassphrase`
-- `SafePathFn` type alias for the safe path resolution function
-- `PluginManifest` interface for plugin.json schema, including properties: `name`, `version`, `description`, `type`, `tags`, `backendModule`, `frontendModule`, `promptStripTags`, `displayStripTags`, `promptFragments`, `parameters`
-- `PluginParameter` interface for parameter entries in plugin manifests
-- `PromptFragment` interface for prompt fragment entries in plugin manifests
-- `PluginModule` interface for dynamically imported backend modules, with optional members: `register?: function`, `default?: function`
-- `HookHandler` type: `(context: Record<string, unknown>) => Promise<void>`
-- `HookStage` union type: `"prompt-assembly" | "response-stream" | "post-response" | "strip-tags"`
-- `HookContext` union of stage-specific context interfaces for each lifecycle stage
-- `StoryEngine` interface for `createStoryEngine` return type, with members: `stripPromptTags`, `loadStatus`, `buildPromptFromStory`
-- `TemplateEngine` interface for `createTemplateEngine` return type, with members: `renderSystemPrompt`, `validateTemplate`, `ventoEnv`
-- `BuildPromptResult` interface for `buildPromptFromStory` return, with members: `prompt`, `previousContext`, `statusContent`, `isFirstRound`, `ventoError`, `chapterFiles`, `chapters`
-- `BuildPromptFn` type alias for the `buildPromptFromStory` function signature
-- `RenderResult` discriminated union for `renderSystemPrompt` return: `{ content: string; error: null } | { content: null; error: object }`
-- `OpenRouterStreamChunk` interface for SSE streaming response shapes
-- `ProblemDetail` interface for RFC 9457 error response shape
-- `VentoError` interface for template rendering error shape
+- **THEN** it SHALL export at least:
+- `AppConfig`, the readonly configuration from environment variables
+- `AppDeps`, the dependency injection bag with `config`, `safePath`, `pluginManager`, `hookDispatcher`, `buildPromptFromStory`, `buildContinuePromptFromStory`, `verifyPassphrase`, and `templateEngine`
+- `SafePathFn` for the safe path resolution function
+- `PluginManifest`, `PluginParameter`, and `PromptFragment` for `plugin.json`
+- `PluginModule` for dynamically imported backend modules, with the optional members `register`, `default`, `getDynamicVariables`, and `registerRoutes`
+- `HookHandler`: `(context: Record<string, unknown>) => Promise<void>`
+- `HookStage`, the union of the backend hook stages and `strip-tags`
+- `StoryEngine` for the result of `createStoryEngine`, with `stripPromptTags`, `buildPromptFromStory`, and `buildContinuePromptFromStory`
+- `TemplateEngine` for the result of `createTemplateEngine`, with `renderSystemPrompt`, `validateTemplate`, and `ventoEnv`
+- `BuildPromptResult` for the result of `buildPromptFromStory`, with at least `messages`, `previousContext`, `isFirstRound`, `ventoError`, `chapterFiles`, and `chapters`
+- `BuildPromptFn` for the signature of `buildPromptFromStory`
+- `RenderResult`, a discriminated union for the result of `renderSystemPrompt`: `messages` with `error: null`, or empty `messages` with a `VentoError`
+- `LLMStreamChunk` for the parts of a streamed response
+- `ProblemDetail` for RFC 9457 error responses
+- `VentoError` for template errors
 
 #### Scenario: AppDeps interface is importable
 - **WHEN** a route module imports `AppDeps` from `writer/types.ts`
@@ -59,11 +56,11 @@ A `writer/types.ts` file SHALL contain all shared interfaces and types used acro
 
 #### Scenario: RenderResult discriminated union
 - **WHEN** code checks `result.error === null` on a `RenderResult` value
-- **THEN** TypeScript SHALL narrow the type so that `result.content` is known to be `string` within that branch
+- **THEN** TypeScript SHALL narrow the type, so that `result.error` is a `VentoError` in the other branch
 
 #### Scenario: PluginManifest covers plugin.json schema
-- **WHEN** a plugin.json file is loaded and typed as `PluginManifest`
-- **THEN** all declared properties (`name`, `version`, `description`, `type`, `tags`, `backendModule`, `frontendModule`, `promptStripTags`, `displayStripTags`, `promptFragments`, `parameters`) SHALL be accessible with their correct types
+- **WHEN** a `plugin.json` file is loaded and typed as `PluginManifest`
+- **THEN** every field that `plugin-core` describes SHALL be accessible with its type
 
 ### Requirement: readTemplate signature and import convention preserved across the move
 

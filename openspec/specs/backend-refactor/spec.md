@@ -14,11 +14,11 @@ The writer backend SHALL be decomposed into focused modules where each module ha
 - **THEN** it has one clear purpose identifiable from its filename and exports
 
 ### Requirement: Route handler extraction
-All API route handlers SHALL live in separate route module files under `writer/routes/`, grouped by domain (auth, stories, chapters, chat, plugins, prompt).
+All API route handlers SHALL live in separate route module files under `writer/routes/`, one domain per module, such as `auth.ts`, `stories.ts`, `templates.ts` and `ws.ts`. A module MAY keep helpers in files that share its name as a prefix.
 
 #### Scenario: Route file structure
 - **WHEN** the developer inspects the `writer/routes/` directory
-- **THEN** each file contains route handlers for a single API domain
+- **THEN** each file SHALL contain the route handlers of a single API domain or helpers of such a file
 
 ### Requirement: Shared error response helper
 A shared `problemJson()` helper SHALL replace all inline RFC 9457 Problem Details response construction throughout the codebase.

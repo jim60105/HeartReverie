@@ -28,9 +28,9 @@ The documentation SHALL list all available template variables with their types a
 - **AND** `previous_context` SHALL be documented as an array of strings holding stripped chapter contents in numerical order
 - **AND** `user_input` SHALL be documented as a string holding the raw user message
 - **AND** `isFirstRound` SHALL be documented as a boolean indicating the first round with no existing chapter content
-- **AND** `plugin_fragments` SHALL be documented as an array of strings of plugin-contributed prompt fragment bodies, ordered by handler priority
+- **AND** `plugin_fragments` SHALL be documented as an array of strings of plugin-contributed prompt fragment bodies, ordered by the `priority` of the fragments
 - **AND** `series_name` / `story_name` SHALL be documented as string identifiers of the active story
-- **AND** `lore_all` / `lore_<tag>` / `lore_tags` SHALL be documented as lore-codex variables, and plugin-provided dynamic variables such as `status_data` SHALL be listed
+- **AND** `lore_all` / `lore_<tag>` / `lore_tags` SHALL be documented as lore-codex variables, and the way in which plugins provide dynamic variables SHALL be described
 - **AND** the documentation SHALL state that the `scenario` variable from earlier versions is no longer provided, lore variables having replaced it
 
 ### Requirement: Template syntax examples
@@ -62,4 +62,4 @@ The documentation SHALL include a dedicated section on the `{{ message }}` custo
 - **AND** the documentation SHALL state that nested `{{ message }}` blocks raise `multi-message:nested`
 - **AND** the documented ordering SHALL state that messages and top-level segments interleave in source order, adjacent system messages are coalesced, and adjacent same-role non-system messages are preserved as separate turns
 - **AND** the worked example SHALL show a multi-turn template (persona system → few-shot user/assistant pair → live user turn)
-- **AND** the documentation SHALL note that existing `prompt-assembly` plugin fragments continue to work, with authors choosing whether to wrap them in a role-tag block
+- **AND** the documentation SHALL note that plugin prompt fragments continue to work, with authors choosing whether to wrap them in a role-tag block
