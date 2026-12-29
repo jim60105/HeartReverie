@@ -2,7 +2,7 @@
 
 ### Requirement: `x-options-url` dynamic option fetching
 
-The `select`, `multi-select` and `combobox` widgets SHALL honour an `x-options-url` keyword on the schema, or on `schema.items` for array types, fetching it with the passphrase header at mount, and again when an action with `reloadOptionsOnSuccess` succeeds, and expecting `{ options: Array<{ value: string, label: string }> }` as the available options. A failed fetch SHALL show an inline error inside the widget, fall back to a declared `enum`, and never block form rendering. A widget SHALL ignore an answer that a newer request of the same widget has overtaken.
+The `select`, `multi-select` and `combobox` widgets SHALL fetch their options from an `x-options-url` on the schema, or on `schema.items` for array types, at mount and again when an action with `reloadOptionsOnSuccess` succeeds. The request SHALL carry the passphrase header; the answer is `{ options: Array<{ value: string, label: string }> }`. A failed fetch SHALL show an inline error inside the widget, fall back to a declared `enum`, and never block form rendering.
 
 #### Scenario: Select widget fetches dynamic options
 
