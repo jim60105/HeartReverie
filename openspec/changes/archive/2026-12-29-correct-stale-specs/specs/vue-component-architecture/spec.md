@@ -10,7 +10,7 @@
 
 ### Requirement: Component hierarchy
 
-The Vue application SHALL follow a single root hierarchy: `App.vue` → `PassphraseGate` → router-view, rendering either `MainLayout` or `SettingsLayout`. `App.vue` SHALL be the mount point registered via `createApp()`, and `PassphraseGate` SHALL gate all content behind authentication. `MainLayout` SHALL arrange `AppHeader`, `ContentArea` and `ChatInput`; `StorySelector` SHALL be part of `AppHeader`, and `Sidebar` and `ChapterContent` part of `ContentArea`.
+The Vue application SHALL follow a single root hierarchy: `App.vue` → `PassphraseGate` → router-view, rendering `MainLayout`, `SettingsLayout` or `ToolsLayout`. `PassphraseGate` SHALL gate all content behind authentication. `MainLayout` SHALL arrange `AppHeader`, `ContentArea`, `UsagePanel`, `PluginActionBar` and `ChatInput`; `StorySelector` SHALL be part of `AppHeader`, and `Sidebar` and `ChapterContent` part of `ContentArea`.
 
 #### Scenario: App mounts root component
 - **WHEN** the application entry point (`main.ts`) is executed
@@ -18,7 +18,7 @@ The Vue application SHALL follow a single root hierarchy: `App.vue` → `Passphr
 
 #### Scenario: PassphraseGate blocks unauthenticated access
 - **WHEN** the user has not authenticated
-- **THEN** `PassphraseGate` SHALL render the passphrase overlay and SHALL NOT render `MainLayout`, `SettingsLayout`, or any child components
+- **THEN** `PassphraseGate` SHALL render the passphrase overlay and SHALL NOT render `MainLayout`, `SettingsLayout`, `ToolsLayout`, or any child components
 
 #### Scenario: MainLayout renders after authentication on reader routes
 - **WHEN** the user successfully authenticates and is on a reader route (`/`, `/:series/:story`, or `/:series/:story/chapter/:chapter`)
@@ -26,11 +26,11 @@ The Vue application SHALL follow a single root hierarchy: `App.vue` → `Passphr
 
 ### Requirement: AppHeader settings navigation and chapter navigation markup
 
-`AppHeader` in `MainLayout` SHALL replace the previous `⚙️ Prompt` button with a gear icon navigating to `/settings` via `router.push('/settings')`, and SHALL NOT contain `showEditor`, `showPreview` state, or `<Teleport>` directives for editor/preview overlays. It SHALL wrap the 5 chapter navigation controls (first/prev/progress/next/last) in a `<nav data-chapter-list>` element marking the navigation area, not a full chapter list.
+`AppHeader` in `MainLayout` SHALL replace the previous `⚙️ Prompt` button with a gear icon navigating to the route `settings-prompt-editor`, the first settings page, and SHALL NOT contain `showEditor`, `showPreview` state, or `<Teleport>` directives for editor/preview overlays. It SHALL wrap the 5 chapter navigation controls (first/prev/progress/next/last) in a `<nav data-chapter-list>` element marking the navigation area, not a full chapter list.
 
 #### Scenario: AppHeader uses gear icon for settings navigation
 - **WHEN** the `AppHeader` component is rendered within `MainLayout`
-- **THEN** it SHALL display a gear icon button that calls `router.push('/settings')` when clicked, replacing the previous `⚙️ Prompt` button and removing any `showEditor`/`showPreview` state or `<Teleport>` overlay logic
+- **THEN** it SHALL display a gear icon button that calls `router.push({ name: "settings-prompt-editor" })` when clicked, replacing the previous `⚙️ Prompt` button and removing any `showEditor`/`showPreview` state or `<Teleport>` overlay logic
 
 #### Scenario: AppHeader exposes chapter navigation via data attributes
 - **WHEN** a story with chapters is loaded and `AppHeader` renders the chapter navigation controls
@@ -79,7 +79,7 @@ All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar val
 
 ### Requirement: TypeScript strict mode with interface definitions
 
-All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. Component props SHALL use `defineProps<T>()` and emits `defineEmits<T>()` with explicit TypeScript interfaces, and every composable SHALL export an explicit return interface. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces; these belong within their respective plugins.
+All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. Component props SHALL use `defineProps<T>()` and emits `defineEmits<T>()` with explicit interfaces, and every composable except `useChatInput()` and `usePluginActions()` SHALL declare its return type. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces; these belong in the plugins.
 
 #### Scenario: Props defined with TypeScript interface
 - **WHEN** a component accepts props (e.g., `ChatInput` receiving the number of chapters)
@@ -102,11 +102,11 @@ All frontend TypeScript code SHALL compile under `strict: true` with `noImplicit
 
 ### Requirement: Composables hold shared state
 
-Shared reactive state SHALL live in composables named `use*()`: `useAuth()`, `useChapterNav()` (chapter index, content, navigation, polling, `renderEpoch`, `remountToken`, `notifyRenderInvalidated()`, `forceTokenRemount()`, `refreshAfterEdit(targetChapter)`), `usePlugins()` (loading, `pluginsReady`, `pluginsSettled`), `useStorySelector()`, and `usePromptEditor()`. Composable files SHALL reside in `reader-src/src/composables/` and export typed return interfaces.
+Shared reactive state SHALL live in composables named `use*()`, among them `useAuth()`, `useChapterNav()` (chapter index, content, navigation, polling), `usePlugins()`, `useStorySelector()`, and `usePromptEditor()`. The return types of these five SHALL be interfaces in `reader-src/src/types/index.ts`. Composable files SHALL reside in `reader-src/src/composables/`.
 
 #### Scenario: useAuth composable provides reactive auth state
 - **WHEN** a component calls `useAuth()`
-- **THEN** it SHALL receive a reactive `isAuthenticated` ref, a `passphrase` ref, and a `verify(passphrase: string): Promise<boolean>` method that calls `GET /api/auth/verify`
+- **THEN** it SHALL receive a reactive `isAuthenticated` ref, a `passphrase` ref, and a `verify(passphrase?: string): Promise<boolean>` method that calls `GET /api/auth/verify` with the argument or, without one, with the stored passphrase
 
 #### Scenario: useChapterNav composable manages navigation
 - **WHEN** a component calls `useChapterNav()`

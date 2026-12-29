@@ -4,7 +4,7 @@ Run commands from the repository root of the worktree. Commit with Conventional 
 
 ## 1. Check of the names
 
-- [ ] 1.1 The names that the new texts introduce exist. Every line of this command prints a number above 0:
+- [x] 1.1 The names that the new texts introduce exist. Every line of this command prints a number above 0:
 
   ```bash
   count() { printf '%s %s\n' "$(git grep -nF -e "$1" -- "$2" | wc -l)" "$1"; }
@@ -29,13 +29,15 @@ Run commands from the repository root of the worktree. Commit with Conventional 
   count 'export function useNotification(' reader-src/src/composables/useNotification.ts
   ```
 
+- [x] 1.2 Each statement that a delta adds or changes agrees with the code. The names alone are not enough: read the function that a statement describes.
+
 ## 2. Acceptance
 
-- [ ] 2.1 Archive this change on trial in a scratch clone outside the repository: `openspec archive correct-stale-specs --yes`, then `openspec validate --all --strict` passes there, and `openspec/specs/multi-select-dropdown/` no longer exists.
-- [ ] 2.2 In that clone, this command prints nothing:
+- [x] 2.1 Archive this change on trial in a scratch clone outside the repository: `openspec archive correct-stale-specs --yes`, then `openspec validate --all --strict` passes there, and `openspec/specs/multi-select-dropdown/` no longer exists.
+- [x] 2.2 In that clone, this command prints nothing:
 
   ```bash
-  git grep -nE '\(or `plugin\.yaml`\)|useAuth\(\)\.authenticate|isFirstChapter|jsdom|shallowMount|renderPromptFragments|applyBackground|__msgNonce|`__messages|FrontendHookHandler|OpenRouterStreamChunk|useNotifications|llmLogFile|latency_ms|data\.systemPrompt|registerRoutes\(app|templateContent|auth_failure' -- openspec/specs
+  git grep -nE '\(or `plugin\.yaml`\)|useAuth\(\)\.authenticate|isFirstChapter|jsdom|shallowMount|renderPromptFragments|applyBackground|__msgNonce|`__messages|FrontendHookHandler|OpenRouterStreamChunk|useNotifications|llmLogFile|latency_ms|data\.systemPrompt|registerRoutes\(app|templateContent|auth_failure|one-line remediation hint|ordered by handler priority|collected from the prompt-assembly hook|handler returns a fragment|`prompt-assembly` plugin fragments|assembled by the hook system|loading SHALL throw an `Error`|controlled `Response` object' -- openspec/specs
   ```
 
   Delete the clone.

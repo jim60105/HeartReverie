@@ -141,7 +141,7 @@ The `docs/author/prompt-template.md` document SHALL NOT contain examples that us
 
 ### Requirement: chapter_number is catalog-visible
 
-The lint variable catalog SHALL include `chapter_number` (type `number`, source `core`) for `kind: "system"` and `kind: "plugin-fragment"`. The engine injects `chapter_number` into the render context for plugin promptFragments (see `writer/lib/template.ts:renderPromptFragments`); listing it as a core variable prevents false-positive `vento.unknown-variable` diagnostics in plugin fragments that legitimately reference it (for example `context-compaction/chapter-summary-instruction.md`).
+The lint variable catalog SHALL include `chapter_number` (type `number`, source `core`) for `kind: "system"` and `kind: "plugin-fragment"`. The engine injects `chapter_number` into the render context for plugin promptFragments (see `renderSystemPrompt()` in `writer/lib/template.ts`); listing it as a core variable prevents false-positive `vento.unknown-variable` diagnostics in plugin fragments that legitimately reference it (for example `context-compaction/chapter-summary-instruction.md`).
 
 #### Scenario: Plugin-fragment lint catalog includes chapter_number
 

@@ -163,7 +163,7 @@ The application SHALL display only one chapter at a time. The Vue component SHAL
 
 ### Requirement: Chat input visibility based on current chapter
 
-The `useChapterNav()` composable SHALL expose a reactive computed property `isLastChapter` (and an `isEmpty` computed for the no-chapters case). Parent Vue components SHALL use these reactive properties to conditionally show or hide the chat input component via `v-if` or `v-show` directives. The former callback-based `onChapterChange` pattern SHALL be replaced by reactive computed properties.
+The `useChapterNav()` composable SHALL expose a reactive computed property `isLastChapter` and the ref `chapters`, which is empty when the story has no chapters. Parent Vue components SHALL use these reactive properties to conditionally show or hide the chat input component via `v-if` or `v-show` directives. The former callback-based `onChapterChange` pattern SHALL be replaced by reactive computed properties.
 
 #### Scenario: Chat input visible on last chapter
 - **WHEN** the composable's `isLastChapter` computed property is `true` in backend mode
@@ -280,11 +280,11 @@ A module-level `loadToken` counter SHALL protect against stale results from conc
 
 ### Requirement: Initial deep-link backend load ownership
 
-This capability SHALL NOT relocate ownership of the initial deep-link backend load away from `App.vue#handleUnlocked`. The existing path — `Promise.all([initPlugins(), applyBackground()])` then `loadFromBackend(...)` — combined with the `pluginsSettled` gate in `ContentArea.vue` is sufficient to guarantee chapter rendering does not run before plugins settle. Relocating this ownership to a route watcher remains out of scope.
+This capability SHALL NOT relocate ownership of the initial deep-link backend load away from `App.vue#handleUnlocked`. The existing path — `Promise.all([initPlugins(), applyOnMount()])` then `loadFromBackend(...)` — combined with the `pluginsSettled` gate in `ContentArea.vue` is sufficient to guarantee chapter rendering does not run before plugins settle. Relocating this ownership to a route watcher remains out of scope.
 
 #### Scenario: Deep-link load stays in App.vue
 - **WHEN** the user unlocks the app on a deep link to a story chapter
-- **THEN** `App.vue#handleUnlocked` SHALL await `Promise.all([initPlugins(), applyBackground()])` before calling `loadFromBackend(...)`, and `ContentArea.vue`'s `pluginsSettled` gate SHALL hold rendering until plugins settle
+- **THEN** `App.vue#handleUnlocked` SHALL await `Promise.all([initPlugins(), applyOnMount()])` before calling `loadFromBackend(...)`, and `ContentArea.vue`'s `pluginsSettled` gate SHALL hold rendering until plugins settle
 
 ### Requirement: refreshAfterEdit preserves the edited chapter and forces re-render
 

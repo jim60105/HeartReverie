@@ -10,11 +10,11 @@ Plugins MAY declare a `frontendStyles` field in their `plugin.json` manifest: an
 
 #### Scenario: Plugin declares a path outside its directory
 - **WHEN** a plugin's `plugin.json` contains `"frontendStyles": ["../other-plugin/leak.css"]`
-- **THEN** the loader SHALL log an error identifying the plugin and the offending path, and SHALL skip that entry while continuing to load the rest of the plugin
+- **THEN** the loader SHALL log a warning identifying the plugin and the offending path, and SHALL skip that entry while continuing to load the rest of the plugin
 
 #### Scenario: Plugin declares a non-CSS file
 - **WHEN** a plugin's `plugin.json` contains `"frontendStyles": ["script.js"]`
-- **THEN** the loader SHALL log an error and skip the entry because only `.css` extensions are permitted
+- **THEN** the loader SHALL log a warning and skip the entry because only `.css` extensions are permitted
 
 #### Scenario: Plugin omits frontendStyles field
 - **WHEN** a plugin's manifest does not declare `frontendStyles`

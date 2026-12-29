@@ -2,7 +2,7 @@
 
 ### Requirement: Shared type definitions
 
-The interfaces and types that several modules of the writer backend share SHALL be declared in the files under `writer/types/` and re-exported by `writer/types.ts`. Modules SHALL import them from `writer/types.ts`, the single source of truth for contracts between modules.
+The central contracts of the writer backend, which the first scenario lists, SHALL be declared in the files under `writer/types/` and re-exported by `writer/types.ts`, the single source of truth for them within the backend. Modules SHALL import them from `writer/types.ts` or from the declaring file. Types that belong to one library module, such as `ChatOptions` in `writer/lib/chat-types.ts`, MAY be exported by that module.
 
 #### Scenario: Shared type definitions enumerate the required contracts
 
@@ -14,7 +14,7 @@ The interfaces and types that several modules of the writer backend share SHALL 
 - `PluginManifest`, `PluginParameter`, and `PromptFragment` for `plugin.json`
 - `PluginModule` for dynamically imported backend modules, with the optional members `register`, `default`, `getDynamicVariables`, and `registerRoutes`
 - `HookHandler`: `(context: Record<string, unknown>) => Promise<void>`
-- `HookStage`, the union of the backend hook stages
+- `HookStage`, the union of the backend hook stages and `strip-tags`
 - `StoryEngine` for the result of `createStoryEngine`, with `stripPromptTags`, `buildPromptFromStory`, and `buildContinuePromptFromStory`
 - `TemplateEngine` for the result of `createTemplateEngine`, with `renderSystemPrompt`, `validateTemplate`, and `ventoEnv`
 - `BuildPromptResult` for the result of `buildPromptFromStory`, with at least `messages`, `previousContext`, `isFirstRound`, `ventoError`, `chapterFiles`, and `chapters`

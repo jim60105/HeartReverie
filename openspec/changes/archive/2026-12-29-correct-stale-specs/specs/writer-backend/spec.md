@@ -71,7 +71,7 @@ The server SHALL limit the requests per minute and client address with fixed-win
 
 ### Requirement: Prompt construction pipeline
 
-The server SHALL construct the LLM messages array with a template-driven `renderSystemPrompt()` pipeline receiving `previous_context` (stripped chapter contents), `user_input` (the raw user message), `isFirstRound`, and `plugin_fragments` (see "Prompt fragments and chapter tag stripping"). It SHALL spread `pluginManager.getDynamicVariables({ series, name, storyDir })` and the lore variables produced by `writer/lib/lore.ts` into the Vento template context.
+The server SHALL construct the LLM messages array with a template-driven `renderSystemPrompt()` pipeline receiving `previous_context` (stripped chapter contents), `user_input` (the raw user message), `isFirstRound`, and `plugin_fragments` (see "Prompt fragments and chapter tag stripping"). It SHALL spread the result of `pluginManager.getDynamicVariables()` and the lore variables produced by `writer/lib/lore.ts` into the Vento template context.
 
 #### Scenario: First round prompt construction
 - **WHEN** a chat request is made and no chapters with content exist yet
@@ -86,8 +86,8 @@ The server SHALL construct the LLM messages array with a template-driven `render
 
 #### Scenario: Prompt pipeline returns messages instead of a prompt string
 - **WHEN** `renderSystemPrompt()` resolves
-- **THEN** it SHALL return `{ messages: ChatMessage[], error: VentoError | null }`, `BuildPromptResult` SHALL carry `messages: ChatMessage[]` instead of `prompt: string`, and `ChatMessage` SHALL be `{ role: "system" | "user" | "assistant"; content: string }` exported from `writer/types.ts`
-- **AND** the return type SHALL be declared as `{ messages: ChatMessage[]; error: VentoError | null }` and see the `vento-prompt-template` spec for template variable definitions
+- **THEN** it SHALL return the `messages: ChatMessage[]` with `error: null`, or empty `messages` with a `VentoError`, `BuildPromptResult` SHALL carry `messages: ChatMessage[]` instead of `prompt: string`, and `ChatMessage` SHALL be `{ role: "system" | "user" | "assistant"; content: string }` exported from `writer/types.ts`
+- **AND** the return type SHALL be declared as the discriminated union `RenderResult`; see the `vento-prompt-template` spec for template variable definitions
 
 ### Requirement: Plugin loader initialization
 
@@ -115,15 +115,15 @@ The writer backend SHALL initialize the plugin loader at server startup. The loa
 
 ### Requirement: Plugin API endpoints
 
-The writer backend SHALL expose `GET /api/plugins`, protected by the same `verifyPassphrase` middleware as all other API routes, returning a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `displayName`, `type`, and the verbatim manifest `hooks` declaration array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability, defaulting to `hooks: []` when the manifest omits that field.
+The writer backend SHALL expose `GET /api/plugins`, protected by the same `verifyPassphrase` middleware as all other API routes, returning a JSON array of loaded plugins. Each entry SHALL include the plugin `name`, `displayName`, the `type` when the manifest declares one, and the manifest `hooks` declaration array of `PluginHookDeclaration` objects as defined in the `plugin-core` capability, defaulting to `hooks: []` when the manifest omits that field.
 
 #### Scenario: List all loaded plugins
 - **WHEN** a client sends `GET /api/plugins` with a valid passphrase
-- **THEN** the server SHALL return a JSON array containing an entry for each loaded plugin with its `name`, `displayName`, `type`, and `hooks` declaration array
+- **THEN** the server SHALL return a JSON array containing an entry for each loaded plugin with its `name`, `displayName`, declared `type`, and `hooks` declaration array
 
 #### Scenario: hooks reflects manifest declarations verbatim
 - **WHEN** a plugin's manifest contains `"hooks": [{"stage": "prompt-assembly", "priority": 50, "writes": ["previousContext"]}]`
-- **THEN** that plugin's entry in the response SHALL include `"hooks": [{"stage": "prompt-assembly", "priority": 50, "writes": ["previousContext"]}]` (the same array verbatim, modulo schema-permitted normalization such as defaulting absent `reads`/`writes` to empty arrays)
+- **THEN** that plugin's entry in the response SHALL include `"hooks": [{"stage": "prompt-assembly", "priority": 50, "writes": ["previousContext"]}]` (the same array, apart from the corrections of `parallel` and `concurrency` and the dropped `dependsOn` that `plugin-core` describes)
 
 #### Scenario: Plugin without manifest hooks field reports empty array
 - **WHEN** a plugin's manifest omits the `hooks` field
@@ -140,11 +140,11 @@ The writer backend SHALL expose `GET /api/plugins`, protected by the same `verif
 
 ### Requirement: Vento message-tag rendering and buffer isolation
 
-`renderSystemPrompt()` SHALL install the message-tag Vento plugin registering the `{{ message }}` / `{{ /message }}` pair on the shared `Environment`, generate a fresh per-render UUID nonce via `crypto.randomUUID()` plus an empty message buffer, and inject both as `__messageState: { nonce, messages }` into the render context before calling `runString`. After `runString` resolves it SHALL call `splitRenderedMessages()` to assemble the final `ChatMessage[]`.
+`createTemplateEngine()` SHALL install the message-tag Vento plugin registering the `{{ message }}` / `{{ /message }}` pair on the shared `Environment` once. Each `renderSystemPrompt()` call SHALL generate a fresh UUID nonce plus an empty message buffer, inject both as `__messageState: { nonce, messages }` into the render context of `runString`, and assemble the final `ChatMessage[]` with `splitRenderedMessages()`.
 
 #### Scenario: Vento template rendering
 - **WHEN** the system prompt is constructed
-- **THEN** the server SHALL use the ventojs engine to render `system.md` with variables collected from the prompt-assembly hook and from the lore retrieval engine as the template data, with the message-tag Vento plugin installed on the environment
+- **THEN** the server SHALL use the ventojs engine to render `system.md` with the core variables, the prompt fragments and dynamic variables of the plugins, and the variables of the lore retrieval engine as the template data, with the message-tag Vento plugin installed on the environment
 - **AND** the installed tag pair is the one defined by the `vento-message-tag` capability
 
 #### Scenario: after_user_message.md elimination
@@ -161,7 +161,7 @@ The writer backend SHALL expose `GET /api/plugins`, protected by the same `verif
 
 ### Requirement: Continue endpoint middleware and template policy
 
-The continue route SHALL apply the existing `validateParams` middleware for path-traversal safety on `:series` and `:name` and the same rate limit as `POST /chat`. It SHALL NOT pass a `template` field to `executeContinue()`: the prompt build SHALL always use the resolved `playground/_prompts/system.md` (or the default `system.md`), because Continue is invoked from the reading flow rather than the prompt-editor preview flow.
+The continue route SHALL apply the existing `validateParams` middleware for path-traversal safety on `:series` and `:name` and a rate limit as strict as that of `POST /chat`, counted separately. It SHALL NOT pass a `template` field to `executeContinue()`: the prompt build SHALL always use the resolved `playground/_prompts/system.md` (or the default `system.md`), because Continue is invoked from the reading flow rather than the prompt-editor preview flow.
 
 #### Scenario: Path traversal on continue is rejected
 
@@ -209,7 +209,7 @@ For each prompt, the server SHALL read the files that enabled plugins declare in
 
 ### Requirement: Log entries for API requests
 
-The server SHALL log every request to `/api/` with method, path, status and duration, at level `info` below status 400 and at `warn` from there on. The passphrase check SHALL also log each rejected request at `warn` and each accepted one at `info`, with method and path. These entries SHALL NOT contain a passphrase or a request body.
+The server SHALL log every request to `/api/` with method, path, status and duration, at level `info` below status 400 and at `warn` from there on. The passphrase check SHALL also log each request with a missing or wrong passphrase at `warn` and each accepted one at `info`, with method and path. These entries SHALL NOT contain a passphrase or a request body.
 
 #### Scenario: Request with an invalid passphrase
 - **WHEN** a client sends a request with a missing or invalid passphrase
@@ -222,11 +222,11 @@ The server SHALL log every request to `/api/` with method, path, status and dura
 
 ### Requirement: Theme routes
 
-The writer backend SHALL register `GET /api/themes` and `GET /api/themes/:id` from a new module `writer/routes/themes.ts` via a `registerThemeRoutes(app, deps)` helper, mounted **before** the global passphrase middleware so the routes are publicly accessible. The handlers SHALL read from an in-memory theme index populated at startup by `writer/lib/themes.ts`, which scans the directory configured by the `THEME_DIR` environment variable (default `./themes/`).
+The writer backend SHALL register `GET /api/themes` and `GET /api/themes/:id` in `writer/routes/themes.ts` via a `registerThemeRoutes(app, deps)` helper. The global passphrase middleware SHALL let requests to these two paths pass without a check, so the routes are publicly accessible. The handlers SHALL read from an in-memory theme index populated at startup by `writer/lib/themes.ts`, which scans the directory configured by the `THEME_DIR` environment variable (default `./themes/`).
 
-#### Scenario: Routes are mounted before auth middleware
-- **WHEN** the server starts and registers routes
-- **THEN** `GET /api/themes` and `GET /api/themes/:id` SHALL be reachable without an `X-Passphrase` header (HTTP 200), exactly as the previously public `GET /api/config` was
+#### Scenario: Themes are readable without a passphrase
+- **WHEN** a client requests `GET /api/themes`, or `GET /api/themes/:id` with the id of a loaded theme, without an `X-Passphrase` header
+- **THEN** the server SHALL answer with HTTP 200
 
 #### Scenario: THEME_DIR is loaded into config
 - **WHEN** `writer/lib/config.ts` is imported

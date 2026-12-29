@@ -22,50 +22,6 @@ Test files SHALL mirror the component and composable source hierarchy. Component
 - **WHEN** a utility module exists at `reader-src/src/lib/string-utils.ts`
 - **THEN** a corresponding test file SHALL exist covering its exported functions (e.g., `__tests__/string-utils.test.ts`)
 
-### Requirement: Component tests with mount and shallowMount
-
-Vue component tests SHALL use `@vue/test-utils` `mount()` or `shallowMount()` in the test DOM environment, verifying rendering from props, emitted events with correct payloads, conditional rendering (`v-if`/`v-show`), and slot content where applicable. `shallowMount()` isolates a component from its children, while `mount()` verifies the interaction of parent and child.
-
-#### Scenario: Component renders correctly with props
-- **WHEN** `VentoErrorCard` is mounted with the props `message` and `suggestion`
-- **THEN** the rendered HTML SHALL contain both texts
-
-#### Scenario: Component emits events on interaction
-- **WHEN** `ChatInput` is mounted and the user triggers a submit action
-- **THEN** the component SHALL emit a `send` event with the message string as payload, verifiable via `wrapper.emitted('send')`
-
-#### Scenario: Conditional rendering based on props
-- **WHEN** `VentoErrorCard` is mounted without the prop `suggestion`
-- **THEN** no element for a suggestion SHALL be present in the rendered DOM
-
-#### Scenario: shallowMount isolates child components
-- **WHEN** `MainLayout` is shallow-mounted
-- **THEN** child components (`AppHeader`, `ContentArea`, `UsagePanel`) SHALL be rendered as stubs, not their full implementations
-
-### Requirement: Composable tests
-
-Composable functions SHALL be tested by invoking them inside a Vue component context. Tests SHALL use a wrapper component pattern (a minimal component that calls the composable and exposes its return values) or a `withSetup()` test helper. Composable tests SHALL verify: (1) initial reactive state values, (2) state changes after calling composable methods, (3) computed values updating when dependencies change, (4) side effects triggered by `watch`/`watchEffect`.
-
-#### Scenario: useAuth initial state
-- **WHEN** `useAuth()` is invoked in a test context
-- **THEN** `isAuthenticated` SHALL be `false` and `passphrase` SHALL be an empty string
-
-#### Scenario: useAuth authenticate updates state
-- **WHEN** `useAuth().authenticate()` is called with a valid passphrase and the API returns success
-- **THEN** `isAuthenticated` SHALL become `true`
-
-#### Scenario: useChapterNav computed values update
-- **WHEN** `useChapterNav()` is invoked and `chapters` is populated with 5 items, then `currentIndex` is set to 0
-- **THEN** `isFirstChapter` SHALL be `true`, `isLastChapter` SHALL be `false`, and `totalChapters` SHALL be `5`
-
-#### Scenario: useStorySelector cascading state
-- **WHEN** `useStorySelector().selectedSeries` is set to a new value
-- **THEN** `storyList` SHALL reactively update (via watch) by fetching stories for the selected series, and `selectedStory` SHALL reset
-
-#### Scenario: usePromptEditor localStorage sync
-- **WHEN** `usePromptEditor().templateContent` is modified
-- **THEN** the new value SHALL be persisted to localStorage (verifiable via mock)
-
 ### Requirement: FrontendHookDispatcher tests preserved
 
 The `FrontendHookDispatcher` class SHALL have dedicated tests covering: handler registration, priority-ordered dispatch, context mutation propagation across handlers, and error isolation (a failing handler SHALL NOT prevent subsequent handlers from executing).
@@ -85,22 +41,6 @@ The `FrontendHookDispatcher` class SHALL have dedicated tests covering: handler 
 #### Scenario: Error isolation between handlers
 - **WHEN** a handler throws an error during dispatch
 - **THEN** subsequent handlers for the same stage SHALL still be executed
-
-### Requirement: Mock patterns for browser APIs
-
-Tests requiring browser APIs SHALL use Vitest mocking utilities (`vi.fn()`, `vi.mock()`, `vi.stubGlobal()`) to provide test doubles. The following browser APIs SHALL have mock implementations: `fetch` (via `vi.fn()` returning mock Response objects), `navigator.clipboard` (via `vi.stubGlobal`), `localStorage` (via `vi.stubGlobal` or jsdom built-in), and `window.location` (hash manipulation for chapter state).
-
-#### Scenario: Fetch mock for API calls
-- **WHEN** a composable test calls a function that invokes `fetch('/api/auth', ...)`
-- **THEN** `fetch` SHALL be mocked with `vi.fn()` returning a controlled `Response` object, and the test SHALL verify the request URL, method, and headers
-
-#### Scenario: localStorage mock for prompt editor
-- **WHEN** `usePromptEditor()` tests verify template persistence
-- **THEN** `localStorage.getItem` and `localStorage.setItem` SHALL be mocked or use the jsdom built-in, and the test SHALL verify correct keys and values
-
-#### Scenario: Clipboard mock for copy operations
-- **WHEN** tests verify clipboard copy functionality
-- **THEN** `navigator.clipboard.writeText` SHALL be mocked with `vi.fn()` and the test SHALL verify the copied text content
 
 ### Requirement: Frontend tests run on Vitest
 
@@ -150,3 +90,51 @@ The frontend test environment SHALL answer every HTTP request that a test makes 
 #### Scenario: Placeholder reinsertion
 - **WHEN** `reinjectPlaceholders()` receives HTML with comment placeholders and a map of extracted blocks
 - **THEN** it SHALL replace each placeholder with the corresponding block content
+
+### Requirement: Component tests with mount
+
+Vue component tests SHALL mount components with `mount()` from `@vue/test-utils` in the test DOM environment, verifying rendering from props, emitted events with correct payloads, conditional rendering (`v-if`/`v-show`), and slot content where applicable. A test that does not need a child component MAY replace it with a stub.
+
+#### Scenario: Component renders correctly with props
+- **WHEN** `VentoErrorCard` is mounted with the props `message` and `suggestion`
+- **THEN** the rendered HTML SHALL contain both texts
+
+#### Scenario: Component emits events on interaction
+- **WHEN** `ChatInput` is mounted and the user triggers a submit action
+- **THEN** the component SHALL emit a `send` event with the message string as payload, verifiable via `wrapper.emitted('send')`
+
+#### Scenario: Conditional rendering based on props
+- **WHEN** `VentoErrorCard` is mounted without the prop `suggestion`
+- **THEN** no element for a suggestion SHALL be present in the rendered DOM
+
+### Requirement: Tests of composables
+
+Composable functions SHALL be tested by calling them, inside a mounted wrapper component when they use lifecycle hooks. Composable tests SHALL verify: (1) initial reactive state values, (2) state changes after calling composable methods, (3) computed values updating when dependencies change, (4) side effects triggered by `watch`/`watchEffect`.
+
+#### Scenario: useAuth initial state
+- **WHEN** `useAuth()` is invoked in a test context
+- **THEN** `isAuthenticated` SHALL be `false` and `passphrase` SHALL be an empty string
+
+#### Scenario: useAuth verify updates state
+- **WHEN** `useAuth().verify()` is called with a valid passphrase and the API returns success
+- **THEN** `isAuthenticated` SHALL become `true`
+
+#### Scenario: useChapterNav computed values update
+- **WHEN** `useChapterNav()` is invoked and `chapters` is populated with 5 items, then `currentIndex` is set to 0
+- **THEN** `isFirst` SHALL be `true`, `isLastChapter` SHALL be `false`, and `totalChapters` SHALL be `5`
+
+#### Scenario: useStorySelector cascading state
+- **WHEN** `useStorySelector().selectedSeries` is set to a new value
+- **THEN** `storyList` SHALL reactively update (via watch) by fetching stories for the selected series, and `selectedStory` SHALL reset
+
+### Requirement: Test doubles for browser APIs
+
+Tests that need a browser API or a network answer SHALL use Vitest mocking utilities (`vi.fn()`, `vi.mock()`, `vi.stubGlobal()`) to provide test doubles. `fetch` SHALL always be a double that returns controlled responses. `localStorage` MAY be the implementation of happy-dom.
+
+#### Scenario: Fetch mock for API calls
+- **WHEN** a composable test calls a function that invokes `fetch('/api/auth/verify', ...)`
+- **THEN** `fetch` SHALL be mocked with `vi.fn()` returning a controlled response, and the test SHALL verify the request URL, method, and headers
+
+#### Scenario: Browser API that the test DOM lacks
+- **WHEN** a test covers code that uses a browser API without an implementation in happy-dom
+- **THEN** the test SHALL provide a double for it and SHALL restore the original afterwards

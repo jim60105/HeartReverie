@@ -10,7 +10,7 @@
 
 ### Requirement: Stages that allow parallel handlers
 
-The dispatcher SHALL hard-code `PARALLEL_ALLOWED = {"prompt-assembly", "post-response", "response-stream", "pre-llm-fetch"}`. A manifest entry declaring `parallel: true` for any other stage SHALL be coerced to `parallel: false` at load time with a `log.warn` naming the plugin, stage, and allowlist, and the dispatcher SHALL never start a parallel pass for a non-allowed stage. `pre-write` SHALL never be parallel-eligible, and a manifest that declares `strip-tags` SHALL be refused.
+The dispatcher SHALL hard-code `PARALLEL_ALLOWED = {"prompt-assembly", "post-response", "response-stream", "pre-llm-fetch"}`. A manifest entry declaring `parallel: true` for any other stage SHALL be coerced to `parallel: false` at load time with a `log.warn` naming the plugin and the stage, and the dispatcher SHALL never start a parallel pass for a non-allowed stage. `pre-write` SHALL never be parallel-eligible, and a manifest that declares `strip-tags` SHALL be refused.
 
 #### Scenario: pre-write parallel:true declaration is coerced to serial
 
@@ -30,8 +30,8 @@ The dispatcher SHALL hard-code `PARALLEL_ALLOWED = {"prompt-assembly", "post-res
 
 #### Scenario: pre-llm-fetch readOnly:true auto-promotes to parallel (Track B)
 
-- **GIVEN** a plugin registers via `hooks.register("pre-llm-fetch", h, { readOnly: true })` with no explicit `parallel` field
-- **WHEN** the dispatcher processes the registration
+- **GIVEN** a plugin manifest declares `hooks: [{ stage: "pre-llm-fetch", readOnly: true }]`, or `HookDispatcher.register("pre-llm-fetch", h, { readOnly: true })` is called, with no explicit `parallel` field
+- **WHEN** the manifest is validated or the dispatcher processes the registration
 - **THEN** the Track B default-on rule SHALL auto-promote the entry to `parallel: true` (because the stage is in PARALLEL_ALLOWED and `readOnly: true` was declared)
 - **AND** the handler SHALL be placed in the parallel bucket at the next dispatch
 

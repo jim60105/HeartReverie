@@ -291,7 +291,7 @@ When a property declares BOTH `x-previous-names` AND `writeOnly: true`, the serv
 
 ### Requirement: Plugin API routes
 
-Backend modules MAY export a `registerRoutes(app, basePath)` function. The core SHALL mount these routes at `/api/plugins/:name/` with passphrase authentication middleware applied. This allows plugins to expose custom HTTP endpoints (e.g., proxy to external services).
+Backend modules MAY export a `registerRoutes(context)` function. The core SHALL call it with the application and the base path `/api/plugins/:name`, and requests to these routes SHALL pass the passphrase check. This allows plugins to expose custom HTTP endpoints (e.g., proxy to external services).
 
 #### Scenario: Plugin routes are accessible at `/api/plugins/:name/custom-path`
 

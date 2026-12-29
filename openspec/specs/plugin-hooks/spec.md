@@ -8,7 +8,7 @@ Hook system architecture that allows plugins to subscribe to ordered lifecycle s
 
 ### Requirement: Hook stages
 
-The hook system SHALL define these backend hook stages: `prompt-assembly` (modify `previousContext` during prompt construction), `pre-llm-fetch` (observe the outgoing request once per generation), `response-stream` (transform each content delta), `pre-write` (prepend content before chapter writing), `post-response` (run side effects after the stream), and `strip-tags` (declare tag names to strip). Each stage SHALL pass handlers a well-defined context object.
+The hook system SHALL define these backend hook stages: `prompt-assembly` (modify `previousContext`), `pre-llm-fetch` (observe the request once per generation), `response-stream` (transform each content delta), `pre-write` (prepend content before chapter writing), `post-response` (side effects after the stream), and `insert-transform` (change the answer of an inserting plugin action). `strip-tags` SHALL only name the manifest fields for tags to strip and SHALL NOT be dispatched.
 
 #### Scenario: Prompt-assembly stage invocation
 - **WHEN** the server constructs the system prompt for an LLM request
@@ -36,17 +36,17 @@ The hook system SHALL define these backend hook stages: `prompt-assembly` (modif
 - **THEN** the bytes posted upstream SHALL be byte-for-byte identical to the no-handler case for that request, because (a) the engine uses the locally-built `requestBody` (not the dispatched context) for the actual fetch, and (b) the dispatched `messages` and `requestMetadata` are deep-cloned and deep-frozen via `deepFreeze(structuredClone(...))` at the dispatch site, so the mutation itself throws a `TypeError` under strict mode
 
 #### Scenario: Pre-llm-fetch is parallel-eligible under readOnly contract
-- **WHEN** a plugin manifest declares `hooks: [{ stage: "pre-llm-fetch", parallel: true, readOnly: true }]` or a plugin calls `hooks.register("pre-llm-fetch", h, { parallel: true, readOnly: true })`
+- **WHEN** a plugin manifest declares `hooks: [{ stage: "pre-llm-fetch", parallel: true, readOnly: true }]` or `HookDispatcher.register("pre-llm-fetch", h, { parallel: true, readOnly: true })` is called directly
 - **THEN** the dispatcher SHALL register the handler in the parallel bucket for the stage (it SHALL NOT coerce `parallel: true` to `false`), and the handler SHALL be invoked concurrently with other parallel handlers on the same stage during dispatch
 - **AND** a registration of `{ readOnly: true }` with `parallel` unset SHALL be auto-promoted to `parallel: true` by the Track B default-on rule defined in the `hook-parallel-dispatch` capability
 
 #### Scenario: Pre-llm-fetch correlationId is non-empty
 - **WHEN** any `pre-llm-fetch` dispatch occurs
-- **THEN** `context.correlationId` SHALL be a non-empty string (the UUID generated on entry to `streamLlmAndPersist()`)
+- **THEN** `context.correlationId` SHALL be a non-empty string: the UUID that the caller of `streamLlmAndPersist()` passes, or one that this function generates when the caller passes none
 
 #### Scenario: Pre-llm-fetch writeMode kinds
 - **WHEN** `pre-llm-fetch` dispatches
-- **THEN** `context.writeMode.kind` SHALL discriminate `"write-new-chapter"`, `"append-to-existing-chapter"`, `"continue-last-chapter"`, and `"replace-last-chapter"`
+- **THEN** `context.writeMode.kind` SHALL discriminate `"write-new-chapter"`, `"append-to-existing-chapter"`, `"continue-last-chapter"`, `"replace-last-chapter"`, `"insert-into-chapter"`, and `"discard"`
 
 #### Scenario: Hook stage context types are exactly specified
 - **WHEN** a backend handler receives a `pre-llm-fetch` context
@@ -67,12 +67,12 @@ The hook system SHALL define these backend hook stages: `prompt-assembly` (modif
 - **THEN** the hook system SHALL invoke all `pre-write` handlers in priority order, passing a context object containing `message`, `chapterPath`, `storyDir`, `series`, `name`, and `preContent`
 
 #### Scenario: Response-stream stage invocation
-- **WHEN** `executeChat()` in `writer/lib/chat-shared.ts` parses a non-empty content delta from the LLM SSE stream
+- **WHEN** a non-empty content delta from the LLM SSE stream is parsed in `writer/lib/chat-stream.ts` while a new chapter is written or the last one is continued
 - **THEN** the hook system SHALL invoke all `response-stream` handlers in priority order, passing a context object containing `correlationId`, mutable `chunk`, `series`, `name`, `storyDir`, `chapterPath`, and `chapterNumber`, before the delta is written to the chapter file or emitted via `onDelta`
 
 #### Scenario: Response-stream stage is dispatched (not dormant)
 - **WHEN** a plugin registers a handler via `hooks.register("response-stream", handler)`
-- **THEN** the handler SHALL be invoked for every content delta during every LLM chat execution, for both HTTP `/api/chat` requests and WebSocket `chat:send`/`chat:resend` messages (both go through `executeChat()`)
+- **THEN** the handler SHALL be invoked for every content delta during every LLM chat execution, for both HTTP `POST /api/stories/:series/:name/chat` requests and WebSocket `chat:send`/`chat:resend` messages (both go through `executeChat()`)
 
 #### Scenario: Post-response stage invocation
 - **WHEN** the OpenRouter SSE stream completes and the full chapter content is available
@@ -88,8 +88,8 @@ The hook system SHALL define these backend hook stages: `prompt-assembly` (modif
 - **THEN** the `post-response` context SHALL include `source: "plugin-action"`, `pluginName`, `chapterPath`, `chapterNumber`, `appendedTag: "UpdateVariable"`, and `content` set to the full chapter file content AFTER the append
 
 #### Scenario: Strip-tags stage invocation
-- **WHEN** chapter content is loaded for prompt assembly and tag stripping is performed
-- **THEN** the hook system SHALL invoke `strip-tags` handlers to collect the union of tag names to strip before re-rendering chapter text into `previous_context`
+- **WHEN** chapter content is loaded for prompt assembly
+- **THEN** the server SHALL strip the tags that the `promptStripTags` of all manifests declare, without dispatching a hook
 
 ### Requirement: Frontend hook stages
 
@@ -342,11 +342,11 @@ The `strip-tags` hook stage is defined in `VALID_STAGES` but is not currently di
 
 ### Requirement: TypeScript type definitions for hooks
 
-The `FrontendHookDispatcher` class SHALL have TypeScript definitions for all handler signatures and context shapes. `FrontendHookHandler<T>` SHALL define `(context: T) => void`, and `FrontendRenderContext` SHALL declare mutable `text: string`, mutable `placeholderMap: Map<string, string>`, and `options: Record<string, unknown>`. The interface SHALL NOT add `registerExtractor`/`registerRenderer`; handlers SHALL mutate context directly. These types SHALL be exported for plugin authors.
+The `FrontendHookDispatcher` class SHALL have TypeScript definitions for all handler signatures and context shapes. `HookHandler<T>` SHALL describe a handler that takes a context of type `T`, and `FrontendRenderContext` SHALL declare mutable `text: string`, mutable `placeholderMap: Map<string, string>`, and `options: RenderOptions`. The interface SHALL NOT add `registerExtractor`/`registerRenderer`; handlers SHALL mutate context directly. These types SHALL be exported for plugin authors.
 
 #### Scenario: Handler type definitions are available
 - **WHEN** a TypeScript plugin module imports hook types from the frontend hook system
-- **THEN** it SHALL have access to `FrontendHookHandler<T>`, `FrontendRenderContext`, and related interfaces for compile-time type checking
+- **THEN** it SHALL have access to `HookHandler<T>`, `FrontendRenderContext`, and related interfaces for compile-time type checking
 
 #### Scenario: FrontendRenderContext matches runtime contract
 - **WHEN** an existing plugin's `frontend-render` handler mutates `context.text` and `context.placeholderMap`
