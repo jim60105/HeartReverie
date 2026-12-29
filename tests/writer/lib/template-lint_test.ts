@@ -95,6 +95,9 @@ test("lintTemplate: compiles only a source that passes the check", async () => {
     compiled.push(source);
     return compile(source, ...rest);
   };
+  ventoEnv.runString = () => {
+    throw new Error("the lint rendered a template");
+  };
   const lint = (source: string) =>
     lintTemplate({
       source,

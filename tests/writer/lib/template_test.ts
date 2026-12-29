@@ -117,7 +117,10 @@ test("validateTemplate", async (t) => {
 
     await t.step("names a role that is not allowed, and an internal name", () => {
       for (const [tag, reason] of [
-        ['message "robot"', 'role not allowed: "robot"; allowed: "system", "user", "assistant"'],
+        ...['"robot"', "'user'", "a.role", "f()", '"user" |> trim'].map((role) => [
+          `message ${role}`,
+          `role not allowed: ${role}; allowed: "system", "user", "assistant", or a variable`,
+        ]),
         ["x |> __y", "name not allowed: __y"],
       ]) {
         const errors = validateTemplate(`{{ ${tag} }}`);
@@ -364,6 +367,7 @@ test("createTemplateEngine", async (t) => {
     const template = "{{ arguments }}{{ for x of arguments }}{{ x }}{{ /for }}";
     assertEquals(validateTemplate(template), []);
     assertEquals((await ventoEnv.runString(template, {})).content, "");
+    assertEquals((await ventoEnv.runString(template, { arguments: ["a"] })).content, "aa");
   });
 
   await t.step("a loop does not call a function that the data contains", async () => {
@@ -756,6 +760,10 @@ test("lore Vento rendering", async (t) => {
         [`{{ message "user" }}hi{{ /message }}`, "\u0000MSG_n_0\u0000"],
         ["{{ message role }}hi{{ /message }}", "\u0000MSG_n_0\u0000"],
         ["{{# a comment #}}", ""],
+        ["{{ if true }}on{{ /if }}{{ if false }}off{{ /if }}", "on"],
+        ["{{ for x of items }}{{ x }}{{ break }}{{ /for }}", "a"],
+        ["{{ for x of items }}{{ continue }}{{ x }}{{ /for }}", ""],
+        ["a {{- series_name -}} b", "afantasyb"],
       ];
       const { ventoEnv } = createTemplateEngine(mockLorePluginManager);
       for (const [body, rendered] of corpus) {
@@ -779,13 +787,16 @@ test("lore Vento rendering", async (t) => {
       join(loreDir, "message.md"),
       `---\ntags: [with_message]\npriority: 10\nenabled: true\n---\n${body}`,
     );
-    const { renderSystemPrompt } = createTemplateEngine(mockLorePluginManager);
-    const result = await renderSystemPrompt("fantasy", undefined, {
-      templateOverride: `{{ message "user" }}{{ lore_with_message }}{{ /message }}`,
-    });
-    assertEquals(result.error, null);
-    assertEquals(result.messages, [{ role: "user", content: body }]);
-    await fs.rm(join(loreDir, "message.md"));
+    try {
+      const { renderSystemPrompt } = createTemplateEngine(mockLorePluginManager);
+      const result = await renderSystemPrompt("fantasy", undefined, {
+        templateOverride: `{{ message "user" }}{{ lore_with_message }}{{ /message }}`,
+      });
+      assertEquals(result.error, null);
+      assertEquals(result.messages, [{ role: "user", content: body }]);
+    } finally {
+      await fs.rm(join(loreDir, "message.md"));
+    }
   });
 
   await t.step("pipe-filter chain in lore renders normally (not downgraded)", async () => {

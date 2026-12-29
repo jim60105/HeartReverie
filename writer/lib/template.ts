@@ -46,7 +46,7 @@ const DATA_VARIABLE = "it";
  * Whether `name` can stand for a value of the template data. Vento does not look up its reserved
  * names there, among them the globals of the process. It finds a name of `Object.prototype` even
  * when the data lacks it. `name` is a global in some runtimes, but Vento looks it up in the data.
- * `echo` opens a block that ends at `{{ /echo }}`, which Vento also finds inside a comment.
+ * `echo` opens a block, whose text Vento reads in another way than the rest of the template.
  */
 function isVariableName(name: string): boolean {
   if (name === "name") return true;
@@ -113,13 +113,6 @@ export function validateTemplate(templateStr: string): string[] {
     if (/^(?:else|break|continue)$/.test(expr)) continue;
     // message tag with string-literal role: message "system"|"user"|"assistant"
     if (/^message\s+"(?:system|user|assistant)"$/.test(expr)) continue;
-    const role = expr.match(/^message\s+("[^"]*")$/)?.[1];
-    if (role !== undefined) {
-      errors.push(
-        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (role not allowed: ${role}; allowed: "system", "user", "assistant")`,
-      );
-      continue;
-    }
     // if with a constant: if true, if false
     if (/^if\s+(?:true|false)$/.test(expr)) continue;
 
@@ -147,6 +140,14 @@ export function validateTemplate(templateStr: string): string[] {
       if (reasons.length === 0) continue;
       errors.push(
         `Unsafe template expression at position ${match.index}: {{ ${expr} }} (${reasons.join("; ")})`,
+      );
+      continue;
+    }
+    // message tag with any other role expression
+    const role = expr.match(/^message\s+([\s\S]+)$/)?.[1];
+    if (role !== undefined) {
+      errors.push(
+        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (role not allowed: ${role}; allowed: "system", "user", "assistant", or a variable)`,
       );
       continue;
     }
