@@ -61,6 +61,11 @@ function compileStripTagEntry(tag: unknown, pluginName: string): string | null {
   try {
     if (inner.length === 0) throw new Error("the pattern or the closing / is missing");
     if (!/^[ims]*$/.test(flags)) throw new Error("only the flags g, i, m and s are supported");
+    // Joined with the other entries, a number would mean another group. Escapes and classes are
+    // dropped first, because `\\1` and `[\1]` are no back-references.
+    if (/\\[1-9]/.test(inner.replace(/\\[^1-9]|\[(?:\\[\s\S]|[^\]\\])*\]/g, ""))) {
+      throw new Error("a back-reference needs a named group");
+    }
     // The other entries may have named groups, which make a `\k` without its group a syntax error.
     new RegExp(`(?<__probe>)|${inner}`, flags);
     return `(?${flags}:${inner})`;

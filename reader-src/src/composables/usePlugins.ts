@@ -97,6 +97,11 @@ function compileDisplayStripTag(tag: string): RegExp {
   const flags = tag.slice(lastSlash + 1).replace("g", "");
   if (inner.length === 0) throw new Error("the pattern or the closing / is missing");
   if (!/^[ims]*$/.test(flags)) throw new Error("only the flags g, i, m and s are supported");
+  // Like the backend, which joins all patterns into one, reject numbered back-references. Escapes
+  // and classes are dropped first, because `\\1` and `[\1]` are no back-references.
+  if (/\\[1-9]/.test(inner.replace(/\\[^1-9]|\[(?:\\[\s\S]|[^\]\\])*\]/g, ""))) {
+    throw new Error("a back-reference needs a named group");
+  }
   // Like the backend, reject a `\k` without its named group instead of matching it literally.
   new RegExp(`(?<__probe>)|${inner}`, flags);
   const regex = new RegExp(inner, `${flags}g`);
