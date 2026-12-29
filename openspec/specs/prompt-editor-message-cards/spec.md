@@ -2,8 +2,10 @@
 
 ## Purpose
 
-Defines the structured "cards" UI for the Prompt Editor — a per-message visual editor that parses the `system.md` Vento source into one card per `{{ message "<role>" }}…{{ /message }}` block, lets the user edit each card's role and body independently, and serialises back to a canonical Vento source on save. This capability covers the `MessageCard` data type, the parser, the serialiser, the per-card SFC, the card-list manipulation helpers, the per-card delete-confirmation flow, and the pre-save validity guard that mirrors the backend's `multi-message:no-user-message` / `multi-message:empty-message` rules.
+Defines the structured "cards" UI for the Prompt Editor — a per-message visual editor that parses the `system.md` Vento source into one card per `{{ message "<role>" }}…{{ /message }}` block, lets the user edit each card's role and body independently, and serialises back to a canonical Vento source on save. This capability covers the `MessageCard` data type, the parser, the serialiser, the per-card SFC, the card-list manipulation helpers, the per-card delete-confirmation flow, and the pre-save validity guard, which requires a user message as the backend does and refuses empty messages.
+
 ## Requirements
+
 ### Requirement: Message card model
 
 The frontend SHALL define a `MessageCard` type in `reader-src/src/types/index.ts` with a frontend-only `id`, a `role` constrained at the type level to the same allow-list as the `{{ message }}` Vento tag, and the raw Vento `body`. `id` SHALL be generated client-side via `crypto.randomUUID()` when a card is created, either by the parser or by `addCard()`, and SHALL NOT be written to disk by `serializeMessageCards()`.
@@ -303,7 +305,7 @@ Before a card is removed, the editor SHALL display a per-card inline confirmatio
 
 ### Requirement: Pre-save validity guard
 
-In cards mode the editor SHALL disable the "儲存" button unless `cards.length >= 1`, at least one card has `role === "user"`, and every card has `body.trim().length > 0`, mirroring the backend's `multi-message:no-user-message` and `multi-message:empty-message` checks. Each blocking condition SHALL show its context-appropriate zh-TW tooltip on the disabled button. The guard SHALL NOT apply in raw-text fallback mode, where the backend re-validates on save and render.
+In cards mode the editor SHALL disable the "儲存" button unless `cards.length >= 1`, at least one card has `role === "user"`, and every card has `body.trim().length > 0`, because the backend refuses a prompt without a user message and drops empty messages. Each blocking condition SHALL show its context-appropriate zh-TW tooltip on the disabled button. The guard SHALL NOT apply in raw-text fallback mode, where the backend re-validates on save and render.
 
 #### Scenario: Empty cards array disables save
 
@@ -330,4 +332,3 @@ In cards mode the editor SHALL disable the "儲存" button unless `cards.length 
 
 - **WHEN** the editor is in raw-text fallback mode
 - **THEN** the validity guard SHALL NOT disable the "儲存" button — the button's enablement is governed only by `isDirty`/`isSaving` and the standard non-empty-string check on the textarea
-

@@ -17,7 +17,6 @@ docs/
 tests/
 .agents/
 .github/
-serve.sh
 AGENTS.md
 
 # Editor / OS

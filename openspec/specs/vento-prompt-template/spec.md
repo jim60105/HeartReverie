@@ -6,18 +6,6 @@ Defines the template variable contract and prompt structure requirements for the
 
 ## Requirements
 
-### Requirement: Dynamic known-variables for error suggestions
-
-`buildVentoError()` SHALL accept an optional list of further variable names, so that the names of lore variables are among the candidates for the suggestion when an error message names an undefined variable.
-
-#### Scenario: Lore variable typo gets suggestion
-- **WHEN** `buildVentoError()` receives an error with the message `Variable 'lore_charcter' is not defined` and the additional name `lore_character`
-- **THEN** the `suggestion` SHALL name `lore_character`
-
-#### Scenario: No lore context still works
-- **WHEN** `buildVentoError()` receives such an error without additional names
-- **THEN** it SHALL consider only the core variables and the given plugin variables
-
 ### Requirement: Core prompt sections MUST NOT be extracted into plugins
 
 The `system.md` template defines the system's identity as a Traditional Chinese interactive fiction engine. Its formatting rules, language instructions, game instructions, and writing guidelines SHALL remain hardcoded in `system.md` and MUST NOT be extracted into plugins. Of the prose in `system.md`, only optional/creative-direction sections (think-before-reply, start-hints) MAY be extracted into plugins.

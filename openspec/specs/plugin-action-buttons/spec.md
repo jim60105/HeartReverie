@@ -221,7 +221,7 @@ The server SHALL expose an authenticated `POST /api/plugins/:pluginName/run-prom
 - **THEN** the route SHALL reject with HTTP 400 `plugin-action:extra-variables-collision` and SHALL NOT load any chapter content
 
 #### Scenario: Plugin prompt missing user message
-- **WHEN** a plugin's prompt template renders without emitting any `{{ message "user" }}` block
+- **WHEN** a plugin's prompt template renders no `user` message with content, because it has no `{{ message "user" }}` block or only blank ones, such as one that contains only `{{ user_input }}`
 - **THEN** the route SHALL reject with HTTP 422 `multi-message:no-user-message` and SHALL NOT modify the chapter file
 
 #### Scenario: Concurrent generation conflict
@@ -281,10 +281,10 @@ The server SHALL expose an authenticated `POST /api/plugins/:pluginName/run-prom
 #### Scenario: prompt path resolution and template rendering follow the system pipeline
 - **WHEN** the route resolves and renders the plugin prompt file
 - **THEN** it SHALL resolve the path with `safePath`, canonicalise both the plugin directory and the resolved path via `realpath()`, apply `isPathContained` against the canonicalised plugin directory, and reject escapes with HTTP 400 `plugin-action:invalid-prompt-path`; non-`.md` prompts SHALL be rejected with HTTP 400 `plugin-action:non-md-prompt`, and a missing or non-regular file with HTTP 400 `plugin-action:prompt-file-not-found`
-- **AND** rendering SHALL use the same Vento setup as `system.md` (dynamic variables, lore variables, and the `{{ message }}` tag) with `extraVariables` merged into the variable map
-- **AND** `extraVariables` keys colliding with reserved names (`previousContext`, `previous_context`, `user_input`, `userInput`, `status_data`, `isFirstRound`, `series_name`, `story_name`, `plugin_fragments`, `draft`, or any `lore_*`) SHALL be rejected with HTTP 400 `plugin-action:extra-variables-collision`, and non-scalar values with HTTP 400 `plugin-action:invalid-extra-variables`
+- **AND** rendering SHALL use the same Vento setup as `system.md` (dynamic variables, lore variables, and the `{{ message }}` tag) with `extraVariables` merged into the variable map, where they replace plugin variables of the same name
+- **AND** `extraVariables` keys colliding with reserved names (`previousContext`, `previous_context`, `user_input`, `userInput`, `isFirstRound`, `series_name`, `story_name`, `plugin_fragments`, `draft`, `numbered_paragraphs`, or any `lore_*`) SHALL be rejected with HTTP 400 `plugin-action:extra-variables-collision`, and non-scalar values with HTTP 400 `plugin-action:invalid-extra-variables`
 - **AND** `user_input` SHALL default to the empty string, and for `replace: true` the route SHALL load the highest-numbered chapter's content after locking and before rendering, scrub it with the combined `promptStripTags` regex from `pluginManager.getStripTagPatterns()` (the same scrub `chat-shared.ts` / `story.ts::stripPromptTags` apply to chapter history), and bind the result as `draft`; otherwise `draft` SHALL be the empty string and SHALL NOT be overridable
-- **AND** prompt templates SHALL emit at least one `{{ message "user" }}…{{ /message }}` block, with `assertHasUserMessage` returning HTTP 422 `multi-message:no-user-message` when missing
+- **AND** prompt templates SHALL emit at least one `{{ message "user" }}…{{ /message }}` block with content; blank messages SHALL be dropped, and without a remaining `user` message the route SHALL return HTTP 422 `multi-message:no-user-message`
 
 #### Scenario: write modes dispatch hooks and persist according to mode
 - **WHEN** the route executes the LLM call

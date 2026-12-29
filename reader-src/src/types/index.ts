@@ -308,8 +308,6 @@ export interface UsePromptEditorReturn {
   moveCardDown: (id: string) => void;
   serializeCurrent: () => string;
   dismissParseError: () => void;
-
-  previewTemplate: (series: string, story: string, message: string) => Promise<PromptPreviewResult>;
 }
 
 export interface UseMarkdownRendererReturn {

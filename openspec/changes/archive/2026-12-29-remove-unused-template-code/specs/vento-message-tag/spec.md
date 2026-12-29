@@ -7,7 +7,7 @@
 After assembly, the server SHALL drop every message whose `content` is empty or whitespace. The remaining `ChatMessage[]` MUST contain at least one `role: "user"` message; otherwise the server SHALL surface a `multi-message:no-user-message` Vento error and SHALL NOT call the upstream LLM API. The user message need not be last; templates ending with an `assistant` priming turn are out of scope for v1, and authors SHOULD normally place the live user turn last in `system.md`.
 
 #### Scenario: No user message in result
-- **WHEN** the assembled `ChatMessage[]` contains only `system` and/or `assistant` messages
+- **WHEN** the assembled `ChatMessage[]` of a chat, continue, `preview-prompt` or plugin action request contains only `system` and/or `assistant` messages
 - **THEN** the server SHALL return a 422 RFC 9457 Problem Details error with `type` derived from `multi-message:no-user-message` and SHALL NOT issue an upstream `fetch` to the LLM API
 
 #### Scenario: Empty result
@@ -15,9 +15,13 @@ After assembly, the server SHALL drop every message whose `content` is empty or 
 - **THEN** the server SHALL surface the same `multi-message:no-user-message` error
 
 #### Scenario: Empty or whitespace-only message content
-- **WHEN** the assembled `ChatMessage[]` contains a `user` or `assistant` message whose `content.trim().length === 0` (e.g. `{{ message "user" }}{{ /message }}` or `{{ message "assistant" }}   {{ /message }}`)
-- **THEN** the server SHALL leave this message out of the request and send the others
+- **WHEN** the assembled `ChatMessage[]` contains a message whose `content.trim().length === 0` (e.g. `{{ message "user" }}{{ /message }}` or `{{ message "assistant" }}   {{ /message }}`)
+- **THEN** the server SHALL leave this message out and keep the others
 - **AND** it SHALL return the error `multi-message:no-user-message` when no `user` message with content remains
+
+#### Scenario: No user message in the template preview
+- **WHEN** a request to `POST /api/templates/preview` renders a system template and no `user` message with content remains
+- **THEN** the server SHALL answer with status 200 and report the error `multi-message:no-user-message` in the `message` of `ventoError`
 
 ### Requirement: Parse-time multi-message errors map to vento.message-* lint diagnostics
 

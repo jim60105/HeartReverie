@@ -131,7 +131,7 @@ runPluginPrompt(
 - 與一般 `chat:send` 共用 `isLoading` / `streamingContent` / `errorMessage` / `abortCurrentRequest`，因此使用者按下「⏹ 停止」可以中斷正在跑的 plugin action。
 - 當 `isLoading.value === true`（一般 send 或另一個 plugin action 正在進行）時，呼叫會以 reject 回應，避免重疊。
 - 當 WebSocket 已連線時走 WS 路徑並把進度餵入 `streamingContent`；HTTP fallback 一次性回傳最終 JSON，不提供逐字串流。
-- 後端會以同一 Vento engine、同一 dynamic-variable 管線渲染 `promptFile`；`extraVariables` 必須為純量且不得撞到保留變數名（`previousContext`、任何 `lore_*`、`status_data`、`draft` 等）。`user_input` 在 plugin action 預設為空字串，但範本本身**仍須**至少 emit 一個 `{{ message "user" }}…{{ /message }}` 區塊，否則回 422 `multi-message:no-user-message`。
+- 後端會以同一 Vento engine、同一 dynamic-variable 管線渲染 `promptFile`；`extraVariables` 必須為純量且不得撞到保留變數名（`previousContext`、任何 `lore_*`、`user_input`、`draft` 等）。`user_input` 在 plugin action 預設為空字串，但範本本身**仍須**至少 emit 一個 `{{ message "user" }}…{{ /message }}` 區塊，否則回 422 `multi-message:no-user-message`。
 - `replace` 與 `append` 互斥：同時設定 `replace: true` 與 `append: true` 會被拒絕（HTTP 400）。`replace: true` 加上 `appendTag`（含顯式 `null`）也會被拒絕。
 - `appendTag` 在 append 模式為**選填**：只有**完全省略**該欄位才會進入「無標籤附加」（tagless append）。提供格式錯誤的標籤（不符 `^[a-zA-Z][a-zA-Z0-9_-]{0,30}$`、空字串）或顯式傳 `null` 仍會以 HTTP 400 `plugin-action:invalid-append-tag` 拒絕。此設計與 `replace` 模式對稱：兩種模式都只能以「省略欄位」表示不使用標籤。
 - `insert` 與 `append`、`replace` 三者互斥；`insert: true` 同時帶 `append: true`、`replace: true` 或任何非 `undefined` 的 `appendTag`（含顯式 `null`）會以 HTTP 400 `plugin-action:invalid-insert-combo` 拒絕。詳見下方「Insert 行為」。

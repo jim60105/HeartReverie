@@ -15,7 +15,7 @@
 
 import { assert as assertTrue, assertEquals } from "@std/assert";
 import { test } from "../../_support/harness.ts";
-import { findClosestMatch, levenshtein } from "../../../writer/lib/errors.ts";
+import { levenshtein } from "../../../writer/lib/errors.ts";
 
 test("levenshtein", async (t) => {
   await t.step("returns 0 for identical strings", () => {
@@ -40,27 +40,5 @@ test("levenshtein", async (t) => {
   await t.step("handles single character strings", () => {
     assertEquals(levenshtein("a", "b"), 1);
     assertEquals(levenshtein("a", "a"), 0);
-  });
-});
-
-test("findClosestMatch", async (t) => {
-  await t.step("returns exact match", () => {
-    assertEquals(findClosestMatch("hello", ["hello", "world"]), "hello");
-  });
-
-  await t.step("returns close match within threshold", () => {
-    assertEquals(findClosestMatch("scnario", ["scenario", "status"]), "scenario");
-  });
-
-  await t.step("returns null when no match within threshold", () => {
-    assertEquals(findClosestMatch("xyz", ["abcdef", "ghijkl"]), null);
-  });
-
-  await t.step("returns null for empty candidates", () => {
-    assertEquals(findClosestMatch("hello", []), null);
-  });
-
-  await t.step("picks the closest among multiple candidates", () => {
-    assertEquals(findClosestMatch("cat", ["car", "dog", "bat"]), "car");
   });
 });

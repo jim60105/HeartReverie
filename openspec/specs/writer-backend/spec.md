@@ -886,14 +886,6 @@ The continue route SHALL apply the existing `validateParams` middleware for path
 - **THEN** the returned array SHALL contain an entry with `name: "mood_level"` and `source: "mood"`
 - **AND** it SHALL contain no entry with `name: "mood_level"` and `source: "core"`
 
-### Requirement: Error suggestions know plugin variables
-
-When `buildVentoError()` receives an error that names an undefined variable, its suggestion SHALL consider the core variables, the prompt variables and dynamic variables of the loaded plugins, and the lore variables of the story. The fixed list in `writer/lib/errors.ts` SHALL contain core variables only.
-
-#### Scenario: Typo in the name of a plugin variable
-- **WHEN** a loaded plugin provides the variable `mood_level` and `buildVentoError()` receives the error `Variable 'mood_levle' is not defined`
-- **THEN** the error SHALL suggest `mood_level`
-
 ### Requirement: Prompt fragments and chapter tag stripping
 
 For each prompt, the server SHALL read the files that enabled plugins declare in `promptFragments`. A file with a `variable` SHALL become the template variable of that name; the contents of the others SHALL form `plugin_fragments`, ordered by `priority` with 100 as the default. Before the text of a chapter enters `previous_context`, the matches of all `promptStripTags` SHALL be removed and the result trimmed.

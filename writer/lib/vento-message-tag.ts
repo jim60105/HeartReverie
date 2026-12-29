@@ -251,8 +251,7 @@ export function assertHasUserMessage(messages: ChatMessage[]): void {
  * conditional or `{{ for }}` body — when the iteration produces zero output
  * (e.g. an empty `previous_context`), the message renders to whitespace.
  * Keeping such messages would waste tokens and confuse upstream chat APIs
- * (some treat them as malformed), so we silently drop them. Authors who want
- * a strict check can call `assertNoEmptyMessages` directly.
+ * (some treat them as malformed), so we silently drop them.
  *
  * @returns {{ kept: ChatMessage[]; droppedCount: number }}
  */
@@ -270,23 +269,4 @@ export function filterEmptyMessages(messages: ChatMessage[]): {
     kept.push(m);
   }
   return { kept, droppedCount: dropped };
-}
-
-/**
- * Throw a tagged error if any message has whitespace-only or empty content.
- * Author-emitted `{{ message }}` blocks that render to nothing waste tokens
- * and confuse upstream chat APIs (some treat them as malformed). The thrown
- * `Error.message` begins with `multi-message:empty-message` so
- * `buildVentoError()` can recognise and translate it to the public error
- * variant.
- */
-export function assertNoEmptyMessages(messages: ChatMessage[]): void {
-  for (let i = 0; i < messages.length; i++) {
-    const m = messages[i]!;
-    if (m.content.trim().length === 0) {
-      throw new Error(
-        `multi-message:empty-message: message at index ${i} (role: ${m.role}) has empty or whitespace-only content`,
-      );
-    }
-  }
 }

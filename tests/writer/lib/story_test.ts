@@ -16,6 +16,7 @@
 import fs from "node:fs/promises";
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { makeTempDir, test } from "../../_support/harness.ts";
+import { createTemplateEngine } from "../../../writer/lib/template.ts";
 import {
   ContinuePromptError,
   createStoryEngine,
@@ -385,13 +386,12 @@ test("buildContinuePromptFromStory: previousContext built from chapters 1..n-1 (
   }
 });
 
-test("buildContinuePromptFromStory: isFirstRound=true when no priors exist (regression: avoids multi-message:empty-message)", async () => {
+test("buildContinuePromptFromStory: isFirstRound=true when no priors exist", async () => {
   const storyDir = await makeTempDir({ prefix: "hr_test_continue_first_round_" });
   try {
     // Single chapter case: continuing chapter 1 has no prior chapters at all,
     // so previousContext is []. Without isFirstRound=true a custom system.md
-    // gated on !isFirstRound would emit an empty assistant message and
-    // assertNoEmptyMessages would throw `multi-message:empty-message`.
+    // gated on !isFirstRound would present a previous context that is empty.
     await fs.writeFile(
       `${storyDir}/001.md`,
       "<user_message>continue please</user_message>\n\nstart of one",
@@ -410,6 +410,47 @@ test("buildContinuePromptFromStory: isFirstRound=true when no priors exist (regr
     const cap = getCaptured()!;
     assertEquals(cap.previousContext, []);
     assertEquals(cap.isFirstRound, true);
+  } finally {
+    await fs.rm(storyDir, { recursive: true });
+  }
+});
+
+test("buildContinuePromptFromStory: chapter without a user message", async () => {
+  const storyDir = await makeTempDir({ prefix: "hr_test_continue_no_user_message_" });
+  try {
+    await fs.writeFile(`${storyDir}/001.md`, "prose only");
+    const pluginManagerStub = {
+      getStripTagPatterns: () => null,
+      getPromptVariables: async () => ({ variables: {}, fragments: [] }),
+      getDynamicVariables: async () => ({}),
+    } as unknown as PluginManager;
+    const engine = createStoryEngine(
+      pluginManagerStub,
+      (p: string) => p,
+      createTemplateEngine(pluginManagerStub).renderSystemPrompt,
+      makeContinueDeps().hookDispatcherStub,
+    );
+
+    const refused = await engine.buildContinuePromptFromStory(
+      "s",
+      "n",
+      storyDir,
+      '{{ message "system" }}sys{{ /message }}{{ message "user" }}{{ user_input }}{{ /message }}',
+    );
+    assertEquals(refused.ventoError?.type, "multi-message:no-user-message");
+    assertEquals(refused.messages, []);
+
+    const continued = await engine.buildContinuePromptFromStory(
+      "s",
+      "n",
+      storyDir,
+      '{{ message "user" }}<user_intent>{{ user_input }}</user_intent>{{ /message }}',
+    );
+    assertEquals(continued.ventoError, null);
+    assertEquals(continued.messages, [
+      { role: "user", content: "<user_intent></user_intent>" },
+      { role: "assistant", content: "prose only" },
+    ]);
   } finally {
     await fs.rm(storyDir, { recursive: true });
   }

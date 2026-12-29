@@ -382,47 +382,6 @@ test({
       },
     );
 
-    await t.step(
-      "returns 422 with multi-message:empty-message variant when template emits whitespace-only message",
-      async () => {
-        const tmpDir = await makeTempDir({ prefix: "chat-empty-msg-" });
-        process.env.PASSPHRASE = "test-pass";
-        process.env.LLM_API_KEY = "test-key";
-        try {
-          const app = createApp(
-            makeDeps({
-              _tmpDir: tmpDir,
-              buildPromptFromStory: async () => ({
-                messages: [],
-                ventoError: {
-                  type: "multi-message:empty-message",
-                  stage: "prompt-assembly",
-                  message:
-                    "multi-message:empty-message: message at index 1 (role: assistant) has empty or whitespace-only content",
-                  source: "system.md",
-                  line: null,
-                  suggestion:
-                    "Every {{ message }} block must contain non-whitespace content. Either add content or remove the block.",
-                  title: "Empty Message Content",
-                },
-                chapterFiles: [],
-                chapters: [],
-              }),
-            }),
-          );
-          await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
-          const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat", {
-            message: "Hello",
-          });
-          assertEquals(res.status, 422);
-          assertEquals(res.body.type, "multi-message:empty-message");
-        } finally {
-          delete process.env.LLM_API_KEY;
-          await fs.rm(tmpDir, { recursive: true });
-        }
-      },
-    );
-
     await t.step("returns 500 when buildPromptFromStory throws", async () => {
       const tmpDir = await makeTempDir({ prefix: "chat-throw-" });
       process.env.PASSPHRASE = "test-pass";

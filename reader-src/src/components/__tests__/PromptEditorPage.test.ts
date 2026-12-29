@@ -36,7 +36,6 @@ vi.mock("@/composables/usePromptEditor", () => ({
     moveCardDown: vi.fn(),
     serializeCurrent: vi.fn(() => ""),
     dismissParseError: vi.fn(),
-    previewTemplate: vi.fn(),
   }),
 }));
 
