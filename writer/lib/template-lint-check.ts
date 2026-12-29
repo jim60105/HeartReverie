@@ -29,6 +29,7 @@
  */
 
 import type { Template as VentoTemplate } from "ventojs/core/environment.js";
+import { blankComments, LORE_PREFIX, nearestName } from "./misspelled-variables.ts";
 import type { Diagnostic, VariableRef } from "./template-lint.ts";
 
 /** Vento keywords that AST identifier walking should never flag as unknown vars. */
@@ -47,6 +48,24 @@ const VENTO_KEYWORDS: ReadonlySet<string> = new Set([
   "include",
   "__messageState",
 ]);
+
+/** A tag of a template, with its content. */
+const TAG = /\{\{([\s\S]*?)\}\}/g;
+
+/** The identifiers of an expression, without those in its string literals. */
+function identifiers(expression: string): string[] {
+  // Vento string syntax matches JS-style quoting, so `{{ message "user" }}` does not name `user`.
+  const code = expression.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "");
+  return code.match(/\b[A-Za-z_]\w*\b/g) ?? [];
+}
+
+/** Every name that the template binds in a `for` tag or tests in an `if` or `else if` tag. */
+function optionalNames(text: string): string[] {
+  return [...text.matchAll(TAG)].flatMap(([, tag]) => {
+    const match = tag!.match(/^-?\s*(?:for\s([\s\S]*?)\bof\s|(?:else\s+)?if\s([\s\S]*))/);
+    return identifiers(match?.[1] ?? match?.[2] ?? "");
+  });
+}
 
 /**
  * Map a Vento `SourceError.message` containing a `multi-message:nested` /
@@ -99,40 +118,27 @@ export function checkUnknownVariables(
   source: string,
   catalog: ReadonlyArray<VariableRef>,
 ): Diagnostic[] {
-  const known = new Set<string>([...catalog.map((v) => v.name), ...VENTO_KEYWORDS]);
-
-  // Collect for-of binders from the source itself (cheap, no AST needed):
-  // pattern: {{ for <ident> of <iter> }}
-  const binderRe = /\{\{\s*for\s+([a-zA-Z_]\w*)\s+of\s+([a-zA-Z_]\w*)/g;
-  let binderMatch: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
-  while ((binderMatch = binderRe.exec(source)) !== null) {
-    known.add(binderMatch[1]!);
-  }
+  const names = catalog.map((v) => v.name);
+  const text = blankComments(source);
+  const known = new Set<string>([...names, ...VENTO_KEYWORDS, ...optionalNames(text)]);
 
   // Walk every tag body — only simple-identifier tokens count. Pipe filters
   // RHS are already captured as known via VENTO_HELPERS in the catalog.
-  const tagRe = /\{\{([\s\S]*?)\}\}/g;
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();
-  let m: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
-  while ((m = tagRe.exec(source)) !== null) {
+  for (const m of text.matchAll(TAG)) {
     const raw = m[1]!.trim();
-    if (!raw || raw.startsWith("#")) continue;
+    if (!raw) continue;
     if (raw === "else" || /^\/(for|if|message)$/.test(raw)) continue;
 
-    // Strip string literals (single and double quoted) before identifier
-    // extraction so e.g. `{{ message "user" }}` does not flag `user` as
-    // unknown. Vento string syntax matches JS-style quoting.
-    const expr = raw.replace(/"(?:[^"\\]|\\.)*"/g, "").replace(/'(?:[^'\\]|\\.)*'/g, "");
-
-    const idents = expr.match(/\b[A-Za-z_]\w*\b/g) ?? [];
-    for (const id of idents) {
+    for (const id of identifiers(raw)) {
       if (known.has(id) || VENTO_KEYWORDS.has(id)) continue;
       if (id.startsWith("__")) continue;
       if (seen.has(id)) continue;
       seen.add(id);
+      // A lore variable exists only while the story has a passage with its tag, so it is reported
+      // only when it looks like a misspelling of one that exists.
+      if (id.startsWith(LORE_PREFIX) && nearestName(id, names) === null) continue;
       const offset = m.index + m[0].indexOf(id);
       const pos = positionFromOffset(source, offset);
       diagnostics.push({

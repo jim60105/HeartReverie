@@ -12,7 +12,7 @@
 
 #### Scenario: Names in a longer condition
 - **WHEN** the source is `{{ if !status || mood == "sad" }}{{ status }}{{ mood }}{{ /if }}` and no plugin provides `status` or `mood`
-- **THEN** `diagnostics[]` SHALL be empty
+- **THEN** `diagnostics[]` SHALL contain no `vento.unknown-variable` warning
 
 #### Scenario: Names of a loop
 - **WHEN** the source reads the loop variables of `{{ for item of plugin_fragments }}`, of the same tag with a trimming dash, `{{- for`, or of `{{ for i, item of plugin_fragments || [] }}`
@@ -20,7 +20,7 @@
 
 #### Scenario: Comment over several tags
 - **WHEN** an unknown name occurs only between `{{#` and `#}}`, also inside another tag there
-- **THEN** `diagnostics[]` SHALL be empty, and later diagnostics SHALL still have the correct line and column
+- **THEN** `diagnostics[]` SHALL contain no `vento.unknown-variable` warning about it, and later diagnostics SHALL still have the correct line and column
 
 #### Scenario: Lore variables
 - **GIVEN** the only lore tag of the story is `character`

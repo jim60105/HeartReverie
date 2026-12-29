@@ -19,13 +19,15 @@
 
 ## Decisions
 
-**Share only the comments and the near match.** `blankComments()` and `nearestName()` move out of `findMisspelledVariables()`, whose results do not change. The lint keeps its own search for tags: `VARIABLE_TAG` of the hint matches only tags with a single name, such as `{{ if name }}`, but the lint also reports names inside expressions. If it took the loop variables from `VARIABLE_TAG`, a loop over an expression, `{{ for item of items || [] }}`, would cause a new false warning.
+**Share only the comments and the near match.** `blankComments()` and `nearestName()` move out of `findMisspelledVariables()`, whose results do not change. The lint keeps its own search for tags: `VARIABLE_TAG` of the hint matches only tags with a single name, such as `{{ if name }}`, but the lint also reports names inside expressions. If it took the loop variables from `VARIABLE_TAG`, a loop over an expression, `{{ for item of items || [] }}`, would cause a new false warning. Names of loops and conditions are taken from the same tags that the lint scans, up to the first `}}`. Only a tag with `}}` inside an object or a string is cut short; `validateTemplate()` refuses such a tag anyway.
 
-**Treat every name in a condition as optional.** A template that tests `!status` or `status == "x"` handles the missing variable as well. A misspelled name in a condition is therefore not reported, as in the hint.
+**Treat every name in a condition as optional.** A template that tests `!status` or `status == "x"` handles the missing variable as well. The hint does the same for a condition with a single name. A misspelled name in a condition is therefore not reported, and neither is a property such as `length` if a condition contains it.
+
+**Leave `vento.unsafe-expression` alone.** The lint also runs `validateTemplate()`, which accepts only `if <name>` and `for <name> of <name>`. A longer condition, `else if` and `for key, value of` still cause this error, but no additional warning about their names.
 
 **Replace comments with spaces.** The remaining characters keep their positions, so line and column stay correct.
 
-**Treat only `lore_*` as possibly absent.** These names depend on the passages of the story. All other names come from the core or from an installed plugin.
+**Treat only `lore_*` as possibly absent.** These names depend on the passages of the story. All other names come from the core or from an installed plugin. Without a selected story the catalog has no lore variables of a story, so a misspelled one is not reported there. The rule of the hint also tolerates only one edit, and none in a tag shorter than six characters, so `lore_hreo` for `lore_hero` is not reported.
 
 ### Human review
 
@@ -35,10 +37,10 @@ A maintainer reads the changed list entry about `vento.unknown-variable` in `doc
 
 ````diff
 diff --git a/tests/writer/lib/template-lint-branches_test.ts b/tests/writer/lib/template-lint-branches_test.ts
-index 08096dd..a9a9b3f 100644
+index 08096dd..d66296c 100644
 --- a/tests/writer/lib/template-lint-branches_test.ts
 +++ b/tests/writer/lib/template-lint-branches_test.ts
-@@ -282,3 +282,49 @@ test("lintTemplate: catalog build failure is swallowed with warn log", async ()
+@@ -282,3 +282,54 @@ test("lintTemplate: catalog build failure is swallowed with warn log", async ()
  // Pull in `join` so the import isn't unused in environments where the tests above
  // don't actually need it on this branch.
  void join;
@@ -80,6 +82,11 @@ index 08096dd..a9a9b3f 100644
 +  assertEquals(reported("{{ for item of items }}{{ item }}{{ /for }}"), []);
 +  assertEquals(reported("{{- for item of items -}}{{ item }}{{- /for -}}"), []);
 +  assertEquals(reported("{{ for i, item of items || [] }}{{ i }}{{ item }}{{ /for }}"), []);
++  assertEquals(reported("{{ for {a, b} of items }}{{ a }}{{ b }}{{ /for }}"), []);
++  // Braces and quotes inside the strings of a condition.
++  assertEquals(reported(`{{ if mood == "}" && x == '"' && y == '"' }}{{ x }}{{ y }}{{ /if }}`), []);
++  // The collection of a loop is not optional.
++  assertEquals(reported("{{ for item of itms || items }}{{ item }}{{ /for }}"), [["itms", 1, 16]]);
 +  // A lore tag that this story lacks, unless it looks like a misspelling.
 +  assertEquals(reported("{{ lore_weapon }}{{ lore_scene_2 }}"), []);
 +  assertEquals(reported("\n {{ lore_charcter }}"), [["lore_charcter", 2, 5]]);
@@ -94,7 +101,7 @@ index 08096dd..a9a9b3f 100644
 
 ````diff
 diff --git a/docs/author/prompt-template.md b/docs/author/prompt-template.md
-index 08049ff..5a8c60f 100644
+index 08049ff..7b8a2a0 100644
 --- a/docs/author/prompt-template.md
 +++ b/docs/author/prompt-template.md
 @@ -295,7 +295,7 @@ app_commit: 4534325
@@ -102,7 +109,7 @@ index 08049ff..5a8c60f 100644
  
  - `vento.unsafe-expression`：碰到 `set` / `/set` / `include` / `{{> jsExpression }}` 等被白名單拒絕的 token。
 -- `vento.unknown-variable`：AST walk 發現引用了不在 catalog 內的變數名稱。
-+- `vento.unknown-variable`：模板引用了不在 catalog 內的變數名稱。模板以 `{{ if }}` 檢查過的變數與 `{{ for }}` 的迴圈變數不會回報。故事可能沒有使用某個標籤的篇章，因此 `lore_*` 變數的名稱與現有變數非常接近時才會回報。
++- `vento.unknown-variable`：模板引用了不在 catalog 內的變數名稱。Lint 不會回報模板以 `{{ if }}` 檢查過的變數，也不會回報 `{{ for }}` 的迴圈變數。故事可能沒有使用某個標籤的篇章，因此對於不在 catalog 內的 `lore_*` 變數，Lint 只在名稱與現有變數非常接近時回報。
  - `vento.message-nested` / `vento.message-invalid-role`：`{{ message }}` 多訊息標籤的編譯期錯誤。
  
  `POST /api/templates/lint` 支援兩種請求型態：
@@ -221,7 +228,7 @@ index 0bd9ef6..5569a0a 100644
    for (const p of opts.pluginManager.getParameters()) {
      if (p.source === "core") continue;
 diff --git a/writer/lib/template-lint-check.ts b/writer/lib/template-lint-check.ts
-index 83e644e..984d21c 100644
+index 83e644e..8e61ed7 100644
 --- a/writer/lib/template-lint-check.ts
 +++ b/writer/lib/template-lint-check.ts
 @@ -29,6 +29,7 @@
@@ -232,27 +239,32 @@ index 83e644e..984d21c 100644
  import type { Diagnostic, VariableRef } from "./template-lint.ts";
  
  /** Vento keywords that AST identifier walking should never flag as unknown vars. */
-@@ -48,6 +49,19 @@ const VENTO_KEYWORDS: ReadonlySet<string> = new Set([
+@@ -48,6 +49,24 @@ const VENTO_KEYWORDS: ReadonlySet<string> = new Set([
    "__messageState",
  ]);
  
++/** A tag of a template, with its content. */
++const TAG = /\{\{([\s\S]*?)\}\}/g;
++
 +/** The identifiers of an expression, without those in its string literals. */
 +function identifiers(expression: string): string[] {
 +  // Vento string syntax matches JS-style quoting, so `{{ message "user" }}` does not name `user`.
-+  const code = expression.replace(/"(?:[^"\\]|\\.)*"/g, "").replace(/'(?:[^'\\]|\\.)*'/g, "");
++  const code = expression.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "");
 +  return code.match(/\b[A-Za-z_]\w*\b/g) ?? [];
 +}
 +
 +/** Every name that the template binds in a `for` tag or tests in an `if` or `else if` tag. */
 +function optionalNames(text: string): string[] {
-+  const tags = text.matchAll(/\{\{-?\s*(?:for\s+([^{}]*?)\s+of\s|(?:else\s+)?if\s([^{}]*))/g);
-+  return [...tags].flatMap(([, bound, tested]) => identifiers(bound ?? tested!));
++  return [...text.matchAll(TAG)].flatMap(([, tag]) => {
++    const match = tag!.match(/^-?\s*(?:for\s([\s\S]*?)\bof\s|(?:else\s+)?if\s([\s\S]*))/);
++    return identifiers(match?.[1] ?? match?.[2] ?? "");
++  });
 +}
 +
  /**
   * Map a Vento `SourceError.message` containing a `multi-message:nested` /
   * `multi-message:invalid-role` tag to the corresponding lint diagnostic
-@@ -99,16 +113,9 @@ export function checkUnknownVariables(
+@@ -99,40 +118,27 @@ export function checkUnknownVariables(
    source: string,
    catalog: ReadonlyArray<VariableRef>,
  ): Diagnostic[] {
@@ -272,12 +284,13 @@ index 83e644e..984d21c 100644
  
    // Walk every tag body — only simple-identifier tokens count. Pipe filters
    // RHS are already captured as known via VENTO_HELPERS in the catalog.
-@@ -117,22 +124,19 @@ export function checkUnknownVariables(
+-  const tagRe = /\{\{([\s\S]*?)\}\}/g;
+   const diagnostics: Diagnostic[] = [];
    const seen = new Set<string>();
-   let m: RegExpExecArray | null;
-   // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
+-  let m: RegExpExecArray | null;
+-  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
 -  while ((m = tagRe.exec(source)) !== null) {
-+  while ((m = tagRe.exec(text)) !== null) {
++  for (const m of text.matchAll(TAG)) {
      const raw = m[1]!.trim();
 -    if (!raw || raw.startsWith("#")) continue;
 +    if (!raw) continue;
