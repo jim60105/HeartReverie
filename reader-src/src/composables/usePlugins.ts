@@ -155,7 +155,7 @@ function reportUnreadableSettings(pluginList: PluginDescriptor[]): void {
   if (names.length === 0) return;
   useNotification().notify({
     title: "外掛設定無法讀取",
-    body: `${names.join("、")}：設定檔無法讀取，目前使用預設值。可以到該外掛的設定頁處理。`,
+    body: `${names.join("、")}：設定檔無法讀取，目前使用預設值。可以到外掛的設定頁處理。`,
     level: "warning",
   });
 }

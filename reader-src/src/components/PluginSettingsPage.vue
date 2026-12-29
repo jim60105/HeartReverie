@@ -231,7 +231,14 @@ async function setAsideSettings(): Promise<void> {
         level: "success",
       });
     }
-    if (!unmounted) await loadAll();
+    await loadAll();
+    // The plugins may still use what was saved when the reader loaded them.
+    if (!generalError.value) {
+      emitEvent("plugin-settings:changed", {
+        name: pluginName,
+        settings: JSON.parse(JSON.stringify(settings.value)),
+      });
+    }
   } catch {
     notifyFailure("無法保留舊檔", "網路錯誤");
   } finally {

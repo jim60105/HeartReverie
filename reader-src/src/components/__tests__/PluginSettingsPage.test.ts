@@ -2,6 +2,7 @@
 
 import { flushPromises, mount } from "@vue/test-utils";
 import PluginSettingsPage from "@/components/PluginSettingsPage.vue";
+import { onEvent } from "@/lib/event-bus";
 
 const notifyMock = vi.fn();
 
@@ -492,8 +493,12 @@ describe("PluginSettingsPage", () => {
     await flushPromises();
     expect(wrapper.find("form").exists()).toBe(false);
 
+    const changed = vi.fn();
+    const stop = onEvent("plugin-settings:changed", changed);
     await wrapper.get(".error-message button").trigger("click");
     await flushPromises();
+    stop();
+    expect(changed.mock.calls).toEqual([[{ name: "demo", settings: { greeting: "default" } }]]);
     expect(notifyMock.mock.calls[0]![0].body).toContain("config.json.bak-1");
     expect((wrapper.get("input[type='text']").element as HTMLInputElement).value).toBe("default");
   });

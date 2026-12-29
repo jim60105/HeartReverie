@@ -61,6 +61,7 @@ describe("usePlugins", () => {
       mockFetch([plugin("a", true), plugin("b", false)]);
       await (await getPlugins()).initPlugins();
       expect(notify).toHaveBeenCalledTimes(1);
+      expect(notify.mock.calls[0]![0].level).toBe("warning");
       expect(notify.mock.calls[0]![0].body).toContain("外掛 a");
       expect(notify.mock.calls[0]![0].body).not.toContain("外掛 b");
     } finally {
