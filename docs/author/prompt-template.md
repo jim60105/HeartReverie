@@ -296,11 +296,11 @@ app_commit: 4534325
 
 ### Lint diagnostics
 
-每次編輯後，前端會把當前緩衝送到 `POST /api/templates/lint`，後端走 `ventoEnv.compile()` AST 路徑收集：
+每次編輯後，前端會把當前緩衝送到 `POST /api/templates/lint`。後端先以白名單驗證，再以 `ventoEnv.compile()` 編譯通過驗證的模板，並檢查變數名稱。若有標籤被白名單拒絕，Lint 只會回報 `vento.unsafe-expression`，修正這些標籤後才會出現其他診斷。診斷分為下列幾類：
 
-- `vento.unsafe-expression`：碰到 `set` / `/set` / `include` / `{{> jsExpression }}` 等被白名單拒絕的 token、清單以外的管道過濾器，或不能作為變數的名稱。
+- `vento.unsafe-expression`：碰到 `set` / `/set` / `include` / `{{> jsExpression }}` 等被白名單拒絕的 token、清單以外的管道過濾器、不能作為變數的名稱，或清單以外的 `message` 角色。
 - `vento.unknown-variable`：模板引用了不在 catalog 內的變數名稱。Lint 不會回報模板以 `{{ if }}` 檢查過的變數，也不會回報 `{{ for }}` 的迴圈變數。故事可能沒有使用某個標籤的篇章，因此對於不在 catalog 內的 `lore_*` 變數，Lint 只在名稱與現有變數非常接近時回報。
-- `vento.message-nested` / `vento.message-invalid-role`：`{{ message }}` 多訊息標籤的編譯期錯誤。
+- `vento.message-nested` / `vento.message-invalid-role`：巢狀的 `{{ message }}` 區塊，以及沒有寫角色的 `{{ message }}` 標籤。
 
 `POST /api/templates/lint` 支援兩種請求型態：
 
