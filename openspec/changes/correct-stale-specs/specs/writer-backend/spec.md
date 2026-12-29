@@ -140,7 +140,7 @@ The writer backend SHALL expose `GET /api/plugins`, protected by the same `verif
 
 ### Requirement: Vento message-tag rendering and buffer isolation
 
-`createTemplateEngine()` SHALL install the message-tag Vento plugin registering the `{{ message }}` / `{{ /message }}` pair on the shared `Environment` once. Each `renderSystemPrompt()` call SHALL generate a fresh per-render UUID nonce via `crypto.randomUUID()` plus an empty message buffer, and inject both as `__messageState: { nonce, messages }` into the render context before calling `runString`. After `runString` resolves it SHALL call `splitRenderedMessages()` to assemble the final `ChatMessage[]`.
+`createTemplateEngine()` SHALL install the message-tag Vento plugin registering the `{{ message }}` / `{{ /message }}` pair on the shared `Environment` once. Each `renderSystemPrompt()` call SHALL generate a fresh UUID nonce plus an empty message buffer, inject both as `__messageState: { nonce, messages }` into the render context of `runString`, and assemble the final `ChatMessage[]` with `splitRenderedMessages()`.
 
 #### Scenario: Vento template rendering
 - **WHEN** the system prompt is constructed

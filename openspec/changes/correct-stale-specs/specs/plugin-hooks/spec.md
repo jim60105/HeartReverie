@@ -2,7 +2,7 @@
 
 ### Requirement: Hook stages
 
-The hook system SHALL define these backend hook stages: `prompt-assembly` (modify `previousContext` for a prompt), `pre-llm-fetch` (observe the outgoing request once per generation), `response-stream` (transform each content delta), `pre-write` (prepend content before chapter writing), `post-response` (run side effects after the stream), and `insert-transform` (change the answer of an inserting plugin action). `strip-tags` SHALL only name the manifest fields for tags to strip and SHALL NOT be dispatched.
+The hook system SHALL define these backend hook stages: `prompt-assembly` (modify `previousContext`), `pre-llm-fetch` (observe the request once per generation), `response-stream` (transform each content delta), `pre-write` (prepend content before chapter writing), `post-response` (side effects after the stream), and `insert-transform` (change the answer of an inserting plugin action). `strip-tags` SHALL only name the manifest fields for tags to strip and SHALL NOT be dispatched.
 
 #### Scenario: Prompt-assembly stage invocation
 - **WHEN** the server constructs the system prompt for an LLM request

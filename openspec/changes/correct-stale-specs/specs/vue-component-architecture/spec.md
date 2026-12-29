@@ -10,7 +10,7 @@
 
 ### Requirement: Component hierarchy
 
-The Vue application SHALL follow a single root hierarchy: `App.vue` → `PassphraseGate` → router-view, rendering `MainLayout`, `SettingsLayout` or `ToolsLayout`. `App.vue` SHALL be the mount point registered via `createApp()`, and `PassphraseGate` SHALL gate all content behind authentication. `MainLayout` SHALL arrange `AppHeader`, `ContentArea`, `UsagePanel`, `PluginActionBar` and `ChatInput`; `StorySelector` SHALL be part of `AppHeader`, and `Sidebar` and `ChapterContent` part of `ContentArea`.
+The Vue application SHALL follow a single root hierarchy: `App.vue` → `PassphraseGate` → router-view, rendering `MainLayout`, `SettingsLayout` or `ToolsLayout`. `PassphraseGate` SHALL gate all content behind authentication. `MainLayout` SHALL arrange `AppHeader`, `ContentArea`, `UsagePanel`, `PluginActionBar` and `ChatInput`; `StorySelector` SHALL be part of `AppHeader`, and `Sidebar` and `ChapterContent` part of `ContentArea`.
 
 #### Scenario: App mounts root component
 - **WHEN** the application entry point (`main.ts`) is executed
@@ -79,7 +79,7 @@ All mutable UI state SHALL use Vue reactivity primitives: `ref()` for scalar val
 
 ### Requirement: TypeScript strict mode with interface definitions
 
-All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. Component props SHALL use `defineProps<T>()` and emits `defineEmits<T>()` with explicit TypeScript interfaces, and the composables that the requirement "Composables hold shared state" names SHALL have explicit return interfaces. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces; these belong within their respective plugins.
+All frontend TypeScript code SHALL compile under `strict: true` with `noImplicitAny`, `strictNullChecks`, and `noUncheckedIndexedAccess` enabled. Component props SHALL use `defineProps<T>()` and emits `defineEmits<T>()` with explicit TypeScript interfaces, and `useAuth()`, `useChapterNav()` and `usePlugins()` SHALL have explicit return interfaces. The shared types module (`reader-src/src/types/index.ts`) SHALL NOT contain plugin-specific interfaces; these belong within their respective plugins.
 
 #### Scenario: Props defined with TypeScript interface
 - **WHEN** a component accepts props (e.g., `ChatInput` receiving the number of chapters)
@@ -102,7 +102,7 @@ All frontend TypeScript code SHALL compile under `strict: true` with `noImplicit
 
 ### Requirement: Composables hold shared state
 
-Shared reactive state SHALL live in composables named `use*()`, among them `useAuth()`, `useChapterNav()` (chapter index, content, navigation, polling, `renderEpoch`, `remountToken`, `notifyRenderInvalidated()`, `forceTokenRemount()`, `refreshAfterEdit(targetChapter)`), `usePlugins()` (loading, `pluginsReady`, `pluginsSettled`), `useStorySelector()`, and `usePromptEditor()`. Composable files SHALL reside in `reader-src/src/composables/`, and the return types of the composables below SHALL be interfaces in `reader-src/src/types/index.ts`.
+Shared reactive state SHALL live in composables named `use*()`, among them `useAuth()`, `useChapterNav()` (chapter index, content, navigation, polling), `usePlugins()`, `useStorySelector()`, and `usePromptEditor()`. The return types of these five SHALL be interfaces in `reader-src/src/types/index.ts`. Composable files SHALL reside in `reader-src/src/composables/`.
 
 #### Scenario: useAuth composable provides reactive auth state
 - **WHEN** a component calls `useAuth()`
