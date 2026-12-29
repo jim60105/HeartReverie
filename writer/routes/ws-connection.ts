@@ -96,10 +96,17 @@ export class WsConnection {
     }
   }
 
+  #clearIdleTimer(): void {
+    if (this.#idleTimer !== null) {
+      clearTimeout(this.#idleTimer);
+      this.#idleTimer = null;
+    }
+  }
+
   /** Reset idle timer. Suppressed during active generations or subscriptions. */
   resetIdleTimer(ws: WSContext): void {
     if (this.#disposed) return;
-    if (this.#idleTimer !== null) clearTimeout(this.#idleTimer);
+    this.#clearIdleTimer();
     if (this.#activeGenerations > 0 || this.#subscriptionIntervalId !== null) return;
     this.#idleTimer = setTimeout(() => {
       this.wsSend(ws, { type: "error", detail: "Idle timeout" });
@@ -120,6 +127,8 @@ export class WsConnection {
       return;
     }
     this.#subscriptionIntervalId = id;
+    // The message that started this has just armed the timer.
+    this.#clearIdleTimer();
   }
 
   /** Begin tracking a generation: install an AbortController, bump counter. */
@@ -131,6 +140,8 @@ export class WsConnection {
       return controller.signal;
     }
     this.#activeGenerations++;
+    // The message that started this has just armed the timer.
+    this.#clearIdleTimer();
     const controller = new AbortController();
     this.#abortControllers.set(id, controller);
     return controller.signal;
@@ -156,10 +167,7 @@ export class WsConnection {
     this.#disposed = true;
     this.clearSubscription();
     this.#clearAuthDeadline();
-    if (this.#idleTimer !== null) {
-      clearTimeout(this.#idleTimer);
-      this.#idleTimer = null;
-    }
+    this.#clearIdleTimer();
     // Abort all active generations on disconnect to save tokens.
     // The same abortControllers map holds entries for chat:send, chat:continue,
     // and plugin-action:run, so this loop cancels every in-flight flow.

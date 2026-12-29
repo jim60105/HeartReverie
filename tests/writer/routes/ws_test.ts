@@ -18,6 +18,7 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import process from "node:process";
 import { assertEquals, assertExists } from "@std/assert";
+import type { WSContext, WSEvents } from "@hono/hono/ws";
 import { stub } from "@std/testing/mock";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import {
@@ -918,4 +919,30 @@ test({
       await fs.rm(tmpDir, { recursive: true }).catch(() => {});
     }
   },
+});
+
+test("ws slot is released once when an error comes before the close", async () => {
+  // Bun reports a broken connection only as a close, so call the handlers directly.
+  const opened: WSEvents[] = [];
+  const server = {
+    upgrade: (_req: Request, options: { data: { events: WSEvents } }) =>
+      opened.push(options.data.events),
+  };
+  const app = makeWsApp("/nonexistent");
+  const ws = { readyState: 1, send: () => {}, close: () => {} } as unknown as WSContext;
+  for (let i = 0; i < 2; i++) {
+    await app.fetch(new Request("http://localhost/api/ws"), { server });
+    opened[i]!.onOpen!(new Event("open"), ws);
+  }
+  assertEquals(getLiveWsConnectionCount(), 2);
+
+  opened[0]!.onError!(new Event("error"), ws);
+  assertEquals(getLiveWsConnectionCount(), 1);
+  opened[0]!.onClose!(new CloseEvent("close"), ws);
+  assertEquals(getLiveWsConnectionCount(), 1);
+
+  opened[1]!.onClose!(new CloseEvent("close"), ws);
+  assertEquals(getLiveWsConnectionCount(), 0);
+  opened[1]!.onError!(new Event("error"), ws);
+  assertEquals(getLiveWsConnectionCount(), 0);
 });
