@@ -94,3 +94,34 @@ test("serve.sh starts the checkout it belongs to", async (t) => {
     await fs.rm(root, { recursive: true });
   }
 });
+
+test("podman-build-run.sh keeps the paths and the port of the container", async () => {
+  const { root, run } = await makeCheckout("podman-build-run.sh", {
+    bun: "",
+    sleep: "",
+    podman: `case "$1" in
+  run) printf '%s\\n' "$@" >"\${0%/*}/run-args" ;;
+  logs) echo "Plugins loaded" ;;
+esac`,
+  });
+  try {
+    await fs.mkdir(join(root, "HeartReverie_Plugins"));
+    assertEquals(run({ PORT: "9001" }).status, 0);
+    const args = (await fs.readFile(join(root, "bin", "run-args"), "utf8")).split("\n");
+    const env = args.filter((_, i) => args[i - 1] === "-e");
+    assertEquals(env.map((entry) => entry.split("=")[0]).sort(), [...PATHS].sort());
+    assertEquals(args.indexOf("--env-file") < args.indexOf("-e"), true);
+
+    // The values must match the port and the directories that the script maps.
+    const mapped = args.filter((_, i) => ["-p", "-v"].includes(args[i - 1] ?? ""));
+    const targets = mapped.map((entry) => entry.split(":")[1]);
+    for (const name of ["PORT", "PLAYGROUND_DIR", "PLUGIN_DIR"]) {
+      const value = env.find((entry) => entry.startsWith(`${name}=`))?.split("=")[1];
+      assertEquals(targets.includes(value), true, `${name}=${value}`);
+    }
+    // The frontend is part of the image and not mounted.
+    assertEquals(env.includes("READER_DIR=/app/reader-dist"), true);
+  } finally {
+    await fs.rm(root, { recursive: true });
+  }
+});
