@@ -14,7 +14,7 @@ The writer backend SHALL be decomposed into focused modules where each module ha
 - **THEN** it has one clear purpose identifiable from its filename and exports
 
 ### Requirement: Route handler extraction
-All API route handlers SHALL be extracted from `server.js` into separate route module files grouped by domain (auth, stories, chapters, chat, plugins, prompt).
+All API route handlers SHALL live in separate route module files under `writer/routes/`, grouped by domain (auth, stories, chapters, chat, plugins, prompt).
 
 #### Scenario: Route file structure
 - **WHEN** the developer inspects the `writer/routes/` directory
@@ -28,7 +28,7 @@ A shared `problemJson()` helper SHALL replace all inline RFC 9457 Problem Detail
 - **THEN** it uses the `problemJson()` helper, producing consistent `type`, `title`, `status`, `detail` fields
 
 ### Requirement: Dead code removal
-Unused imports and constants (`execFile`, `promisify`, `execFileAsync`, `APPLY_PATCHES_BIN`) SHALL be removed from the codebase.
+The codebase SHALL NOT contain unused imports or constants.
 
 #### Scenario: No unused declarations
 - **WHEN** the codebase is inspected

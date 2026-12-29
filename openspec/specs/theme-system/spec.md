@@ -356,25 +356,6 @@ Components SHALL NOT hardcode `#b41e3c`, `rgba(180, 30, 60, …)`, or `rgba(224,
 - **AND** `rgba(180, 30, 60, 0.4)` SHALL become `var(--accent-border)`
 - **AND** `rgba(180, 30, 60, 0.15)` SHALL become `var(--accent-subtle)` (or `var(--btn-active-bg)`)
 
-### Requirement: Plugin stylesheets use theme variables instead of hardcoded colours
-
-Plugin CSS files (`status/styles.css`, `options/styles.css`) SHALL NOT contain literal `rgba(180, 30, 60, …)`, `rgba(255, 100, 140, …)`, `#c23456`, or `#ffd0dc` values. They SHALL reference CSS custom properties from the theme system.
-
-#### Scenario: status plugin uses theme variables
-- **WHEN** `status/styles.css` renders the character header and fold sections
-- **THEN** `rgba(255, 100, 140, 0.5)` text-shadow SHALL use `var(--accent-glow)`
-- **AND** `rgba(180, 30, 60, 0.5)` border SHALL use `var(--accent-border)`
-- **AND** `#ffd0dc` hover colour SHALL use `var(--text-hover)`
-- **AND** `rgba(255, 50, 80, 0.08)` inset glow SHALL use `var(--accent-subtle)`
-
-#### Scenario: options plugin uses theme variables
-- **WHEN** `options/styles.css` renders action buttons and decorative elements
-- **THEN** `#c23456` in the gradient SHALL use `var(--accent-line)`
-- **AND** `rgba(255, 100, 140, 0.5)` text-shadow SHALL use `var(--accent-glow)`
-- **AND** `#ffd0dc` hover text SHALL use `var(--text-hover)`
-- **AND** `rgba(180, 30, 60, 0.3)` box-shadow SHALL use `var(--accent-shadow)`
-- **AND** `rgba(180, 30, 60, 0.15)` active box-shadow SHALL use `var(--accent-subtle)`
-
 ### Requirement: Reader components reference only declared `--text-*` palette variables
 
 Reader Vue SFCs and stylesheets under `reader-src/src/` SHALL reference only `--text-*` properties declared in `reader-src/src/styles/theme.css`, never `var(--text-undefined-name, literal-fallback)`, which silently freezes on the fallback in every theme. `--text-primary` and `--text-secondary` SHALL NOT be referenced (use `--text-main` / `--text-italic`); a literal fallback MAY be the second `var()` argument.
@@ -404,17 +385,18 @@ Reader Vue SFCs and stylesheets under `reader-src/src/` SHALL reference only `--
 - **THEN** the affected `var(--text-italic, #888)` calls SHALL fall through to `#888` and continue to render as a sensible muted gray
 - **AND** the literal-fallback presence SHALL NOT be removed by future cleanup (it is intentional defensive default)
 
-### Requirement: Reader components reference only declared host-palette variables across all colour families
+### Requirement: Built-in plugin stylesheets take colours from the theme
 
-Every CSS rule in the reader tree (excluding plugin-injected `reader-src/src/styles/plugins/`) SHALL reference only custom properties declared in `reader-src/src/styles/theme.css`, across every host-palette family. The reader declares zero component-local variables today; a future legitimate one SHALL update the catch-all scenario to enumerate it. Colours without a host-palette token SHALL be inlined literally rather than wrapped in `var(--undeclared-name, literal-fallback)`.
+The CSS files of the built-in plugins under `plugins/` SHALL take text, border and accent colours from the custom properties of the theme system. A literal colour SHALL only appear as the last fallback inside `var()`.
 
-#### Scenario: PluginSettingsPage dropdown panel uses declared backgrounds
+#### Scenario: Built-in stylesheet sets a text colour
+- **WHEN** `plugins/dialogue-colorize/styles.css` sets the colour of a dialogue
+- **THEN** it SHALL do so with `var()` on a theme property
+- **AND** a theme switch SHALL change that colour unless the reader chose an own one in the plugin settings
 
-- **WHEN** `reader-src/src/components/PluginSettingsPage.vue` is searched for `var(--bg-secondary` or `var(--bg-hover` or `var(--bg-primary` or `var(--bg-tertiary`
-- **THEN** zero matches SHALL be found
-- **AND** the `.dropdown-options` rule SHALL use `var(--item-bg, #2a2a2a)` for its background
-- **AND** the `.dropdown-option:hover` and `.dropdown-option.highlighted` rules SHALL use `var(--btn-hover-bg, #3a3a3a)` for their backgrounds
-- **AND** the rendered dropdown-options panel SHALL track the active theme: switching themes updates the panel and hover backgrounds without a page reload
+### Requirement: Reader styles use only properties that the theme declares
+
+Every CSS rule in the reader tree SHALL reference only custom properties declared in `reader-src/src/styles/theme.css`, across every host-palette family, or component-local ones that the last scenario names. A component that needs another component-local property SHALL add it to that scenario. Colours without a host-palette token SHALL be inlined literally rather than wrapped in `var(--undeclared-name, literal-fallback)`.
 
 #### Scenario: PromptPreview message card and role badge use declared or inlined backgrounds
 
@@ -450,16 +432,17 @@ Every CSS rule in the reader tree (excluding plugin-injected `reader-src/src/sty
 
 #### Scenario: no undeclared host-palette names anywhere in the reader tree
 
-- **WHEN** the entire reader source tree (`reader-src/src/components/**/*.vue` and `reader-src/src/views/**/*.vue` and `reader-src/src/styles/**/*.css` and `reader-src/src/components/**/*.css`, excluding `reader-src/src/styles/plugins/`) is searched for `var\(--(bg-(primary|secondary|tertiary|hover))|var\(--(text-(primary|secondary))|var\(--(border-primary)|var\(--muted-color|var\(--input-bg|var\(--accent-color|var\(--panel-bg-hover|var\(--error-color|var\(--warn-color`
+- **WHEN** the entire reader source tree (`reader-src/src/components/**/*.vue` and `reader-src/src/styles/**/*.css` and `reader-src/src/components/**/*.css`) is searched for `var\(--(bg-(primary|secondary|tertiary|hover))|var\(--(text-(primary|secondary))|var\(--(border-primary)|var\(--muted-color|var\(--input-bg|var\(--accent-color|var\(--panel-bg-hover|var\(--error-color|var\(--warn-color`
 - **THEN** zero matches SHALL be found
 - **AND** the audited families SHALL include `--bg-*`, `--border-*`, `--muted-*`, `--input-*`, `--accent-*`, `--panel-*`, `--btn-*`, `--header-*`, `--section-*`, `--pill-*`, `--shadow-*`, `--page-*`, `--font-*`, `--settings-*`, `--reading-*`, `--selection-*`, `--divider`, and `--item-*`
-- **AND** every `var(name, fallback)` call SHALL resolve `name` to a variable actually declared in `theme.css`
+- **AND** every `var(name, fallback)` call SHALL resolve `name` to a variable actually declared in `theme.css` or to a component-local one that the next scenario names
 - **AND** colours for which no host-palette token exists SHALL be exempt `PROVIDED` the `var(--undeclared-name, literal-fallback)` pattern is replaced by inlining the literal directly
-- **AND** the only such colours pending a token SHALL be status `error` and `warn`, tracked by the separate `add-status-palette-tokens` change
+- **AND** the only such colours SHALL be status `error` and `warn`
 
-#### Scenario: every remaining var() in the reader tree resolves to theme.css
+#### Scenario: every remaining var() in the reader tree resolves to a declared property
 
 - **WHEN** the audit is performed at change-application time (grep across the reader tree for `var(--…)`, cross-reference each match against the canonical declared list in `reader-src/src/styles/theme.css`)
-- **THEN** the audit SHALL produce a complete enumeration table (one row per `var(--…)` reference) with each row classified as either "declared host palette" or "VIOLATION"
+- **THEN** the audit SHALL produce a complete enumeration table (one row per `var(--…)` reference) with each row classified as "declared host palette", "component-local" or "VIOLATION"
+- **AND** the only component-local properties SHALL be `--vc-min-lines` and `--vc-max-lines`, which `reader-src/src/components/VentoCodeEditor.vue` sets on its host element
 - **AND** the audit SHALL produce zero VIOLATION rows before the change can be marked complete
-- **AND** future changes that introduce component-local CSS variables SHALL update this scenario to enumerate them as a third permitted category
+- **AND** future changes that introduce component-local CSS variables SHALL update this scenario to enumerate them

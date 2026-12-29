@@ -8,11 +8,11 @@ Root serve script that starts the unified writer backend serving both the fronte
 
 ### Requirement: Server initialization
 
-The writer backend SHALL be a Bun application using the Hono framework with ESM modules. It SHALL serve `reader/` (or `reader-dist/` for built output) at `/` via `serveStatic()`, and SHALL listen on plain HTTP on the port from the `PORT` environment variable, defaulting to `8080`. An SPA fallback SHALL serve `index.html` for any GET request not matched by API, plugin or asset routes, the legacy `/js/` route, or existing static files.
+The writer backend SHALL be a Bun application using the Hono framework with ESM modules. It SHALL serve the built frontend in `reader-dist/` at `/` via `serveStatic()`, and SHALL listen on plain HTTP on the port from the `PORT` environment variable, defaulting to `8080`. An SPA fallback SHALL serve `index.html` for any GET request not matched by API, plugin or asset routes, the legacy `/js/` route, or existing static files.
 
 #### Scenario: Server starts and serves static frontend
 - **WHEN** the server process is started via `bun run start`
-- **THEN** the server SHALL listen on plain HTTP with no `cert`/`key` options and serve files from the reader directory at the root path `/`
+- **THEN** the server SHALL listen on plain HTTP with no `cert`/`key` options and serve files from `reader-dist/` at the root path `/`
 - **AND** static files SHALL be served `via Hono's` `serveStatic()` middleware
 
 #### Scenario: API routes are mounted
@@ -37,7 +37,7 @@ The writer backend SHALL be a Bun application using the Hono framework with ESM 
 - **THEN** the request SHALL be handled by the plugin route handler, NOT the SPA fallback
 
 #### Scenario: SPA fallback does not affect existing static files
-- **WHEN** a client sends a GET request to `/favicon.ico` and the file exists in the reader directory
+- **WHEN** a client sends a GET request to `/favicon.ico` and the file exists in `reader-dist/`
 - **THEN** the `serveStatic` middleware SHALL serve the file directly, NOT the SPA fallback
 
 #### Scenario: Default port is 8080

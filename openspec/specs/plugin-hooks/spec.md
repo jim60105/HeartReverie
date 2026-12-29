@@ -263,30 +263,6 @@ The plugin backend module registration function SHALL accept a `PluginRegisterCo
 - **WHEN** a plugin's `register(context)` function needs to log information
 - **THEN** it SHALL use `context.logger.info(message, data)` (or debug/warn/error) to emit structured log entries
 
-### Requirement: Handler execution
-
-For each backend hook stage invocation the hook system SHALL execute all registered handlers in priority order. `response-stream` handlers SHALL transform the chunk by assigning `context.chunk` (return values are ignored, as for all backend stages); assigning `""` drops the chunk. `prompt-assembly` handlers SHALL receive a mutable context with `templateVariables` and `promptFragments`. `strip-tags` handlers SHALL receive a registration API to declare tag names for server-side stripping.
-
-#### Scenario: Prompt-assembly handler contributes a prompt fragment
-- **WHEN** a `prompt-assembly` handler pushes a string into `context.promptFragments`
-- **THEN** the prompt assembly pipeline SHALL include that string in the final system prompt
-
-#### Scenario: Prompt-assembly handler modifies template variables
-- **WHEN** a `prompt-assembly` handler sets `context.templateVariables.customVar = 'value'`
-- **THEN** the Vento template SHALL have access to `customVar` during rendering
-
-#### Scenario: Response-stream handler transforms via context mutation
-- **WHEN** a `response-stream` handler assigns a new string to `context.chunk`
-- **THEN** that new value SHALL be what is written to the chapter file, accumulated into the full response, and emitted to the `onDelta` callback
-
-#### Scenario: Post-response handler runs side effect
-- **WHEN** a `post-response` handler executes the `state-patches` binary
-- **THEN** the side effect SHALL complete before the server sends the HTTP response to the client
-
-#### Scenario: Strip-tags handler adds custom tag for stripping
-- **WHEN** a `strip-tags` handler registers the tag name `imgthink`
-- **THEN** the server SHALL strip `<imgthink>...</imgthink>` from chapter content when building `previous_context`
-
 ### Requirement: Frontend-render handler execution
 
 `FrontendHookDispatcher.dispatch(stage, context)` SHALL execute all `frontend-render` handlers synchronously in priority order. Handlers SHALL receive a mutable context with `text` (raw markdown), `placeholderMap` (`Map<string, string>` of placeholder to rendered HTML), and `options` (caller rendering options), and SHALL mutate these directly. The dispatcher SHALL NOT copy or merge return values, SHALL log a throwing handler and continue with the next, and SHALL return the context object.
@@ -361,7 +337,7 @@ Hook-stage context documentation SHALL match the implementation. `prompt-assembl
 The `strip-tags` hook stage is defined in `VALID_STAGES` but is not currently dispatched anywhere in the codebase. Documentation SHALL note this stage exists for future use but is not yet active. The `response-stream` stage is now dispatched (see the Response-stream hook dispatch point requirement) and SHALL NOT appear in any list of dormant/undispatched stages.
 
 #### Scenario: Documentation lists only strip-tags as dormant
-- **WHEN** a reader consults the plugin-hooks specification or `docs/plugin-system/overview.md` for a list of hook stages that exist but are not dispatched
+- **WHEN** a reader consults the plugin-hooks specification or `docs/plugin-dev/hooks.md` for a list of hook stages that exist but are not dispatched
 - **THEN** the list SHALL contain only `strip-tags` and SHALL NOT contain `response-stream`
 
 ### Requirement: TypeScript type definitions for hooks
@@ -873,3 +849,19 @@ When the `post-response` hook fires with a non-null `usage` and the upstream rep
 - **GIVEN** the upstream emits a `usage` object without a `cost` key (e.g. OpenAI's native API)
 - **WHEN** the `post-response` hook is dispatched with a non-null `usage`
 - **THEN** the payload's `usage` SHALL NOT have an `upstreamCostUsd` property (or it SHALL be `null`), and the field SHALL NOT be synthesised by the engine
+
+### Requirement: Backend handler execution
+
+For each backend hook stage invocation the hook system SHALL execute all registered handlers in priority order. `response-stream` handlers SHALL transform the chunk by assigning `context.chunk` (return values are ignored, as for all backend stages); assigning `""` drops the chunk. `prompt-assembly` handlers SHALL receive a context with `previousContext`, `rawChapters`, `storyDir`, `series`, `name` and `correlationId`, and SHALL change the prompt by mutating `previousContext`.
+
+#### Scenario: Prompt-assembly handler changes the previous chapters
+- **WHEN** a `prompt-assembly` handler replaces an entry of `context.previousContext`
+- **THEN** the template SHALL receive the new text in `previous_context`
+
+#### Scenario: Response-stream handler transforms via context mutation
+- **WHEN** a `response-stream` handler assigns a new string to `context.chunk`
+- **THEN** that new value SHALL be what is written to the chapter file, accumulated into the full response, and emitted to the `onDelta` callback
+
+#### Scenario: Post-response handler runs side effect
+- **WHEN** a `post-response` handler writes a file next to the chapter
+- **THEN** the side effect SHALL complete before the server sends the HTTP response to the client

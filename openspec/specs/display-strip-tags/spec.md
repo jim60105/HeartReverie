@@ -8,8 +8,7 @@ Declarative frontend tag stripping via the `displayStripTags` manifest field, re
 
 ### Requirement: Declarative frontend strip tag support
 
-
-The plugin system SHALL support an optional `displayStripTags` string array in `plugin.json`, formatted like `promptStripTags`: a plain tag name SHALL be auto-wrapped as the case-insensitive pattern `<tagName>[\s\S]*?</tagName>`, and a string starting with `/` SHALL be parsed as a regex with its flags. `usePlugins()` SHALL compile all loaded plugins' patterns into one combined regex and expose typed `applyDisplayStrip`, replacing the module-scoped compilation in `plugin-loader.js`.
+The plugin system SHALL support an optional `displayStripTags` string array in `plugin.json`, formatted like `promptStripTags`: a plain tag name SHALL be auto-wrapped as the case-insensitive pattern `<tagName>[\s\S]*?</tagName>`, and a string starting with `/` SHALL be parsed as a regex. `usePlugins()` SHALL compile all loaded plugins' patterns into one combined regex and expose typed `applyDisplayStrip`.
 
 #### Scenario: Plain tag name in displayStripTags
 - **WHEN** a plugin declares `"displayStripTags": ["disclaimer"]` in its `plugin.json`
@@ -41,7 +40,7 @@ The plugin system SHALL support an optional `displayStripTags` string array in `
 
 #### Scenario: Compilation occurs in usePlugins composable
 - **WHEN** the `usePlugins()` composable initializes after fetching plugin metadata
-- **THEN** it SHALL compile all `displayStripTags` patterns into a combined regex, replacing the previous module-scoped compilation in `plugin-loader.js`
+- **THEN** it SHALL compile all `displayStripTags` patterns into a combined regex
 - **AND** the compiled regex and `applyDisplayStrip()` SHALL be exposed as typed TypeScript exports from the composable
 
 #### Scenario: applyDisplayStrip is consumed by the markdown strip phase
@@ -67,4 +66,3 @@ The `GET /api/plugins` endpoint SHALL include the `displayStripTags` array from 
 #### Scenario: Backend passes through patterns without validation
 - **WHEN** a plugin declares `displayStripTags` with any string values
 - **THEN** the backend SHALL include them verbatim in the API response without attempting regex compilation or validation
-

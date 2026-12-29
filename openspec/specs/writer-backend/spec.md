@@ -12,7 +12,7 @@ The writer backend SHALL be a Bun application using the Hono framework with Type
 
 #### Scenario: Server starts and serves static frontend
 - **WHEN** the server process is started via `bun run start`
-- **THEN** the server SHALL listen on plain HTTP and serve files from the `reader/` directory at the root path `/`
+- **THEN** the server SHALL listen on plain HTTP and serve the built frontend from the `reader-dist/` directory at the root path `/`
 
 #### Scenario: API routes are mounted
 - **WHEN** the server starts
@@ -325,7 +325,7 @@ The upstream chat/completions request body SHALL include a `reasoning` object un
 
 - **GIVEN** `LLM_REASONING_ENABLED` and `LLM_REASONING_EFFORT` are unset and the target story has no `_config.json`
 - **WHEN** a chat request targets that story
-- **THEN** the upstream chat completion request body SHALL contain `reasoning: { "enabled": true, "effort": "xhigh" }`
+- **THEN** the upstream chat completion request body SHALL contain `reasoning: { "enabled": true, "effort": "medium" }`
 
 #### Scenario: Reasoning disabled emits explicit enabled:false
 
@@ -335,7 +335,7 @@ The upstream chat/completions request body SHALL include a `reasoning` object un
 
 #### Scenario: Per-story reasoning override replaces env default
 
-- **GIVEN** env default `reasoningEffort = "xhigh"` and the target story's `_config.json` contains `{ "reasoningEffort": "low" }`
+- **GIVEN** env default `reasoningEffort = "medium"` and the target story's `_config.json` contains `{ "reasoningEffort": "low" }`
 - **WHEN** a chat request targets that story
 - **THEN** the upstream chat completion request body SHALL contain `reasoning: { "enabled": true, "effort": "low" }`
 
@@ -352,7 +352,7 @@ The upstream chat/completions request body SHALL include a `reasoning` object un
 #### Scenario: Invalid LLM_REASONING_EFFORT falls back to default
 
 - **WHEN** `LLM_REASONING_EFFORT` is set to a value outside `{ "none", "minimal", "low", "medium", "high", "xhigh", "max" }`
-- **THEN** the env-derived `reasoningEffort` default SHALL fall back to `"xhigh"` and a warning SHALL be emitted to the operational log
+- **THEN** the env-derived `reasoningEffort` default SHALL fall back to `"medium"` and a warning SHALL be emitted to the operational log
 
 #### Scenario: LLM_REASONING_OMIT suppresses the reasoning block
 
@@ -369,14 +369,14 @@ The upstream chat/completions request body SHALL include a `reasoning` object un
 #### Scenario: Per-story reasoningEnabled override flips env default on
 
 - **GIVEN** env default `reasoningEnabled = false` (from `LLM_REASONING_ENABLED=false`) and the target story's `_config.json` contains `{ "reasoningEnabled": true }`
-- **WHEN** a chat request targets that story (with `reasoningEffort` falling through to env default `"xhigh"`)
-- **THEN** the upstream chat completion request body SHALL contain `reasoning: { "enabled": true, "effort": "xhigh" }`
+- **WHEN** a chat request targets that story (with `reasoningEffort` falling through to env default `"medium"`)
+- **THEN** the upstream chat completion request body SHALL contain `reasoning: { "enabled": true, "effort": "medium" }`
 
 #### Scenario: Null reasoning fields fall through to env defaults
 
-- **GIVEN** env defaults `reasoningEnabled = true` and `reasoningEffort = "xhigh"`, and the target story's `_config.json` contains `{ "reasoningEnabled": null, "reasoningEffort": null }`
+- **GIVEN** env defaults `reasoningEnabled = true` and `reasoningEffort = "medium"`, and the target story's `_config.json` contains `{ "reasoningEnabled": null, "reasoningEffort": null }`
 - **WHEN** a chat request targets that story
-- **THEN** the upstream chat completion request body SHALL contain `reasoning: { "enabled": true, "effort": "xhigh" }` (both nulls are dropped during validation, falling through to the defaults)
+- **THEN** the upstream chat completion request body SHALL contain `reasoning: { "enabled": true, "effort": "medium" }` (both nulls are dropped during validation, falling through to the defaults)
 
 #### Scenario: camelCase fields map to OpenAI snake_case
 - **WHEN** the merged configuration is serialized into the upstream request body
@@ -672,30 +672,6 @@ The `PluginManager` SHALL collect dynamic template variables from plugin backend
 - **AND** a plugin module `MAY` export `getDynamicVariables(context)`; during template rendering the `PluginManager` SHALL call each such module with the `DynamicVariableContext` and merge the returned `Record<string, unknown>` into the Vento template context
 - **AND** variable names colliding with `#CORE_TEMPLATE_VARS` (`previous_context`, `user_input`, `isFirstRound`, `series_name`, `story_name`, `plugin_fragments`) SHALL be rejected with a warning, the collision list being the `CORE_TEMPLATE_VARS` constant
 
-### Requirement: Core parameter declarations
-
-The `getParameters()` method in `PluginManager` SHALL no longer include `status_data` in the core parameters list. The `status_data` parameter is now declared by the `state` plugin's manifest and appears as a plugin-provided parameter.
-
-#### Scenario: Core parameters exclude status_data
-- **WHEN** `pluginManager.getParameters()` is called
-- **THEN** the returned array SHALL NOT contain an entry with `{ name: "status_data", source: "core" }`
-
-#### Scenario: status_data appears as plugin parameter
-- **WHEN** `pluginManager.getParameters()` is called and the state plugin is loaded
-- **THEN** the returned array SHALL contain an entry with `{ name: "status_data", source: "state" }`
-
-### Requirement: Dynamic known-variables for error suggestions (status_data removed from hardcoded list)
-
-The hardcoded known-variables array in `writer/lib/errors.ts` SHALL no longer include `"status_data"`. The variable is now discoverable via the plugin's `parameters` declaration and will be included in Levenshtein suggestions through the `extraKnownVars` mechanism when the state plugin is loaded.
-
-#### Scenario: Hardcoded known vars exclude status_data
-- **WHEN** `buildVentoError()` constructs the known-variables list
-- **THEN** the hardcoded array SHALL NOT contain `"status_data"`
-
-#### Scenario: status_data still gets suggestions when plugin loaded
-- **WHEN** the state plugin is loaded and a template references `{{ staus_data }}` (typo)
-- **THEN** the error handler SHALL still suggest `status_data` because it is included via plugin parameters in `extraKnownVars`
-
 ### Requirement: StoryEngine interface update
 
 The `StoryEngine` interface in `writer/types.ts` SHALL no longer include the `loadStatus` method. The `BuildPromptResult` interface SHALL no longer include the `statusContent` field NOR the legacy `prompt: string` field; it SHALL instead include a `messages: ChatMessage[]` field. The `RenderOptions` interface SHALL no longer include the `status` field.
@@ -977,3 +953,20 @@ The writer backend SHALL register `GET /api/themes` and `GET /api/themes/:id` fr
 - **WHEN** a client sends a `template` field in the continue request body
 - **THEN** the server SHALL ignore it and build the prompt from the resolved `playground/_prompts/system.md` (or the default `system.md`)
 - **AND** the prompt-editor preview SHALL keep using the dedicated `POST /api/prompt` endpoint rather than the chat route, which is why the continue path has no per-request template override
+
+### Requirement: Parameters declared by plugins
+
+`PluginManager.getParameters()` SHALL return the core template variables with `source: "core"`, followed by the `parameters` and the `promptFragments` variables that the loaded plugins declare in their manifests, each with the plugin name as `source`. A variable that only a plugin provides SHALL NOT appear as a core parameter.
+
+#### Scenario: Plugin declares a parameter
+- **WHEN** a loaded plugin named `mood` declares the parameter `mood_level` and `getParameters()` is called
+- **THEN** the returned array SHALL contain an entry with `name: "mood_level"` and `source: "mood"`
+- **AND** it SHALL contain no entry with `name: "mood_level"` and `source: "core"`
+
+### Requirement: Error suggestions know plugin variables
+
+When `buildVentoError()` receives an error that names an undefined variable, its suggestion SHALL consider the core variables, the prompt variables and dynamic variables of the loaded plugins, and the lore variables of the story. The fixed list in `writer/lib/errors.ts` SHALL contain core variables only.
+
+#### Scenario: Typo in the name of a plugin variable
+- **WHEN** a loaded plugin provides the variable `mood_level` and `buildVentoError()` receives the error `Variable 'mood_levle' is not defined`
+- **THEN** the error SHALL suggest `mood_level`
