@@ -22,6 +22,7 @@ The system SHALL support both plain tag names and regex pattern strings of the f
 - **WHEN** `"/(?<tag>P|Q)-\\k<tag>/"` and `"/(?<tag>R|S)-\\k<tag>/"` are entries of `promptStripTags`
 - **THEN** `P-P` and `R-R` SHALL be removed, and `P-Q` SHALL stay
 - **AND** numbered back-references such as `\\1` SHALL NOT be supported, because the server joins all patterns into one
+- **AND** an entry in either field that uses `\\k<name>` without a group of that name SHALL be skipped with a warning, and the remaining entries SHALL still work
 
 #### Scenario: Invalid regex pattern
 - **WHEN** an entry has an empty pattern, invalid regex syntax, a repeated flag, or a flag other than `g`, `i`, `m` and `s`

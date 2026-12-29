@@ -134,6 +134,52 @@ test("PluginManager", async (t) => {
 
         assertEquals(pm.getStripTagPatterns(), null);
       });
+
+      await t.step("applies the flags of each entry to that entry only", async () => {
+        const pluginDir = join(tmpDir, "flags");
+        const pDir = join(pluginDir, "flags-plugin");
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
+          join(pDir, "plugin.json"),
+          JSON.stringify({
+            name: "flags-plugin",
+            displayName: "flags-plugin",
+            version: "1.0.0",
+            promptStripTags: [
+              "plain",
+              "/exact/g",
+              "/[k-m]oose/i",
+              "/^line$/gm",
+              "/dot.all/s",
+              "/(?<tag>P|Q)-\\k<tag>/",
+              "/(?<tag>R|S)-\\k<tag>/",
+              "/twice/gg",
+              "/sticky/y",
+              // Valid on its own, but not next to an entry with a named group.
+              "/\\k<missing>/",
+            ],
+          }),
+        );
+
+        const hd = new HookDispatcher();
+        const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
+        await pm.init();
+
+        warnStub.calls.length = 0;
+        const regex = pm.getStripTagPatterns()!;
+        const skipped = warnStub.calls.filter((c) =>
+          String(c.args[0]).includes("invalid regex stripTag"),
+        );
+        assertEquals(skipped.length, 3);
+
+        const strip = (text: string) => text.replace(regex, "_");
+        assertEquals(strip("<PLAIN>x</plain> exact Exact exact"), "_ _ Exact _");
+        assertEquals(strip("loose LOOSE"), "_ _");
+        assertEquals(strip("a\nline\nLINE"), "a\n_\nLINE");
+        assertEquals(strip("dot\nall Dot\nall"), "_ Dot\nall");
+        assertEquals(strip("P-P P-Q R-R S-R"), "_ P-Q _ S-R");
+        assertEquals(strip("twice sticky"), "twice sticky");
+      });
     });
 
     await t.step("getCombinedStripTagPatterns", async (t) => {
@@ -227,6 +273,32 @@ test("PluginManager", async (t) => {
         const scrubbed =
           "<user_message>a</user_message> <imgthink>b</imgthink> [hidden]".replaceAll(re, "_");
         assertEquals(scrubbed, "_ _ _");
+      });
+
+      await t.step("applies the flags of each entry in both fields", async () => {
+        const pluginDir = join(tmpDir, "combined-flags");
+        const pDir = join(pluginDir, "flags-plugin");
+        await fs.mkdir(pDir, { recursive: true });
+        await fs.writeFile(
+          join(pDir, "plugin.json"),
+          JSON.stringify({
+            name: "flags-plugin",
+            displayName: "flags-plugin",
+            version: "1.0.0",
+            promptStripTags: ["plain", "/exact/g"],
+            displayStripTags: ["/shown/g", "/loose/i"],
+          }),
+        );
+
+        const hd = new HookDispatcher();
+        const pm = new PluginManager(pluginDir, undefined, hd, makeTempDirSync());
+        await pm.init();
+
+        const scrubbed = "<PLAIN>x</plain> exact Exact shown Shown LOOSE".replaceAll(
+          pm.getCombinedStripTagPatterns()!,
+          "_",
+        );
+        assertEquals(scrubbed, "_ _ Exact _ Shown _");
       });
 
       await t.step("deduplicates identical raw entries across fields", async () => {

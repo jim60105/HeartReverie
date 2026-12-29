@@ -13,20 +13,20 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/plugin-manager_test.ts` and, in `reader-src/`, `bun --bun x --no-install vitest run src/composables/__tests__/usePlugins.test.ts` fail only in the tests that the patch adds or changes.
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/plugin-manager_test.ts` and, in `reader-src/`, `bun --bun x --no-install vitest run src/composables/__tests__/usePlugins.test.ts` fail only in the tests that the patch adds or changes.
 
 ## 2. Code
 
-- [ ] 2.1 Apply the patch `code`. Verify that both commands of 1.1 pass.
+- [x] 2.1 Apply the patch `code`. Verify that both commands of 1.1 pass.
 
 ## 3. Documentation
 
-- [ ] 3.1 Apply the patch `documentation`. Verify that `grep -c frontendImports .agents/skills/heartreverie-create-plugin/references/hook-api.md` prints `3` and that the texts agree with "The contract" in `design.md`.
+- [x] 3.1 Apply the patch `documentation`. Verify that `grep -c frontendImports .agents/skills/heartreverie-create-plugin/references/hook-api.md` prints `3` and that the texts agree with "The contract" in `design.md`.
 
 ## 4. Acceptance
 
-- [ ] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
-- [ ] 4.2 `grep -rhE '"(prompt|display)StripTags"' -A6 plugins/*/plugin.json | grep '"/'` prints nothing: no built-in plugin declares a regular expression.
+- [x] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
+- [x] 4.2 `grep -rhE '"(prompt|display)StripTags"' -A6 plugins/*/plugin.json | grep '"/'` prints nothing: no built-in plugin declares a regular expression.
 
 ## Workflow follow-up
 

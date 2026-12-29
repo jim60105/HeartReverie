@@ -88,6 +88,40 @@ describe("usePlugins", () => {
     expect(result).toBe("before  after");
   });
 
+  it("applies the flags of each displayStripTags entry to that entry only", async () => {
+    mockFetch([
+      {
+        name: "flags",
+        hasFrontendModule: false,
+        displayStripTags: ["plain", "/exact/g", "/loose/i", "/^line$/gm", "/dot.all/s"],
+      },
+    ]);
+    const p = await getPlugins();
+    await p.initPlugins();
+    expect(p.applyDisplayStrip("<PLAIN>x</plain>-exact-Exact-exact")).toBe("--Exact-");
+    expect(p.applyDisplayStrip("loose-LOOSE")).toBe("-");
+    expect(p.applyDisplayStrip("a\nline\nLINE")).toBe("a\n\nLINE");
+    expect(p.applyDisplayStrip("dot\nall Dot\nall")).toBe(" Dot\nall");
+  });
+
+  it.each([
+    ["an empty pattern", "//g"],
+    ["a pattern without an end", "/kept"],
+    ["an invalid pattern", "/[kept/"],
+    ["an unsupported flag", "/kept/u"],
+    ["a repeated flag", "/kept/gg"],
+    ["a named back-reference without its group", "/kept|\\k<missing>/"],
+    ["a pattern that takes too long", "/(a+)+(b+)+c|kept/"],
+  ])("skips %s in displayStripTags with a warning", async (_kind, tag) => {
+    mockFetch([{ name: "bad", hasFrontendModule: false, displayStripTags: [tag, "good"] }]);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const p = await getPlugins();
+    await p.initPlugins();
+    expect(p.applyDisplayStrip("kept<good>x</good>")).toBe("kept");
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
   it("handles plugins with no displayStripTags", async () => {
     mockFetch([{ name: "no-strip", hasFrontendModule: false }]);
     const p = await getPlugins();

@@ -314,7 +314,8 @@ export function register(hooks, context) {
 - `register` MAY be `async`. The loader awaits all plugins via `Promise.allSettled` before flipping `pluginsReady` to true.
 - `hooks.register(stage, handler, priority?)` — `originPluginName` is auto-curried by the per-plugin proxy; do NOT pass it manually.
 - Most stages are synchronous; `action-button:click` is the lone async stage.
-- Shared utilities live under `/plugins/_shared/`. Import via relative paths: `import { escapeHtml } from '../_shared/utils.js';`. The server only serves files under `_shared/` plus each plugin's declared `frontendModule` and `frontendStyles`.
+- Shared utilities live under `/plugins/_shared/`. Import via relative paths: `import { escapeHtml } from '../_shared/utils.js';`. The server only serves files under `_shared/` plus each plugin's declared `frontendModule`, `frontendStyles` and `frontendImports`.
+- Declare every sibling module that `frontend.js` imports, directly or through another module, in `frontendImports`, for example `"frontendImports": ["./helper.js"]` for `import { foo } from './helper.js';`. Otherwise the browser gets a `404` for it and the plugin does not load. See [Frontend Imports](manifest-schema.md#frontend-imports-allowlist).
 
 ### `chat:send:before` Pipeline Contract
 
@@ -543,7 +544,7 @@ For the WebSocket envelope (`plugin-action:run` / `:delta` / `:done` / `:error` 
 ## Security Notes
 
 - **Module path containment**: `backendModule` and `frontendModule` paths must resolve within the plugin directory. Paths with `../` traversal are rejected.
-- **Frontend module serving**: Only files declared as `frontendModule` in the manifest are served via `/plugins/:name/:file`. No other files in the plugin directory are accessible from the browser.
+- **Frontend file serving**: Only the files that the manifest declares in `frontendModule`, `frontendImports` and `frontendStyles` are served below `/plugins/<name>/`. No other files in the plugin directory are accessible from the browser.
 - **Backend imports**: Backend modules are loaded via dynamic `import()` with `file://` URLs on Bun. The resolved path is validated before import.
 
 ## Code Style
