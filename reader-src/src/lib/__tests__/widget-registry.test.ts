@@ -149,6 +149,16 @@ describe("createDefaultWidgetRegistry", () => {
     expect(reg.resolve({ type: "string", "x-options-url": "/api/x" }).kind).toBe("combobox");
   });
 
+  it.each([
+    ["number", { type: "number" }],
+    ["path-picker", { type: "string", format: "path" }],
+    ["masked-secret", { type: "string", writeOnly: true }],
+    ["tags", { type: "array", items: { type: "string" } }],
+  ])("keeps the %s widget although the field has x-options-url", (kind, schema) => {
+    const reg = createDefaultWidgetRegistry();
+    expect(reg.resolve({ ...schema, "x-options-url": "/api/x" }).kind).toBe(kind);
+  });
+
   it("resolves object-fieldset for plain object", () => {
     const reg = createDefaultWidgetRegistry();
     expect(reg.resolve({ type: "object", properties: {} }).kind).toBe("object-fieldset");

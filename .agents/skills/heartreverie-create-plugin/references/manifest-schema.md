@@ -240,12 +240,22 @@ The `format` whitelist is exactly `path`, `color`, `url`, `email`, `uuid`. Any o
 |---------|---------|
 | `x-schema-version: 1` | **Mandatory.** Schema dialect version. Phase 1 accepts only `1`. Absent = auto-migrate with a one-time warn log. Other values cause settings to degrade to schema defaults; `PUT` returns 409. |
 | `x-show-when` | Conditional visibility. Shape: `{ field: string, equals \| notEquals \| in: JSONValue \| JSONValue[] }`. `field` MUST be a sibling property in the same object. The property MUST NOT also appear in the parent's `required` array (dead config). Validator ignores this keyword; it is UI-only. |
-| `x-options-url` | `select` / `multi-select` / `combobox` widgets fetch options from this URL with passphrase headers. Response shape: `{ options: [{ value, label }] }`. Failure falls back to declared `enum`. |
+| `x-options-url` | `select` / `multi-select` / `combobox` widgets fetch options from this URL with passphrase headers. Response shape: `{ options: [{ value, label }] }`. Failure falls back to declared `enum`. Works on `type: string` without `format: path`, `format: color` or `writeOnly`, and inside `items` of a `type: array` whose `items.type` is `string`. Fields of any other type ignore it, and so does an array that carries it next to `items`. |
+| `x-actions` | Top-level array of buttons above the form, for example a connection test. See [Action Buttons on the Settings Page](#action-buttons-on-the-settings-page). |
 | `x-path-roots` | Narrows `format: "path"` allowlist for one field. **Subset-only** of the hard-coded set (`playground/lore/`, `playground/chapters/`, `playground/_plugins/<pluginName>/`). Empty intersection is rejected at load time. |
 | `x-previous-names: string[]` | Field rename migration. `GET` maps old key → new key in-memory; first successful `PUT` persists the new layout. Cannot collide across two properties. Cannot list the property's own current name. |
 | `x-legacy: true` | Top-level flag. Lets `config.json` keep keys not described by the current schema; they are relocated under a top-level `x-legacy` namespace on next successful PUT. The `x-legacy` namespace is never returned in any HTTP response. |
 
 `writeOnly: true` semantics: `GET` responds with `null` for masked fields; `PUT` short-circuits a `null` value to "keep existing" BEFORE any type check (so the round-trip does not require resending the secret). `""` clears the value; other values are validated and persisted.
+
+### Action Buttons on the Settings Page
+
+Each entry of the top-level `x-actions` array is `{ id, label, url, method?, bodyFields?, reloadOptionsOnSuccess? }`:
+
+- `id`, `label` and `url` are required; `method` defaults to `POST`. `GET` and `HEAD` do not work, because the reader always sends a body.
+- `bodyFields` lists top-level settings. The reader sends their current, unsaved form values as a JSON object, `{}` without the list. A `writeOnly` field that the user has not typed again arrives as `""`; fall back to the saved value then.
+- `reloadOptionsOnSuccess: true` fetches every `x-options-url` again after a success. The server answers from the saved settings, so unsaved values do not change the options yet.
+- The route answers `{ "ok": true }` or `{ "ok": false, "error": "reason" }`. The reader looks at `ok` only, not at the HTTP status, and shows `✓ 連線成功` or `✗ reason`.
 
 ### Authoring Rules
 
@@ -255,7 +265,7 @@ The `format` whitelist is exactly `path`, `color`, `url`, `email`, `uuid`. Any o
 - **Never combine `required` and `x-show-when`** on the same property — load-time rejection.
 - **`x-show-when.field` must be a sibling.** No dotted paths, no `$ref`.
 - **`x-path-roots` only narrows**, never widens. Empty intersection breaks the plugin at load.
-- **Use `enum` for single-choice** (`type: string`); **`type: array, items: { enum: [...] }` for multi-choice**; **`type: array, items: { type: string }` for free-form tags**.
+- **Use `enum` for single-choice** (`type: string`); **`type: array, items: { enum: [...] }` for multi-choice**; **`type: array, items: { type: string }` for free-form tags**. A `number` or `integer` field shows a number input even with `enum`; use `type: string` for a menu.
 - **Default the plugin's own sandbox** in `x-path-roots`: `["playground/_plugins/<pluginName>/"]` rather than relying on the implicit hard-coded list.
 
 ### Widget Resolution
@@ -321,8 +331,10 @@ Both 200 and 400 responses share the shape `{ errors: ValidationError[], warning
       "samplers": {
         "type": "array",
         "title": "Allowed Samplers",
-        "items": { "type": "string" },
-        "x-options-url": "/api/plugins/sd-webui-image-gen/proxy/samplers"
+        "items": {
+          "type": "string",
+          "x-options-url": "/api/plugins/sd-webui-image-gen/proxy/samplers"
+        }
       },
       "negativeKeywords": {
         "type": "array",
