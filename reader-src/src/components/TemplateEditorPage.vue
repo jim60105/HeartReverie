@@ -588,7 +588,7 @@ watch([series, story], async () => {
   display: flex;
   gap: 8px;
   align-items: center;
-  font-family: var(--font-monospace, monospace);
+  font-family: monospace;
   font-size: 0.85rem;
   color: var(--text-label);
 }
@@ -743,7 +743,7 @@ watch([series, story], async () => {
 }
 
 .diag-loc {
-  font-family: var(--font-monospace, monospace);
+  font-family: monospace;
   color: var(--text-quote);
   min-width: 56px;
 }
@@ -805,7 +805,7 @@ watch([series, story], async () => {
   border: 1px solid var(--btn-border);
   border-radius: 3px;
   background: var(--btn-bg);
-  font-family: var(--font-monospace, monospace);
+  font-family: monospace;
   font-size: 0.8rem;
   padding: 6px;
   resize: vertical;
@@ -850,7 +850,7 @@ watch([series, story], async () => {
 .preview-msg-header {
   padding: 4px 10px;
   border-bottom: 1px solid var(--border-color);
-  font-family: var(--font-monospace, monospace);
+  font-family: monospace;
   font-size: 0.75rem;
   color: var(--text-label);
 }
@@ -861,7 +861,7 @@ watch([series, story], async () => {
   padding: 8px 10px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: var(--font-monospace, monospace);
+  font-family: monospace;
   font-size: 0.8rem;
 }
 
@@ -914,7 +914,7 @@ watch([series, story], async () => {
   border: 1px solid var(--border-color);
   border-radius: 4px;
   padding: 8px;
-  font-family: var(--font-monospace, monospace);
+  font-family: monospace;
   font-size: 0.8rem;
   white-space: pre;
 }

@@ -491,21 +491,21 @@ onMounted(() => {
 }
 
 .legacy-warnings-banner {
-  background: var(--bg-warning, #fff7ed);
-  border: 1px solid var(--border-warning, #f59e0b);
-  color: var(--text-warning, #92400e);
+  background: #fff7ed;
+  border: 1px solid #f59e0b;
+  color: #92400e;
 }
 
 .warnings-banner {
-  background: var(--bg-info, #f0f9ff);
-  border: 1px solid var(--border-info, #38bdf8);
-  color: var(--text-info, #075985);
+  background: #f0f9ff;
+  border: 1px solid #38bdf8;
+  color: #075985;
 }
 
 .errors-banner {
-  background: var(--bg-error, #fef2f2);
-  border: 1px solid var(--border-error, #ef4444);
-  color: var(--text-error, #991b1b);
+  background: #fef2f2;
+  border: 1px solid #ef4444;
+  color: #991b1b;
 }
 
 .banner-title {
