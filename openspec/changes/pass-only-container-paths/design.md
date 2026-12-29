@@ -254,7 +254,7 @@ index d82b7e7..d3b3768 100755
 
 ````diff
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 5209099..e8ebc58 100644
+index 5209099..e92e0e3 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -38,19 +38,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
@@ -273,9 +273,9 @@ index 5209099..e8ebc58 100644
 +- **Plugin settings survive a failed save.** An error used to replace the whole form, together with your edits. It now appears as a notification, also when you have already left the page, and the edits stay. You also get a message when the saved settings cannot be loaded; before, resetting the form then did nothing, and opening the page showed an empty form. Resetting the form clears its validation messages, and a late answer no longer brings back an error of the discarded edit.
  - **Actions in plugin settings load the option lists again.** With `reloadOptionsOnSuccess`, a plugin asks for the options of its fields to be fetched again after a successful action, such as a connection test. Since the redesign of the settings form this did nothing. Your edits stay.
 +- **Plugin settings show a saved choice that is no longer offered.** In a menu or a list of checkboxes, a value that was missing from the loaded options, such as a deleted model, was invisible but still in use. It now stays visible, so you can remove or replace it.
-+- **The chat tells you why a prompt template fails.** When the template could not be rendered, sending, resending and continuing only showed 「發送失敗」 or a similar message. The error card with the message, the line and a suggestion now appears below it, as in the template editor.
++- **The chat tells you why a prompt template fails.** When the template could not be rendered, sending, resending and continuing only showed 「發送失敗」 or a similar message. The reason now appears below it, where known with the line and a suggestion.
 +- **The template editor reports fewer false problems.** It no longer reports a missing lore tag, a name that the template tests with `if`, or a name in a comment as an unknown variable. It now does report `chapter_number` outside a plugin fragment, because no other template receives it.
-+- **An external plugin that is refused no longer changes a built-in one.** When an external plugin replaced a built-in one of the same name, the settings could be checked against the schema of the wrong plugin.
++- **The settings of a built-in plugin follow its own schema.** When an external plugin of the same name was refused because of its `hooks`, the built-in plugin stayed loaded, but its settings could follow the schema version of the refused plugin and then not be saved. The opposite mix-up, after an external plugin had replaced a built-in one, is also fixed.
  - **One faulty strip-tag pattern no longer breaks the others.** A pattern that refers to a named group it does not contain, such as `\k<tag>` without `(?<tag>…)`, made all patterns fail as soon as another one had a named group. It is now skipped with a warning.
  - **The template editor saves a prompt file whose name contains a backslash.** With such a `PROMPT_FILE`, saving failed with an error.
  - **The documentation names the directory from which the default prompt reads characters.** The page about the lore codex used `_lore/characters/`, but the shipped `system.md` reads `lore_character`. If you followed the page, your characters may be missing from the default prompt. Add the tag `character` to these passages, or rename the directory to `_lore/character/`. If your own template reads `lore_characters`, change that name after renaming the directory.
