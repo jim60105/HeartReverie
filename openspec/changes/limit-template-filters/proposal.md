@@ -17,7 +17,7 @@ The check also accepts every plain name in `{{ name }}`, `for`, `if` and `messag
 
 The shipped `system.md`, the prompt files and the fragments of all plugins in both repositories contain no filter and no refused name, and no variable of the server or of these plugins has such a name. They keep working.
 
-The new texts of the user interface and of `docs/` (Traditional Chinese) are human-reviewed; see "Human review" in `design.md`.
+The new texts of the user interface and of `docs/` (Traditional Chinese) need a human review; see "Human review" in `design.md`.
 
 ## Capabilities
 
@@ -36,7 +36,7 @@ None.
 
 ## Impact
 
-`writer/lib/vento-helpers.ts`, `template.ts`, `template-lint-catalog.ts`, a comment in `template-lint-check.ts`, `reader-src/src/lib/template.ts`, `cm-vento-complete.ts`, `scripts/check-vento-helpers.ts`, three test files, four pages of the documentation and one line of `AGENTS.md`.
+`writer/lib/vento-helpers.ts`, `template.ts`, `template-lint-catalog.ts`, a comment in `template-lint-check.ts`, `reader-src/src/lib/template.ts`, `cm-vento-complete.ts`, `scripts/check-vento-helpers.ts`, three test files, five pages of the documentation and one line of `AGENTS.md`.
 
 A saved custom template with another filter or a refused name fails with HTTP 422 until it is corrected. A stored lore passage with one goes into the prompt as plain text, as the render-time check of lore already does for every refused tag. A plugin whose fragment uses one does not load. A plugin that declares a variable with a refused name still loads, but no template can use this variable.
 

@@ -57,7 +57,7 @@ The globals can differ between processes and between versions of Bun. An own glo
 
 **Read trim markers like the engine.** The check removed a `-` also after a space, and so took `{{ - x }}` for `{{ x }}`. It now removes the `-` only directly beside the braces. The other forms either failed while the template was compiled or printed a negated number.
 
-**Compare the check with the tokenizer in a test.** The test "sees every tag that Vento compiles" builds all sequences of up to four fragments of tags. For each one that the check accepts, it reads the tokens of the engine and checks each tag alone. An update of Vento that splits a template differently fails there.
+**Compare the check with the tokenizer in a test.** The test "sees every tag that Vento compiles" builds all sequences of up to four fragments of tags. For each one that the check accepts, it reads the tokens of the engine and compares them with a fixed list of the allowed tags. An update of Vento that splits a template differently fails there.
 
 The spec `lore-vento-rendering` demanded that a corpus renders as before a past change, and used the filter `upper`, which does not exist. The spec `vento-error-handling` expected the engine to report a missing filter. The spec `vento-message-tag` accepted every identifier as a role. All three contradict the new rules, and the deltas correct them.
 
@@ -77,6 +77,7 @@ A maintainer reads these texts. They follow the skills `writing-style-guideline`
 - In the user interface: the five descriptions in `HELPER_DOCS` of `cm-vento-complete.ts`.
 - In `docs/plugin-dev/security.md`: the list of filters, the paragraph about its source, and the rules about names and loops.
 - In `docs/author/prompt-template.md`: the paragraph about names and the three changed lines.
+- In `docs/contributing/cli-scripts.md`: the line about `check-vento-helpers.ts`.
 - In `docs/plugin-dev/prompt-fragments.md` and `docs/plugin-dev/discovery-and-loading.md`: the sentences about the names and values of variables.
 
 ### Patch: tests
@@ -192,7 +193,7 @@ index a1c1396..40b9d0a 100644
 +  }
 +});
 diff --git a/tests/writer/lib/template_test.ts b/tests/writer/lib/template_test.ts
-index de9b0ec..cd18df1 100644
+index de9b0ec..ca95294 100644
 --- a/tests/writer/lib/template_test.ts
 +++ b/tests/writer/lib/template_test.ts
 @@ -16,9 +16,10 @@
@@ -245,7 +246,7 @@ index de9b0ec..cd18df1 100644
      await t.step("allows Vento whitespace-trim markers on if/var/end tags", () => {
        assertEquals(
          validateTemplate("{{- if polish_instruction }}x{{ polish_instruction }}{{- /if }}"),
-@@ -65,6 +80,79 @@ test("validateTemplate", async (t) => {
+@@ -65,6 +80,91 @@ test("validateTemplate", async (t) => {
    });
  
    await t.step("unsafe expressions rejected", async (t) => {
@@ -292,13 +293,25 @@ index de9b0ec..cd18df1 100644
 +            accepted.push(name);
 +        }
 +      }
-+      // Vento looks up `name` in the data even where it is a global.
 +      assertEquals(
 +        accepted.filter((name) => name !== "name"),
 +        [],
 +      );
-+      assertEquals(validateTemplate("{{ name }}"), []);
 +    });
++
++    await t.step(
++      "allows `name`, which Vento looks up in the data even where it is a global",
++      () => {
++        const own = Object.getOwnPropertyDescriptor(globalThis, "name");
++        Object.defineProperty(globalThis, "name", { value: "global", configurable: true });
++        try {
++          assertEquals(validateTemplate("{{ name }}"), []);
++        } finally {
++          if (own) Object.defineProperty(globalThis, "name", own);
++          else delete (globalThis as Record<string, unknown>).name;
++        }
++      },
++    );
 +
 +    await t.step("rejects a global that appears after Vento has loaded", () => {
 +      const globals = globalThis as Record<string, unknown>;
@@ -325,7 +338,7 @@ index de9b0ec..cd18df1 100644
      await t.step("rejects process.env access", () => {
        const errors = validateTemplate("{{ process.env.SECRET }}");
        assertEquals(errors.length, 1);
-@@ -106,6 +194,57 @@ test("validateTemplate", async (t) => {
+@@ -106,6 +206,58 @@ test("validateTemplate", async (t) => {
    });
  });
  
@@ -341,6 +354,7 @@ index de9b0ec..cd18df1 100644
 +    "{",
 +    "}",
 +    " ",
++    " - ",
 +    "\u2028",
 +    "x",
 +    "|> trim",
@@ -350,6 +364,8 @@ index de9b0ec..cd18df1 100644
 +    "{{ /if }}",
 +    "{{ process }}",
 +  ];
++  // The fragments can form no other allowed tag. An empty one does not compile.
++  const allowedTag = /^(?:x*|if x|\/if)$/;
 +  let templates = [""];
 +  let compiled = 0;
 +  for (let length = 1; length <= 4; length++) {
@@ -363,13 +379,11 @@ index de9b0ec..cd18df1 100644
 +        continue; // Vento cannot compile it.
 +      }
 +      if (tokens.at(-1)![0] !== "string") continue; // Vento reports an unclosed tag.
-+      const tags: string[] = [];
++      if (tokens.some(([type]) => type === "tag")) compiled++;
 +      for (const [type, code] of tokens) {
-+        if (type === "tag") tags.push(code);
-+        if (type === "filter") tags[tags.length - 1] += ` |> ${code}`;
++        if (type === "tag") assert(allowedTag.test(code), template);
++        if (type === "filter") assertEquals(code, "trim", template);
 +      }
-+      if (tags.length > 0) compiled++;
-+      for (const tag of tags) assertEquals(validateTemplate(`{{ ${tag} }}`), [], template);
 +    }
 +  }
 +  assert(compiled > 1000, `only ${compiled} templates have a tag`);
@@ -383,10 +397,35 @@ index de9b0ec..cd18df1 100644
  test("createTemplateEngine", async (t) => {
    const mockPluginManager = {
      getPromptVariables: async () => ({ variables: {}, fragments: [] }),
-@@ -185,6 +324,22 @@ test("createTemplateEngine", async (t) => {
+@@ -147,6 +299,17 @@ test("createTemplateEngine", async (t) => {
+     assertEquals(result.error!.expressions!.length, 1);
+   });
+ 
++  await t.step("templateOverride with a refused filter or name lists the tags", async () => {
++    const { renderSystemPrompt } = createTemplateEngine(mockPluginManager);
++    const { messages, error } = await renderSystemPrompt("test-series", undefined, {
++      templateOverride: `{{ message "user" }}{{ user_input |> nofilter }}{{ process }}{{ /message }}`,
++    });
++    assertEquals(messages, []);
++    assertEquals(error!.expressions!.length, 2);
++    assertStringIncludes(error!.expressions![0]!, "filter not allowed: nofilter");
++    assertStringIncludes(error!.expressions![1]!, "name not allowed: process");
++  });
++
+   await t.step(
+     "renders the bundled polish template (trim markers + directive) via the production override path",
+     async () => {
+@@ -185,6 +348,29 @@ test("createTemplateEngine", async (t) => {
      assertEquals(typeof engine.ventoEnv.runString, "function");
    });
  
++  await t.step("a name that JavaScript defines in a function stands for the data", async () => {
++    const { ventoEnv } = createTemplateEngine(mockPluginManager);
++    const template = "{{ arguments }}{{ for x of arguments }}{{ x }}{{ /for }}";
++    assertEquals(validateTemplate(template), []);
++    assertEquals((await ventoEnv.runString(template, {})).content, "");
++  });
++
 +  await t.step("a loop does not call a function that the data contains", async () => {
 +    let calls = 0;
 +    const list = () => {
@@ -406,17 +445,72 @@ index de9b0ec..cd18df1 100644
    await t.step("plugin variables are passed to template", async () => {
      const pluginMgr = {
        getPromptVariables: async () => ({
-@@ -552,8 +707,8 @@ test("lore Vento rendering", async (t) => {
-       const corpus = [
-         "{{ series_name }}",
-         "{{ lore_character }}",
+@@ -545,27 +731,52 @@ test("lore Vento rendering", async (t) => {
+   });
+ 
+   await t.step(
+-    "whitelist parity: legitimate lore constructs pass validateTemplate and are not downgraded",
+-    () => {
++    "whitelist parity: legitimate lore constructs pass validateTemplate and render",
++    async () => {
+       // Regression corpus — every construct legitimate lore may use MUST pass
+       // the whitelist so render-time enforcement never downgrades safe lore.
+-      const corpus = [
+-        "{{ series_name }}",
+-        "{{ lore_character }}",
 -        "{{ lore_character |> upper }}",
 -        "{{ lore_character |> upper |> trim }}",
-+        "{{ lore_character |> toUpperCase }}",
-+        "{{ lore_character |> toUpperCase |> trim }}",
-         "{{ for x of items }}{{ x }}{{ /for }}",
-         "{{ if enabled }}on{{ else }}off{{ /if }}",
-         `{{ message "user" }}hi{{ /message }}`,
+-        "{{ for x of items }}{{ x }}{{ /for }}",
+-        "{{ if enabled }}on{{ else }}off{{ /if }}",
+-        `{{ message "user" }}hi{{ /message }}`,
+-        "{{ message role }}hi{{ /message }}",
+-        "{{# a comment #}}",
++      const corpus: [body: string, rendered: string][] = [
++        ["{{ series_name }}", "fantasy"],
++        ["{{ lore_character }}", " Alice "],
++        ["{{ lore_character |> toUpperCase }}", " ALICE "],
++        ["{{ lore_character |> toUpperCase |> trim }}", "ALICE"],
++        ["{{ for x of items }}{{ x }}{{ /for }}", "ab"],
++        ["{{ if enabled }}on{{ else }}off{{ /if }}", "off"],
++        [`{{ message "user" }}hi{{ /message }}`, "\u0000MSG_n_0\u0000"],
++        ["{{ message role }}hi{{ /message }}", "\u0000MSG_n_0\u0000"],
++        ["{{# a comment #}}", ""],
+       ];
+-      for (const body of corpus) {
++      const { ventoEnv } = createTemplateEngine(mockLorePluginManager);
++      for (const [body, rendered] of corpus) {
+         assertEquals(validateTemplate(body), [], `corpus construct should pass whitelist: ${body}`);
++        const { content } = await ventoEnv.runString(body, {
++          series_name: "fantasy",
++          lore_character: " Alice ",
++          items: ["a", "b"],
++          enabled: false,
++          role: "user",
++          __messageState: { nonce: "n", messages: [] },
++        });
++        assertEquals(content, rendered, body);
+       }
+     },
+   );
+ 
++  await t.step("a message tag in lore leaves the text of the passage as it is", async () => {
++    const body = `{{ message "user" }}hi{{ /message }}`;
++    await fs.writeFile(
++      join(loreDir, "message.md"),
++      `---\ntags: [with_message]\npriority: 10\nenabled: true\n---\n${body}`,
++    );
++    const { renderSystemPrompt } = createTemplateEngine(mockLorePluginManager);
++    const result = await renderSystemPrompt("fantasy", undefined, {
++      templateOverride: `{{ message "user" }}{{ lore_with_message }}{{ /message }}`,
++    });
++    assertEquals(result.error, null);
++    assertEquals(result.messages, [{ role: "user", content: body }]);
++    await fs.rm(join(loreDir, "message.md"));
++  });
++
+   await t.step("pipe-filter chain in lore renders normally (not downgraded)", async () => {
+     await fs.writeFile(
+       join(loreDir, "piped.md"),
 ````
 
 ### Patch: code
@@ -802,6 +896,19 @@ index 7d491a5..4058eaa 100644
  [hooks]: ../plugin-dev/hooks.md
  [lore-codex]: lore-codex.md
 +[security]: ../plugin-dev/security.md
+diff --git a/docs/contributing/cli-scripts.md b/docs/contributing/cli-scripts.md
+index 6a377ee..3d6c792 100644
+--- a/docs/contributing/cli-scripts.md
++++ b/docs/contributing/cli-scripts.md
+@@ -9,7 +9,7 @@
+ | `podman-build-run.sh` | shell | 重建核心映像檔與外掛映像檔，並啟動 `heartreverie` 容器，整合測試流程依此啟動。需要 Linux 主機、Podman、Bun、主專案的 `.env`，以及放在主專案同一層的 `HeartReverie_Plugins`。容器不採用 `.env` 中的 `PORT`、`PLAYGROUND_DIR`、`READER_DIR` 與 `PLUGIN_DIR`。`THEME_DIR`、`PROMPT_FILE`、`LOG_FILE` 或 `LLM_LOG_FILE` 若是主機的絕對路徑，腳本會改用容器的預設路徑並顯示提示。相對路徑會原樣傳入容器；要讀寫主機上的檔案時，請使用 `playground/` 之下的路徑，例如 `playground/_prompts/night.md`。Podman 不會移除引號，請勿替路徑加上引號。若要改變主機上的連接埠，請在執行前設定環境變數 `PORT` |
+ | `sync-playground.sh` | shell | 在本機的 `playground/` 與 Kubernetes Pod 之間同步故事資料 |
+ | `coverage.ts` | Bun | 合併後端與前端的 lcov 報告、輸出行覆蓋率摘要，並檢查是否高於門檻 |
+-| `check-vento-helpers.ts` | Bun | 校驗 `VENTO_HELPERS` 常數與後端註冊的 filter 一致 |
++| `check-vento-helpers.ts` | Bun | 校驗 `VENTO_HELPERS` 常數與後端註冊的 filter 一致，以及前後端的 `TEMPLATE_FILTERS` 清單相同 |
+ | `introspect-hooks.ts` | Bun | 載入所有外掛，以 JSON 輸出後端 hook 的註冊狀況與 manifest 宣告，詳見 [Hook Inspector](../plugin-dev/hook-inspector.md) |
+ | `vue-tsc.ts` | Bun | 在 Bun 上執行 `vue-tsc`，檢查前端的型別。若由 Bun 直接執行 `vue-tsc`，它不會檢查任何 `.vue` 檔案，卻仍回報成功 |
+ 
 diff --git a/docs/plugin-dev/discovery-and-loading.md b/docs/plugin-dev/discovery-and-loading.md
 index 972870c..2b99c11 100644
 --- a/docs/plugin-dev/discovery-and-loading.md
