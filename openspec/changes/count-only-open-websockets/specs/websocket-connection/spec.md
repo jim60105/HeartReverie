@@ -44,6 +44,25 @@ The server SHALL limit the outgoing WebSocket data that it keeps for a client th
 
 ## MODIFIED Requirements
 
+### Requirement: Pre-authentication payload guard
+
+Before parsing any inbound message on an unauthenticated connection, the server SHALL enforce a small fixed pre-auth payload byte cap, sized to the `auth` envelope with margin, and SHALL accept only JSON text frames. The cap SHALL be measured on the payload delivered to the message handler, not on individual wire frames, and an exceeding payload SHALL close the connection with code 1009 before `JSON.parse` is invoked.
+
+#### Scenario: Oversized pre-auth payload rejected before parsing
+- **WHEN** an unauthenticated client sends a message payload whose byte length exceeds the pre-auth cap
+- **THEN** the server SHALL close the connection with code 1009 without invoking `JSON.parse` on the payload
+- **AND** the cap SHALL apply only before authentication, with the existing post-auth `MAX_MESSAGE_LENGTH` chat-message limit unchanged, because Hono's `bodyLimit` middleware does not apply to WebSocket payloads
+
+#### Scenario: Binary pre-auth frame rejected before size measurement
+- **WHEN** an unauthenticated client sends a non-string (binary) frame of up to 1 MiB before authenticating
+- **THEN** the server SHALL close the connection with code 1003 without measuring it against the string byte cap and without invoking `JSON.parse`, so a large binary payload cannot bypass the pre-auth cap
+- **AND** the frame SHALL be rejected before the byte-cap measurement because measuring a binary frame's string length would under-count it (`String(blob)` yields `"[object Blob]"`)
+- **AND** a larger frame SHALL be closed with code 1009 before it reaches the message handler, as for every connection
+
+#### Scenario: A normal auth message is within the pre-auth cap
+- **WHEN** an unauthenticated client sends a well-formed `{ type: "auth", passphrase: "…" }` message of realistic size
+- **THEN** the payload SHALL be under the pre-auth cap (the legitimate `auth` message is well under 1 KiB) and SHALL be parsed and processed normally
+
 ### Requirement: Concurrent connection cap
 
 The server SHALL enforce a global cap on the number of open WebSocket connections. A connection SHALL count from the moment its WebSocket is open until its first close or error event, or until the server closes it to make room, exactly once. A request to `/api/ws` that is not upgraded SHALL NOT count, whatever its method and headers. At the cap, the server SHALL close a new connection with code 1013 (Try Again Later) unless an unauthenticated connection makes room for it.
