@@ -13,7 +13,7 @@ The CSS files of the built-in plugins under `plugins/` SHALL take text, border a
 
 ### Requirement: Reader styles use only properties that the theme declares
 
-Every CSS rule in the reader tree SHALL reference only custom properties declared in `reader-src/src/styles/theme.css`, across every host-palette family. The reader declares zero component-local variables today; a future legitimate one SHALL update the catch-all scenario to enumerate it. Colours without a host-palette token SHALL be inlined literally rather than wrapped in `var(--undeclared-name, literal-fallback)`.
+Every CSS rule in the reader tree SHALL reference only custom properties declared in `reader-src/src/styles/theme.css`, across every host-palette family, or component-local ones that the last scenario names. A component that needs another component-local property SHALL add it to that scenario. Colours without a host-palette token SHALL be inlined literally rather than wrapped in `var(--undeclared-name, literal-fallback)`.
 
 #### Scenario: PromptPreview message card and role badge use declared or inlined backgrounds
 
@@ -52,16 +52,17 @@ Every CSS rule in the reader tree SHALL reference only custom properties declare
 - **WHEN** the entire reader source tree (`reader-src/src/components/**/*.vue` and `reader-src/src/styles/**/*.css` and `reader-src/src/components/**/*.css`) is searched for `var\(--(bg-(primary|secondary|tertiary|hover))|var\(--(text-(primary|secondary))|var\(--(border-primary)|var\(--muted-color|var\(--input-bg|var\(--accent-color|var\(--panel-bg-hover|var\(--error-color|var\(--warn-color`
 - **THEN** zero matches SHALL be found
 - **AND** the audited families SHALL include `--bg-*`, `--border-*`, `--muted-*`, `--input-*`, `--accent-*`, `--panel-*`, `--btn-*`, `--header-*`, `--section-*`, `--pill-*`, `--shadow-*`, `--page-*`, `--font-*`, `--settings-*`, `--reading-*`, `--selection-*`, `--divider`, and `--item-*`
-- **AND** every `var(name, fallback)` call SHALL resolve `name` to a variable actually declared in `theme.css`
+- **AND** every `var(name, fallback)` call SHALL resolve `name` to a variable actually declared in `theme.css` or to a component-local one that the next scenario names
 - **AND** colours for which no host-palette token exists SHALL be exempt `PROVIDED` the `var(--undeclared-name, literal-fallback)` pattern is replaced by inlining the literal directly
 - **AND** the only such colours SHALL be status `error` and `warn`
 
-#### Scenario: every remaining var() in the reader tree resolves to theme.css
+#### Scenario: every remaining var() in the reader tree resolves to a declared property
 
 - **WHEN** the audit is performed at change-application time (grep across the reader tree for `var(--…)`, cross-reference each match against the canonical declared list in `reader-src/src/styles/theme.css`)
-- **THEN** the audit SHALL produce a complete enumeration table (one row per `var(--…)` reference) with each row classified as either "declared host palette" or "VIOLATION"
+- **THEN** the audit SHALL produce a complete enumeration table (one row per `var(--…)` reference) with each row classified as "declared host palette", "component-local" or "VIOLATION"
+- **AND** the only component-local properties SHALL be `--vc-min-lines` and `--vc-max-lines`, which `reader-src/src/components/VentoCodeEditor.vue` sets on its host element
 - **AND** the audit SHALL produce zero VIOLATION rows before the change can be marked complete
-- **AND** future changes that introduce component-local CSS variables SHALL update this scenario to enumerate them as a third permitted category
+- **AND** future changes that introduce component-local CSS variables SHALL update this scenario to enumerate them
 
 ## REMOVED Requirements
 

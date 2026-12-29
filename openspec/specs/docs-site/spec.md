@@ -19,7 +19,7 @@ The `HeartReverie/docs/` directory SHALL contain a runnable docsify site compose
 
 #### Scenario: docs/README.md is the homepage
 - **WHEN** a reader opens the site root (either via local preview or GitHub Pages)
-- **THEN** docsify SHALL render `docs/README.md` as the homepage, and the homepage SHALL contain a project overview, a "what's in this site" section, and a "Get Started" link to `getting-started/installation.md`
+- **THEN** docsify SHALL render `docs/README.md` as the homepage, and the homepage SHALL contain a project overview, a "what's in this site" section, and a link to `getting-started/overview.md` as the place to start
 
 ### Requirement: index.html SHALL load docsify and its plugins from a CDN with exact-version pins and subresource integrity
 
@@ -78,14 +78,6 @@ The `docs/index.html` SHALL declare a global `window.$docsify` configuration wit
 - **AND** 檔案形式的舊路徑 SHALL 包含 `docs/guides/*.md`、`docs/plugin-system/*.md`、`docs/prompt-template/*.md`、`docs/lore-codex/*.md`、`docs/deployment/*.md`、`docs/getting-started/installation.md`、`docs/getting-started/first-story.md`
 - **AND** docsify 雜湊形式的舊路徑 SHALL 包含 `#/guides/...`、`#/plugin-system/...`、`#/prompt-template/...`、`#/lore-codex/...`、`#/deployment/...`、`#/getting-started/installation`、`#/getting-started/first-story`
 - **AND** 相對連結形式 `getting-started/first-story` SHALL 一併改寫為對應新路徑
-
-### Requirement: HeartReverie/README.md SHALL document how to view the docs
-
-The `HeartReverie/README.md` file SHALL contain a `## 📚 Documentation` section that names the local preview command (`npx docsify-cli serve docs`, run from inside `HeartReverie/`) and links to the published GitHub Pages site URL.
-
-#### Scenario: README mentions both local and published docs
-- **WHEN** a reader opens `HeartReverie/README.md`
-- **THEN** they SHALL find a `## 📚 Documentation` section that contains the literal string `npx docsify-cli serve docs` and a link to the GitHub Pages site (a URL of the form `https://jim60105.github.io/HeartReverie/` or equivalent)
 
 ### Requirement: GitHub Pages SHALL be published automatically via GitHub Actions
 
@@ -291,12 +283,12 @@ Any visual asset referenced by `_coverpage.md`, `_navbar.md`, `_sidebar.md`, or 
 
 ### Requirement: `/getting-started/first-deploy` SHALL 提供首次部署 quick-start
 
-`docs/getting-started/first-deploy.md` SHALL 為新增頁面，內容 SHALL 包含一條以編號清單呈現的 quick-start 流程，涵蓋下列里程碑且依序排列：(1) 取得容器鏡像；(2) 執行容器並設定 `PASSPHRASE`；(3) 以密語登入 Reader 首頁；(4) 於 Tools 選單建立第一個系列／故事；(5) 描述故事發展的方向（於 Reader 首頁底部的故事指令輸入框寫下接續發展意圖）；(6) 觸發一次 AI 生成；(7) 可選步驟：載入一個外掛展示擴充性。每個步驟 SHALL 至少包含一段散文說明；步驟 (3)–(5) SHALL 各嵌入至少一張對應截圖（含配方註解）。本頁 SHALL 出現於 `docs/_sidebar.md` 的「入門」分組下且位於 `overview` 與 `configuration` 之間。
+`docs/getting-started/first-deploy.md` SHALL 為新增頁面，內容 SHALL 包含一條以編號清單呈現的 quick-start 流程，涵蓋下列里程碑且依序排列：(1) 取得容器映像檔；(2) 執行容器並設定 `PASSPHRASE`；(3) 以密語登入 Reader 首頁；(4) 於 Tools 選單建立第一個系列／故事；(5) 描述故事發展的方向（於 Reader 首頁底部的故事指令輸入框寫下接續發展意圖）；(6) 觸發一次 AI 生成；(7) 可選步驟：載入一個外掛展示擴充性。每個步驟 SHALL 至少包含一段散文說明；步驟 (3)–(5) SHALL 各嵌入至少一張對應截圖（含配方註解）。本頁 SHALL 出現於 `docs/_sidebar.md` 的「入門」分組下且位於 `overview` 與 `configuration` 之間。
 
 #### Scenario: first-deploy 頁面存在並涵蓋七里程碑
 
 - **WHEN** 稽核者開啟 `docs/getting-started/first-deploy.md`
-- **THEN** 該檔 SHALL 包含一個編號清單，且其項目依序涵蓋「取得鏡像」「執行容器並設定 PASSPHRASE」「登入 Reader 首頁」「Tools 建立系列／故事」「描述故事發展的方向」「觸發 AI 生成」「載入外掛」七個主題
+- **THEN** 該檔 SHALL 包含一個編號清單，且其項目依序涵蓋「取得映像檔」「執行容器並設定 PASSPHRASE」「登入 Reader 首頁」「Tools 建立系列／故事」「描述故事發展的方向」「觸發 AI 生成」「載入外掛」七個主題
 
 #### Scenario: first-deploy 已嵌入必要截圖
 

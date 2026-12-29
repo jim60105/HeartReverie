@@ -127,7 +127,7 @@ The system SHALL provide a responsive user interface that adapts to different vi
 
 ## Implementation Notes
 
-- Core Vue components integrated into `reader-src/src/views/` and `reader-src/src/components/lore/`
+- Core Vue components in `reader-src/src/components/lore/`
 - Registered as a core route in Vue Router (not a plugin frontend module — the plugin system lacks route extension points)
 - UI text in Traditional Chinese (zh-TW) following project conventions
 - Utilizes Tailwind CSS classes consistent with the existing frontend styling

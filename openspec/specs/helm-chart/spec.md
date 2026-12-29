@@ -5,6 +5,7 @@
 Packages HeartReverie as a single-replica Helm chart for Kubernetes, covering chart layout, image and environment configuration, secret handling, persistent story storage, service and ingress exposure, security context, probes, and operator documentation.
 
 ## Requirements
+
 ### Requirement: Chart Metadata and Layout
 
 The chart SHALL live at `helm/heart-reverie/` and include `Chart.yaml` (apiVersion v2, type application, semver `version`/`appVersion`), a `templates/` directory with `deployment.yaml`, `service.yaml`, `ingress.yaml`, `secret.yaml`, `configmap-prompts.yaml`, `serviceaccount.yaml`, `pvc.yaml`, `_helpers.tpl`, and `NOTES.txt`, plus `values.yaml`, an `examples/` directory, and a chart-local `README.md`. A `values.schema.json` MAY be added but is out of scope.
@@ -275,17 +276,16 @@ The chart SHALL define the standard Helm helper templates in `templates/_helpers
 
 ### Requirement: Operator Documentation
 
-The repository SHALL ship operator documentation: `helm/heart-reverie/README.md` (English) covering installation, the values surface, the single-replica caveat, the credential-handling recommendation order (`secret.existingSecret` → `--set-file` → `--set`), and the two ingress recipes; `docs/deployment/helm.md` (Traditional Chinese, matching existing `docs/*.md` style) covering the same material; and a root `README.md` Helm-deployment subsection linking both.
+The repository SHALL ship operator documentation: `helm/heart-reverie/README.md` (English) covering installation, the values surface, the single-replica caveat, the credential-handling recommendation order (`secret.existingSecret` → `--set-file` → `--set`), and the two ingress recipes; `docs/self-host/helm.md` (Traditional Chinese, matching existing `docs/*.md` style) covering the same material; and a Helm subsection in the root `README.md` that links to the published page of that guide.
 
 #### Scenario: chart README contains the prescribed sections
 - **WHEN** an operator opens `helm/heart-reverie/README.md`
 - **THEN** the document contains sections titled (or equivalent) "Installation", "Values", "Single-replica only", and "Ingress examples", AND mentions both `secret.existingSecret` and `--set-file` as preferred mechanisms for supplying `LLM_API_KEY` and `PASSPHRASE`
 
 #### Scenario: zh-TW deployment guide exists
-- **WHEN** an operator opens `docs/deployment/helm.md`
+- **WHEN** an operator opens `docs/self-host/helm.md`
 - **THEN** the file exists and the prose is in Traditional Chinese
 
 #### Scenario: root README links to the chart docs
 - **WHEN** an operator opens the repository's root `README.md`
-- **THEN** there is a Helm subsection that links to `helm/heart-reverie/README.md` and `docs/deployment/helm.md`
-
+- **THEN** there is a Helm subsection that links to the published page of `docs/self-host/helm.md`

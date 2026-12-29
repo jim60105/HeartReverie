@@ -379,7 +379,7 @@ The engine SHALL expose `isPathContained(base: string, candidate: string): boole
 
 ### Requirement: Vento editor is a shared, reusable component
 
-The CodeMirror 6 Vento editor previously inline as `reader-src/src/components/TemplateEditor.vue` SHALL be exposed as a standalone, prop-driven Vue component at `reader-src/src/components/VentoCodeEditor.vue`. It SHALL be the single source of truth for Vento editing, consumed by every Vento-editing page: `/settings/template-editor` (via `TemplateEditorPage.vue`), `/settings/prompt-editor` (via `PromptEditorMessageCard.vue`), and `/settings/lore` (via `lore/LoreEditor.vue`).
+The CodeMirror 6 Vento editor SHALL be exposed as a standalone, prop-driven Vue component at `reader-src/src/components/VentoCodeEditor.vue`. It SHALL be the single source of truth for Vento editing, consumed by every Vento-editing page: `/settings/template-editor` (via `TemplateEditorPage.vue`), `/settings/prompt-editor` (via `PromptEditorMessageCard.vue`), and `/settings/lore` (via `lore/LoreEditor.vue`).
 
 #### Scenario: Three call sites import the same component
 
@@ -444,7 +444,7 @@ The component SHALL provide Vento language support, autocomplete via `ventoCompl
 
 ### Requirement: Vento editor sizing and chrome boundaries
 
-The editor host `<div>` SHALL be `min(content-line-count, maxLines)` lines tall with a `min-height` of `minLines` lines, content beyond `maxLines` scrolling inside the editor. No file-tree, preview modal, save toolbar, or page chrome SHALL live inside this component — those belong to host pages. `TemplateEditor.vue` MAY be renamed in place to `VentoCodeEditor.vue`, with `TemplateEditorPage.vue` importing the renamed component and no observable behaviour change elsewhere in this capability.
+The editor host `<div>` SHALL be `min(content-line-count, maxLines)` lines tall with a `min-height` of `minLines` lines, content beyond `maxLines` scrolling inside the editor. No file-tree, preview modal, save toolbar, or page chrome SHALL live inside this component — those belong to host pages.
 
 #### Scenario: maxLines triggers internal scrolling
 
@@ -512,7 +512,7 @@ The editor host `<div>` SHALL be `min(content-line-count, maxLines)` lines tall 
 
 ### Requirement: Plugin-fragment path normalisation
 
-`promptFragments[].file` MAY use a leading `./` prefix per Node's relative-import convention documented in `docs/plugin-system/overview.md` and `docs/prompt-template/overview.md`; the resolver SHALL normalise any number of leading `./` segments so `./snippet.md` equals `snippet.md`. The `..` rejection SHALL be a segment-equals check, not a substring check, so `foo..bar.md` is accepted; the post-resolution `isPathContained()` check SHALL remain the authoritative guard against directory escape.
+`promptFragments[].file` MAY use a leading `./` prefix per Node's relative-import convention documented in `docs/plugin-dev/prompt-fragments.md` and `docs/author/prompt-template.md`; the resolver SHALL normalise any number of leading `./` segments so `./snippet.md` equals `snippet.md`. The `..` rejection SHALL be a segment-equals check, not a substring check, so `foo..bar.md` is accepted; the post-resolution `isPathContained()` check SHALL remain the authoritative guard against directory escape.
 
 #### Scenario: Plugin-fragment path with leading ./ accepted
 
