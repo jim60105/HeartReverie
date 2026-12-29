@@ -4,15 +4,19 @@
 
 ### Requirement: Variables that may be absent cause no warning
 
-`POST /api/templates/lint` SHALL NOT report a variable as `vento.unknown-variable` when the template tests its name with `if`, binds it in a `for` tag, or names it only in a comment. It SHALL report a `lore_*` variable that is not in the catalog only when its name nearly matches a name in the catalog, by the rule that `findMisspelledVariables()` uses.
+`POST /api/templates/lint` SHALL NOT report a variable as `vento.unknown-variable` when the template names it in an `if` or `else if` tag, binds it in a `for` tag, or names it only in a comment. It SHALL report a `lore_*` variable that is not in the catalog only when its name nearly matches a name in the catalog, by the rule that `findMisspelledVariables()` uses.
 
 #### Scenario: Name that the template tests
 - **WHEN** the source is `{{ if series_summary }}{{ series_summary }}{{ /if }}` and no plugin provides `series_summary`
 - **THEN** `diagnostics[]` SHALL be empty
 
+#### Scenario: Names in a longer condition
+- **WHEN** the source is `{{ if !status || mood == "sad" }}{{ status }}{{ mood }}{{ /if }}` and no plugin provides `status` or `mood`
+- **THEN** `diagnostics[]` SHALL be empty
+
 #### Scenario: Names of a loop
-- **WHEN** the source reads the loop variable of `{{ for item of plugin_fragments }}` or of the same tag with a trimming dash, `{{- for`
-- **THEN** `diagnostics[]` SHALL contain no warning about the loop variable
+- **WHEN** the source reads the loop variables of `{{ for item of plugin_fragments }}`, of the same tag with a trimming dash, `{{- for`, or of `{{ for i, item of plugin_fragments || [] }}`
+- **THEN** `diagnostics[]` SHALL contain no warning about the loop variables
 
 #### Scenario: Comment over several tags
 - **WHEN** an unknown name occurs only between `{{#` and `#}}`, also inside another tag there

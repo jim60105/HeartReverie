@@ -8,7 +8,7 @@ In the other direction, the catalog offers `chapter_number` for every template, 
 
 ## What Changes
 
-- The lint reads the tested names, the loop variables and the comments with the functions of `misspelled-variables.ts`.
+- The lint skips comments and does not report a name that an `if` or `else if` tag contains or that a `for` tag binds.
 - A `lore_*` variable is reported only if its name nearly matches an existing one.
 - The catalog contains `chapter_number` only for the kind `plugin-fragment`.
 
