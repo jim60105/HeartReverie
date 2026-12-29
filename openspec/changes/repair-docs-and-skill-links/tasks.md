@@ -4,8 +4,8 @@ Start after the five changes named under "Batch" in `proposal.md` are merged. Us
 
 ## 1. Links
 
-- [ ] 1.1 Correct the links and headings of the skill and the comment in `writer/routes/templates-path.ts`. Verify that `git grep -n 'docs/plugin-system\|docs/prompt-template' -- .agents writer` prints nothing, that `test -f` succeeds for each new target resolved from the directory of its file, and that `grep -n '^## Security' .agents/skills/heartreverie-create-plugin/references/*.md` prints one heading per file.
-- [ ] 1.2 Correct `docs/contributing/openspec.md`. Verify that `git grep -n 'openspec/AGENTS\|openspec-agents' -- docs` prints nothing and that `.github/skills` and `openspec/config.yaml` exist.
+- [x] 1.1 Correct the links and headings of the skill and the comment in `writer/routes/templates-path.ts`. Verify that `git grep -n 'docs/plugin-system\|docs/prompt-template' -- .agents writer` prints nothing, that `test -f` succeeds for each new target resolved from the directory of its file, and that `grep -n '^## Security' .agents/skills/heartreverie-create-plugin/references/*.md` prints one heading per file.
+- [x] 1.2 Correct `docs/contributing/openspec.md`. Verify that `git grep -n 'openspec/AGENTS\|openspec-agents' -- docs` prints nothing and that `.github/skills` and `openspec/config.yaml` exist.
 
 ## 2. Statements
 
