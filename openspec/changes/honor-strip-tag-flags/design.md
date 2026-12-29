@@ -187,7 +187,7 @@ index 1bc47a5..d40a1c3 100644
 +  const inner = tag.slice(1, lastSlash);
 +  // Every match is removed, so `g` makes no difference.
 +  const flags = tag.slice(lastSlash + 1).replace("g", "");
-+  if (inner.length === 0) throw new Error("the pattern is empty");
++  if (inner.length === 0) throw new Error("the pattern or the closing / is missing");
 +  if (!/^[ims]*$/.test(flags)) throw new Error("only the flags g, i, m and s are supported");
 +  const regex = new RegExp(inner, `${flags}g`);
 +  if (!isRegexSafe(regex)) throw new Error("the pattern takes too long to match");
@@ -300,7 +300,7 @@ index ec6bb47..e2a9bd8 100644
 +  // Every match is removed, so `g` makes no difference.
 +  const flags = tag.slice(lastSlash + 1).replace("g", "");
 +  try {
-+    if (inner.length === 0) throw new Error("the pattern is empty");
++    if (inner.length === 0) throw new Error("the pattern or the closing / is missing");
 +    if (!/^[ims]*$/.test(flags)) throw new Error("only the flags g, i, m and s are supported");
 +    new RegExp(inner, flags);
 +    return `(?${flags}:${inner})`;
@@ -449,7 +449,7 @@ index 3e5c692..b7880c5 100644
 +| `s` | `.` 也能比對換行字元 |
 +| `g` | 可省略。無論有沒有寫，符合的內容都會全部移除 |
 +
-+因此上例只會移除 `<task>`，不會移除 `<Task>`。兩者都要移除時，請把結尾寫成 `/gi`。
++因此上例只會移除 `<task …>`，不會移除 `<Task …>`。兩者都要移除時，請把結尾寫成 `/gi`。
 +
 +pattern 需要反向參照時，請使用具名群組，例如 `/<(?<tag>a|b)>[\\s\\S]*?<\\/\\k<tag>>/g`。後端會把所有 pattern 合併成單一正規表達式，因此 `\\1` 這類以編號表示的反向參照會指向錯誤的群組。
  

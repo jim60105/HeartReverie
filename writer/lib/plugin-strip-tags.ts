@@ -59,7 +59,7 @@ function compileStripTagEntry(tag: unknown, pluginName: string): string | null {
   // Every match is removed, so `g` makes no difference.
   const flags = tag.slice(lastSlash + 1).replace("g", "");
   try {
-    if (inner.length === 0) throw new Error("the pattern is empty");
+    if (inner.length === 0) throw new Error("the pattern or the closing / is missing");
     if (!/^[ims]*$/.test(flags)) throw new Error("only the flags g, i, m and s are supported");
     // The other entries may have named groups, which make a `\k` without its group a syntax error.
     new RegExp(`(?<__probe>)|${inner}`, flags);

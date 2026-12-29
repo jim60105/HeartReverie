@@ -95,7 +95,7 @@ function compileDisplayStripTag(tag: string): RegExp {
   const inner = tag.slice(1, lastSlash);
   // Every match is removed, so `g` makes no difference.
   const flags = tag.slice(lastSlash + 1).replace("g", "");
-  if (inner.length === 0) throw new Error("the pattern is empty");
+  if (inner.length === 0) throw new Error("the pattern or the closing / is missing");
   if (!/^[ims]*$/.test(flags)) throw new Error("only the flags g, i, m and s are supported");
   // Like the backend, reject a `\k` without its named group instead of matching it literally.
   new RegExp(`(?<__probe>)|${inner}`, flags);
