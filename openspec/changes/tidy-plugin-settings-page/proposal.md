@@ -15,7 +15,7 @@ The page also uses CSS properties that no theme declares, as do the code editor 
 - A failed save shows an error notification with the name of the plugin and the reason, also after the user has left the page. The form and the edits stay.
 - A reset discards a validation that waits or runs.
 - After a successful action with `reloadOptionsOnSuccess`, the fields fetch their options again. The edits stay.
-- The reader uses no undeclared custom property any more. A test checks every component and stylesheet. The appearance does not change.
+- The reader uses no undeclared custom property any more. A test checks every component and stylesheet. The appearance with the themes of the repository does not change.
 - `settings-page` names the event that the code emits, `plugin-settings:changed`.
 
 ## Capabilities
@@ -28,11 +28,12 @@ None.
 
 - `settings-page`: failed save, reset, name of the event.
 - `plugin-settings-actions`: reloading the options.
+- `settings-form-widget-registry`: the widgets fetch their options again.
 - `theme-system`: one rule for all custom properties, checked by a test, instead of lists of single components.
 
 ## Impact
 
-`PluginSettingsPage.vue`, `widgets/useFieldOptions.ts`, the form context in `lib/widget-registry.ts`, the styles of `TemplateEditorPage.vue` and `VentoCodeEditor.vue`, three changed and one new file with tests.
+`PluginSettingsPage.vue`, `widgets/useFieldOptions.ts`, the form context in `lib/widget-registry.ts`, the styles of `TemplateEditorPage.vue` and `VentoCodeEditor.vue`, three changed and one new file with tests, and one sentence in `docs/plugin-dev/settings.md`.
 
 The wording of the error notification is human-reviewed; see "Human review" in `design.md`.
 
