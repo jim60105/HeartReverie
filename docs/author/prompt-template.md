@@ -34,6 +34,8 @@
 
 除上述核心變數外，外掛亦可透過 `promptFragments` 提供額外的具名變數；後端模組也可匯出 `getDynamicVariables()` 提供動態變數。典籍變數的產生規則請見[作者 → 典籍系統][lore-codex]。
 
+有些名稱不能作為變數，也不能作為迴圈變數：JavaScript 的保留字、伺服器執行環境的全域名稱（例如 `process`、`prompt`）、`Object.prototype` 的屬性名稱（例如 `constructor`），以及 `it` 和 `echo`。模板使用這些名稱時，驗證會拒絕該標籤，並列出該名稱。完整規則請見[外掛開發者 → 安全機制][security]。
+
 ## Vento 語法
 
 ### 變數插值
@@ -108,7 +110,7 @@
 
 - **不可巢狀**：違反時 Vento 於**編譯期**丟出 `multi-message:nested`。
 - **必須至少有一則 `user` 訊息**：否則伺服器以 `multi-message:no-user-message` 回 422 RFC 9457 Problem Details，並**不會**呼叫上游 LLM API。
-- **無效角色於編譯期攔截**：字串字面量錯誤於編譯期、動態識別字錯誤於執行期。
+- **無效角色會被攔截**：若角色是清單以外的字串，白名單驗證會拒絕該標籤，並列出可用的角色。內建的 `system.md` 不經過驗證，因此會在編譯期丟出 `multi-message:invalid-role`。若角色來自變數，則在執行期檢查它的值。
 
 #### 完整多輪範例
 
@@ -154,7 +156,7 @@
 
 | 錯誤類型 | 觸發時機 | 偵測階段 |
 |---|---|---|
-| `multi-message:invalid-role` | 角色不是 `system`/`user`/`assistant` | 字串字面量於編譯期；識別字於執行期 |
+| `multi-message:invalid-role` | 角色不是 `system`/`user`/`assistant` | 內建 `system.md` 的字串字面量於編譯期；識別字於執行期。其他模板的字串字面量由白名單驗證拒絕 |
 | `multi-message:nested` | 巢狀的 `{{ message }}` 區塊 | 編譯期 |
 | `multi-message:no-user-message` | 組裝後找不到 `user` 訊息 | 渲染後 |
 | `multi-message:assembly-corrupt` | 內部哨兵索引損毀（一般不應出現） | 渲染後 |
@@ -167,7 +169,7 @@ Vento 的 `set` / `/set` / `include` 區塊指令在本專案中**已被 SSTI �
 
 - **抽出一段 Markdown 重用** → 由外掛在 `promptFragments` 宣告該檔案，指定 `variable` 名稱，模板中以 `{{ my_instructions }}` 引用。
 - **根據資料動態組裝字串** → 由外掛後端模組匯出 `getDynamicVariables()`，把計算好的字串回傳；模板僅做純插值。
-- **暫存中間結果** → 改在資料來源端處理；模板層僅允許 `|> trim` 之類的管道過濾器。
+- **暫存中間結果** → 改在資料來源端處理；模板層只能使用 `empty`、`escape`、`unescape`、`trim`、`trimStart`、`trimEnd`、`toUpperCase`、`toLowerCase` 這幾個管道過濾器。
 
 範例：
 
@@ -272,7 +274,7 @@ Vento 會把不存在的變數渲染成空白，而且不會報錯。「預覽 P
 頁面採三欄佈局：
 
 1. **左欄 — 檔案樹**：列出可編輯的 `system.md`、所有外掛的 `promptFragments[].file`、以及三層 lore 篇章（global／series／story）。外掛 fragment 節點旁顯示**唯讀**徽章。
-2. **中欄 — CodeMirror 6 編輯器**：內建 Vento tokenizer 與自動完成（從 `VENTO_HELPERS` const 取得 filter 列表）。`set` / `/set` / `include` / `{{> jsExpression }}` token 會被標為紅色錯誤。
+2. **中欄 — CodeMirror 6 編輯器**：內建 Vento tokenizer 與自動完成（從 `TEMPLATE_FILTERS` const 取得 filter 列表）。`set` / `/set` / `include` / `{{> jsExpression }}` token 會被標為紅色錯誤。
 3. **右欄 — 預覽**：對主模板與外掛片段依序列出最終的 messages 陣列；對 lore 條目回退為純 Markdown 區塊。
 
 <!-- screenshot-recipe
@@ -294,11 +296,13 @@ app_commit: 4534325
 
 ### Lint diagnostics
 
-每次編輯後，前端會把當前緩衝送到 `POST /api/templates/lint`，後端走 `ventoEnv.compile()` AST 路徑收集：
+每次編輯後，前端會把當前緩衝送到 `POST /api/templates/lint`。後端先以白名單驗證，再以 `ventoEnv.compile()` 編譯通過驗證的模板，並檢查變數名稱。若有標籤被白名單拒絕，Lint 只會回報 `vento.unsafe-expression`，修正這些標籤後才會出現其他診斷。診斷分為下列幾類：
 
-- `vento.unsafe-expression`：碰到 `set` / `/set` / `include` / `{{> jsExpression }}` 等被白名單拒絕的 token。
+- `vento.unsafe-expression`：碰到 `set` / `/set` / `include` / `{{> jsExpression }}` 等被白名單拒絕的 token、清單以外的管道過濾器、不能作為變數的名稱，或清單以外的 `message` 角色。
 - `vento.unknown-variable`：模板引用了不在 catalog 內的變數名稱。Lint 不會回報模板以 `{{ if }}` 檢查過的變數，也不會回報 `{{ for }}` 的迴圈變數。故事可能沒有使用某個標籤的篇章，因此對於不在 catalog 內的 `lore_*` 變數，Lint 只在名稱與現有變數非常接近時回報。
-- `vento.message-nested` / `vento.message-invalid-role`：`{{ message }}` 多訊息標籤的編譯期錯誤。
+- `vento.message-nested` / `vento.message-invalid-role`：巢狀的 `{{ message }}` 區塊，以及沒有寫角色的 `{{ message }}` 標籤。
+- `vento.parse-error`：其他無法編譯的情況，例如 `{{ if }}` 缺少 `{{ /if }}`。
+- `vento.long-template`：模板超過 500,000 個字元。Lint 不會檢查這個模板的內容。
 
 `POST /api/templates/lint` 支援兩種請求型態：
 
@@ -370,3 +374,4 @@ Lore 篇章在引擎中**早於**外掛 fragment 渲染，因此 lint catalog �
 [vento]: https://vento.js.org/
 [hooks]: ../plugin-dev/hooks.md
 [lore-codex]: lore-codex.md
+[security]: ../plugin-dev/security.md

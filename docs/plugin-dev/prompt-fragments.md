@@ -17,7 +17,7 @@
 | 欄位 | 說明 |
 |------|------|
 | `file` | 片段檔案路徑（相對於 plugin 目錄） |
-| `variable` | 對應的 Vento 模板變數名稱（選填） |
+| `variable` | 對應的 Vento 模板變數名稱（選填）；[安全機制](security.md)列出不能使用的名稱 |
 | `priority` | 排序權重，數字越小越先出現（預設 100） |
 
 指定 `variable` 的片段會載入為具名變數，可在模板中以 `{{ variable_name }}` 引用。未指定 `variable` 的片段則加入 `plugin_fragments` 陣列，依 `priority` 排序後可在模板中以 `{{ for item of plugin_fragments }}` 迭代使用。

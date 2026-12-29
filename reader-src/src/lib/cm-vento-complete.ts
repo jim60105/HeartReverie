@@ -16,7 +16,7 @@
 /**
  * CodeMirror 6 completion source for Vento templates. Two trigger sites:
  *
- *  • After `|>`  → list every entry of `VENTO_HELPERS` with a short doc.
+ *  • After `|>`  → list every entry of `TEMPLATE_FILTERS` with a short doc.
  *  • After `{{` or `{{-` (in tag opening context) → list the variable catalog
  *    passed in by the caller, each entry attributed to its source
  *    (core / lore / plugin-fragment / plugin-dynamic / vento-helper).
@@ -29,13 +29,18 @@ import {
   type CompletionResult,
   type CompletionSource,
 } from "@codemirror/autocomplete";
-import { VENTO_HELPERS, type VentoHelper } from "@/lib/template";
+import { TEMPLATE_FILTERS, type TemplateFilter } from "@/lib/template";
 import type { VariableEntry } from "@/lib/template-api";
 
-const HELPER_DOCS: Record<VentoHelper, string> = {
+const HELPER_DOCS: Record<TemplateFilter, string> = {
   empty: "若值為 null/undefined/空字串/空陣列/空物件則回傳指定預設值，否則回傳原值。",
   escape: "將值轉換為 HTML 實體（&、<、>、\"、' → &amp; 等）。",
   unescape: "將 HTML 實體還原為原始字元。",
+  trim: "移除字串前後的空白與換行。",
+  trimStart: "移除字串開頭的空白與換行。",
+  trimEnd: "移除字串結尾的空白與換行。",
+  toUpperCase: "將字串中的字母轉為大寫。",
+  toLowerCase: "將字串中的字母轉為小寫。",
 };
 
 const SOURCE_BADGE: Record<VariableEntry["source"], string> = {
@@ -48,7 +53,7 @@ const SOURCE_BADGE: Record<VariableEntry["source"], string> = {
 };
 
 function helperCompletions(): Completion[] {
-  return VENTO_HELPERS.map((name) => ({
+  return TEMPLATE_FILTERS.map((name) => ({
     label: name,
     type: "function",
     detail: "vento-helper",

@@ -28,3 +28,18 @@ export const VENTO_HELPERS = ["empty", "escape", "unescape"] as const;
 
 /** Union type of valid Vento helper names. */
 export type VentoHelper = (typeof VENTO_HELPERS)[number];
+
+/** Mirror of `TEMPLATE_STRING_METHODS` in `writer/lib/vento-helpers.ts`. */
+export const TEMPLATE_STRING_METHODS = [
+  "trim",
+  "trimStart",
+  "trimEnd",
+  "toUpperCase",
+  "toLowerCase",
+] as const;
+
+/** Every name that the server accepts after `|>`. The editor offers exactly these. */
+export const TEMPLATE_FILTERS = [...VENTO_HELPERS, ...TEMPLATE_STRING_METHODS] as const;
+
+/** Union type of the allowed filter names. */
+export type TemplateFilter = (typeof TEMPLATE_FILTERS)[number];

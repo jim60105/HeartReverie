@@ -16,9 +16,10 @@
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import { assert, assertEquals, assertExists, assertMatch } from "@std/assert";
+import { assert, assertEquals, assertExists, assertMatch, assertStringIncludes } from "@std/assert";
 import { test } from "../../_support/harness.ts";
 import { createTemplateEngine, validateTemplate } from "../../../writer/lib/template.ts";
+import { TEMPLATE_FILTERS } from "../../../writer/lib/vento-helpers.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { PLAYGROUND_DIR } from "../../../writer/lib/config.ts";
 
@@ -37,7 +38,10 @@ test("validateTemplate", async (t) => {
     });
 
     await t.step("allows pipe filters", () => {
-      assertEquals(validateTemplate("{{ variable |> filter }}"), []);
+      assertEquals(validateTemplate("{{ variable |> trim }}"), []);
+      for (const name of TEMPLATE_FILTERS) {
+        assertEquals(validateTemplate(`{{- variable |>${name}\n|> trim -}}`), [], name);
+      }
     });
 
     await t.step("rejects includes (file-inclusion vector)", () => {
@@ -46,11 +50,22 @@ test("validateTemplate", async (t) => {
     });
 
     await t.step("allows comments", () => {
-      assertEquals(validateTemplate("{{ # this is a comment }}"), []);
+      assertEquals(validateTemplate("{{# this is a comment #}}"), []);
+      assertEquals(validateTemplate("{{#- {{ inside }} -#}}"), []);
     });
 
     await t.step("allows else", () => {
       assertEquals(validateTemplate("{{ if x }}a{{ else }}b{{ /if }}"), []);
+    });
+
+    await t.step("allows break and continue, which are tags of a loop", () => {
+      assertEquals(validateTemplate("{{ if x }}{{ continue }}{{ /if }}{{- break -}}"), []);
+      assertEquals(validateTemplate("{{ for x of break }}{{ /for }}").length, 1);
+    });
+
+    await t.step("allows an if with a constant, which switches a block on or off", () => {
+      assertEquals(validateTemplate("{{ if false }}a{{ /if }}{{- if true -}}b{{ /if }}"), []);
+      assertEquals(validateTemplate("{{ false }}").length, 1);
     });
 
     await t.step("allows Vento whitespace-trim markers on if/var/end tags", () => {
@@ -65,6 +80,105 @@ test("validateTemplate", async (t) => {
   });
 
   await t.step("unsafe expressions rejected", async (t) => {
+    await t.step("rejects a filter that is not on the list, also in a chain", () => {
+      for (const name of ["String", "constructor", "toString", "at", "upper"]) {
+        for (const chain of [name, `trim |> ${name}`, `${name} |> trim`, `\n${name}\n`]) {
+          const errors = validateTemplate(`x {{ variable |> ${chain} }}`);
+          assertEquals(errors.length, 1, chain);
+          assertMatch(errors[0]!, /^Unsafe template expression at position 2: /);
+          assertStringIncludes(errors[0]!, `filter not allowed: ${name}; allowed: empty, `);
+        }
+      }
+    });
+
+    await t.step("rejects a name that cannot be a variable, in every place for one", () => {
+      const names = ["process", "fetch", "this", "it", "echo", "constructor", "addEventListener"];
+      for (const name of names) {
+        const tags = [
+          name,
+          `- ${name} -`,
+          `${name} |> trim`,
+          `if ${name}`,
+          `message ${name}`,
+          `for x of ${name}`,
+          `for ${name} of items`,
+        ];
+        for (const tag of tags) {
+          const errors = validateTemplate(`x {{${tag}}}`);
+          assertEquals(errors.length, 1, tag);
+          assertMatch(errors[0]!, /^Unsafe template expression at position 2: /);
+          assertStringIncludes(errors[0]!, `(name not allowed: ${name})`);
+        }
+      }
+      const both = validateTemplate("{{ process |> String }}");
+      assertEquals(both.length, 1);
+      assertStringIncludes(both[0]!, "(name not allowed: process; filter not allowed: String; ");
+    });
+
+    await t.step("names a role that is not allowed, and an internal name", () => {
+      for (const [tag, reason] of [
+        ...['"robot"', "'user'", "a.role", "f()", '"user" |> trim'].map((role) => [
+          `message ${role}`,
+          `role not allowed: ${role}; allowed: "system", "user", "assistant", or a variable`,
+        ]),
+        ["x |> __y", "name not allowed: __y"],
+      ]) {
+        const errors = validateTemplate(`{{ ${tag} }}`);
+        assertEquals(errors.length, 1, tag);
+        assertStringIncludes(errors[0]!, `(${reason})`);
+      }
+    });
+
+    await t.step("rejects every own or inherited name of the global object", () => {
+      const accepted: string[] = [];
+      for (let o: object | null = globalThis; o; o = Object.getPrototypeOf(o)) {
+        for (const name of Object.getOwnPropertyNames(o)) {
+          if (validateTemplate(`{{ for x of ${name} }}{{ /for }}`).length === 0)
+            accepted.push(name);
+        }
+      }
+      assertEquals(
+        accepted.filter((name) => name !== "name"),
+        [],
+      );
+    });
+
+    await t.step(
+      "allows `name`, which Vento looks up in the data even where it is a global",
+      () => {
+        const own = Object.getOwnPropertyDescriptor(globalThis, "name");
+        Object.defineProperty(globalThis, "name", { value: "global", configurable: true });
+        try {
+          assertEquals(validateTemplate("{{ name }}"), []);
+        } finally {
+          if (own) Object.defineProperty(globalThis, "name", own);
+          else delete (globalThis as Record<string, unknown>).name;
+        }
+      },
+    );
+
+    await t.step("rejects a global that appears after Vento has loaded", () => {
+      const globals = globalThis as Record<string, unknown>;
+      assertEquals(validateTemplate("{{ late_global }}"), []);
+      globals.late_global = 1;
+      try {
+        assertEquals(validateTemplate("{{ late_global }}").length, 1);
+      } finally {
+        delete globals.late_global;
+      }
+    });
+
+    await t.step("rejects a dash that Vento would not treat as a trim marker", () => {
+      for (const tag of [" - x ", " x - ", " -if x ", " - x |> trim ", " x |> trim - ", " -/if "]) {
+        assertEquals(validateTemplate(`{{${tag}}}`).length, 1, tag);
+      }
+    });
+
+    await t.step("rejects a comment that Vento would compile", () => {
+      assertEquals(validateTemplate("{{ # text }}").length, 1);
+      assertEquals(validateTemplate("{{-# text }}").length, 1);
+    });
+
     await t.step("rejects process.env access", () => {
       const errors = validateTemplate("{{ process.env.SECRET }}");
       assertEquals(errors.length, 1);
@@ -104,6 +218,58 @@ test("validateTemplate", async (t) => {
       assertEquals(validateTemplate("Hello world, no template tags here!"), []);
     });
   });
+});
+
+test("validateTemplate: sees every tag that Vento compiles", () => {
+  const { ventoEnv } = createTemplateEngine({} as PluginManager);
+  const fragments = [
+    "{{",
+    "}}",
+    "{{#",
+    "#}}",
+    "{{-",
+    "-}}",
+    "{",
+    "}",
+    " ",
+    " - ",
+    "\u2028",
+    "x",
+    "|> trim",
+    "{{ echo }}",
+    "{{ /echo }}",
+    "{{ if x }}",
+    "{{ /if }}",
+    "{{ process }}",
+  ];
+  // The fragments can form no other allowed tag. An empty one does not compile.
+  const allowedTag = /^(?:x*|if x|\/if)$/;
+  let templates = [""];
+  let compiled = 0;
+  for (let length = 1; length <= 4; length++) {
+    templates = templates.flatMap((start) => fragments.map((fragment) => start + fragment));
+    for (const template of templates) {
+      if (validateTemplate(template).length > 0) continue;
+      let tokens: ReturnType<typeof ventoEnv.tokenize>;
+      try {
+        tokens = ventoEnv.tokenize(template);
+      } catch {
+        continue; // Vento cannot compile it.
+      }
+      if (tokens.at(-1)![0] !== "string") continue; // Vento reports an unclosed tag.
+      if (tokens.some(([type]) => type === "tag")) compiled++;
+      for (const [type, code] of tokens) {
+        if (type === "tag") assert(allowedTag.test(code), template);
+        if (type === "filter") assertEquals(code, "trim", template);
+      }
+    }
+  }
+  assert(compiled > 1000, `only ${compiled} templates have a tag`);
+
+  // Vento looks for the end of `echo` in the raw text, also where the check reads a comment.
+  const echo = "{{ echo }}a{{# {{ /echo }}";
+  assertEquals(ventoEnv.tokenize(echo).filter(([type]) => type === "tag").length, 2);
+  assertEquals(validateTemplate(echo).length, 1);
 });
 
 test("createTemplateEngine", async (t) => {
@@ -147,6 +313,17 @@ test("createTemplateEngine", async (t) => {
     assertEquals(result.error!.expressions!.length, 1);
   });
 
+  await t.step("templateOverride with a refused filter or name lists the tags", async () => {
+    const { renderSystemPrompt } = createTemplateEngine(mockPluginManager);
+    const { messages, error } = await renderSystemPrompt("test-series", undefined, {
+      templateOverride: `{{ message "user" }}{{ user_input |> nofilter }}{{ process }}{{ /message }}`,
+    });
+    assertEquals(messages, []);
+    assertEquals(error!.expressions!.length, 2);
+    assertStringIncludes(error!.expressions![0]!, "filter not allowed: nofilter");
+    assertStringIncludes(error!.expressions![1]!, "name not allowed: process");
+  });
+
   await t.step(
     "renders the bundled polish template (trim markers + directive) via the production override path",
     async () => {
@@ -183,6 +360,30 @@ test("createTemplateEngine", async (t) => {
     const engine = createTemplateEngine(mockPluginManager);
     assertExists(engine.ventoEnv);
     assertEquals(typeof engine.ventoEnv.runString, "function");
+  });
+
+  await t.step("a name that JavaScript defines in a function stands for the data", async () => {
+    const { ventoEnv } = createTemplateEngine(mockPluginManager);
+    const template = "{{ arguments }}{{ for x of arguments }}{{ x }}{{ /for }}";
+    assertEquals(validateTemplate(template), []);
+    assertEquals((await ventoEnv.runString(template, {})).content, "");
+    assertEquals((await ventoEnv.runString(template, { arguments: ["a"] })).content, "aa");
+  });
+
+  await t.step("a loop does not call a function that the data contains", async () => {
+    let calls = 0;
+    const list = () => {
+      calls++;
+      return ["called"];
+    };
+    const { ventoEnv } = createTemplateEngine(mockPluginManager);
+    const { content } = await ventoEnv.runString(
+      "{{ for x of list }}{{ x }}{{ /for }}" +
+        "{{ for x of nested }}[{{ for y of x }}{{ y }}{{ /for }}]{{ /for }}",
+      { list, nested: { a: list, b: ["b"], c: "cd" } },
+    );
+    assertEquals(content, "[][b][cd]");
+    assertEquals(calls, 0);
   });
 
   await t.step("plugin variables are passed to template", async () => {
@@ -545,26 +746,58 @@ test("lore Vento rendering", async (t) => {
   });
 
   await t.step(
-    "whitelist parity: legitimate lore constructs pass validateTemplate and are not downgraded",
-    () => {
+    "whitelist parity: legitimate lore constructs pass validateTemplate and render",
+    async () => {
       // Regression corpus — every construct legitimate lore may use MUST pass
       // the whitelist so render-time enforcement never downgrades safe lore.
-      const corpus = [
-        "{{ series_name }}",
-        "{{ lore_character }}",
-        "{{ lore_character |> upper }}",
-        "{{ lore_character |> upper |> trim }}",
-        "{{ for x of items }}{{ x }}{{ /for }}",
-        "{{ if enabled }}on{{ else }}off{{ /if }}",
-        `{{ message "user" }}hi{{ /message }}`,
-        "{{ message role }}hi{{ /message }}",
-        "{{# a comment #}}",
+      const corpus: [body: string, rendered: string][] = [
+        ["{{ series_name }}", "fantasy"],
+        ["{{ lore_character }}", " Alice "],
+        ["{{ lore_character |> toUpperCase }}", " ALICE "],
+        ["{{ lore_character |> toUpperCase |> trim }}", "ALICE"],
+        ["{{ for x of items }}{{ x }}{{ /for }}", "ab"],
+        ["{{ if enabled }}on{{ else }}off{{ /if }}", "off"],
+        [`{{ message "user" }}hi{{ /message }}`, "\u0000MSG_n_0\u0000"],
+        ["{{ message role }}hi{{ /message }}", "\u0000MSG_n_0\u0000"],
+        ["{{# a comment #}}", ""],
+        ["{{ if true }}on{{ /if }}{{ if false }}off{{ /if }}", "on"],
+        ["{{ for x of items }}{{ x }}{{ break }}{{ /for }}", "a"],
+        ["{{ for x of items }}{{ continue }}{{ x }}{{ /for }}", ""],
+        ["a {{- series_name -}} b", "afantasyb"],
       ];
-      for (const body of corpus) {
+      const { ventoEnv } = createTemplateEngine(mockLorePluginManager);
+      for (const [body, rendered] of corpus) {
         assertEquals(validateTemplate(body), [], `corpus construct should pass whitelist: ${body}`);
+        const { content } = await ventoEnv.runString(body, {
+          series_name: "fantasy",
+          lore_character: " Alice ",
+          items: ["a", "b"],
+          enabled: false,
+          role: "user",
+          __messageState: { nonce: "n", messages: [] },
+        });
+        assertEquals(content, rendered, body);
       }
     },
   );
+
+  await t.step("a message tag in lore leaves the text of the passage as it is", async () => {
+    const body = `{{ message "user" }}hi{{ /message }}`;
+    await fs.writeFile(
+      join(loreDir, "message.md"),
+      `---\ntags: [with_message]\npriority: 10\nenabled: true\n---\n${body}`,
+    );
+    try {
+      const { renderSystemPrompt } = createTemplateEngine(mockLorePluginManager);
+      const result = await renderSystemPrompt("fantasy", undefined, {
+        templateOverride: `{{ message "user" }}{{ lore_with_message }}{{ /message }}`,
+      });
+      assertEquals(result.error, null);
+      assertEquals(result.messages, [{ role: "user", content: body }]);
+    } finally {
+      await fs.rm(join(loreDir, "message.md"));
+    }
+  });
 
   await t.step("pipe-filter chain in lore renders normally (not downgraded)", async () => {
     await fs.writeFile(

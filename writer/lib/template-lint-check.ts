@@ -123,7 +123,7 @@ export function checkUnknownVariables(
   const known = new Set<string>([...names, ...VENTO_KEYWORDS, ...optionalNames(text)]);
 
   // Walk every tag body — only simple-identifier tokens count. Pipe filters
-  // RHS are already captured as known via VENTO_HELPERS in the catalog.
+  // RHS are already captured as known via TEMPLATE_FILTERS in the catalog.
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();
   for (const m of text.matchAll(TAG)) {

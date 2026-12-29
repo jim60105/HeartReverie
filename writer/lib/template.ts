@@ -17,6 +17,7 @@ import fs from "node:fs/promises";
 import { errorMessage } from "./errors.ts";
 import { join } from "node:path";
 import vento from "ventojs";
+import reservedNames from "ventojs/core/reserved.js";
 import type { Environment as VentoEnvironment } from "ventojs/core/environment.js";
 import type { ChatMessage, RenderOptions, RenderResult, TemplateEngine } from "../types.ts";
 import type { PluginManager } from "./plugin-manager.ts";
@@ -24,6 +25,7 @@ import { PLAYGROUND_DIR, ROOT_DIR } from "./config.ts";
 import { buildVentoError } from "./errors.ts";
 import { generateLoreVariables, resolveLoreVariables } from "./lore.ts";
 import { createLogger } from "./logger.ts";
+import { TEMPLATE_FILTERS } from "./vento-helpers.ts";
 import { findMisspelledVariables } from "./misspelled-variables.ts";
 import {
   assertHasUserMessage,
@@ -35,10 +37,40 @@ import {
 
 const log = createLogger("template");
 
+const ALLOWED_FILTERS: ReadonlySet<string> = new Set(TEMPLATE_FILTERS);
+
+/** The variable in which Vento keeps the whole data of a render, with `__messageState`. */
+const DATA_VARIABLE = "it";
+
+/**
+ * Whether `name` can stand for a value of the template data. Vento does not look up its reserved
+ * names there, among them the globals of the process. It finds a name of `Object.prototype` even
+ * when the data lacks it. `name` is a global in some runtimes, but Vento looks it up in the data.
+ * `echo` opens a block, whose text Vento reads in another way than the rest of the template.
+ */
+function isVariableName(name: string): boolean {
+  if (name === "name") return true;
+  return !(
+    name === DATA_VARIABLE ||
+    name === "echo" ||
+    reservedNames.has(name) ||
+    name in globalThis ||
+    name in Object.prototype
+  );
+}
+
+/** Vento calls a function that is the operand of a loop. This plugin makes such a loop empty. */
+function loopsSkipFunctions(env: VentoEnvironment): void {
+  const toIterator = env.utils.toIterator as (item: unknown, withKeys?: boolean) => unknown;
+  env.utils.toIterator = (item: unknown, withKeys?: boolean) =>
+    typeof item === "function" ? [] : toIterator(item, withKeys);
+}
+
 /**
  * Validate a Vento template string — only safe expressions are allowed.
  * Prevents SSTI by whitelisting: simple variables, for/if control flow,
- * pipe filters, includes, and comments.
+ * message tags, the pipe filters in `TEMPLATE_FILTERS`, and comments. A name
+ * that cannot be a variable of the template is refused in all of them.
  * @returns {string[]} Array of error messages (empty = valid)
  */
 export function validateTemplate(templateStr: string): string[] {
@@ -52,14 +84,14 @@ export function validateTemplate(templateStr: string): string[] {
     // matching. The leading/trailing `-` only controls surrounding-whitespace
     // trimming and is not part of the expression; stripping a single one on
     // each side lets safe constructs like `{{- if foo }}` / `{{- /if }}` pass
-    // the SSTI whitelist. A doubled marker (e.g. `{{-- foo }}`) leaves a
-    // residual `-` that still fails the whitelist, so this introduces no
-    // bypass.
-    const expr = match[1]!.trim().replace(/^-/, "").replace(/-$/, "").trim();
+    // the SSTI whitelist. As in Vento, a marker touches the braces: any other
+    // `-` (e.g. `{{ - foo }}`, `{{-- foo }}`) is an operator that Vento
+    // compiles, so it stays in the expression and fails the whitelist.
+    const expr = match[1]!.replace(/^-/, "").replace(/-$/, "").trim();
     if (!expr) continue;
 
-    // Vento comments
-    if (expr.startsWith("#")) continue;
+    // Vento comments. Vento knows them only by the literal `{{#`; it compiles `{{ # … }}`.
+    if (match[1]!.startsWith("#")) continue;
 
     // Reject any identifier token starting with `__` (reserved for internal
     // side-channel state such as `__messageState`). This prevents user
@@ -67,27 +99,58 @@ export function validateTemplate(templateStr: string): string[] {
     // surrounding shape (bare var, pipe chain, if/for/message operand,
     // index access, etc.).
     const identifiers = expr.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? [];
-    if (identifiers.some((id) => id.startsWith("__"))) {
-      errors.push(`Unsafe template expression at position ${match.index}: {{ ${expr} }}`);
+    const internal = identifiers.filter((id) => id.startsWith("__"));
+    if (internal.length > 0) {
+      errors.push(
+        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (name not allowed: ${internal.join(", ")})`,
+      );
       continue;
     }
 
     // End tags: /for, /if, /message
     if (/^\/(?:for|if|message)$/.test(expr)) continue;
-    // else
-    if (expr === "else") continue;
-    // for-of: for <ident> of <ident>
-    if (/^for\s+[a-zA-Z_]\w*\s+of\s+[a-zA-Z_]\w*$/.test(expr)) continue;
-    // if <ident>
-    if (/^if\s+[a-zA-Z_]\w*$/.test(expr)) continue;
+    // else, and the loop tags break and continue
+    if (/^(?:else|break|continue)$/.test(expr)) continue;
     // message tag with string-literal role: message "system"|"user"|"assistant"
     if (/^message\s+"(?:system|user|assistant)"$/.test(expr)) continue;
-    // message tag with bare-identifier role (runtime-validated)
-    if (/^message\s+[a-zA-Z_]\w*$/.test(expr)) continue;
-    // Simple variable: <ident>
-    if (/^[a-zA-Z_]\w*$/.test(expr)) continue;
-    // Variable with pipe filters: <ident> |> <filter> (one or more)
-    if (/^[a-zA-Z_]\w*(\s*\|>\s*[a-zA-Z_]\w*)+$/.test(expr)) continue;
+    // if with a constant: if true, if false
+    if (/^if\s+(?:true|false)$/.test(expr)) continue;
+
+    const operands =
+      // for-of: for <ident> of <ident>
+      expr.match(/^for\s+([a-zA-Z_]\w*)\s+of\s+([a-zA-Z_]\w*)$/) ??
+      // if <ident>, or message tag with bare-identifier role (runtime-validated)
+      expr.match(/^(?:if|message)\s+([a-zA-Z_]\w*)$/) ??
+      // Simple variable: <ident>, also with pipe filters: <ident> |> <filter> (one or more)
+      expr.match(/^([a-zA-Z_]\w*)(?:\s*\|>\s*[a-zA-Z_]\w*)*$/);
+    if (operands) {
+      const names = operands.slice(1).filter((name) => !isVariableName(name));
+      const filters = expr
+        .split("|>")
+        .slice(1)
+        .map((name) => name.trim())
+        .filter((name) => !ALLOWED_FILTERS.has(name));
+      const reasons: string[] = [];
+      if (names.length > 0) reasons.push(`name not allowed: ${names.join(", ")}`);
+      if (filters.length > 0) {
+        reasons.push(
+          `filter not allowed: ${filters.join(", ")}; allowed: ${TEMPLATE_FILTERS.join(", ")}`,
+        );
+      }
+      if (reasons.length === 0) continue;
+      errors.push(
+        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (${reasons.join("; ")})`,
+      );
+      continue;
+    }
+    // message tag with any other role expression
+    const role = expr.match(/^message\s+([\s\S]+)$/)?.[1];
+    if (role !== undefined) {
+      errors.push(
+        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (role not allowed: ${role}; allowed: "system", "user", "assistant", or a variable)`,
+      );
+      continue;
+    }
     // Include: disallowed — potential file-inclusion vector in user templates
 
     errors.push(`Unsafe template expression at position ${match.index}: {{ ${expr} }}`);
@@ -97,8 +160,9 @@ export function validateTemplate(templateStr: string): string[] {
 }
 
 export function createTemplateEngine(pluginManager: PluginManager): TemplateEngine {
-  const ventoEnv: VentoEnvironment = vento();
+  const ventoEnv: VentoEnvironment = vento({ dataVarname: DATA_VARIABLE });
   ventoEnv.use(messageTagPlugin());
+  ventoEnv.use(loopsSkipFunctions);
 
   async function renderSystemPrompt(
     series: string,

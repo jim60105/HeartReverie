@@ -119,6 +119,18 @@ test("renderSystemPromptForPreview: SSTI rejection on plugin-fragment returns ma
   assertEquals(result.kind, "markdown");
   assert(result.ventoError);
   assertStringIncludes(result.ventoError!.message, "unsafe expressions");
+  assertStringIncludes(result.ventoError!.message, "getDynamicVariables()");
+
+  // The error of a refused filter explains itself.
+  const filter = await renderSystemPromptForPreview({
+    mode: "inline",
+    source: "{{ user_input |> upper }}",
+    templateKind: "plugin-fragment",
+    ventoEnv,
+    fixture: {},
+  });
+  assertStringIncludes(filter.ventoError!.message, "filter not allowed: upper");
+  assert(!filter.ventoError!.message.includes("getDynamicVariables()"));
 });
 
 test("renderSystemPromptForPreview: current/system safePath null → ventoError", async () => {

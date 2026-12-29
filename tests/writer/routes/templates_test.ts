@@ -343,6 +343,20 @@ test({
           ndiags.filter((d) => d.ruleId === "vento.message-nested").map((d) => d.line),
           [2],
         );
+
+        // A refused tag is reported at its place in the submitted source. Nothing is compiled, so
+        // the nested message is reported once the source passes the check.
+        const refused = await makeRequest(app, "POST", "/api/templates/lint", {
+          kind: "prompt-message-body",
+          role: "user",
+          source: `{{ message "user" }}hi{{ /message }}\n  {{ set x = 1 }}`,
+        });
+        assertEquals(refused.status, 200);
+        const rdiags = refused.body.diagnostics as Array<Record<string, unknown>>;
+        assertEquals(
+          rdiags.map((d) => [d.ruleId, d.line, d.column]),
+          [["vento.unsafe-expression", 2, 3]],
+        );
       });
 
       await t.step(

@@ -35,9 +35,6 @@ import type { Diagnostic } from "@/lib/template-api";
 
 const FORBIDDEN_KEYWORDS = new Set(["set", "/set", "include"]);
 
-export const VENTO_FORBIDDEN_HINT =
-  "使用 `{{> include }}` 是不允許的；改用主模板具名變數、plugin promptFragments 或 getDynamicVariables() 注入內容";
-
 interface VentoState {
   inTag: boolean;
   /** First non-whitespace token inside the current tag has been seen. */
@@ -178,8 +175,7 @@ export function toCodeMirrorDiagnostic(view: EditorView, d: Diagnostic): CmDiagn
     from,
     to,
     severity: d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info",
-    message:
-      d.message + (d.ruleId === "vento.unsafe-expression" ? `\n${VENTO_FORBIDDEN_HINT}` : ""),
+    message: d.message,
     source: d.ruleId,
   };
 }
