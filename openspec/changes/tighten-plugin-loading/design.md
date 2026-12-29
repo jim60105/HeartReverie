@@ -10,7 +10,7 @@
 
 ## Goals / Non-Goals
 
-**Goals:** a refused manifest changes nothing; a pattern that cannot work is reported.
+**Goals:** a manifest that is refused while the directory is scanned changes nothing; a pattern that cannot work is reported.
 
 **Non-Goals:**
 
@@ -37,6 +37,8 @@ A maintainer reads these texts in `docs/plugin-dev/strip-tags.md`. They follow t
 - The example, which now also removes a tag without an attribute.
 
 ### Patch: tests
+
+The implementation adds to this patch: a pattern with `\d`, `\x31`, `\u0031`, `\0` and `[\]\1]` that server and reader keep, reading and saving the settings next to a refused schema version 2, and a replacing plugin that masks only its own `writeOnly` fields.
 
 ````diff
 diff --git a/reader-src/src/composables/__tests__/usePlugins.test.ts b/reader-src/src/composables/__tests__/usePlugins.test.ts

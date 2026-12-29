@@ -238,7 +238,7 @@ The `format` whitelist is exactly `path`, `color`, `url`, `email`, `uuid`. Any o
 
 | Keyword | Purpose |
 |---------|---------|
-| `x-schema-version: 1` | **Mandatory.** Schema dialect version. Phase 1 accepts only `1`. Absent = auto-migrate with a one-time warn log. Other values cause settings to degrade to schema defaults; `PUT` returns 409. |
+| `x-schema-version: 1` | **Mandatory.** Schema dialect version. Phase 1 accepts only `1`. Absent = auto-migrate with one warn log per manifest. Other values cause settings to degrade to schema defaults; `PUT` returns 409. |
 | `x-show-when` | Conditional visibility. Shape: `{ field: string, equals \| notEquals \| in: JSONValue \| JSONValue[] }`. `field` MUST be a sibling property in the same object. The property MUST NOT also appear in the parent's `required` array (dead config). Validator ignores this keyword; it is UI-only. |
 | `x-options-url` | `select` / `multi-select` / `combobox` widgets fetch options from this URL with passphrase headers. Response shape: `{ options: [{ value, label }] }`. Failure falls back to declared `enum`. Works on `type: string` without `format: path`, `format: color` or `writeOnly`, and inside `items` of a `type: array`. There `items.type` MUST be `string`, because the list saves strings, which fail the validation of any other type. Fields that are neither a string nor an array ignore the keyword, and so does an array that carries it next to `items`. |
 | `x-actions` | Top-level array of buttons above the form, for example a connection test. See [Action Buttons on the Settings Page](#action-buttons-on-the-settings-page). |

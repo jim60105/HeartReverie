@@ -21,8 +21,8 @@
  *
  * 1. {@link PluginLoader.scanDir} — walk a directory, parse each
  *    `plugin.json`, validate manifests, audit settings schemas, and
- *    populate the `#plugins` / `#settingsAudit` maps that the manager
- *    owns. Idempotent for the same `(dir, source)` pair.
+ *    populate the `#plugins` map that the manager owns. Idempotent for
+ *    the same `(dir, source)` pair.
  *
  * 2. {@link PluginLoader.loadBackendModule} — dynamically import a
  *    plugin's backend module and call its `register()` export.
@@ -87,6 +87,8 @@ export interface PluginEntry {
    * files it will serve as executable JavaScript.
    */
   readonly validatedImports: string[];
+  /** Absent when the plugin has no usable `settingsSchema`. */
+  readonly settingsAudit?: SettingsAudit;
   registerRoutes?: (context: PluginRouteContext) => void | Promise<void>;
 }
 
@@ -115,23 +117,17 @@ export function isValidPluginName(name: unknown): name is string {
  */
 export class PluginLoader {
   readonly #plugins: Map<string, PluginEntry>;
-  readonly #settingsAudit: Map<string, SettingsAudit>;
-  readonly #schemaVersionWarned: Set<string>;
   readonly #hookDispatcher: HookDispatcher;
   readonly #dynamicVarProviders: Map<string, DynamicVarProvider>;
   readonly #getSettings: GetSettingsFn;
 
   constructor(
     plugins: Map<string, PluginEntry>,
-    settingsAudit: Map<string, SettingsAudit>,
-    schemaVersionWarned: Set<string>,
     hookDispatcher: HookDispatcher,
     dynamicVarProviders: Map<string, DynamicVarProvider>,
     getSettings: GetSettingsFn,
   ) {
     this.#plugins = plugins;
-    this.#settingsAudit = settingsAudit;
-    this.#schemaVersionWarned = schemaVersionWarned;
     this.#hookDispatcher = hookDispatcher;
     this.#dynamicVarProviders = dynamicVarProviders;
     this.#getSettings = getSettings;
@@ -139,9 +135,9 @@ export class PluginLoader {
 
   /**
    * Scan a directory for plugin subdirectories containing `plugin.json`.
-   * Invalid / non-conforming manifests are skipped with a warn log; valid
-   * plugins are inserted into `#plugins` and (if `settingsSchema` is
-   * present and passes audit) `#settingsAudit`.
+   * Invalid / non-conforming manifests are skipped with a warn log and leave
+   * a plugin of the same name as it was; valid plugins are inserted into
+   * `#plugins`.
    */
   async scanDir(dir: string, source: string): Promise<void> {
     let entries: Dirent[];
@@ -179,6 +175,9 @@ export class PluginLoader {
       const manifest = await parseManifestFile(pluginDir, manifestPath, entry.name, log);
       if (manifest === null) continue;
 
+      // Validate hooks declarations
+      if (!validateHookDeclarations(manifest)) continue;
+
       // Log override when external plugin replaces built-in
       if (this.#plugins.has(manifest.name)) {
         const existing = this.#plugins.get(manifest.name)!;
@@ -199,19 +198,13 @@ export class PluginLoader {
       const validatedActionButtons = validateActionButtons(manifest);
 
       // Validate settingsSchema if present
+      let settingsAudit: SettingsAudit | undefined;
       if (manifest.settingsSchema !== undefined) {
-        const audit = auditSettingsSchema(manifest, this.#schemaVersionWarned);
-        if (audit === null) {
+        settingsAudit = auditSettingsSchema(manifest) ?? undefined;
+        if (!settingsAudit) {
           // Audit rejected schema — strip it.
           (manifest as { settingsSchema?: unknown }).settingsSchema = undefined;
-        } else {
-          this.#settingsAudit.set(manifest.name, audit);
         }
-      }
-
-      // Validate hooks declarations
-      if (!validateHookDeclarations(manifest)) {
-        continue;
       }
 
       this.#plugins.set(manifest.name, {
@@ -221,6 +214,7 @@ export class PluginLoader {
         validatedStyles,
         validatedImports,
         validatedActionButtons,
+        settingsAudit,
       });
     }
   }
