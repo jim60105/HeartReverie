@@ -76,10 +76,6 @@ The template engine SHALL NOT call a function that is the operand of a `for` loo
 - **WHEN** a template contains `{{ # note }}`
 - **THEN** `validateTemplate()` SHALL return an error for the tag
 
-#### Scenario: Closing tag of a block inside a comment
-- **WHEN** a template contains `{{ echo }}text{{# {{ /echo }}`, where the Vento engine finds the end of the block inside the comment
-- **THEN** `validateTemplate()` SHALL return an error that contains the name `echo`
-
 ### Requirement: Trim markers
 
 `validateTemplate()` SHALL accept a `-` as a trim marker only when it directly follows `{{` or directly precedes `}}`. These are the places where the Vento engine treats it as one.

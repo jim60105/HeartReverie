@@ -8,7 +8,7 @@ Render-time SSTI enforcement SHALL NOT regress legitimate lore. The tests SHALL 
 
 #### Scenario: Regression corpus covers all whitelist-permitted constructs
 - **WHEN** the regression corpus is rendered
-- **THEN** it SHALL exercise at minimum simple variable references (`{{ series_name }}`, `{{ lore_<tag> }}`), chains of allowed pipe filters (`{{ ident |> trim }}`, `{{ ident |> trim |> toUpperCase }}`), `for`/`if`/`else` control flow, the `{{ message ... }}` tag, and Vento comments
+- **THEN** it SHALL exercise at minimum simple variable references (`{{ series_name }}`, `{{ lore_<tag> }}`), chains of allowed pipe filters (`{{ ident |> trim }}`, `{{ ident |> trim |> toUpperCase }}`), `for`/`if`/`else` control flow, the constants `{{ if true }}` and `{{ if false }}`, `{{ break }}` and `{{ continue }}`, trim markers, the `{{ message ... }}` tag, and Vento comments
 
 #### Scenario: Whitelist-permitted lore constructs still render unchanged
 - **WHEN** the regression corpus of whitelist-permitted lore bodies is rendered

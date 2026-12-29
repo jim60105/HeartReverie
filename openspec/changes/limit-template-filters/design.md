@@ -3,12 +3,12 @@
 ## Context
 
 - `validateTemplate()` in `writer/lib/template.ts` is the only check. It runs when a template or a lore passage is saved, for a template override, for a custom prompt file and for each lore passage before rendering, for plugin fragments while the plugins load, in the preview and in the lint.
-- Vento 2.3.1 compiles `x |> name` to a call of `ventoEnv.filters[name]` when that exists. Otherwise it uses a global function of that name, or a method of the value.
+- Vento 2.3.1 resolves the name after `|>` in `ventoEnv.filters` first and has fallbacks for other names. The five string methods of this change use such a fallback.
 - Vento collects the names in the compiled template and binds them with `var { … } = it`, except those in `ventojs/core/reserved.js` and those that start with `__`. This set contains the reserved words of JavaScript and the own property names of `globalThis` at the time when the module loads, without `name`. A name in it therefore never stands for the data. A name of `Object.prototype` is bound, but through the prototype of `it`.
 - `toIterator()` in `ventojs/plugins/for.js` calls the operand of a loop when it is a function, and iterates over `Object.values()` of an object.
 - `VENTO_HELPERS` in `writer/lib/vento-helpers.ts` lists the filters that Vento registers itself. The reader has a copy in `reader-src/src/lib/template.ts`, and `scripts/check-vento-helpers.ts` compares both with the engine.
 - Vento treats `-` as a trim marker only directly beside the braces. It compiles `{{ - x }}` to the expression `- x`.
-- After `{{ echo }}` the tokenizer looks for `{{ /echo }}` in the raw text, so it also finds the end inside a comment. The text between is printed, not compiled.
+- The tokenizer reads the text after `{{ echo }}` in another way than the rest of a template, and prints it without compiling it.
 - The built-in `system.md` is read from the disk and not checked. It contains no filter and passes the check.
 
 ## Goals / Non-Goals
@@ -51,15 +51,15 @@ The globals can differ between processes and between versions of Bun. An own glo
 
 **Variables of plugins and lore with a refused name.** A lore variable always starts with `lore_`, so none can have one. A plugin can declare any name for a fragment, a parameter or a dynamic variable. With a reserved name of Vento, which includes the own globals of the process, such a variable has never worked. With a name of `Object.prototype`, a fragment variable worked and is now refused, while `getDynamicVariablesWithWarnings()` has always dropped it with a warning. The plugin still loads in all cases, and the author of a template that uses the variable sees the error with the name. The documentation for plugin authors states the rule. A key of `extraVariables` with such a name has no effect.
 
-**Report one error for each expression.** The text is `Unsafe template expression at position N: {{ … }} (<reasons>)`. The reasons are `name not allowed: x` and `filter not allowed: x; allowed: empty, escape, …`, separated by `; ` when both apply, or `role not allowed: "x"; allowed: …`. The first part is unchanged, because the lint reads the position from it.
+**Report one error for each expression.** The text is `Unsafe template expression at position N: {{ … }} (<reasons>)`. The reasons are `name not allowed: x` and `filter not allowed: x; allowed: empty, escape, …`, separated by `; ` when both apply, or `role not allowed: …; allowed: "system", "user", "assistant", or a variable`. The first part is unchanged, because the lint reads the position from it.
 
-**Fix the comment rule in the same place.** The check accepted every tag whose trimmed content starts with `#`. Vento treats only the literal `{{#` as a comment, so the check has to do the same, or a tag could avoid the list.
+**Fix the comment rule in the same place.** The check accepted every tag whose trimmed content starts with `#`. Vento treats only the literal `{{#` as a comment, so the check now does the same.
 
-**Read trim markers like the engine.** The check removed a `-` also after a space, and so took `{{ - x }}` for `{{ x }}`. It now removes the `-` only directly beside the braces. The other forms either failed while the template was compiled or printed a negated number.
+**Read trim markers like the engine.** The check removed a `-` also after a space, and so took `{{ - x }}` for `{{ x }}`. It now removes the `-` only directly beside the braces. The other forms never had the effect of a trim marker.
 
-**The lint compiles only sources that pass the check.** `lintTemplate()` called `compile()` for a refused source too, in order to report nested messages together with the refused tags. `compile()` does more than parse, so it now gets the same guarantee as `runString()`: every source passes the check first. The route wraps the text of a message card before it calls `lintTemplate()`, which checks and compiles this one string, so both see the same text and the same positions. The catalog is not built for a refused source either, because the names in a refused tag are not variables. The user sees nested messages and unknown variables after correcting the refused tags. The other callers of the engine (preview, lore, fragments, template override) already checked first; the built-in `system.md` is the only text that is rendered without a check.
+**The lint compiles only sources that pass the check.** `compile()` gets the same guarantee as `runString()`: every source passes the check first. The route wraps the text of a message card before it calls `lintTemplate()`, which checks and compiles this one string, so both see the same text and the same positions. The catalog is not built for a refused source either, because the names in a refused tag are not variables. The user sees nested messages and unknown variables after correcting the refused tags. The other callers of the engine (preview, lore, fragments, template override) check first as well. The built-in `system.md` is the only text that is rendered without a check.
 
-**State the reason, or give the hint.** The hint about named variables fits a tag that includes a file or computes a value. An error with a reason in parentheses explains itself and gets no hint. So that nothing is lost, the check also states a reason for a literal role outside the list, which only the compiler explained before, and for a name that starts with `__`. The reader added the same hint a second time to every such error; it now shows the message of the server.
+**State the reason, or give the hint.** The hint about named variables fits a tag that includes a file or computes a value. An error with a reason in parentheses explains itself and gets no hint. The check therefore also states a reason for every refused role, which the compiler explained before, and for a name that starts with `__`. The reader added the same hint a second time to every such error; it now shows the message of the server.
 
 **Compare the check with the tokenizer in a test.** The test "sees every tag that Vento compiles" builds all sequences of up to four fragments of tags. For each one that the check accepts, it reads the tokens of the engine and compares them with a fixed list of the allowed tags. An update of Vento that splits a template differently fails there.
 
@@ -79,7 +79,7 @@ The spec `lore-vento-rendering` demanded that a corpus renders as before a past 
 A maintainer reads these texts. They follow the skills `writing-style-guideline` and `chinese-content-writing-guideline`:
 
 - In the user interface: the five descriptions in `HELPER_DOCS` of `cm-vento-complete.ts`.
-- In `docs/plugin-dev/security.md`: the list of filters, the paragraph about its source, and the rules about names and loops.
+- In `docs/plugin-dev/security.md`: the list of filters, the paragraph about its source, and the rules about names, loops, comments and trim markers.
 - In `docs/author/prompt-template.md`: the paragraph about names, the section "Lint diagnostics" and the other changed lines.
 - In `docs/contributing/cli-scripts.md`: the line about `check-vento-helpers.ts`.
 - In `docs/plugin-dev/prompt-fragments.md` and `docs/plugin-dev/discovery-and-loading.md`: the sentences about the names and values of variables.
@@ -145,7 +145,7 @@ index 0000000..f6269e7
 +  });
 +});
 diff --git a/tests/writer/lib/template-lint_test.ts b/tests/writer/lib/template-lint_test.ts
-index a1c1396..7e56647 100644
+index a1c1396..1d394fd 100644
 --- a/tests/writer/lib/template-lint_test.ts
 +++ b/tests/writer/lib/template-lint_test.ts
 @@ -3,12 +3,15 @@
@@ -164,7 +164,7 @@ index a1c1396..7e56647 100644
  
  function mkEnv() {
    return vento();
-@@ -74,8 +77,94 @@ test("lintTemplate: parse error surfaces as vento.parse-error", async () => {
+@@ -74,8 +77,97 @@ test("lintTemplate: parse error surfaces as vento.parse-error", async () => {
        pluginManager: pm,
        playgroundDir: tmp,
      });
@@ -187,6 +187,9 @@ index a1c1396..7e56647 100644
 +  ventoEnv.compile = (source, ...rest) => {
 +    compiled.push(source);
 +    return compile(source, ...rest);
++  };
++  ventoEnv.runString = () => {
++    throw new Error("the lint rendered a template");
 +  };
 +  const lint = (source: string) =>
 +    lintTemplate({
@@ -261,7 +264,7 @@ index a1c1396..7e56647 100644
    } finally {
      await fs.rm(tmp, { recursive: true });
    }
-@@ -118,3 +207,60 @@ test("lintTemplate: refuses templates over max length", async () => {
+@@ -118,3 +210,60 @@ test("lintTemplate: refuses templates over max length", async () => {
      await fs.rm(tmp, { recursive: true });
    }
  });
@@ -346,7 +349,7 @@ index b9bf4ef..01366dc 100644
  
  test("renderSystemPromptForPreview: current/system safePath null → ventoError", async () => {
 diff --git a/tests/writer/lib/template_test.ts b/tests/writer/lib/template_test.ts
-index de9b0ec..bb028c1 100644
+index de9b0ec..5c8a54c 100644
 --- a/tests/writer/lib/template_test.ts
 +++ b/tests/writer/lib/template_test.ts
 @@ -16,9 +16,10 @@
@@ -399,7 +402,7 @@ index de9b0ec..bb028c1 100644
      await t.step("allows Vento whitespace-trim markers on if/var/end tags", () => {
        assertEquals(
          validateTemplate("{{- if polish_instruction }}x{{ polish_instruction }}{{- /if }}"),
-@@ -65,6 +80,102 @@ test("validateTemplate", async (t) => {
+@@ -65,6 +80,105 @@ test("validateTemplate", async (t) => {
    });
  
    await t.step("unsafe expressions rejected", async (t) => {
@@ -440,7 +443,10 @@ index de9b0ec..bb028c1 100644
 +
 +    await t.step("names a role that is not allowed, and an internal name", () => {
 +      for (const [tag, reason] of [
-+        ['message "robot"', 'role not allowed: "robot"; allowed: "system", "user", "assistant"'],
++        ...['"robot"', "'user'", "a.role", "f()", '"user" |> trim'].map((role) => [
++          `message ${role}`,
++          `role not allowed: ${role}; allowed: "system", "user", "assistant", or a variable`,
++        ]),
 +        ["x |> __y", "name not allowed: __y"],
 +      ]) {
 +        const errors = validateTemplate(`{{ ${tag} }}`);
@@ -502,7 +508,7 @@ index de9b0ec..bb028c1 100644
      await t.step("rejects process.env access", () => {
        const errors = validateTemplate("{{ process.env.SECRET }}");
        assertEquals(errors.length, 1);
-@@ -106,6 +217,58 @@ test("validateTemplate", async (t) => {
+@@ -106,6 +220,58 @@ test("validateTemplate", async (t) => {
    });
  });
  
@@ -561,7 +567,7 @@ index de9b0ec..bb028c1 100644
  test("createTemplateEngine", async (t) => {
    const mockPluginManager = {
      getPromptVariables: async () => ({ variables: {}, fragments: [] }),
-@@ -147,6 +310,17 @@ test("createTemplateEngine", async (t) => {
+@@ -147,6 +313,17 @@ test("createTemplateEngine", async (t) => {
      assertEquals(result.error!.expressions!.length, 1);
    });
  
@@ -579,7 +585,7 @@ index de9b0ec..bb028c1 100644
    await t.step(
      "renders the bundled polish template (trim markers + directive) via the production override path",
      async () => {
-@@ -185,6 +359,29 @@ test("createTemplateEngine", async (t) => {
+@@ -185,6 +362,30 @@ test("createTemplateEngine", async (t) => {
      assertEquals(typeof engine.ventoEnv.runString, "function");
    });
  
@@ -588,6 +594,7 @@ index de9b0ec..bb028c1 100644
 +    const template = "{{ arguments }}{{ for x of arguments }}{{ x }}{{ /for }}";
 +    assertEquals(validateTemplate(template), []);
 +    assertEquals((await ventoEnv.runString(template, {})).content, "");
++    assertEquals((await ventoEnv.runString(template, { arguments: ["a"] })).content, "aa");
 +  });
 +
 +  await t.step("a loop does not call a function that the data contains", async () => {
@@ -609,7 +616,7 @@ index de9b0ec..bb028c1 100644
    await t.step("plugin variables are passed to template", async () => {
      const pluginMgr = {
        getPromptVariables: async () => ({
-@@ -545,27 +742,52 @@ test("lore Vento rendering", async (t) => {
+@@ -545,27 +746,59 @@ test("lore Vento rendering", async (t) => {
    });
  
    await t.step(
@@ -639,6 +646,10 @@ index de9b0ec..bb028c1 100644
 +        [`{{ message "user" }}hi{{ /message }}`, "\u0000MSG_n_0\u0000"],
 +        ["{{ message role }}hi{{ /message }}", "\u0000MSG_n_0\u0000"],
 +        ["{{# a comment #}}", ""],
++        ["{{ if true }}on{{ /if }}{{ if false }}off{{ /if }}", "on"],
++        ["{{ for x of items }}{{ x }}{{ break }}{{ /for }}", "a"],
++        ["{{ for x of items }}{{ continue }}{{ x }}{{ /for }}", ""],
++        ["a {{- series_name -}} b", "afantasyb"],
        ];
 -      for (const body of corpus) {
 +      const { ventoEnv } = createTemplateEngine(mockLorePluginManager);
@@ -663,13 +674,16 @@ index de9b0ec..bb028c1 100644
 +      join(loreDir, "message.md"),
 +      `---\ntags: [with_message]\npriority: 10\nenabled: true\n---\n${body}`,
 +    );
-+    const { renderSystemPrompt } = createTemplateEngine(mockLorePluginManager);
-+    const result = await renderSystemPrompt("fantasy", undefined, {
-+      templateOverride: `{{ message "user" }}{{ lore_with_message }}{{ /message }}`,
-+    });
-+    assertEquals(result.error, null);
-+    assertEquals(result.messages, [{ role: "user", content: body }]);
-+    await fs.rm(join(loreDir, "message.md"));
++    try {
++      const { renderSystemPrompt } = createTemplateEngine(mockLorePluginManager);
++      const result = await renderSystemPrompt("fantasy", undefined, {
++        templateOverride: `{{ message "user" }}{{ lore_with_message }}{{ /message }}`,
++      });
++      assertEquals(result.error, null);
++      assertEquals(result.messages, [{ role: "user", content: body }]);
++    } finally {
++      await fs.rm(join(loreDir, "message.md"));
++    }
 +  });
 +
    await t.step("pipe-filter chain in lore renders normally (not downgraded)", async () => {
@@ -969,7 +983,7 @@ index 5fbcf63..5b4c949 100644
        fixtureUsed: args.mode,
      } as PreviewResult;
 diff --git a/writer/lib/template.ts b/writer/lib/template.ts
-index fd5e368..5453357 100644
+index fd5e368..22cf3b5 100644
 --- a/writer/lib/template.ts
 +++ b/writer/lib/template.ts
 @@ -17,6 +17,7 @@ import fs from "node:fs/promises";
@@ -1001,7 +1015,7 @@ index fd5e368..5453357 100644
 + * Whether `name` can stand for a value of the template data. Vento does not look up its reserved
 + * names there, among them the globals of the process. It finds a name of `Object.prototype` even
 + * when the data lacks it. `name` is a global in some runtimes, but Vento looks it up in the data.
-+ * `echo` opens a block that ends at `{{ /echo }}`, which Vento also finds inside a comment.
++ * `echo` opens a block, whose text Vento reads in another way than the rest of the template.
 + */
 +function isVariableName(name: string): boolean {
 +  if (name === "name") return true;
@@ -1051,7 +1065,7 @@ index fd5e368..5453357 100644
  
      // Reject any identifier token starting with `__` (reserved for internal
      // side-channel state such as `__messageState`). This prevents user
-@@ -67,27 +99,57 @@ export function validateTemplate(templateStr: string): string[] {
+@@ -67,27 +99,58 @@ export function validateTemplate(templateStr: string): string[] {
      // surrounding shape (bare var, pipe chain, if/for/message operand,
      // index access, etc.).
      const identifiers = expr.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? [];
@@ -1083,13 +1097,6 @@ index fd5e368..5453357 100644
 -    if (/^[a-zA-Z_]\w*$/.test(expr)) continue;
 -    // Variable with pipe filters: <ident> |> <filter> (one or more)
 -    if (/^[a-zA-Z_]\w*(\s*\|>\s*[a-zA-Z_]\w*)+$/.test(expr)) continue;
-+    const role = expr.match(/^message\s+("[^"]*")$/)?.[1];
-+    if (role !== undefined) {
-+      errors.push(
-+        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (role not allowed: ${role}; allowed: "system", "user", "assistant")`,
-+      );
-+      continue;
-+    }
 +    // if with a constant: if true, if false
 +    if (/^if\s+(?:true|false)$/.test(expr)) continue;
 +
@@ -1120,10 +1127,18 @@ index fd5e368..5453357 100644
 +      );
 +      continue;
 +    }
++    // message tag with any other role expression
++    const role = expr.match(/^message\s+([\s\S]+)$/)?.[1];
++    if (role !== undefined) {
++      errors.push(
++        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (role not allowed: ${role}; allowed: "system", "user", "assistant", or a variable)`,
++      );
++      continue;
++    }
      // Include: disallowed — potential file-inclusion vector in user templates
  
      errors.push(`Unsafe template expression at position ${match.index}: {{ ${expr} }}`);
-@@ -97,8 +159,9 @@ export function validateTemplate(templateStr: string): string[] {
+@@ -97,8 +160,9 @@ export function validateTemplate(templateStr: string): string[] {
  }
  
  export function createTemplateEngine(pluginManager: PluginManager): TemplateEngine {
@@ -1177,7 +1192,7 @@ index 349e853..ae91a0d 100644
  - **HTTP hardening**: Hono secureHeaders middleware
  
 diff --git a/docs/author/prompt-template.md b/docs/author/prompt-template.md
-index 7d491a5..6490895 100644
+index 7d491a5..c070b3d 100644
 --- a/docs/author/prompt-template.md
 +++ b/docs/author/prompt-template.md
 @@ -34,6 +34,8 @@
@@ -1189,6 +1204,24 @@ index 7d491a5..6490895 100644
  ## Vento 語法
  
  ### 變數插值
+@@ -108,7 +110,7 @@
+ 
+ - **不可巢狀**：違反時 Vento 於**編譯期**丟出 `multi-message:nested`。
+ - **必須至少有一則 `user` 訊息**：否則伺服器以 `multi-message:no-user-message` 回 422 RFC 9457 Problem Details，並**不會**呼叫上游 LLM API。
+-- **無效角色於編譯期攔截**：字串字面量錯誤於編譯期、動態識別字錯誤於執行期。
++- **無效角色會被攔截**：若角色是清單以外的字串，白名單驗證會拒絕該標籤，並列出可用的角色。內建的 `system.md` 不經過驗證，因此會在編譯期丟出 `multi-message:invalid-role`。若角色來自變數，則在執行期檢查它的值。
+ 
+ #### 完整多輪範例
+ 
+@@ -154,7 +156,7 @@
+ 
+ | 錯誤類型 | 觸發時機 | 偵測階段 |
+ |---|---|---|
+-| `multi-message:invalid-role` | 角色不是 `system`/`user`/`assistant` | 字串字面量於編譯期；識別字於執行期 |
++| `multi-message:invalid-role` | 角色不是 `system`/`user`/`assistant` | 內建 `system.md` 的字串字面量於編譯期；識別字於執行期。其他模板的字串字面量由白名單驗證拒絕 |
+ | `multi-message:nested` | 巢狀的 `{{ message }}` 區塊 | 編譯期 |
+ | `multi-message:no-user-message` | 組裝後找不到 `user` 訊息 | 渲染後 |
+ | `multi-message:assembly-corrupt` | 內部哨兵索引損毀（一般不應出現） | 渲染後 |
 @@ -167,7 +169,7 @@ Vento 的 `set` / `/set` / `include` 區塊指令在本專案中**已被 SSTI 
  
  - **抽出一段 Markdown 重用** → 由外掛在 `promptFragments` 宣告該檔案，指定 `variable` 名稱，模板中以 `{{ my_instructions }}` 引用。
@@ -1207,7 +1240,7 @@ index 7d491a5..6490895 100644
  3. **右欄 — 預覽**：對主模板與外掛片段依序列出最終的 messages 陣列；對 lore 條目回退為純 Markdown 區塊。
  
  <!-- screenshot-recipe
-@@ -292,11 +294,11 @@ app_commit: 4534325
+@@ -292,11 +294,13 @@ app_commit: 4534325
  
  ### Lint diagnostics
  
@@ -1219,10 +1252,12 @@ index 7d491a5..6490895 100644
  - `vento.unknown-variable`：模板引用了不在 catalog 內的變數名稱。Lint 不會回報模板以 `{{ if }}` 檢查過的變數，也不會回報 `{{ for }}` 的迴圈變數。故事可能沒有使用某個標籤的篇章，因此對於不在 catalog 內的 `lore_*` 變數，Lint 只在名稱與現有變數非常接近時回報。
 -- `vento.message-nested` / `vento.message-invalid-role`：`{{ message }}` 多訊息標籤的編譯期錯誤。
 +- `vento.message-nested` / `vento.message-invalid-role`：巢狀的 `{{ message }}` 區塊，以及沒有寫角色的 `{{ message }}` 標籤。
++- `vento.parse-error`：其他無法編譯的情況，例如 `{{ if }}` 缺少 `{{ /if }}`。
++- `vento.long-template`：模板超過 500,000 個字元。Lint 不會檢查這個模板的內容。
  
  `POST /api/templates/lint` 支援兩種請求型態：
  
-@@ -368,3 +370,4 @@ Lore 篇章在引擎中**早於**外掛 fragment 渲染，因此 lint catalog 
+@@ -368,3 +372,4 @@ Lore 篇章在引擎中**早於**外掛 fragment 渲染，因此 lint catalog 
  [vento]: https://vento.js.org/
  [hooks]: ../plugin-dev/hooks.md
  [lore-codex]: lore-codex.md
@@ -1270,7 +1305,7 @@ index a8bca27..be9e56b 100644
  
  指定 `variable` 的片段會載入為具名變數，可在模板中以 `{{ variable_name }}` 引用。未指定 `variable` 的片段則加入 `plugin_fragments` 陣列，依 `priority` 排序後可在模板中以 `{{ for item of plugin_fragments }}` 迭代使用。
 diff --git a/docs/plugin-dev/security.md b/docs/plugin-dev/security.md
-index 52ca85a..5fabc00 100644
+index 52ca85a..e595415 100644
 --- a/docs/plugin-dev/security.md
 +++ b/docs/plugin-dev/security.md
 @@ -17,10 +17,25 @@ Plugin 系統在多個層面實施安全防護：
@@ -1298,7 +1333,7 @@ index 52ca85a..5fabc00 100644
 +
 +`{{ if true }}` 與 `{{ if false }}` 例外，可以用來開啟或關閉一段內容。迴圈中的 `{{ break }}` 與 `{{ continue }}` 是標籤，也可以使用。程式會在執行時向 Vento 與執行環境取得前兩類名稱，因此不需要維護清單。
 +
-+若迴圈的走訪對象是函式，Vento 原本會呼叫它。本專案的迴圈不會呼叫函式，也不會輸出內容。
++迴圈不會呼叫函式。若走訪對象是函式，該迴圈不會輸出內容。
  
  ## 前端模組靜態服務
  

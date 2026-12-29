@@ -2,18 +2,18 @@
 
 ## Why
 
-`validateTemplate()` promises an allow-list for prompt templates, but it accepts every name after `|>`. The Vento engine looks up an unknown filter as a global function or as a method of the value, so the check is wider than its documentation says. A misspelt filter also passes the check and fails only while the prompt is rendered.
+`validateTemplate()` promises an allow-list for prompt templates. This change completes the list: a template uses only documented filters, and it reads only its own data. A misspelt filter or an unusable name is reported when the template is checked, instead of failing or printing nothing while the prompt is rendered.
 
-The check also accepts every plain name in `{{ name }}`, `for`, `if` and `message`. Vento does not look up reserved words and the names of globals in the template data, so a template can refer to values that do not belong to it. A template should only read its own data.
+The check is also the condition for every use of a template. This change applies it to the template lint as well.
 
 ## What Changes
 
 - **BREAKING**: a template may use only a fixed list of filters: the three that Vento registers (`empty`, `escape`, `unescape`) and five string methods (`trim`, `trimStart`, `trimEnd`, `toUpperCase`, `toLowerCase`). The error names the refused filter and the allowed ones.
 - **BREAKING**: a template may use only names that can be variables. Reserved words, the names of globals such as `process`, the names on `Object.prototype`, the data variable `it` and the block tag `echo` are refused in every place for a name, also as a loop variable. The error names the refused name. `{{ if true }}`, `{{ if false }}`, `{{ break }}` and `{{ continue }}` stay allowed.
 - A loop does not call a function that the template data contains. It produces no output.
-- `{{ # text }}`, with a space before the `#`, no longer counts as a comment, and `{{ - name }}`, with a space before the `-`, no longer counts as a trim marker. Vento compiles both. `{{- name -}}` stays allowed.
+- `{{ # text }}`, with a space before the `#`, no longer counts as a comment, and `{{ - name }}`, with a space before the `-`, no longer counts as a trim marker. The check now reads both as Vento does. `{{- name -}}` stays allowed.
 - One constant holds the list. The check, the catalog of the template lint and the completion in the code editor use it, and `check:vento-helpers` compares the copy of the reader. The lint therefore no longer reports `trim` as an unknown variable.
-- The template lint compiles only sources that pass the check. For a refused source it reports every refused tag, and the other diagnostics appear once these are corrected. A refused literal role names the allowed roles.
+- The template lint compiles only sources that pass the check. For a refused source it reports every refused tag, and the other diagnostics appear once these are corrected. The error for a refused role names the allowed ones.
 - The general hint about named variables no longer follows an error that already states what is not allowed, and the code editor no longer shows it twice.
 - The documentation names the filters and the rules about names.
 

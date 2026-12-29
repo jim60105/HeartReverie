@@ -43,7 +43,7 @@ The system SHALL provide `POST /api/templates/lint` accepting either a path-form
 
 #### Scenario: Refused filter, name or role explains itself
 
-- **WHEN** the source contains `{{ user_input |> upper }}`, `{{ process }}` or `{{ message "robot" }}`
+- **WHEN** the source contains `{{ user_input |> upper }}`, `{{ process }}`, `{{ message "robot" }}` or `{{ message a.role }}`
 - **THEN** the message of the `vento.unsafe-expression` error SHALL state what is not allowed
 - **AND** it SHALL NOT include the remediation hint
 
