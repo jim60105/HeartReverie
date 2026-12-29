@@ -362,11 +362,18 @@ test("settings follow the manifest that is loaded, not one that it replaces", as
     await t.step(
       "an external plugin without a usable schema has no rules of the built-in",
       async () => {
+        const builtin = schema({
+          key: { type: "string", writeOnly: true },
+          now: { type: "string", "x-previous-names": ["old"] },
+        });
+        const saved = { key: "plain", old: "value" };
         const rejected = { settingsSchema: { type: "array" } };
         for (const external of [{}, rejected]) {
-          const pm = await load(secret, external, { key: "plain" });
+          const pm = await load(builtin, external, saved);
           assertEquals(pm.hasSettingsSchema("same"), false);
-          assertEquals((await pm.getPluginSettingsForResponse("same")).settings, { key: "plain" });
+          assertEquals((await pm.getPluginSettingsForResponse("same")).settings, saved);
+          const unsupported = await load(schema({}, 2), external, saved);
+          assertEquals(unsupported.isSchemaVersionMismatch("same"), false);
         }
       },
     );
