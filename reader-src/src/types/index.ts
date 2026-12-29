@@ -511,9 +511,10 @@ export interface ChatMessage {
  */
 export interface PromptPreviewResult {
   messages: ChatMessage[];
-  fragments?: string[];
-  variables?: Record<string, string>;
-  errors?: VentoErrorCardProps[];
+  fragments: string[];
+  variables: { previous_context: string; user_input: string; isFirstRound: boolean };
+  /** Variables of the template that do not exist but nearly match one that does. */
+  misspelledVariables: { name: string; suggestion: string }[];
 }
 
 // ── Prompt Editor Message Cards ──
