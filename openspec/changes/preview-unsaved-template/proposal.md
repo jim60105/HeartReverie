@@ -7,7 +7,7 @@ The preview in the prompt editor shows the saved template, not the text in the e
 ## What Changes
 
 - The preview renders the current text of the editor, in cards mode and in raw-text mode, without saving it. The server checks it like every template override.
-- It uses the text of the chat input as the message, or `(preview)` when that is empty.
+- It uses the text of the chat input for the current story as the message, or `(preview)` when that is empty.
 - A button in the preview renders again after further edits.
 - An empty template shows a message, because the server would render the default template for it.
 - When the server refuses a tag, the preview names it.

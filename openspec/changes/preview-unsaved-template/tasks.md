@@ -13,7 +13,7 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run PromptPreview PromptEditorPage` fails in exactly four tests: "sends the template and the message, and names the refused expressions", "sends no request for an empty template", "ignores the answer to an older request" and "previews what the editor contains, with the text of the chat input".
+- [ ] 1.1 Apply the patch `tests`. Verify that `cd reader-src && bun --bun x --no-install vitest run PromptPreview PromptEditorPage` fails in exactly five tests: "sends the template and the message, and names the refused expressions", "sends no request for an empty template", "ignores the answers to older requests", "previews unsaved cards and unsaved raw text without saving them" and "uses the text of the story that is active now".
 
 ## 2. Code and documentation
 
