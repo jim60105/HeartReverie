@@ -7,7 +7,7 @@ An external plugin replaces the built-in plugin of the same name while the direc
 ## What Changes
 
 - The built-in plugin stays loaded whenever the external plugin of its name is refused, at any point of the startup.
-- A warning in the log names the plugin, the refused directory and the directory in use.
+- If a prompt fragment or the backend module is the reason, a warning in the log names the plugin, the refused directory and the directory in use. A refused manifest has its own message, as before.
 - When the built-in plugin cannot be loaded either, no plugin of the name is loaded, as before.
 
 The new texts of `docs/` (Traditional Chinese) are human-reviewed; see "Human review" in `design.md`.
@@ -21,10 +21,11 @@ None.
 ### Modified Capabilities
 
 - `plugin-core`: registry and precedence of plugins; loading at startup; check of the prompt fragments.
+- `writer-backend`: result of a failed `register()`.
 
 ## Impact
 
-`writer/lib/plugin-loader.ts`, `plugin-manager.ts`, `plugin-prompt-vars.ts`, a new test file and four pages of the documentation. `PluginManager.validatePluginFragments()` is gone; only `init()` called it.
+`writer/lib/plugin-loader.ts`, `plugin-loader-staging.ts`, `plugin-manager.ts`, `plugin-prompt-vars.ts`, a new test file and four pages of the documentation. `PluginManager.validatePluginFragments()` is gone; only `init()` called it.
 
 ## Batch:
 

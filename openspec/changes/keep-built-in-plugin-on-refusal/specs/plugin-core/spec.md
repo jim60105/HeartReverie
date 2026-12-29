@@ -55,13 +55,13 @@ The server SHALL load every plugin whose manifest, hook declarations and prompt 
 
 ### Requirement: Plugin promptFragments validate against SSTI whitelist at load time
 
-During plugin discovery/initialization, the engine SHALL read each `promptFragments[].file` source and invoke `validateTemplate(fragmentSource)`. Any forbidden token SHALL fail the plugin's load: the manager SHALL log an `error`-level message naming the plugin, the offending fragment file, and the offending expressions, and SHALL NOT register the plugin's hooks, settings, or fragments. Other plugins SHALL remain unaffected, and a built-in plugin of the same name SHALL be loaded.
+At startup, the engine SHALL read each `promptFragments[].file` source and invoke `validateTemplate(fragmentSource)`. Any forbidden token SHALL fail the plugin's load: the manager SHALL log an `error`-level message naming the plugin, the offending fragment file, and the offending expressions, and SHALL NOT register the plugin's hooks, settings, or fragments. Other plugins SHALL remain unaffected, and a built-in plugin of the same name SHALL be loaded if it passes its own checks.
 
 #### Scenario: Plugin with unsafe fragment fails to load
 
 - **GIVEN** a plugin manifest with `promptFragments[0].file` containing `{{> jsExpression }}`
 - **WHEN** the plugin manager initializes
-- **THEN** that plugin is not present in the active list; a built-in plugin that it replaced is
+- **THEN** that plugin is not present in the active list; a built-in plugin that it replaced is, if it passes its own checks
 - **AND** an `error`-level log entry is emitted naming the plugin, file, and the unsafe fragment
 - **AND** the plugin's hooks, settings, and fragment variables are NOT registered
 - **AND** validation SHALL occur before any hook is registered, so the failed plugin leaves no observable side effects (no orphaned hooks, no settings entries, no introspection records)
