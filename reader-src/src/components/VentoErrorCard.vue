@@ -9,6 +9,9 @@ defineProps<VentoErrorCardProps>();
     <div class="vento-error-header">⚠️ 模板渲染錯誤</div>
     <div class="vento-error-body">
       <div class="vento-error-message">{{ message }}</div>
+      <ul v-if="expressions?.length" class="vento-error-expressions">
+        <li v-for="(expression, i) in expressions" :key="i">{{ expression }}</li>
+      </ul>
       <div v-if="source" class="vento-error-source">
         檔案: {{ source }}<template v-if="line"> (行 {{ line }})</template>
       </div>

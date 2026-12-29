@@ -3,7 +3,9 @@
 ## Purpose
 
 Frontend chat input UI for submitting user messages to the story writer backend.
+
 ## Requirements
+
 ### Requirement: Input UI
 
 The reader frontend SHALL render a `ChatInput.vue` below the story content with a textarea bound via `v-model` to a reactive ref and a submit button, scrolling naturally with no sticky or fixed positioning. It SHALL accept configuration props (e.g., `series`, `storyName`) and emit events rather than accepting callbacks. It SHALL render only in backend mode on the last chapter (or when the story has zero chapters) and SHALL re-evaluate reactively within the same Vue tick.
@@ -62,7 +64,7 @@ The reader frontend SHALL render a `ChatInput.vue` below the story content with 
 
 ### Requirement: Submit behavior
 
-`ChatInput.vue` SHALL emit a `send` event on submit; the parent or a `useChatApi()` composable SHALL perform the API call. With WebSocket active it SHALL send `{ type: "chat:send", id, series, story, message }` and stream `chat:delta` into `streamingContent`; otherwise it SHALL `POST /api/stories/:series/:name/chat` with `X-Passphrase`. `isLoading` SHALL disable inputs and swap Send for Stop, success SHALL emit `sent`, and errors SHALL show generic text only.
+`ChatInput.vue` SHALL emit a `send` event on submit; the parent or a `useChatApi()` composable SHALL perform the API call. With WebSocket active it SHALL send `{ type: "chat:send", id, series, story, message }` and stream `chat:delta` into `streamingContent`; otherwise it SHALL `POST /api/stories/:series/:name/chat` with `X-Passphrase`. `isLoading` SHALL disable inputs and swap Send for Stop, success SHALL emit `sent`, and errors SHALL show generic text.
 
 #### Scenario: Successful message submission via WebSocket
 - **WHEN** the user types a message, clicks submit, and WebSocket is connected
@@ -95,10 +97,12 @@ The reader frontend SHALL render a `ChatInput.vue` below the story content with 
 #### Scenario: Error during WebSocket submission shows generic message
 - **WHEN** the server sends `{ type: "chat:error", id, detail }` over WebSocket
 - **THEN** the component SHALL display a generic, user-friendly error message via a reactive `errorMessage` ref and SHALL NOT expose the raw server error detail
+- **AND** the requirement "Reason of a template error" SHALL apply when the message carries a `ventoError`
 
 #### Scenario: Error during HTTP submission shows generic message
 - **WHEN** the chat HTTP API returns an error (e.g., HTTP 500)
 - **THEN** the component SHALL display a generic, user-friendly error message via a reactive `errorMessage` ref and SHALL NOT expose the raw server error response
+- **AND** the requirement "Reason of a template error" SHALL apply when the response describes a template error
 
 #### Scenario: Network error shows generic message
 - **WHEN** a network error occurs during the chat request (either channel)
@@ -317,7 +321,7 @@ All API calls (WebSocket messages, POST chat, DELETE chapter) SHALL live in a `u
 - **GIVEN** `isLoading.value === true`
 - **WHEN** `continueLastChapter("s1", "n1")` is invoked
 - **THEN** it SHALL resolve `false`, set `errorMessage` to a generic message, and issue no WebSocket or HTTP request
-- **AND** the `isLoading`, `streamingContent`, and `errorMessage` refs SHALL be the same module-scoped refs already shared by `sendMessage()` and `resendMessage()`, with no new refs introduced
+- **AND** the `isLoading`, `streamingContent`, and `errorMessage` refs SHALL be the same module-scoped refs already shared by `sendMessage()` and `resendMessage()`
 
 #### Scenario: chat:send:before is not dispatched for continue
 
@@ -333,7 +337,7 @@ On success (`chat:done` or HTTP 200) `continueLastChapter` SHALL call `useUsage(
 - **GIVEN** a continue request that fails with `chat:error` (or HTTP 502)
 - **WHEN** the failure arrives
 - **THEN** `errorMessage.value` SHALL be set to a generic Traditional-Chinese error string and SHALL NOT contain the raw server `detail` text; the function SHALL resolve `false`; AND `isLoading.value` SHALL be `false`
-- **AND** the generic message SHALL be e.g. `"繼續失敗"`
+- **AND** the generic message SHALL be e.g. `"續寫失敗"`
 - **AND** the handler SHALL dispatch `frontendHooks.dispatch("notification", { event: "chat:error", … })` with the same shape as the send path
 
 #### Scenario: Abort resolves false without error message
@@ -459,3 +463,24 @@ Because the ref is a singleton surviving story switches, the composable SHALL tr
 - **WHEN** the user clicks send with a non-empty message
 - **THEN** the composable SHALL write the current `inputText` to `sessionStorage.setItem("heartreverie:chat-input:<series>:<story>", text)` before the `send` event is emitted, exactly as the component did previously
 - **AND** the overall ordering SHALL remain `persist-before-send/resend`
+
+### Requirement: Reason of a template error
+
+When sending, resending or continuing fails because the prompt template cannot be rendered, `useChatApi()` SHALL provide the server's description of the error in the ref `templateError`, and `ChatInput.vue` SHALL show it in a `VentoErrorCard` below the generic message. The ref SHALL be `null` for every other failure and as soon as a new request starts.
+
+#### Scenario: Failure over WebSocket
+- **WHEN** a `chat:error` for a send, resend or continue request carries a `ventoError` with a `message`
+- **THEN** `templateError` SHALL contain its `message`, `source`, `line`, `suggestion` and `expressions`, as far as they are present
+- **AND** `errorMessage` SHALL contain the same generic message as for other failures
+
+#### Scenario: Failure over the HTTP fallback
+- **WHEN** the response to a send, resend or continue request has the status 422 and its body has the type `vento-error` or a type that starts with `multi-message:`
+- **THEN** `templateError` SHALL contain the same fields, taken from the body
+
+#### Scenario: Other failures
+- **WHEN** the request fails for another reason, for example with another `type` in a 422 body or a body that is not JSON
+- **THEN** `templateError` SHALL be `null`
+
+#### Scenario: New request
+- **WHEN** the user starts another chat request or a plugin action after a template error
+- **THEN** the card SHALL disappear

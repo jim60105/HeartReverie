@@ -61,4 +61,12 @@ describe("VentoErrorCard", () => {
     expect(wrapper.text()).toContain("7");
     expect(wrapper.text()).toContain("Check variable name");
   });
+
+  it("lists the rejected expressions as text", () => {
+    const wrapper = mount(VentoErrorCard, {
+      props: { message: "err", expressions: ["{{ include x }}", "<b>{{ set y }}</b>"] },
+    });
+    const items = wrapper.findAll(".vento-error-expressions li").map((li) => li.text());
+    expect(items).toEqual(["{{ include x }}", "<b>{{ set y }}</b>"]);
+  });
 });

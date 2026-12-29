@@ -162,6 +162,8 @@ export interface VentoErrorCardProps {
   source?: string;
   line?: number;
   suggestion?: string;
+  /** Tags of the template that the allow-list rejects. */
+  expressions?: string[];
 }
 
 export interface ChapterContentProps {
@@ -318,6 +320,8 @@ export interface UseChatApiReturn {
   isLoading: Ref<boolean>;
   errorMessage: Ref<string>;
   streamingContent: Ref<string>;
+  /** Why the template of the last chat request did not render, if that was the reason. */
+  templateError: Ref<VentoErrorCardProps | null>;
   sendMessage: (series: string, story: string, message: string) => Promise<boolean>;
   resendMessage: (series: string, story: string, message: string) => Promise<boolean>;
   continueLastChapter: (series: string, story: string) => Promise<boolean>;
@@ -789,6 +793,8 @@ export interface WsChatErrorMessage {
   type: "chat:error";
   id: string;
   detail: string;
+  /** Description of the template error, as in the body of the HTTP response. */
+  ventoError?: Record<string, unknown>;
 }
 
 /** Server-to-client: chapter count changed. */

@@ -229,7 +229,7 @@ The frontend type system SHALL define and export a discriminated union `RenderTo
 - **WHEN** a component iterates over a `RenderToken[]` array
 - **THEN** TypeScript SHALL allow narrowing via `token.type` to access the correct data shape (`content: string` when `token.type === 'html'`, `data: VentoErrorCardProps` when `token.type === 'vento-error'`)
 - **AND** `RenderToken` SHALL be `HtmlToken | VentoErrorToken`, where `HtmlToken` is `{ type: 'html'; content: string }` and `VentoErrorToken` is `{ type: 'vento-error'; data: VentoErrorCardProps }`
-- **AND** `VentoErrorCardProps` SHALL contain the `message`, `source?`, `line?`, and `suggestion?` fields from the vento-error-handling spec
+- **AND** `VentoErrorCardProps` SHALL contain the `message`, `source?`, `line?`, `suggestion?`, and `expressions?` fields from the vento-error-handling spec
 
 #### Scenario: RenderToken type used by markdown renderer
 - **WHEN** the `useMarkdownRenderer()` composable returns rendered output

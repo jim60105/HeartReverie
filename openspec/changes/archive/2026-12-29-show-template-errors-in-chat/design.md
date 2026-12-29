@@ -26,6 +26,12 @@
 
 **One ref instead of a longer message.** The card needs the fields separately, and the type `VentoErrorCardProps` exists.
 
+**Additions to the patches.** The review and the check in the browser led to these edits, which the patches below do not contain:
+
+- Tests for `line`, for a 422 body that is not JSON, and for a plugin action that removes the card.
+- `overflow-wrap: anywhere` applies to the whole body of the card, because the messages of the engine can contain long names too.
+- `.vento-error-source` uses `--text-label`. Its former fixed colour was unreadable in the light theme.
+
 ### Patch: tests
 
 ````diff

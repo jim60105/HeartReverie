@@ -282,14 +282,25 @@ select option {
   font-weight: bold;
 }
 
+.vento-error-body {
+  overflow-wrap: anywhere;
+}
+
 .vento-error-message {
   margin-bottom: 4px;
   font-family: monospace;
   white-space: pre-wrap;
 }
 
+.vento-error-expressions {
+  margin: 0 0 4px;
+  padding-left: 1.5em;
+  font-family: monospace;
+  list-style: disc;
+}
+
 .vento-error-source {
-  color: rgba(255, 122, 150, 0.5);
+  color: var(--text-label);
   font-size: 0.9em;
 }
 

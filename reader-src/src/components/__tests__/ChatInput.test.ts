@@ -1,10 +1,12 @@
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import { mount } from "@vue/test-utils";
 import ChatInput from "@/components/ChatInput.vue";
 import { __resetChatInputForTests } from "@/composables/useChatInput";
+import type { VentoErrorCardProps } from "@/types";
 
 const isLoadingRef = ref(false);
 const errorMessageRef = ref("");
+const templateErrorRef = ref<VentoErrorCardProps | null>(null);
 const streamingContentRef = ref("");
 const abortCurrentRequestFn = vi.fn();
 
@@ -12,6 +14,7 @@ vi.mock("@/composables/useChatApi", () => ({
   useChatApi: () => ({
     isLoading: isLoadingRef,
     errorMessage: errorMessageRef,
+    templateError: templateErrorRef,
     streamingContent: streamingContentRef,
     sendMessage: vi.fn(),
     resendMessage: vi.fn(),
@@ -36,6 +39,7 @@ describe("ChatInput", () => {
   beforeEach(() => {
     isLoadingRef.value = false;
     errorMessageRef.value = "";
+    templateErrorRef.value = null;
     streamingContentRef.value = "";
     abortCurrentRequestFn.mockClear();
     sessionStorage.clear();
@@ -406,5 +410,18 @@ describe("ChatInput", () => {
       expect(parseFloat(ta.style.height)).toBeGreaterThan(before);
       wrapper.unmount();
     });
+  });
+
+  it("shows why the template did not render below the generic message", async () => {
+    errorMessageRef.value = "generic";
+    const wrapper = mount(ChatInput);
+    expect(wrapper.find(".vento-error-card").exists()).toBe(false);
+
+    templateErrorRef.value = { message: "the reason", suggestion: "the way out" };
+    await nextTick();
+    const card = wrapper.get(".vento-error-card").text();
+    expect(card).toContain("the reason");
+    expect(card).toContain("the way out");
+    expect(wrapper.get(".chat-error").text()).toBe("generic");
   });
 });

@@ -5,6 +5,7 @@ import { useChatApi } from "@/composables/useChatApi";
 import { useChapterNav } from "@/composables/useChapterNav";
 import { useChatInput } from "@/composables/useChatInput";
 import { useAutoresize } from "@/composables/useAutoresize";
+import VentoErrorCard from "@/components/VentoErrorCard.vue";
 
 const props = withDefaults(defineProps<ChatInputProps>(), {
   disabled: false,
@@ -18,7 +19,8 @@ const emit = defineEmits<{
   continue: [];
 }>();
 
-const { isLoading, errorMessage, streamingContent, abortCurrentRequest } = useChatApi();
+const { isLoading, errorMessage, templateError, streamingContent, abortCurrentRequest } =
+  useChatApi();
 const { getBackendContext } = useChapterNav();
 // The textarea text is owned by the shared, story-aware `useChatInput()`
 // singleton so other reader code (the plugin action bar) can read the live
@@ -185,6 +187,7 @@ defineExpose({ appendText });
         </button>
       </div>
     </div>
+    <VentoErrorCard v-if="templateError" v-bind="templateError" />
     <div
       v-if="isLoading && streamingContent"
       class="streaming-preview"
