@@ -166,5 +166,5 @@ Vento renders a variable that does not exist as empty text. When the system prom
 - **THEN** the server SHALL NOT report that variable, even if its name resembles another one
 
 #### Scenario: Names that are similar on purpose
-- **WHEN** two names differ only in their digits, or only in one letter of a short name
+- **WHEN** two names differ only in their digits, or only in one letter of a short name (without underscores, fewer than 4 characters, or fewer than 6 after the prefix `lore_`)
 - **THEN** the server SHALL NOT report one as a misspelling of the other
