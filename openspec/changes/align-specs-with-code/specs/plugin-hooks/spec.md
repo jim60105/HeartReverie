@@ -41,7 +41,7 @@ The hook system SHALL define these frontend hook stages: `frontend-render` (tag 
 - **AND** the stage SHALL be the canonical entry point for inspecting, measuring, or annotating live DOM nodes (`Range` construction, `IntersectionObserver` attachment, computed-style reads) and MUST NOT be used for content mutation that would re-trigger a render commit cycle
 
 #### Scenario: chapter:dom:dispose stage invocation
-- **WHEN** a `ChapterContent` instance is about to unmount (for example when the user leaves the reading page or opens a story without content; moving to another chapter reuses the instance)
+- **WHEN** a `ChapterContent` instance is about to unmount (for example when the user leaves the reading page or opens an empty chapter; moving between chapters with content reuses the instance)
 - **THEN** the hook SHALL dispatch with `container` (the same `HTMLElement` previously passed via `chapter:dom:ready`) and `chapterIndex`, so plugins release container-keyed references (e.g. `Range` objects registered against `Highlight` instances) and prevent detached-DOM leaks across long sessions
 
 #### Scenario: chat:send:before dispatch timing
@@ -55,7 +55,7 @@ The hook system SHALL define these frontend hook stages: `frontend-render` (tag 
 #### Scenario: chapter:change stage invocation
 - **WHEN** the reader moves to another chapter, through navigation, the chapter in the route, a reload to the last chapter, a refresh after an edit, or a jump to a new last chapter
 - **THEN** the hook SHALL dispatch from the site in `useChapterNav` that makes the move
-- **AND** it SHALL dispatch once with `previousIndex: null` when `loadFromBackend()` switches to another story that has chapters
+- **AND** it SHALL dispatch once with `previousIndex: null` after each `story:switch`
 
 ### Requirement: chapter:change hook context and dispatch
 
@@ -72,3 +72,23 @@ The `chapter:change` stage SHALL pass `{ previousIndex: number | null, index: nu
 #### Scenario: No-op navigation does not fire
 - **WHEN** a route watcher triggers with a chapter param equal to the current `currentIndex + 1`
 - **THEN** the `chapter:change` hook SHALL NOT be dispatched
+
+### Requirement: Notification hook context
+
+The `notification` frontend stage SHALL pass `{ event: string, data: Record<string, unknown>, notify: (options: NotifyOptions) => string }`, where `event` is the type of the WebSocket event, also on the HTTP path. Handlers SHALL emit notifications by calling `context.notify()`; the dispatcher itself SHALL NOT emit any notification. Core code SHALL dispatch the stage for WebSocket and HTTP-fallback completions; plugins SHALL only register handlers.
+
+#### Scenario: Plugin receives notify function in context
+- **WHEN** a `notification` hook handler is invoked
+- **THEN** the context SHALL contain a callable `notify` function with the same signature as `useNotification().notify`
+
+#### Scenario: Core code owns dispatch across transport paths
+- **WHEN** a WebSocket `chat:done`/`chat:error` event arrives or an HTTP fallback chat completes
+- **THEN** core application code (e.g. `useChatApi.ts`) SHALL dispatch `notification` via `frontendHooks.dispatch('notification', ctx)`, and plugins SHALL only call `register('notification', handler)` and `ctx.notify(...)`, never dispatching the hook themselves
+
+#### Scenario: Multiple plugins can emit different notifications
+- **WHEN** two plugins both have `notification` handlers for the same event
+- **THEN** each plugin can independently call `context.notify()` with different options, resulting in multiple notifications
+
+#### Scenario: Notification dispatched on HTTP fallback completion
+- **WHEN** a chat request completes via the HTTP fallback path (not WebSocket)
+- **THEN** the core code SHALL dispatch the `notification` hook with `event: 'chat:done'` as on the WebSocket path, but with an empty `data` object, because an HTTP request has no `id`
