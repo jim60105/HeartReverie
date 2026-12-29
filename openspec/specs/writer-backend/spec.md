@@ -549,17 +549,6 @@ The server SHALL limit the requests per minute and client address with fixed-win
 - **WHEN** a client sends requests within the configured rate limits (including rapid page loads, polling fallback at 3-second intervals, and batch chapter loading)
 - **THEN** all requests SHALL be processed normally without throttling
 
-### Requirement: Error response sanitization
-The server SHALL NOT forward raw upstream error response bodies (e.g., from the LLM API) to the client. Error responses SHALL contain only a generic error message and an HTTP status code. Internal error details SHALL be logged server-side but never exposed to the client.
-
-#### Scenario: LLM error is sanitized
-- **WHEN** the LLM API returns an error with a detailed error body
-- **THEN** the server SHALL return a generic error message (e.g., `{ "error": "Chat request failed" }`) and log the full error details server-side
-
-#### Scenario: Internal server error is sanitized
-- **WHEN** an unexpected error occurs during request processing
-- **THEN** the server SHALL return HTTP 500 with a generic message and SHALL NOT include stack traces or internal details in the response
-
 ### Requirement: Chapter count cap
 The server SHALL limit the number of chapter files loaded into the chat prompt context to prevent memory exhaustion. When constructing the messages array for the LLM API, the server SHALL load at most the 200 most recent chapters. The number SHALL be a constant and not configurable. Older chapters beyond the cap SHALL be excluded from the prompt.
 
@@ -960,3 +949,14 @@ The server SHALL expose `POST /api/stories/:series/:name/chat/resend`. It SHALL 
 #### Scenario: Invalid message
 - **WHEN** `message` is missing, empty or not a string
 - **THEN** the server SHALL return HTTP 400 and change no file
+
+### Requirement: Error details in responses
+An unexpected error of the server SHALL reach the client only as a generic message, over HTTP together with a status code, and its details SHALL only be logged. The error text of the LLM provider is no such detail: the server SHALL forward it, as the requirements "Upstream error diagnostics and app attribution" and "Mid-stream provider error detection" describe.
+
+#### Scenario: Error text of the LLM provider is forwarded
+- **WHEN** the LLM API answers a chat request with HTTP 401 and a body that contains `Invalid API key`
+- **THEN** the server SHALL return HTTP 401 with a Problem Details body whose `detail` contains `Invalid API key`, and SHALL log the error text
+
+#### Scenario: Internal server error is sanitized
+- **WHEN** an unexpected error occurs while the server processes a chat request
+- **THEN** the server SHALL return HTTP 500 with a generic message and SHALL NOT include stack traces or internal details in the response
