@@ -99,8 +99,11 @@ export function validateTemplate(templateStr: string): string[] {
     // surrounding shape (bare var, pipe chain, if/for/message operand,
     // index access, etc.).
     const identifiers = expr.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? [];
-    if (identifiers.some((id) => id.startsWith("__"))) {
-      errors.push(`Unsafe template expression at position ${match.index}: {{ ${expr} }}`);
+    const internal = identifiers.filter((id) => id.startsWith("__"));
+    if (internal.length > 0) {
+      errors.push(
+        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (name not allowed: ${internal.join(", ")})`,
+      );
       continue;
     }
 
@@ -110,6 +113,13 @@ export function validateTemplate(templateStr: string): string[] {
     if (/^(?:else|break|continue)$/.test(expr)) continue;
     // message tag with string-literal role: message "system"|"user"|"assistant"
     if (/^message\s+"(?:system|user|assistant)"$/.test(expr)) continue;
+    const role = expr.match(/^message\s+("[^"]*")$/)?.[1];
+    if (role !== undefined) {
+      errors.push(
+        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (role not allowed: ${role}; allowed: "system", "user", "assistant")`,
+      );
+      continue;
+    }
     // if with a constant: if true, if false
     if (/^if\s+(?:true|false)$/.test(expr)) continue;
 

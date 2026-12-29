@@ -115,6 +115,17 @@ test("validateTemplate", async (t) => {
       assertStringIncludes(both[0]!, "(name not allowed: process; filter not allowed: String; ");
     });
 
+    await t.step("names a role that is not allowed, and an internal name", () => {
+      for (const [tag, reason] of [
+        ['message "robot"', 'role not allowed: "robot"; allowed: "system", "user", "assistant"'],
+        ["x |> __y", "name not allowed: __y"],
+      ]) {
+        const errors = validateTemplate(`{{ ${tag} }}`);
+        assertEquals(errors.length, 1, tag);
+        assertStringIncludes(errors[0]!, `(${reason})`);
+      }
+    });
+
     await t.step("rejects every own or inherited name of the global object", () => {
       const accepted: string[] = [];
       for (let o: object | null = globalThis; o; o = Object.getPrototypeOf(o)) {

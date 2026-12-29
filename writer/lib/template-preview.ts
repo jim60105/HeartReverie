@@ -18,6 +18,7 @@ import { errorMessage } from "./errors.ts";
 import { join } from "node:path";
 import type { Environment as VentoEnvironment } from "ventojs/core/environment.js";
 import { validateTemplate } from "./template.ts";
+import { needsRemediationHint, REMEDIATION_HINT } from "./template-lint.ts";
 import { createLogger } from "./logger.ts";
 import type { AppDeps, BuildPromptResult, ChatMessage } from "../types.ts";
 import {
@@ -115,9 +116,6 @@ export function fixtureToContext(fixture: FixtureBag): {
   return { context, injected };
 }
 
-const REMEDIATION_HINT =
-  "使用 `{{> include }}` 是不允許的；改用主模板具名變數、plugin promptFragments 或 getDynamicVariables() 注入內容";
-
 /**
  * Pure-function preview renderer. Branches on `mode`:
  *   - `default` / `inline`: pure `runString(source, fixtureToContext(fixture))`;
@@ -133,14 +131,13 @@ export async function renderSystemPromptForPreview(args: PreviewArgs): Promise<P
   // SSTI guard — same whitelist as PUT-time, plugin-load-time, render-time.
   const sstiErrors = validateTemplate(args.source);
   if (sstiErrors.length > 0) {
+    const hint = sstiErrors.some(needsRemediationHint) ? ` — ${REMEDIATION_HINT}` : "";
     return {
       kind: args.templateKind === "system" ? "messages" : "markdown",
       ...(args.templateKind === "system" ? { messages: [] } : { content: "" }),
       variables: { injected: [] },
       ventoError: {
-        message: `Template contains unsafe expressions — ${REMEDIATION_HINT}: ${sstiErrors.join(
-          "; ",
-        )}`,
+        message: `Template contains unsafe expressions${hint}: ${sstiErrors.join("; ")}`,
       },
       fixtureUsed: args.mode,
     } as PreviewResult;

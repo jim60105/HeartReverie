@@ -92,13 +92,23 @@ export interface LintOptions {
   readonly pluginName?: string;
 }
 
-const REMEDIATION_HINT =
+export const REMEDIATION_HINT =
   "使用 `{{> include }}` 是不允許的；改用主模板具名變數、plugin promptFragments 或 getDynamicVariables() 注入內容";
+
+/**
+ * Whether an error of `validateTemplate()` needs `REMEDIATION_HINT`. An error about a filter, a name
+ * or a role ends with the reason in parentheses and explains itself; any other ends with the tag.
+ */
+export function needsRemediationHint(error: string): boolean {
+  return error.endsWith("}}");
+}
 
 /**
  * Full lint pipeline:
  *   1. Reject long templates (> 500 KB) up front.
  *   2. Run `validateTemplate()` (SSTI whitelist) → `vento.unsafe-expression`.
+ *      `compile()` does more than parse, so the lint compiles only a source
+ *      that passes the check. A refused one ends here.
  *   3. `ventoEnv.compile(source, "<lint>")` → parse-time `SourceError`
  *      mapped to `vento.message-nested` / `vento.message-invalid-role` /
  *      `vento.parse-error`.
@@ -131,12 +141,12 @@ export async function lintTemplate(opts: LintOptions): Promise<Diagnostic[]> {
       severity: "error",
       line: pos.line,
       column: pos.column,
-      message: `${expr} — ${REMEDIATION_HINT}`,
+      message: needsRemediationHint(expr) ? `${expr} — ${REMEDIATION_HINT}` : expr,
     });
   }
+  if (sstiErrors.length > 0) return diagnostics;
 
-  // If the source contains SSTI tokens we still attempt parse to surface
-  // message-nested errors; ventoEnv.compile() is parse-only and never executes.
+  // 2. Parse errors
   let ast: VentoTemplate | null = null;
   try {
     ast = ventoEnv.compile(source, "<lint>");
@@ -153,7 +163,7 @@ export async function lintTemplate(opts: LintOptions): Promise<Diagnostic[]> {
     });
   }
 
-  // 2. Unknown variables (warning only)
+  // 3. Unknown variables (warning only)
   if (ast) {
     try {
       const catalog = await buildVariableCatalog({
