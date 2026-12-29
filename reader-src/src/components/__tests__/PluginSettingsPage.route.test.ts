@@ -9,10 +9,8 @@ const notify = vi.fn();
 vi.mock("@/composables/useNotification", () => ({ useNotification: () => ({ notify }) }));
 
 const schema = { type: "object", properties: { greeting: { type: "string" } } };
-const plugins = [
-  { name: "plugin-a", displayName: "外掛 A" },
-  { name: "plugin-b", displayName: "外掛 B" },
-];
+// Plugin B is missing here, so its page has to fall back to the plugin name.
+const plugins = [{ name: "plugin-a", displayName: "外掛 A" }];
 const invalid = { errors: [{ path: "greeting", keyword: "type", message: "x", params: {} }] };
 
 function answer(url: string, method: string): unknown {
@@ -62,7 +60,8 @@ describe("switching between the settings of two plugins", () => {
     const page = await openPluginA();
     expect(page.wrapper.find("h2").text()).toContain("外掛 A");
     await page.openPluginB();
-    expect(page.wrapper.find("h2").text()).toContain("外掛 B");
+    expect(page.wrapper.find("h2").text()).toContain("plugin-b");
+    expect(page.wrapper.find("h2").text()).not.toContain("外掛 A");
     expect((page.greeting().element as HTMLInputElement).value).toBe("from b");
   });
 
@@ -81,7 +80,8 @@ describe("switching between the settings of two plugins", () => {
       await page.greeting().setValue("changed");
       expect(vi.getTimerCount()).toBe(1);
       await page.openPluginB();
-      expect(vi.getTimerCount()).toBe(0);
+      vi.runAllTimers();
+      expect(page.requests.filter((request) => request.endsWith("/validate"))).toEqual([]);
     } finally {
       vi.useRealTimers();
     }

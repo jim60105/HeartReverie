@@ -268,6 +268,7 @@ describe("PluginSettingsPage", () => {
     expect(answers).toHaveLength(2);
     const error = { path: "greeting", keyword: "type", message: "x", params: {} };
     answers[1]!(makeResponse(200, { errors: [], warnings: [] }));
+    await flushPromises();
     answers[0]!(makeResponse(200, { errors: [error], warnings: [] }));
     await flushPromises();
     expect(wrapper.find("button[type='submit']").attributes("disabled")).toBeUndefined();
