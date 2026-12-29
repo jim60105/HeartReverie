@@ -394,6 +394,89 @@ describe("PluginSettingsPage", () => {
     const input = wrapper.find("input[type='text']");
     expect((input.element as HTMLInputElement).value).toBe("hi");
     expect(wrapper.find("button[type='submit']").attributes("disabled")).toBeUndefined();
+    expect(notifyMock).not.toHaveBeenCalled();
+  });
+
+  const failures: Array<[string, () => Promise<Response>, string]> = [
+    ["answers with an error", async () => makeResponse(500, { detail: "x" }), "500"],
+    ["cannot be reached", () => Promise.reject(new TypeError("network")), ""],
+  ];
+
+  /** Lets `settings` answer the request for the saved settings. */
+  function replaceSettings(settings: () => Promise<Response>): void {
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.endsWith("/settings") && !init?.method ? settings() : inner(url, init),
+    );
+  }
+
+  it.each(failures)(
+    "reports a reset when the server %s, and keeps the edits",
+    async (_kind, settings, reason) => {
+      installFetch({
+        schema: { type: "object", properties: { greeting: { type: "string" } } },
+        settings: { greeting: "hi" },
+      });
+      vi.stubGlobal("confirm", () => true);
+      const wrapper = mount(PluginSettingsPage);
+      await flushPromises();
+      await wrapper.find("input[type='text']").setValue("edited");
+      replaceSettings(settings);
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text().includes("重設"))!
+        .trigger("click");
+      await flushPromises();
+      expect(notifyMock).toHaveBeenCalledTimes(1);
+      const notification = notifyMock.mock.calls[0]![0];
+      expect(notification.level).toBe("error");
+      expect(notification.body).toContain("示範外掛");
+      expect(notification.body).toContain(reason);
+      const input = wrapper.find("input[type='text']");
+      expect((input.element as HTMLInputElement).value).toBe("edited");
+    },
+  );
+
+  it("reports no failed reset to a user who has left the page with the edits", async () => {
+    installFetch({
+      schema: { type: "object", properties: { greeting: { type: "string" } } },
+      settings: { greeting: "hi" },
+    });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    let answer = (_response: Response): void => {};
+    replaceSettings(() => new Promise((resolve) => (answer = resolve)));
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("重設"))!
+      .trigger("click");
+    wrapper.unmount();
+    answer(makeResponse(500, {}));
+    await flushPromises();
+    expect(notifyMock).not.toHaveBeenCalled();
+  });
+
+  it.each(failures)(
+    "shows no form when the server %s on opening the page",
+    async (_kind, settings, reason) => {
+      installFetch({
+        schema: { type: "object", properties: { greeting: { type: "string" } } },
+      });
+      replaceSettings(settings);
+      const wrapper = mount(PluginSettingsPage);
+      await flushPromises();
+      expect(wrapper.find("form").exists()).toBe(false);
+      expect(wrapper.get(".error-message").text()).toContain(reason);
+    },
+  );
+
+  it("names the schema as the cause when neither it nor the settings load", async () => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      makeResponse(url.endsWith("/settings-schema") ? 503 : 500, {}),
+    );
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    expect(wrapper.get(".error-message").text()).toContain("503");
   });
 
   it.each([
