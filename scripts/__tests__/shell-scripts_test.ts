@@ -95,17 +95,21 @@ test("serve.sh starts the checkout it belongs to", async (t) => {
   }
 });
 
-test("podman-build-run.sh keeps the paths and the port of the container", async () => {
-  const { root, run } = await makeCheckout("podman-build-run.sh", {
-    bun: "",
-    sleep: "",
-    podman: `case "$1" in
+const PODMAN_STUBS = {
+  bun: "",
+  sleep: "",
+  podman: `printf '%s\\n' "$1" >>"\${0%/*}/calls"
+case "$1" in
   run) printf '%s\\n' "$@" >"\${0%/*}/run-args" ;;
   logs) echo "Plugins loaded" ;;
 esac`,
-  });
+};
+
+test("podman-build-run.sh keeps the paths and the port of the container", async () => {
+  const { root, project, run } = await makeCheckout("podman-build-run.sh", PODMAN_STUBS);
   try {
     await fs.mkdir(join(root, "HeartReverie_Plugins"));
+    await fs.writeFile(join(project, ".env"), "");
     assertEquals(run({ PORT: "9001" }).status, 0);
     const args = (await fs.readFile(join(root, "bin", "run-args"), "utf8")).split("\n");
     const env = args.filter((_, i) => args[i - 1] === "-e");
@@ -121,6 +125,64 @@ esac`,
     }
     // The frontend is part of the image and not mounted.
     assertEquals(env.includes("READER_DIR=/app/reader-dist"), true);
+  } finally {
+    await fs.rm(root, { recursive: true });
+  }
+});
+
+test("podman-build-run.sh replaces the absolute host paths of .env", async (t) => {
+  const { root, project, run } = await makeCheckout("podman-build-run.sh", PODMAN_STUBS);
+  /** Runs the script with these lines in `.env` and returns the paths that it sets. */
+  const pathsFor = async (...lines: string[]) => {
+    await fs.writeFile(join(project, ".env"), lines.join("\n"));
+    const { status, stdout, stderr } = run();
+    assertEquals(status, 0, stderr);
+    const args = (await fs.readFile(join(root, "bin", "run-args"), "utf8")).split("\n");
+    const env = args.slice(args.indexOf("--env-file")).filter((_, i, a) => a[i - 1] === "-e");
+    const paths = env.filter((entry) => !PATHS.includes(entry.split("=")[0] ?? ""));
+    // The notice names each variable that is replaced, and nothing prints a value of `.env`.
+    assertEquals(stdout.match(/\w+=\/app\/\S+/g) ?? [], paths);
+    assertEquals(stdout.includes("/home/user"), false);
+    return paths;
+  };
+  try {
+    await fs.mkdir(join(root, "HeartReverie_Plugins"));
+
+    await t.step("an absolute path becomes the default of the container", async () => {
+      const paths = await pathsFor(
+        "THEME_DIR=/home/user/themes",
+        "PROMPT_FILE='/home/user/night.md'",
+        "LOG_FILE= /home/user/audit.jsonl",
+        "LLM_LOG_FILE=playground/llm.jsonl",
+        '  LLM_LOG_FILE="/home/user/llm.jsonl"',
+      );
+      assertEquals(paths, [
+        "THEME_DIR=/app/themes",
+        "PROMPT_FILE=/app/playground/_prompts/system.md",
+        "LOG_FILE=/app/playground/_logs/audit.jsonl",
+        "LLM_LOG_FILE=/app/playground/_logs/llm.jsonl",
+      ]);
+    });
+
+    await t.step("the container keeps every other value", async () => {
+      const paths = await pathsFor(
+        "THEME_DIR=/app/playground/themes",
+        "PROMPT_FILE=playground/_prompts/night.md",
+        "LOG_FILE=/home/user/audit.jsonl",
+        "LOG_FILE=",
+        "LLM_LOG_FILE=/dev/null",
+        "# LLM_LOG_FILE=/home/user/llm.jsonl",
+        "MY_THEME_DIR=/home/user/themes",
+      );
+      assertEquals(paths, []);
+    });
+
+    await t.step("a missing .env stops the script before it touches the container", async () => {
+      await fs.rm(join(project, ".env"));
+      await fs.rm(join(root, "bin", "calls"));
+      assertEquals(run().status === 0, false);
+      assertEquals(await fs.readFile(join(root, "bin", "calls"), "utf8"), "build\nbuild\n");
+    });
   } finally {
     await fs.rm(root, { recursive: true });
   }
