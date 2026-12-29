@@ -15,12 +15,8 @@ vi.mock("@/composables/useNotification", () => ({
   useNotification: () => ({ notify: notifyMock }),
 }));
 
-// Mutable reactive route params so tests can simulate route changes.
-import { reactive } from "vue";
-const routeStub = reactive({ params: { pluginName: "demo" } });
-
 vi.mock("vue-router", () => ({
-  useRoute: () => routeStub,
+  useRoute: () => ({ params: { pluginName: "demo" } }),
   useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
 }));
 
@@ -246,6 +242,38 @@ describe("PluginSettingsPage", () => {
     }
   });
 
+  it("ignores a validation answer that a newer validation has overtaken", async () => {
+    installFetch({
+      schema: { type: "object", properties: { greeting: { type: "string" } } },
+      settings: { greeting: "hi" },
+    });
+    const inner = globalThis.fetch;
+    const answers: Array<(response: Response) => void> = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.endsWith("/settings/validate")
+        ? new Promise<Response>((resolve) => answers.push(resolve))
+        : inner(url, init),
+    );
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      for (const value of ["bad", "good"]) {
+        await wrapper.find("input[type='text']").setValue(value);
+        vi.runAllTimers();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(answers).toHaveLength(2);
+    const error = { path: "greeting", keyword: "type", message: "x", params: {} };
+    answers[1]!(makeResponse(200, { errors: [], warnings: [] }));
+    await flushPromises();
+    answers[0]!(makeResponse(200, { errors: [error], warnings: [] }));
+    await flushPromises();
+    expect(wrapper.find("button[type='submit']").attributes("disabled")).toBeUndefined();
+  });
+
   it("renders displayName from /api/plugins in heading and toast (uses slug for API URLs)", async () => {
     const { putCalls } = installFetch({
       schema: {
@@ -286,43 +314,5 @@ describe("PluginSettingsPage", () => {
     const wrapper = mount(PluginSettingsPage);
     await flushPromises();
     expect(wrapper.find(".page-title").text()).toContain("demo");
-  });
-
-  it("does not leak the previous plugin's displayName on route change A→B", async () => {
-    // Plugin A resolves to "外掛 A"; plugin B is intentionally missing from
-    // the list so the heading must fall back to its slug. If `loadAll()`
-    // failed to reset `pluginDisplayName` before the fetch, B would inherit
-    // A's label and the assertion below would fail.
-    routeStub.params.pluginName = "plugin-a";
-    const fetchMock = vi.fn(async (url: string) => {
-      if (/\/api\/plugins\/?$/.test(url)) {
-        return makeResponse(200, [{ name: "plugin-a", displayName: "外掛 A", hasSettings: true }]);
-      }
-      if (url.includes("/settings-schema")) {
-        return makeResponse(200, { type: "object", properties: {} });
-      }
-      if (url.endsWith("/schema-meta")) {
-        return makeResponse(200, {});
-      }
-      if (url.endsWith("/settings")) {
-        return makeResponse(200, {});
-      }
-      return makeResponse(404, {});
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const wrapper = mount(PluginSettingsPage);
-    await flushPromises();
-    expect(wrapper.find(".page-title").text()).toContain("外掛 A");
-
-    // Navigate to plugin-b, which is NOT in the plugin list.
-    routeStub.params.pluginName = "plugin-b";
-    await flushPromises();
-    const heading = wrapper.find(".page-title").text();
-    expect(heading).not.toContain("外掛 A");
-    expect(heading).toContain("plugin-b");
-
-    // Reset for subsequent tests.
-    routeStub.params.pluginName = "demo";
   });
 });

@@ -620,3 +620,11 @@ If a template path names a directory, `GET /api/templates/source` SHALL answer 4
 - **WHEN** a client sends `PUT /api/templates` with `templatePath: "lore:global:folder.md"`
 - **THEN** the server SHALL answer 409
 - **AND** the directory and `folder.md.bak` SHALL be unchanged, and no new file SHALL exist
+
+### Requirement: Pending preview ends with the page
+
+The template editor page SHALL drop a pending delayed preview when the user leaves the page.
+
+#### Scenario: Page is left right after typing
+- **WHEN** the user types into the editor and leaves the page before the delay has passed
+- **THEN** the page SHALL send no `POST /api/templates/preview` request for that edit

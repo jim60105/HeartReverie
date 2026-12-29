@@ -31,11 +31,12 @@ import type { ValidationError } from "@/lib/validation-i18n";
 import { formatValidationError } from "@/lib/validation-i18n";
 import { diffPaths, isPathHidden } from "./schema-field-helpers";
 
-const route = useRoute();
 const router = useRouter();
 const { notify } = useNotification();
 
-const pluginName = computed(() => route.params.pluginName as string);
+// The router gives every plugin its own instance of this page, so the name is
+// fixed for as long as the instance lives.
+const pluginName = useRoute().params.pluginName as string;
 const pluginDisplayName = ref<string>("");
 
 const registry = markRaw(createDefaultWidgetRegistry());
@@ -118,7 +119,7 @@ async function loadSchema(): Promise<void> {
   schema.value = null;
   generalError.value = "";
   try {
-    const res = await apiFetch(`/api/plugins/${pluginName.value}/settings-schema`, {
+    const res = await apiFetch(`/api/plugins/${pluginName}/settings-schema`, {
       throwOnError: false,
     });
     if (!res.ok) {
@@ -133,7 +134,7 @@ async function loadSchema(): Promise<void> {
 
 async function loadSettings(): Promise<void> {
   try {
-    const res = await apiFetch(`/api/plugins/${pluginName.value}/settings`, {
+    const res = await apiFetch(`/api/plugins/${pluginName}/settings`, {
       throwOnError: false,
     });
     if (!res.ok) return;
@@ -151,7 +152,7 @@ async function loadSettings(): Promise<void> {
 
 async function loadSchemaMeta(): Promise<void> {
   try {
-    const res = await apiFetch(`/api/plugins/${pluginName.value}/settings/schema-meta`, {
+    const res = await apiFetch(`/api/plugins/${pluginName}/settings/schema-meta`, {
       throwOnError: false,
     });
     if (!res.ok) return;
@@ -166,14 +167,14 @@ async function loadDisplayName(): Promise<void> {
     const res = await apiFetch(`/api/plugins`, { throwOnError: false });
     if (!res.ok) return;
     const list = (await res.json()) as Array<Record<string, unknown>>;
-    const match = list.find((p) => p.name === pluginName.value);
+    const match = list.find((p) => p.name === pluginName);
     if (match && typeof match.displayName === "string" && match.displayName.length > 0) {
       pluginDisplayName.value = match.displayName;
     }
   } catch (err) {
     console.warn(
       "[PluginSettingsPage] failed to resolve displayName for",
-      pluginName.value,
+      pluginName,
       err,
     );
   }
@@ -183,10 +184,6 @@ async function loadAll(): Promise<void> {
   loading.value = true;
   errors.value = [];
   warnings.value = [];
-  // Reset displayName BEFORE the fetch so a route change from plugin A → B
-  // never leaves A's label visible. If /api/plugins fails or omits B, the
-  // heading falls back to the slug via `pluginDisplayName || pluginName`.
-  pluginDisplayName.value = "";
   await Promise.all([loadSchema(), loadSettings(), loadSchemaMeta(), loadDisplayName()]);
   loading.value = false;
 }
@@ -214,11 +211,13 @@ async function save(): Promise<void> {
   saving.value = true;
   generalError.value = "";
   try {
+    // The form stays editable while the request runs, so keep what was sent.
+    const sent = JSON.parse(JSON.stringify(settings.value)) as Record<string, unknown>;
     const body = {
-      ...settings.value,
+      ...sent,
       _changedPaths: computeChangedPaths(),
     };
-    const res = await apiFetch(`/api/plugins/${pluginName.value}/settings`, {
+    const res = await apiFetch(`/api/plugins/${pluginName}/settings`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -235,13 +234,13 @@ async function save(): Promise<void> {
     if (res.ok) {
       notify({
         title: "設定已儲存",
-        body: `${pluginDisplayName.value || pluginName.value} 設定更新成功`,
+        body: `${pluginDisplayName.value || pluginName} 設定更新成功`,
         level: "success",
       });
-      originalSettings.value = JSON.parse(JSON.stringify(settings.value));
+      originalSettings.value = sent;
       emitEvent("plugin-settings:changed", {
-        name: pluginName.value,
-        settings: { ...settings.value },
+        name: pluginName,
+        settings: { ...sent },
       });
     } else {
       // Only fall back to a generic message when no structured errors arrived.
@@ -287,14 +286,16 @@ onBeforeUnmount(() => {
   if (validateTimer !== null) clearTimeout(validateTimer);
 });
 
+let validateRun = 0;
 async function runValidate(): Promise<void> {
   if (!schema.value) return;
+  const run = ++validateRun;
   try {
     const body = {
       ...settings.value,
       _changedPaths: computeChangedPaths(),
     };
-    const res = await apiFetch(`/api/plugins/${pluginName.value}/settings/validate`, {
+    const res = await apiFetch(`/api/plugins/${pluginName}/settings/validate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -305,6 +306,7 @@ async function runValidate(): Promise<void> {
       errors?: ValidationError[];
       warnings?: ValidationError[];
     };
+    if (run !== validateRun) return; // a newer validation has started
     errors.value = Array.isArray(payload.errors) ? payload.errors : [];
     warnings.value = Array.isArray(payload.warnings) ? payload.warnings : [];
   } catch {
@@ -341,10 +343,6 @@ async function executeAction(action: SchemaAction): Promise<void> {
 }
 
 onMounted(() => {
-  void loadAll();
-});
-
-watch(pluginName, () => {
   void loadAll();
 });
 </script>

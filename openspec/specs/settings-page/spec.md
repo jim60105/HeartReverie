@@ -80,7 +80,6 @@ At viewport widths ≤ 767 px, `SettingsLayout.vue` SHALL render its sidebar as 
 - **WHEN** the user presses `Tab` past the last focusable element, or `Shift+Tab` past the first
 - **THEN** focus SHALL wrap to the first / last focusable element respectively, and SHALL NOT escape to elements outside the drawer panel
 
-
 #### Scenario: Toggle button styling matches header controls
 
 - **GIVEN** the settings page is displayed at a viewport ≤ 767 px
@@ -189,7 +188,6 @@ The sidebar SHALL include a `← 返回閱讀` button that exits the `/settings/
 - **WHEN** the navigation guard captures a reading route
 - **THEN** the captured value SHALL be an object exposing at minimum `name`, `params`, `query`, and `hash`, suitable as input to `router.push()`, rather than a raw fullPath string
 
-
 #### Scenario: Guard captures direct entry to a reading URL
 
 - **GIVEN** the `router.afterEach` guard is registered before `app.use(router)` so it observes the router-induced initial navigation
@@ -247,7 +245,6 @@ The settings tab system SHALL be extensible by adding child routes to the `/sett
 - **THEN** the SPA SHALL render the tab without requiring any additional query parameter, header, or confirmation
 - **AND** no second authentication gate such as a `?dev=1` query string SHALL be required; the passphrase gate SHALL remain the sole auth boundary for the entire writer SPA
 
-
 #### Scenario: Unmapped category falls back to its raw key
 
 - **GIVEN** a child route registers `meta.category: "data"` and the sidebar has no label mapping for `data`
@@ -296,7 +293,6 @@ The settings area SHALL register a child route `llm` of `/settings` (resolving t
 - **WHEN** the Save request returns a non-2xx response
 - **THEN** the page SHALL show an error toast using the existing toast notification mechanism and SHALL leave the form values unchanged so the user can retry
 
-
 #### Scenario: Page exposes every overridable LLM parameter
 
 - **WHEN** the user opens `/settings/llm` for a selected story
@@ -329,7 +325,6 @@ At viewport widths ≥ 768 px, `SettingsLayout.vue` SHALL cap the layout to the 
 - **WHEN** the user is on a `/settings/*` route at a viewport ≥ 768 px
 - **THEN** `getComputedStyle(.settings-layout).height` SHALL equal the viewport height (within 1 px), `getComputedStyle(.settings-body)` SHALL include `min-height: 0px` and `overflow: hidden`, `getComputedStyle(#settings-drawer)` SHALL include `min-height: 0px` and `overflow-y: auto`, and `getComputedStyle(.settings-content)` SHALL include `min-height: 0px` and `overflow-y: auto`
 - **AND** the content `<main>` (`.settings-content`) SHALL set `overflow-y: auto; min-height: 0` so long routed content scrolls inside the main element
-
 
 #### Scenario: Layout height cap and flex containers are declared
 
@@ -394,13 +389,11 @@ The sidebar SHALL discover plugins declaring `settingsSchema` via `/api/plugins`
 - **WHEN** a schema field declares `x-options-url: "/api/plugins/sd-webui-image-gen/proxy/sd-models"`
 - **THEN** the settings form SHALL fetch that URL and render the response as dropdown `<option>` elements for that field
 
-
 #### Scenario: Backend plugin loader guarantees a non-empty displayName
 
 - **GIVEN** a plugin manifest omits `displayName` or declares it empty
 - **WHEN** the backend manifest loader processes `/api/plugins`
 - **THEN** it SHALL reject the plugin, so every record returned by `/api/plugins` carries a non-empty `displayName`
-
 
 #### Scenario: Settings storage key remains the slug
 
@@ -430,3 +423,36 @@ The sidebar SHALL discover plugins declaring `settingsSchema` via `/api/plugins`
 - **AND** the `plugin:settingsSaved` event emitted after a successful save SHALL carry `name: "dialogue-colorize"` (the slug, not the `displayName`)
 - **AND** route resolution, browser history, and shared/bookmarked URLs SHALL be unaffected by any change to that plugin's `displayName`
 - **AND** the route param SHALL be `pluginName`, used unchanged as the URL parameter, Vue `:key`, and settings-storage key
+
+### Requirement: Plugin settings pages do not share state
+
+The plugin settings page SHALL create a new page instance for every plugin that the user opens. A timer or an answer that belongs to one plugin SHALL NOT change the page of another plugin, and the event `plugin-settings:changed` SHALL name the plugin whose settings were saved.
+
+#### Scenario: Another plugin is opened before the validation starts
+- **WHEN** the user edits a field and opens another plugin's settings before the validation delay has passed
+- **THEN** the page SHALL send no validation request for that edit, for either plugin
+
+#### Scenario: Settings arrive after another plugin was opened
+- **WHEN** the settings of the first plugin arrive after the user has opened the second plugin
+- **THEN** the page SHALL still show the settings of the second plugin
+
+#### Scenario: Validation answer arrives after another plugin was opened
+- **WHEN** the validation answer for the first plugin reports an error after the user has opened the second plugin
+- **THEN** the page of the second plugin SHALL show no error from it and its save button SHALL stay enabled
+
+#### Scenario: Save finishes after another plugin was opened
+- **WHEN** the server confirms a save for the first plugin after the user has opened the second plugin
+- **THEN** `plugin-settings:changed` SHALL carry the name and the saved settings of the first plugin
+- **AND** the page SHALL still show the settings of the second plugin
+
+#### Scenario: Page is left
+- **WHEN** the user edits a field and leaves the plugin settings before the validation delay has passed
+- **THEN** the page SHALL send no validation request for that edit
+
+### Requirement: Only the latest validation counts
+
+The plugin settings page SHALL ignore the answer to a live validation request when it has sent a newer one.
+
+#### Scenario: Answers arrive in the wrong order
+- **WHEN** the answer to an older validation reports an error after the answer to a newer one reported none
+- **THEN** the page SHALL show no error and its save button SHALL stay enabled

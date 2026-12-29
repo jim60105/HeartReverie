@@ -11,7 +11,8 @@ Two settings pages act after the user has moved on.
 
 - Every plugin gets its own instance of `PluginSettingsPage.vue`. Timers and late answers of one plugin cannot reach the page of another.
 - The page ignores a validation answer that a newer validation has overtaken.
-- `TemplateEditorPage.vue` cancels the pending preview when the page is closed.
+- After a save, the page reports the settings that it sent, not edits made while the save was running.
+- `TemplateEditorPage.vue` cancels the pending preview when the page is closed, and starts no new one.
 
 ## Capabilities
 
