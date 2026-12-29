@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { connect } from "node:net";
 import { join } from "node:path";
 import process from "node:process";
 import { assertEquals, assertExists } from "@std/assert";
@@ -806,6 +807,112 @@ test({
       assertEquals(getLiveWsConnectionCount(), 0);
     } finally {
       delete process.env.WS_AUTH_DEADLINE_MS;
+      await server.shutdown();
+      await fs.rm(tmpDir, { recursive: true }).catch(() => {});
+    }
+  },
+});
+
+test({
+  name: "ws slots",
+  fn: async (t) => {
+    const tmpDir = await makeTempDir({ prefix: "ws-slots-" });
+    process.env.PASSPHRASE = "test-pass";
+    process.env.MAX_WS_CONNECTIONS = "2";
+    const app = makeWsApp(tmpDir);
+    const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
+    const { port } = server;
+    const url = `http://localhost:${port}/api/ws`;
+    const until = async (done: () => boolean) => {
+      for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 10));
+    };
+    const closeAll = async (...sockets: WebSocket[]) => {
+      for (const ws of sockets) ws.close();
+      await until(() => getLiveWsConnectionCount() === 0);
+    };
+
+    try {
+      await t.step("requests that are not upgraded hold no slot", async () => {
+        const upgrade = { Connection: "Upgrade", Upgrade: "websocket" };
+        for (const init of [{}, { method: "HEAD" }, { headers: upgrade }]) {
+          for (let i = 0; i < 3; i++) {
+            const res = await fetch(url, init);
+            await res.body?.cancel();
+            assertEquals(res.status, 404);
+          }
+        }
+        assertEquals(getLiveWsConnectionCount(), 0);
+        const ws = await openWs(port);
+        await authenticate(ws);
+        assertEquals(getLiveWsConnectionCount(), 1);
+        await closeAll(ws);
+      });
+
+      await t.step("connections that open at the same time respect the cap", async () => {
+        const sockets = await Promise.all(Array.from({ length: 8 }, () => openWs(port)));
+        assertEquals(getLiveWsConnectionCount(), 2);
+        await until(() => sockets.filter((ws) => ws.readyState === WebSocket.CLOSED).length === 6);
+        assertEquals(sockets.filter((ws) => ws.readyState === WebSocket.OPEN).length, 2);
+        for (const ws of sockets.filter((ws) => ws.readyState !== WebSocket.OPEN)) {
+          assertEquals((await waitForClose(ws)).code, 1013);
+        }
+        await closeAll(...sockets);
+      });
+
+      await t.step("a new connection replaces the oldest unauthenticated one", async () => {
+        const oldest = await openWs(port);
+        const first = await openWs(port);
+        const second = await openWs(port);
+        assertEquals((await waitForClose(oldest)).code, 1013);
+        await authenticate(first);
+        const third = await openWs(port);
+        assertEquals((await waitForClose(second)).code, 1013);
+        await authenticate(third);
+
+        const refused = await openWs(port);
+        assertEquals((await waitForClose(refused)).code, 1013);
+        assertEquals(first.readyState, WebSocket.OPEN);
+        assertEquals(third.readyState, WebSocket.OPEN);
+        assertEquals(getLiveWsConnectionCount(), 2);
+        await closeAll(first, third);
+      });
+
+      await t.step("a message above 1 MiB closes the connection", async () => {
+        const ws = await openWs(port);
+        await authenticate(ws);
+        // The longest chat message in its longest JSON form still arrives.
+        ws.send(JSON.stringify({ type: "unknown", message: "\u0001".repeat(100_000) }));
+        ws.send("no JSON");
+        assertEquals((await readMessage(ws)).detail, "Invalid JSON");
+        ws.send(" ".repeat(1024 * 1024));
+        assertEquals((await readMessage(ws)).detail, "Invalid JSON");
+        ws.send(new Uint8Array(1024 * 1024 + 1));
+        assertEquals((await waitForClose(ws)).code, 1009);
+        await closeAll(ws);
+      });
+
+      await t.step("a client that does not read the answers is disconnected", async () => {
+        const key = "dGhlIHNhbXBsZSBub25jZQ==";
+        const socket = connect(port, "localhost");
+        socket.pause();
+        socket.on("error", () => {});
+        socket.write(
+          "GET /api/ws HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n" +
+            `Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${key}\r\n\r\n`,
+        );
+        await until(() => getLiveWsConnectionCount() === 1);
+        assertEquals(getLiveWsConnectionCount(), 1);
+        // Masked ping frames; the server answers each one with a pong of the same size.
+        const ping = Buffer.concat([Buffer.from([0x89, 0xfd, 0, 0, 0, 0]), Buffer.alloc(125)]);
+        for (let i = 0; i < 100 && getLiveWsConnectionCount() === 1; i++) {
+          socket.write(Buffer.alloc(1000 * ping.length, ping));
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        assertEquals(getLiveWsConnectionCount(), 0);
+        socket.destroy();
+      });
+    } finally {
+      delete process.env.MAX_WS_CONNECTIONS;
       await server.shutdown();
       await fs.rm(tmpDir, { recursive: true }).catch(() => {});
     }

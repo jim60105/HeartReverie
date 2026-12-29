@@ -18,6 +18,14 @@ import type { HttpHandler, HttpServerHandle, HttpServerOptions } from "./types.t
 
 export { serveStatic, upgradeWebSocket };
 
+/**
+ * Limit in bytes for one incoming WebSocket message, and for outgoing data that
+ * the client has not read yet. Bun allows 16 MiB for each by default, and a
+ * client needs no passphrase to use that up. A chat message has at most 100,000
+ * characters, which is less than 1 MiB.
+ */
+const MAX_WS_BYTES = 1024 * 1024;
+
 export function serveHttp(handler: HttpHandler, options: HttpServerOptions): HttpServerHandle {
   const server = Bun.serve({
     port: options.port,
@@ -27,7 +35,12 @@ export function serveHttp(handler: HttpHandler, options: HttpServerOptions): Htt
     idleTimeout: 0,
     // Keeps stack traces out of error responses.
     development: false,
-    websocket,
+    websocket: {
+      ...websocket,
+      maxPayloadLength: MAX_WS_BYTES,
+      backpressureLimit: MAX_WS_BYTES,
+      closeOnBackpressureLimit: true,
+    },
     fetch: (req, server) =>
       handler(req, {
         server,

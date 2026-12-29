@@ -57,6 +57,11 @@ export class WsConnection {
     this.deps = deps;
   }
 
+  /** Whether the client has sent the right passphrase. */
+  get authenticated(): boolean {
+    return this.#authenticated;
+  }
+
   /** Send a typed server message, silently skipping if connection is closed or disposed. */
   wsSend(ws: WSContext, msg: WsServerMessage): void {
     if (this.#disposed) return;
