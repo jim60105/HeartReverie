@@ -24,16 +24,38 @@ import { getMaxWsConnections } from "./ws-auth.ts";
 const log = createLogger("ws");
 
 /**
- * Module-level count of live WebSocket connections that currently occupy a
- * cap slot. A single-process server owns exactly one of these, so a plain
- * integer is authoritative. Incremented once on admission and decremented once
- * on release (see the two-state accounting in the upgrade callback below).
+ * Open connections that occupy a slot of the cap, oldest first. A single-process
+ * server owns exactly one of these. A request gets a slot only once its
+ * WebSocket is open, so requests that are never upgraded hold none.
  */
-let liveConnections = 0;
+const admitted = new Map<WsConnection, WSContext>();
 
 /** Test-only accessor for the live-connection count. */
 export function getLiveWsConnectionCount(): number {
-  return liveConnections;
+  return admitted.size;
+}
+
+/** Give back the slot, if the connection has one, and close the socket. */
+function turnAway(conn: WsConnection, ws: WSContext, event: string): void {
+  log.warn("WebSocket connection closed — cap reached", { event, cap: getMaxWsConnections() });
+  admitted.delete(conn);
+  conn.dispose();
+  ws.close(1013, "Too many connections");
+}
+
+/**
+ * Give the connection a slot. At the cap the oldest connection that has not
+ * authenticated makes room, so clients without the passphrase cannot lock out
+ * those that have it.
+ */
+function admit(conn: WsConnection, ws: WSContext): boolean {
+  if (admitted.size >= getMaxWsConnections()) {
+    const oldest = [...admitted].find(([other]) => !other.authenticated);
+    if (!oldest) return false;
+    turnAway(...oldest, "unauthenticated-replaced");
+  }
+  admitted.set(conn, ws);
+  return true;
 }
 
 /**
@@ -43,43 +65,18 @@ export function getLiveWsConnectionCount(): number {
 export function registerWebSocketRoutes(app: Hono, deps: AppDeps): void {
   app.get(
     "/api/ws",
+    // This callback also runs for requests that are not upgraded.
     upgradeWebSocket((_c) => {
       const conn = new WsConnection(deps);
-      // Two-state per-connection accounting so neither an onError-then-onClose
-      // ordering nor an upgrade that yields neither callback can leak a slot
-      // (permanent denial) or double-decrement (negative count / cap bypass):
-      //   counted  — this connection occupies a cap slot (admitted)
-      //   released — the slot has already been given back (idempotent release)
-      const cap = getMaxWsConnections();
-      const admitted = liveConnections < cap;
-      let counted = false;
-      let released = false;
-      if (admitted) {
-        liveConnections++;
-        counted = true;
-      }
-
-      const release = () => {
-        if (counted && !released) {
-          released = true;
-          liveConnections--;
-        }
-      };
-
       return {
         onOpen(_evt: Event, ws: WSContext) {
-          if (!admitted) {
-            // Over the cap: never counted this connection; close immediately.
-            log.warn("WebSocket connection rejected — cap reached", {
-              event: "cap-reached",
-              cap,
-            });
-            ws.close(1013, "Too many connections");
+          if (!admit(conn, ws)) {
+            turnAway(conn, ws, "cap-reached");
             return;
           }
           log.info("WebSocket connection established", {
             event: "connected",
-            live: liveConnections,
+            live: admitted.size,
           });
           // Arm the auth-deadline timer only (no idle timer pre-auth).
           conn.armAuthDeadline(ws);
@@ -90,12 +87,12 @@ export function registerWebSocketRoutes(app: Hono, deps: AppDeps): void {
         onClose(_evt: CloseEvent) {
           log.info("WebSocket connection closed", { event: "closed" });
           conn.dispose();
-          release();
+          admitted.delete(conn);
         },
         onError(evt: Event) {
           log.error("WebSocket error", { event: "error", detail: String(evt) });
           conn.dispose();
-          release();
+          admitted.delete(conn);
         },
       };
     }),

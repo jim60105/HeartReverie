@@ -20,11 +20,15 @@ When the cap is reached and a WebSocket opens, the server SHALL close the oldest
 
 ### Requirement: Largest WebSocket message
 
-The server SHALL accept WebSocket messages of up to 1 MiB (1,048,576 bytes). It SHALL close a connection that sends a larger message with code 1009, and the message SHALL NOT reach the message handler.
+The server SHALL accept WebSocket messages of up to 1 MiB (1,048,576 bytes) on an authenticated connection. Before authentication, the smaller cap of the pre-authentication payload guard SHALL apply. On every connection, the server SHALL close the connection with code 1009 when a message is larger than 1 MiB, and that message SHALL NOT reach the message handler.
 
 #### Scenario: Message above the limit
 - **WHEN** a client sends a message of 1,048,577 bytes
 - **THEN** the server SHALL close the connection with code 1009
+
+#### Scenario: Message at the limit
+- **WHEN** an authenticated client sends a message of 1,048,576 bytes
+- **THEN** the message SHALL reach the message handler
 
 #### Scenario: Longest chat message
 - **WHEN** an authenticated client sends a JSON message whose `message` field has 100,000 characters that JSON writes as `\u0001`
@@ -32,13 +36,32 @@ The server SHALL accept WebSocket messages of up to 1 MiB (1,048,576 bytes). It 
 
 ### Requirement: Limit for unread outgoing data
 
-The server SHALL keep at most 1 MiB of outgoing WebSocket data per connection that the client has not read, except for a single message that is larger. When a client reaches this limit, the server SHALL send it nothing further and SHALL start to close the connection.
+The server SHALL limit the outgoing WebSocket data that it keeps for a client that does not read to 1 MiB per connection, plus the one message that passes the limit. When the server has another message for a connection above this limit, it SHALL NOT queue that message and SHALL start to close the connection.
 
 #### Scenario: Client never reads
 - **WHEN** a client that has not authenticated sends pings without a pause and reads none of the answers
 - **THEN** the server SHALL close the connection and release its slot before the authentication deadline
 
 ## MODIFIED Requirements
+
+### Requirement: Pre-authentication payload guard
+
+Before parsing any inbound message on an unauthenticated connection, the server SHALL enforce a small fixed pre-auth payload byte cap, sized to the `auth` envelope with margin, and SHALL accept only JSON text frames. The cap SHALL be measured on the payload delivered to the message handler, not on individual wire frames, and an exceeding payload SHALL close the connection with code 1009 before `JSON.parse` is invoked.
+
+#### Scenario: Oversized pre-auth payload rejected before parsing
+- **WHEN** an unauthenticated client sends a message payload whose byte length exceeds the pre-auth cap
+- **THEN** the server SHALL close the connection with code 1009 without invoking `JSON.parse` on the payload
+- **AND** the cap SHALL apply only before authentication, with the existing post-auth `MAX_MESSAGE_LENGTH` chat-message limit unchanged, because Hono's `bodyLimit` middleware does not apply to WebSocket payloads
+
+#### Scenario: Binary pre-auth frame rejected before size measurement
+- **WHEN** an unauthenticated client sends a non-string (binary) frame of up to 1 MiB before authenticating
+- **THEN** the server SHALL close the connection with code 1003 without measuring it against the string byte cap and without invoking `JSON.parse`, so a large binary payload cannot bypass the pre-auth cap
+- **AND** the frame SHALL be rejected before the byte-cap measurement because measuring a binary frame's string length would under-count it (`String(blob)` yields `"[object Blob]"`)
+- **AND** a larger frame SHALL be closed with code 1009 before it reaches the message handler, as for every connection
+
+#### Scenario: A normal auth message is within the pre-auth cap
+- **WHEN** an unauthenticated client sends a well-formed `{ type: "auth", passphrase: "…" }` message of realistic size
+- **THEN** the payload SHALL be under the pre-auth cap (the legitimate `auth` message is well under 1 KiB) and SHALL be parsed and processed normally
 
 ### Requirement: Concurrent connection cap
 
