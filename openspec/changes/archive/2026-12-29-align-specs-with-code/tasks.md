@@ -13,17 +13,17 @@ patch_from() {
 
 ## 1. Test
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/plugin-loader-staging_test.ts` passes. In `writer/lib/plugin-loader-staging.ts`, change `parallel: (manifestDecl` to `parallel: opts.parallel ?? (manifestDecl`, verify that the test fails, and undo the change.
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/plugin-loader-staging_test.ts` passes. In `writer/lib/plugin-loader-staging.ts`, change `parallel: (manifestDecl` to `parallel: opts.parallel ?? (manifestDecl`, verify that the test fails, and undo the change.
 
 ## 2. Comments and documentation
 
-- [ ] 2.1 Apply the patch `code`. Verify that `git diff writer` changes comments only.
-- [ ] 2.2 Verify that `grep -rn "serve.sh" docs/self-host` prints nothing.
+- [x] 2.1 Apply the patch `code`. Verify that `git diff writer` changes comments only.
+- [x] 2.2 Verify that `grep -rn "serve.sh" docs/self-host` prints nothing.
 
 ## 3. Specs
 
-- [ ] 3.1 Compare each delta in `specs/` with the code that the context in `design.md` names. Correct a delta that no longer fits, and run `openspec validate align-specs-with-code --strict`.
+- [x] 3.1 Compare each delta in `specs/` with the code that the context in `design.md` names. Correct a delta that no longer fits, and run `openspec validate align-specs-with-code --strict`.
 
 ## 4. Acceptance
 
-- [ ] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.

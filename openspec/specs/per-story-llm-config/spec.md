@@ -168,7 +168,7 @@ The backend SHALL expose `GET /api/:series/:name/config`, which returns the stor
 
 - **WHEN** any per-story config route handles a request
 - **THEN** it SHALL be subject to the existing global rate limiter
-- **AND** the existing public `GET /api/config` endpoint that serves `backgroundImage` SHALL NOT be affected by these routes
+- **AND** the public route `GET /api/themes/:id`, which serves `backgroundImage`, SHALL NOT be affected by these routes
 
 #### Scenario: GET returns empty object for a story with no config file
 - **GIVEN** an existing story with no `_config.json`
@@ -190,11 +190,11 @@ The backend SHALL expose `GET /api/:series/:name/config`, which returns the stor
 - **THEN** the persisted file SHALL contain `{}` and subsequent chat requests SHALL use env defaults for every parameter
 
 #### Scenario: Unauthenticated request is rejected
-- **WHEN** a client issues `GET /api/:series/:name/config` without a valid `X-Passphrase` header
+- **WHEN** `PASSPHRASE` is set and a client issues `GET /api/:series/:name/config` without a valid `X-Passphrase` header
 - **THEN** the server SHALL respond HTTP 401 with an RFC 9457 Problem Details body
 
 #### Scenario: Path traversal is rejected
-- **WHEN** a client issues `PUT /api/../../etc/config` (or any param that resolves outside the playground directory)
+- **WHEN** an authenticated client issues `PUT /api/..%2F..%2Fetc/x/config` (or a param that, once decoded, contains a path separator, or `..` beside other characters)
 - **THEN** the server SHALL respond HTTP 400 and SHALL NOT write any file
 
 #### Scenario: PUT for a non-existent story returns 404

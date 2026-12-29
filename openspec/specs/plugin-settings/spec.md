@@ -307,7 +307,7 @@ Backend modules MAY export a `registerRoutes(context)` function. The core SHALL 
 
 ### Requirement: Settings-aware prompt-fragment rendering
 
-`PluginManager.getPromptVariables()` SHALL consult each plugin's resolved settings before including any `promptFragments[].file` contribution. When the resolved `settings.enabled === false`, every fragment entry for that plugin SHALL resolve to the empty string. The same gate SHALL apply in `PluginManager.getDynamicVariables()`: with `enabled === false`, the engine MUST NOT invoke the plugin's dynamic-variable provider, and any name it would have set MUST resolve to its template default.
+`PluginManager.getPromptVariables()` SHALL consult each plugin's resolved settings before including any `promptFragments[].file` contribution. When the resolved `settings.enabled === false`, it SHALL skip every fragment of that plugin. The same gate SHALL apply in `PluginManager.getDynamicVariables()`: with `enabled === false`, the engine MUST NOT invoke the plugin's dynamic-variable provider. The names SHALL stay undefined, which a template renders as empty text.
 
 #### Scenario: Disabled plugin contributes nothing to assembled prompt
 
@@ -316,8 +316,8 @@ Backend modules MAY export a `registerRoutes(context)` function. The core SHALL 
 - **THEN** none of the plugin's `promptFragments[]` files appear in the rendered output
 - **AND** `PluginManager.getPromptVariables()` SHALL consult each plugin's resolved settings before including any `manifest.promptFragments[].file` contribution
 - **AND** none of the plugin's `getDynamicVariables()` output appears in the rendered output
-- **AND** unnamed fragments contributed to `plugin_fragments` SHALL also resolve to the empty string
-- **AND** every name the disabled plugin's dynamic-variable provider would have set SHALL resolve to its template default (typically the empty string)
+- **AND** `plugin_fragments` SHALL contain no entry for the unnamed fragments of the plugin
+- **AND** every name the disabled plugin's dynamic-variable provider would have set SHALL be undefined, so that `{{ if name }}` is false and `{{ name }}` renders as empty text
 
 ### Requirement: Frontend `register` context exposes resolved plugin settings
 

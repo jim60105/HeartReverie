@@ -32,6 +32,7 @@ function register(
 - **THEN** `undefined` SHALL be equivalent to `{ priority: 100 }`
 - **AND** a `number` SHALL be equivalent to `{ priority: number }`
 - **AND** a `priority` in the manifest entry SHALL be informational and SHALL NOT replace a missing one
+- **AND** `dependsOn` SHALL order only the handlers in the parallel bucket
 
 #### Scenario: number form is equivalent to today's register API
 
@@ -63,7 +64,7 @@ function register(
 
 #### Scenario: Options-object violation on response-stream rejects (not coerces)
 
-- **GIVEN** the plugin calls `ctx.hooks.register("response-stream", handler, { parallel: true })` (no `readOnly`)
+- **GIVEN** a plugin without `hooks` in its manifest calls `ctx.hooks.register("response-stream", handler, { parallel: true })` (no `readOnly`)
 - **WHEN** `register()` processes the options
 - **THEN** it SHALL ignore the field without a log entry
 - **AND** the resulting `HandlerEntry` SHALL have `parallel: false`

@@ -8,8 +8,9 @@ The writer backend SHALL mount a `verifyPassphrase` middleware on all `/api/` ro
 
 #### Scenario: Middleware mounted before all API routes
 - **WHEN** the server starts
-- **THEN** the `verifyPassphrase` middleware SHALL be mounted for `/api/*` before any API route handlers
-- **AND** requests for themes and the upgrade request of the WebSocket SHALL pass without it; the WebSocket has its own authentication message
+- **THEN** the `verifyPassphrase` middleware SHALL be mounted for `/api/*` before every API route handler except the one of the WebSocket
+- **AND** requests for themes and the upgrade request of the WebSocket SHALL pass without it
+- **AND** the WebSocket SHALL check the passphrase in its first message, and refuse every passphrase while `PASSPHRASE` is not set
 
 #### Scenario: PASSPHRASE not set returns 503
 - **WHEN** a client sends a request to a protected route and the `PASSPHRASE` environment variable is not set
@@ -25,7 +26,7 @@ The writer backend SHALL mount a `verifyPassphrase` middleware on all `/api/` ro
 
 ### Requirement: Auth verify endpoint
 
-The writer backend SHALL expose `GET /api/auth/verify` that returns `{ "ok": true }` with HTTP 200 when the passphrase is valid. The endpoint is protected by the same `verifyPassphrase` middleware as all other API routes.
+The writer backend SHALL expose `GET /api/auth/verify` that returns `{ "ok": true }` with HTTP 200 when the passphrase is valid. The endpoint is protected by the same `verifyPassphrase` middleware as the other protected API routes.
 
 #### Scenario: Verify endpoint success
 - **WHEN** a client sends `GET /api/auth/verify` with a valid passphrase

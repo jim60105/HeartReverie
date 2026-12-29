@@ -130,7 +130,7 @@ The server SHALL expose `GET /api/themes` returning a JSON array `[{ "id": strin
 
 - **WHEN** a client sends `GET /api/themes` without an `X-Passphrase` header
 - **THEN** the server SHALL respond with HTTP 200 (not 401)
-- **AND** the SPA SHALL therefore be able to render the theme dropdown before the user enters the passphrase, matching the historical parity with `/api/config`
+- **AND** it SHALL do so also when `PASSPHRASE` is not set
 
 #### Scenario: Empty index returns empty array
 

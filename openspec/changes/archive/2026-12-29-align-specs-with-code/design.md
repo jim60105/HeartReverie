@@ -6,6 +6,7 @@
 - `HookDispatcher.register()` accepts the same type `RegisterOptions` and does use `parallel` and `readOnly`. Only the core calls it directly.
 - `usePlugins()` imports `/plugins/<name>/frontend.js`. `GET /api/plugins` tells the reader only `hasFrontendModule`.
 - `verifyPassphrase()` answers 503 without `PASSPHRASE`. `writer/app.ts` lets `/api/themes`, `/api/themes/*` and `/api/ws` through.
+- `chapter:change` has more dispatch sites in `useChapterNav.ts` than the specs named: also `refreshAfterEdit()`, polling and `chapters:updated`.
 - `MAX_CHAPTERS` in `writer/lib/story-prompt-builder.ts` is 200.
 - `getPromptVariables()` skips a disabled plugin.
 
@@ -18,6 +19,7 @@
 - Any change of behaviour, also no warning for ignored options.
 - A complete check of all specs.
 - The requirement "Error response sanitization" of `writer-backend`. It forbids forwarding the error text of the provider, while a newer requirement of the same spec and the code forward a shortened form of it. Which of the two is right is a decision about behaviour.
+- Suspected defects of the reader. The specs keep what they promise. `story:switch` does not fire for a story without chapters, also not when its first chapter arrives. After such a story, the return to the previous one fires neither `story:switch` nor `chapter:change`. `chapter:change` does not fire when a `chapters:updated` message reports fewer chapters and the index moves back. `pendingKey` holds one button, so a second click releases the first one early.
 - Removing `parallel` and `readOnly` from `RegisterOptions`. The dispatcher and its tests use the type.
 
 ## Decisions
@@ -122,7 +124,8 @@ index 34c5b26..af839d3 100644
 -- 傳入 `number` 等同 `{ priority: number }`（零行為差異，舊呼叫不受影響）
 -- options 仍受 allowlist + `readOnly` 契約校驗；違反者 coerce 並 log warn
 +- 傳入 `number` 等同 `{ priority: number }`，省略時 `priority` 為 `100`
- - `dependsOn` 與 manifest 宣告取 **union**（不取代）
+-- `dependsOn` 與 manifest 宣告取 **union**（不取代）
++- `dependsOn` 與 manifest 宣告取 **union**（不取代），只影響並行 bucket 內的順序
 +- `parallel`、`readOnly` 與 `concurrency` 只看 manifest 的 `hooks[]`，寫在這裡會被忽略
  
  #### 前端排除
@@ -198,14 +201,14 @@ index 2c52807..f3ab0bc 100644
 -   * strict cross-check is skipped (legacy behaviour). An empty array (`[]`)
 -   * is treated as "explicitly declares no hooks" and the cross-check still
 -   * runs (any register call from such a plugin is a load error).
-+   * The stages that allow parallel dispatch (`PARALLEL_ALLOWED`) must match
-+   * the ones that `register()` subscribes to, otherwise the backend module
-+   * fails to load. Without this field the check is skipped; an empty array
-+   * declares that the plugin registers none of these stages.
++   * The declared stages in `PARALLEL_ALLOWED` must match the stages of that
++   * set that `register()` subscribes to, otherwise the backend module fails
++   * to load. Without this field the check is skipped; an empty array declares
++   * that the plugin registers none of these stages.
     */
    readonly hooks?: readonly PluginHookDeclaration[];
  }
-@@ -114,17 +108,20 @@ export interface PluginManifest {
+@@ -114,17 +108,21 @@ export interface PluginManifest {
   * Declarative hook subscription entry in `PluginManifest.hooks`.
   *
   * @property stage     Hook stage name. Backend and frontend stages share the
@@ -227,11 +230,12 @@ index 2c52807..f3ab0bc 100644
 + * @property readOnly  The handler does not write to the context. Alone, it
 + *                     also turns on `parallel` where the stage allows it.
 + * @property concurrency Upper limit for the parallel bucket of the stage.
-+ * @property dependsOn Plugins whose handlers for the stage run before.
++ * @property dependsOn Plugins whose handlers run first within the parallel
++ *                     bucket of the stage.
   */
  export interface PluginHookDeclaration {
    readonly stage: string;
-@@ -250,7 +247,11 @@ export interface DynamicVariableContext {
+@@ -250,7 +248,11 @@ export interface DynamicVariableContext {
    readonly getSettings?: () => Promise<Record<string, unknown>>;
  }
  

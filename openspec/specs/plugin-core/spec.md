@@ -229,7 +229,7 @@ interface PluginHookDeclaration {
 
 ### Requirement: `hooks.register()` options-object overload
 
-The plugin context's `hooks.register()` SHALL accept a third `priorityOrOptions` argument of type `number | RegisterOptions | undefined`. Options fields SHALL override the corresponding manifest `hooks[]` entry's value entry-by-entry, except `dependsOn`, which SHALL be unioned with the manifest's list. The allowlist and `readOnly` contract gating manifest declarations SHALL apply to the options object too, with violations coerced (or for `response-stream`, rejected) using the same log messages.
+The plugin context's `hooks.register()` SHALL accept a third `priorityOrOptions` argument of type `number | RegisterOptions | undefined`. Only `priority` and `dependsOn` of the options SHALL count; `dependsOn` SHALL be unioned with the list in the manifest. `parallel`, `readOnly` and `concurrency` SHALL come from the `hooks[]` entry of the manifest for this stage, so that the hook inspector and the checks at load time see them; in the options they SHALL have no effect.
 
 #### Scenario: register signature
 
@@ -239,8 +239,8 @@ The plugin context's `hooks.register()` SHALL accept a third `priorityOrOptions`
 ```ts
 type RegisterOptions = {
   priority?: number;                  // default 100
-  parallel?: boolean;                 // overrides the manifest `hooks[]` entry's value for THIS handler
-  readOnly?: boolean;                 // overrides the manifest entry's value for THIS handler
+  parallel?: boolean;                 // no effect here; HookDispatcher.register() uses the same type
+  readOnly?: boolean;                 // no effect here; HookDispatcher.register() uses the same type
   dependsOn?: readonly string[];      // unioned with the manifest entry's `dependsOn` (never replaces)
 };
 
@@ -255,8 +255,9 @@ function register(
 
 - **WHEN** the dispatcher processes the third argument
 - **THEN** `undefined` SHALL be equivalent to `{ priority: 100 }`
-- **AND** a `number` SHALL be equivalent to `{ priority: number }` (a thin shim; zero behaviour change from today's API)
-- **AND** a `RegisterOptions` object SHALL apply a per-handler override of the corresponding manifest `hooks[]` entry's defaults field by field: any field present on the options object replaces the manifest-supplied value, any absent field falls back to the manifest value, and `dependsOn` alone is combined via union (manifest ∪ options)
+- **AND** a `number` SHALL be equivalent to `{ priority: number }`
+- **AND** a `priority` in the manifest entry SHALL be informational and SHALL NOT replace a missing one
+- **AND** `dependsOn` SHALL order only the handlers in the parallel bucket
 
 #### Scenario: number form is equivalent to today's register API
 
@@ -270,7 +271,7 @@ function register(
 - **GIVEN** the manifest declares `hooks: [{ stage: "post-response", readOnly: true }]` (Track B → effective `parallel: true`)
 - **AND** the plugin calls `ctx.hooks.register("post-response", handler, { parallel: false })`
 - **WHEN** the handler is dispatched
-- **THEN** the handler SHALL run in the serial bucket (the options object's `parallel: false` overrides the manifest's implied `parallel: true`)
+- **THEN** the handler SHALL run in the parallel bucket, because the option `parallel: false` has no effect; the manifest entry needs `parallel: false` for that
 
 #### Scenario: Options object dependsOn is unioned with manifest dependsOn
 
@@ -283,14 +284,14 @@ function register(
 
 - **GIVEN** the plugin calls `ctx.hooks.register("pre-write", handler, { parallel: true, readOnly: true })`
 - **WHEN** `register()` processes the options
-- **THEN** the dispatcher SHALL emit `log.warn` containing `parallel:true is only allowed for stages in PARALLEL_ALLOWED`
+- **THEN** it SHALL ignore both fields without a log entry
 - **AND** the resulting `HandlerEntry` SHALL have `parallel: false`
 
 #### Scenario: Options-object violation on response-stream rejects (not coerces)
 
-- **GIVEN** the plugin calls `ctx.hooks.register("response-stream", handler, { parallel: true })` (no `readOnly`)
+- **GIVEN** a plugin without `hooks` in its manifest calls `ctx.hooks.register("response-stream", handler, { parallel: true })` (no `readOnly`)
 - **WHEN** `register()` processes the options
-- **THEN** the dispatcher SHALL emit `log.error` containing `response-stream + parallel:true requires readOnly:true`
+- **THEN** it SHALL ignore the field without a log entry
 - **AND** the resulting `HandlerEntry` SHALL have `parallel: false`
 
 ### Requirement: Plugin discovery and loading
@@ -356,8 +357,8 @@ Built-in plugins SHALL ship with the project in the `plugins/` directory. Extern
 - **THEN** it SHALL be loaded and registered using the same process as built-in plugins
 
 #### Scenario: External plugin depends on built-in plugin
-- **WHEN** an external plugin declares a dependency on a built-in plugin name
-- **THEN** the dependency SHALL be resolved because built-in plugins are loaded first
+- **WHEN** a `hooks[]` entry of an external plugin for a parallel stage names a built-in plugin in `dependsOn`, and both handlers are in the parallel bucket
+- **THEN** the handler of the built-in plugin SHALL run first; a manifest has no field for dependencies between whole plugins
 
 ### Requirement: Plugin isolation
 
@@ -653,7 +654,7 @@ The plugin manifest schema SHALL accept an optional `frontendImports: readonly s
 
 #### Scenario: Manifest without `frontendImports` loads normally
 
-- **GIVEN** a `plugin.json` with `name`, `version`, and `frontendModule: "ui.js"` but no `frontendImports` field
+- **GIVEN** a `plugin.json` with `name`, `version`, and `frontendModule: "./frontend.js"` but no `frontendImports` field
 - **WHEN** the loader parses the manifest
 - **THEN** the plugin SHALL load successfully and `validatedImports` SHALL equal `[]`
 

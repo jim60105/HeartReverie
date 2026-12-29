@@ -64,7 +64,7 @@ The `scripts/serve.sh` script SHALL start the writer backend with Bun. It SHALL 
 
 ### Requirement: Configuration
 
-The server SHALL be configurable via environment variables: `PORT`, `LLM_MODEL`, `LLM_API_BASE_URL`, `LLM_API_MODE`, optional `LLM_API_KEY`, optional `PASSPHRASE`, and the `LLM_*` sampling parameters, which SHALL override the default generation values. A non-empty `LLM_API_KEY` SHALL be sent in the upstream `Authorization` header; when unset or empty, upstream requests SHALL omit that header. The removed `LLM_API_URL` variable SHALL NOT be read and SHALL stop startup with an error.
+The server SHALL be configurable via environment variables: `PORT`, `LLM_MODEL`, `LLM_API_BASE_URL`, `LLM_API_MODE`, optional `LLM_API_KEY`, `PASSPHRASE`, and the `LLM_*` sampling parameters, which SHALL override the default generation values. A non-empty `LLM_API_KEY` SHALL be sent in the upstream `Authorization` header; when unset or empty, upstream requests SHALL omit that header. The removed `LLM_API_URL` variable SHALL NOT be used; a non-blank value SHALL stop startup with an error.
 
 #### Scenario: LLM API key is sent upstream
 - **WHEN** `LLM_API_KEY` is set to a non-empty value
@@ -79,8 +79,8 @@ The server SHALL be configurable via environment variables: `PORT`, `LLM_MODEL`,
 - **THEN** the server SHALL default to `auto`, and it SHALL accept `auto`, `responses`, or `chat-completions` as explicit values
 
 #### Scenario: Removed LLM_API_URL variable stops startup
-- **WHEN** an operator sets the removed `LLM_API_URL` variable
-- **THEN** the server SHALL NOT read it and SHALL stop startup with an error per the `llm-api-transport` capability
+- **WHEN** an operator sets the removed `LLM_API_URL` variable to a non-blank value
+- **THEN** the server SHALL NOT use it and SHALL stop startup with an error per the `llm-api-transport` capability
 
 #### Scenario: LLM sampling parameter overrides
 - **WHEN** any of `LLM_TEMPERATURE`, `LLM_FREQUENCY_PENALTY`, `LLM_PRESENCE_PENALTY`, `LLM_TOP_K`, `LLM_TOP_P`, `LLM_REPETITION_PENALTY`, `LLM_MIN_P`, or `LLM_TOP_A` is set
@@ -105,14 +105,14 @@ The server SHALL be configurable via environment variables: `PORT`, `LLM_MODEL`,
 
 #### Scenario: PASSPHRASE configured
 - **WHEN** `PASSPHRASE` is set in the environment or `.env` file
-- **THEN** the server SHALL require all `/api/` requests to include a matching `X-Passphrase` header
+- **THEN** the server SHALL require a matching `X-Passphrase` header for every `/api/` route except the themes and the WebSocket
 
 #### Scenario: PASSPHRASE not configured
-- **WHEN** `PASSPHRASE` is not set
-- **THEN** the server SHALL allow all requests without passphrase verification (open access)
+- **WHEN** `PASSPHRASE` is not set or empty
+- **THEN** the server SHALL start, and the protected routes SHALL answer with HTTP 503
 
 #### Scenario: Default LLM API URL
-- **WHEN** `LLM_API_BASE_URL` and `LLM_API_MODE` are not set
+- **WHEN** `LLM_API_BASE_URL` and `LLM_API_MODE` are not set and no fallback is cached for the model
 - **THEN** the server SHALL send the first upstream request of a `write-new-chapter` generation to `https://openrouter.ai/api/v1/responses` and any fallback request to `https://openrouter.ai/api/v1/chat/completions`
 
 #### Scenario: Custom LLM API URL
