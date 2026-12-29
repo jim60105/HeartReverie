@@ -225,7 +225,7 @@ Vento 的 `set` / `/set` / `include` 區塊指令在本專案中**已被 SSTI �
 載入時，前端解析器將 `system.md` 拆解為訊息卡片清單；每個 `{{ message "<role>" }}…{{ /message }}` 區塊對應一張卡片。每張卡片包含：
 
 - **傳送者** `<select>`（系統 / 使用者 / 助理；底層值為英文 `system` / `user` / `assistant`）。
-- **內容編輯區** — `<textarea>`，內容即訊息區塊的原始 Vento 來源，隨內容自動伸縮（最少 3 行）。
+- **內容編輯區** — `VentoCodeEditor`（見下文），內容即訊息區塊的原始 Vento 來源，隨內容自動伸縮。
 - **「插入變數」輔助選單** — 從現有變數列表中選一個，以 `{{ var_name }}` 形式插入游標位置。
 - **上移／下移／刪除** 按鈕。刪除採卡片內聯確認。
 
@@ -240,6 +240,17 @@ Vento 的 `set` / `/set` / `include` 區塊指令在本專案中**已被 SSTI �
 解析器偵測到下列情況時，會自動切換並顯示可關閉的警告橫幅：未配對的 `{{ message }}`／`{{ /message }}` 標籤、非允許角色、巢狀 `{{ message }}`、動態角色識別字、JavaScript 表達式逸脫 `{{> … }}`、`{{ echo }}…{{ /echo }}` 原始區塊。
 
 使用者亦可隨時手動點選「進階：純文字模式」切換；於純文字模式下則改顯示「結構化模式」按鈕，再次點選以當前 textarea 內容重新解析。
+
+### 預覽與拼錯的變數
+
+Vento 會把不存在的變數渲染成空白，而且不會報錯。「預覽 Prompt」會找出模板用到、但不存在的變數，若名稱與某個現有變數非常接近，就在預覽上方提示可能的正確名稱。生成時若有同樣的情況，伺服器會寫入一筆警告日誌。提示不會改變提示詞，也不會阻止送出。
+
+下列變數不會觸發提示：
+
+- 沒有相近名稱的變數，例如尚未安裝的外掛所提供的變數。
+- 模板中以 `{{ if <變數> }}` 檢查過的變數。
+
+典籍變數會隨故事而不同。如果另一個故事的標籤恰好只差一個字元（例如 `lore_mountain` 與 `lore_fountain`），可能會出現多餘的提示。用 `{{ if }}` 檢查該變數，提示就會消失。
 
 ### 有損正規化警告
 
@@ -260,7 +271,7 @@ Vento 的 `set` / `/set` / `include` 區塊指令在本專案中**已被 SSTI �
 
 1. **左欄 — 檔案樹**：列出可編輯的 `system.md`、所有外掛的 `promptFragments[].file`、以及三層 lore 篇章（global／series／story）。外掛 fragment 節點旁顯示**唯讀**徽章。
 2. **中欄 — CodeMirror 6 編輯器**：內建 Vento tokenizer 與自動完成（從 `VENTO_HELPERS` const 取得 filter 列表）。`set` / `/set` / `include` / `{{> jsExpression }}` token 會被標為紅色錯誤。
-3. **右欄 — 預覽**：對主模板與外掛片段以 `PromptPreview.vue` 渲染最終 messages 陣列；對 lore 條目回退為純 Markdown 區塊。
+3. **右欄 — 預覽**：對主模板與外掛片段依序列出最終的 messages 陣列；對 lore 條目回退為純 Markdown 區塊。
 
 <!-- screenshot-recipe
 schema: v1
@@ -312,12 +323,22 @@ CodeMirror 6 + Vento 編輯器以 `VentoCodeEditor.vue` 形式釋出，三處消
 
 `PUT /api/templates` 對 `system.md` 與 lore 篇章採 atomic write：
 
-1. 先呼叫 `validateTemplate()`；含非白名單 token → 回 `422`。
-2. `fs.lstat` 拒收 symlink target；若已存在則先複製到 `<target>.bak`（若 `.bak` 也存在則改用 `.bak.<timestamp>`）。
-3. 寫入暫存檔 `<parent>/.<basename>.tmp.<uuid>`。
-4. `fs.rename` 至最終路徑（同 device 內 atomic）。
+1. 檢查請求與路徑，不合格就拒絕（見下表）。
+2. 建立缺少的上層目錄。
+3. 若目標檔案已存在，先複製到 `<target>.bak`。原有的 `.bak` 會先改名為 `.bak.<timestamp>`。
+4. 寫入暫存檔 `<parent>/.<basename>.tmp.<uuid>`。
+5. `fs.rename` 至最終路徑（同 device 內 atomic）。
 
-任何環節失敗都會在 `try/finally` 中清掉暫存檔。
+任何環節失敗都會在 `try/finally` 中清掉暫存檔。被拒絕的寫入不會改動現有檔案：
+
+| 狀態碼 | 原因 |
+|--------|------|
+| `400` | 請求不是合法的 JSON、`source` 不是字串或超過 500,000 個字元 |
+| `400` | `templatePath` 格式錯誤，例如典籍路徑含有 `..`、以 `.` 開頭的路徑段，或副檔名不是 `.md` |
+| `400` | 目標是 symlink，或上層目錄經由 symlink 指到允許範圍之外 |
+| `403` | `templatePath` 指向外掛的 fragment |
+| `409` | 已有同名的目錄 |
+| `422` | 內容含有白名單以外的 token |
 
 ### 外掛 fragment 為何 read-only？
 
