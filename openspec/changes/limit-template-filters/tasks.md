@@ -1,0 +1,26 @@
+# Tasks
+
+Run commands from the repository root of the worktree. Commit with Conventional Commit messages (`git commit -s`), including the ticked boxes. Never read or write `playground/` or `.env` of the original checkout, and do not run `scripts/podman-build-run.sh`. Send no request to an LLM provider; the tests replace `fetch`. Keep temporary files in an empty directory of your own outside the repository. A new worktree needs `bun install --frozen-lockfile` first.
+
+The code is in `design.md` as patches. Define this function in the shell and apply a patch with `patch_from "<name>" | git apply`. If a patch does not apply because the surrounding lines have moved, make the same edit by hand.
+
+```bash
+patch_from() {
+  awk -v s="### Patch: $1" '$0==s{f=1;next} !p&&/^#/{f=0} f&&/^````diff$/{p=1;next} /^````$/{p=0} p' \
+    openspec/changes/limit-template-filters/design.md
+}
+```
+
+## 1. Regression tests
+
+- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/lib/template_test.ts tests/writer/lib/template-lint_test.ts` has two failures, and that `cd reader-src && bun --bun x --no-install vitest run cm-vento-complete` fails in the test "offers exactly the allowed filters after `|>`".
+
+## 2. Code and documentation
+
+- [ ] 2.1 Apply the patch `code`. Verify that both commands of 1.1 and `bun run check:vento-helpers` pass.
+- [ ] 2.2 Remove `"trimEnd"` from `TEMPLATE_STRING_METHODS` in `reader-src/src/lib/template.ts` only, verify that `bun run check:vento-helpers` exits with status 1 and prints both lists, and put it back.
+- [ ] 2.3 Apply the patch `docs`. Verify that `grep -rn "|>" system.md plugins --include=*.md` prints nothing, so the shipped templates use no filter.
+
+## 3. Acceptance
+
+- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass.
