@@ -607,7 +607,7 @@ index d09b61e..fe27b60 100644
  
  export interface UseMarkdownRendererReturn {
 diff --git a/writer/lib/errors.ts b/writer/lib/errors.ts
-index 4a1fd00..bc90ba7 100644
+index 4a1fd00..05cf108 100644
 --- a/writer/lib/errors.ts
 +++ b/writer/lib/errors.ts
 @@ -152,12 +152,7 @@ export const pluginActionProblems = {
@@ -624,10 +624,13 @@ index 4a1fd00..bc90ba7 100644
    const error: VentoError = {
      type: "vento-error",
      stage: "prompt-assembly",
-@@ -181,24 +176,6 @@ export function buildVentoError(
-     return error;
-   }
- 
+@@ -178,25 +173,6 @@ export function buildVentoError(
+     error.type = multiMessageTag;
+     error.title = multiMessageTitle(multiMessageTag);
+     error.suggestion = multiMessageSuggestion(multiMessageTag, err.message);
+-    return error;
+-  }
+-
 -  const varMatch = err.message.match(/(?:Variable|variable) ['"]?(\w+)['"]? (?:is )?not defined/i);
 -  if (varMatch) {
 -    const missing = varMatch[1]!;
@@ -644,12 +647,10 @@ index 4a1fd00..bc90ba7 100644
 -    );
 -    const closest = findClosestMatch(missing, allVarNames);
 -    if (closest) error.suggestion = `Did you mean '${closest}'?`;
--  }
--
-   return error;
- }
+   }
  
-@@ -206,7 +183,6 @@ const MULTI_MESSAGE_TAGS = [
+   return error;
+@@ -206,7 +182,6 @@ const MULTI_MESSAGE_TAGS = [
    "multi-message:invalid-role",
    "multi-message:nested",
    "multi-message:no-user-message",
@@ -657,7 +658,7 @@ index 4a1fd00..bc90ba7 100644
    "multi-message:assembly-corrupt",
  ] as const;
  
-@@ -227,8 +203,6 @@ function multiMessageTitle(tag: MultiMessageTag): string {
+@@ -227,8 +202,6 @@ function multiMessageTitle(tag: MultiMessageTag): string {
        return "Nested Message Block";
      case "multi-message:no-user-message":
        return "Missing User Message";
@@ -666,7 +667,7 @@ index 4a1fd00..bc90ba7 100644
      case "multi-message:assembly-corrupt":
        return "Message Assembly Error";
    }
-@@ -247,26 +221,11 @@ function multiMessageSuggestion(tag: MultiMessageTag, message: string): string {
+@@ -247,26 +220,11 @@ function multiMessageSuggestion(tag: MultiMessageTag, message: string): string {
        return "Split the inner {{ message }} block out to the top level — nested message blocks are not supported.";
      case "multi-message:no-user-message":
        return 'Add a {{ message "user" }}{{ user_input }}{{ /message }} block (typically at the end of the template) so the request ends on a user turn.';
