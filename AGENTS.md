@@ -42,6 +42,7 @@ writer/                   # Backend server (Hono, TypeScript ESM, Bun)
     chat-types.ts         # Shared chat types
     story.ts              # Story/chapter file operations
     story-chapter-io.ts   # Chapter file read/write primitives
+    chapter-set-aside.ts  # Keeps the last chapter while a resend replaces it
     story-prompt-builder.ts # buildPromptFromStory()
     story-config.ts       # Per-story LLM config: read/write/validate/resolve + STORY_LLM_CONFIG_KEYS whitelist
     generation-registry.ts # In-memory refcounted registry marking stories with active LLM generation (guards edit/rewind/branch)
@@ -433,8 +434,8 @@ The server exposes a WebSocket endpoint at `GET /api/ws` for real-time streaming
 - **Single connection** — one WebSocket per client, registered before body-limit and auth middleware in `writer/app.ts`
 - **First-message auth** — client sends `{ type: "auth", passphrase }` as the first message; server validates with timing-safe comparison, responds `auth:ok` or `auth:error` (close code 4001)
 - **JSON protocol** — all messages are `{ type: "...", ... }` discriminated unions defined in `writer/types.ts` (`WsClientMessage` / `WsServerMessage`)
-- **Chat streaming** — `chat:send` / `chat:resend` messages trigger LLM generation via shared `executeChat()` function in `writer/lib/chat-shared.ts`; each SSE chunk is dual-written (file + WebSocket `chat:delta`); completed with `chat:done` (includes optional `usage: TokenUsageRecord | null` field) or `chat:error`
-- **Stop generation** — `chat:abort` message cancels an active LLM generation; backend closes the upstream LLM connection via `AbortSignal`, preserves partial chapter content, and responds with `chat:aborted`
+- **Chat streaming** — `chat:send` / `chat:resend` messages trigger LLM generation via shared `executeChat()` function in `writer/lib/chat-shared.ts`; each SSE chunk is dual-written (file + WebSocket `chat:delta`); completed with `chat:done` (includes optional `usage: TokenUsageRecord | null` field) or `chat:error`. A resend sets the last chapter and its companion files aside in `_resend/` (`writer/lib/chapter-set-aside.ts`), discards them when the generation completes and restores them otherwise; the server start recovers interrupted resends
+- **Stop generation** — `chat:abort` message cancels an active LLM generation; backend closes the upstream LLM connection via `AbortSignal`, preserves partial chapter content (a resend restores the old chapter instead), and responds with `chat:aborted`
 - **Plugin action streaming** — `plugin-action:run` / `plugin-action:abort` client envelopes drive the `POST /api/plugins/:pluginName/run-prompt` route over WebSocket; the server emits `plugin-action:delta` (per-chunk progress), `plugin-action:done` (final `{ content, usage, chapterUpdated, appendedTag }` payload), `plugin-action:error` (RFC 9457 Problem Details), or `plugin-action:aborted` (skips the chapter append and the `post-response` dispatch). The HTTP fallback returns the final JSON only with no streaming progress.
 - **Story subscription** — `subscribe` message starts 1-second server-side polling of a story's chapter directory; pushes `chapters:updated` on count change and `chapters:content` on last-chapter content change
 - **Frontend composable** — `useWebSocket.ts` singleton manages connection, auth handshake, and exponential backoff reconnection (1s → 30s cap)
