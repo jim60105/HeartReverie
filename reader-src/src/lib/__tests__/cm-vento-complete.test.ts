@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 import { ventoCompletionSource } from "@/lib/cm-vento-complete";
-import { VENTO_HELPERS } from "@/lib/template";
+import { TEMPLATE_FILTERS } from "@/lib/template";
 import { EditorState } from "@codemirror/state";
 import { CompletionContext } from "@codemirror/autocomplete";
 import type { VariableEntry } from "@/lib/template-api";
@@ -11,13 +11,13 @@ function makeCtx(doc: string, pos = doc.length, explicit = true): CompletionCont
 }
 
 describe("ventoCompletionSource", () => {
-  it("returns full VENTO_HELPERS list after `|>`", () => {
+  it("offers exactly the allowed filters after `|>`", () => {
     const src = ventoCompletionSource(() => []);
     const ctx = makeCtx("{{ foo |> ");
     const res = src(ctx) as { options: { label: string }[] } | null;
     expect(res).not.toBeNull();
     const labels = res!.options.map((o) => o.label).sort();
-    expect(labels).toEqual([...VENTO_HELPERS].sort());
+    expect(labels).toEqual([...TEMPLATE_FILTERS].sort());
   });
 
   it("returns variable catalog after `{{ `", () => {

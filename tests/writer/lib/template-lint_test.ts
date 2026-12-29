@@ -3,12 +3,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import fs from "node:fs/promises";
+import { resolve } from "node:path";
 import { assert, assertEquals } from "@std/assert";
 import vento from "ventojs";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+import { validateTemplate } from "../../../writer/lib/template.ts";
 import { lintTemplate, TEMPLATE_LINT_MAX_LENGTH } from "../../../writer/lib/template-lint.ts";
+import { buildVariableCatalog } from "../../../writer/lib/template-lint-catalog.ts";
 
 function mkEnv() {
   return vento();
@@ -114,6 +117,63 @@ test("lintTemplate: refuses templates over max length", async () => {
     });
     assertEquals(diagnostics.length, 1);
     assertEquals(diagnostics[0]!.ruleId, "vento.long-template");
+  } finally {
+    await fs.rm(tmp, { recursive: true });
+  }
+});
+
+test("lintTemplate: knows the allowed filters and names a refused filter or name", async () => {
+  const { pm, tmp } = await mkPM();
+  const lint = (source: string) =>
+    lintTemplate({
+      source,
+      templatePath: "system.md",
+      kind: "system",
+      ventoEnv: mkEnv(),
+      pluginManager: pm,
+      playgroundDir: tmp,
+    });
+  try {
+    assertEquals(await lint("{{ user_input |> trim |> toUpperCase }}"), []);
+
+    for (const [tag, reason] of [
+      ["user_input |> upper", "filter not allowed: upper"],
+      ["for x of process", "name not allowed: process"],
+    ]) {
+      const refused = (await lint(`a\n{{ ${tag} }}`)).filter(
+        (d) => d.ruleId === "vento.unsafe-expression",
+      );
+      assertEquals(refused.length, 1);
+      assertEquals([refused[0]!.line, refused[0]!.column], [2, 1]);
+      assert(refused[0]!.message.includes(reason!));
+    }
+  } finally {
+    await fs.rm(tmp, { recursive: true });
+  }
+});
+
+test("validateTemplate: accepts the default prompt and every variable that the server offers", async () => {
+  const tmp = await makeTempDir();
+  const pm = new PluginManager(resolve("plugins"), undefined, new HookDispatcher(), tmp);
+  await pm.init();
+  try {
+    assertEquals(validateTemplate(await fs.readFile("system.md", "utf8")), []);
+    for (const kind of ["system", "plugin-fragment", "lore"] as const) {
+      const { variables } = await buildVariableCatalog({
+        kind,
+        pluginManager: pm,
+        playgroundDir: tmp,
+        series: "series",
+        story: "story",
+      });
+      assertEquals(
+        variables.some((v) => v.source.startsWith("plugin-")),
+        kind !== "lore",
+      );
+      for (const { name, source } of variables) {
+        if (source !== "vento-helper") assertEquals(validateTemplate(`{{ ${name} }}`), [], name);
+      }
+    }
   } finally {
     await fs.rm(tmp, { recursive: true });
   }

@@ -33,7 +33,7 @@
  */
 
 import { errorMessage } from "./errors.ts";
-import { VENTO_HELPERS } from "./vento-helpers.ts";
+import { TEMPLATE_FILTERS } from "./vento-helpers.ts";
 import { resolveLoreVariables } from "./lore.ts";
 import type { PluginManager } from "./plugin-manager.ts";
 import type { TemplateKind, VariableRef } from "./template-lint.ts";
@@ -138,10 +138,10 @@ export interface CatalogResult {
  */
 export async function buildVariableCatalog(opts: CatalogBuildOptions): Promise<CatalogResult> {
   const warnings: string[] = [];
-  const helpers: VariableRef[] = VENTO_HELPERS.map((h) => ({
+  const helpers: VariableRef[] = TEMPLATE_FILTERS.map((h) => ({
     name: h,
     source: "vento-helper" as const,
-    description: `Vento built-in pipe filter |> ${h}`,
+    description: `Pipe filter |> ${h}`,
   }));
 
   if (opts.kind === "lore") {

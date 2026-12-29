@@ -31,3 +31,19 @@ export const VENTO_HELPERS = ["empty", "escape", "unescape"] as const;
 
 /** Union type of valid Vento helper names. */
 export type VentoHelper = (typeof VENTO_HELPERS)[number];
+
+/**
+ * String methods that a template may use as a filter. Vento passes a filter name that is not in
+ * `ventoEnv.filters` on to a global function or to a method of the value, so a method belongs here
+ * only when it takes no argument, returns a string and leaves the value unchanged.
+ */
+export const TEMPLATE_STRING_METHODS = [
+  "trim",
+  "trimStart",
+  "trimEnd",
+  "toUpperCase",
+  "toLowerCase",
+] as const;
+
+/** Every name that `validateTemplate()` accepts after `|>`. */
+export const TEMPLATE_FILTERS = [...VENTO_HELPERS, ...TEMPLATE_STRING_METHODS] as const;
