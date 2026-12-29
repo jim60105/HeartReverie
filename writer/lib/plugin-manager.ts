@@ -33,12 +33,12 @@ import {
 } from "./plugin-strip-tags.ts";
 import {
   enumerateFragmentRefs as promptVarsEnumerateFragmentRefs,
+  findPluginsWithUnsafeFragments,
   getDynamicVariablesWithWarnings as promptVarsGetDynamicWithWarnings,
   getParameters as promptVarsGetParameters,
   getPromptVariables as promptVarsGetPromptVariables,
   type ParameterInfo,
   type PromptVariables,
-  validatePluginFragments as promptVarsValidatePluginFragments,
 } from "./plugin-prompt-vars.ts";
 import { isValidPluginName, type PluginEntry, PluginLoader } from "./plugin-loader.ts";
 
@@ -111,16 +111,34 @@ export class PluginManager {
 
     // BREAKING: Validate every promptFragment file source against the SSTI
     // whitelist BEFORE registering any hooks or loading any backend module.
-    // A plugin with an unsafe fragment is removed from #plugins entirely so
-    // it leaves no observable side effects (no hooks, no settings, no
-    // fragment variables, no introspection entries).
-    await this.validatePluginFragments();
+    // A plugin with an unsafe fragment is refused, so it leaves no observable
+    // side effects (no hooks, no settings, no fragment variables, no
+    // introspection entries).
+    const refusedDirs = new Map<string, string>();
+    for (const name of await findPluginsWithUnsafeFragments(this.#plugins)) {
+      await this.#refusePlugin(name, refusedDirs);
+    }
 
-    // Load backend modules for all registered plugins
-    for (const [name, entry] of this.#plugins) {
-      if (entry.manifest.backendModule) {
-        await this.#loader.loadBackendModule(name, entry);
+    // Load backend modules for all registered plugins. When the module of an
+    // external plugin fails, the built-in plugin that it replaced is loaded.
+    for (const name of [...this.#plugins.keys()]) {
+      let entry = this.#plugins.get(name);
+      while (entry?.manifest.backendModule) {
+        if (await this.#loader.loadBackendModule(name, entry)) break;
+        entry = await this.#refusePlugin(name, refusedDirs);
       }
+    }
+
+    // Only now is it certain which built-in plugins could take the place of a
+    // refused one.
+    for (const [name, refusedDir] of refusedDirs) {
+      const dir = this.getPluginDir(name);
+      if (dir === null) continue;
+      log.warn("External plugin refused — the built-in plugin stays loaded", {
+        plugin: name,
+        refusedDir,
+        dir,
+      });
     }
 
     log.info("Plugins loaded", {
@@ -133,16 +151,25 @@ export class PluginManager {
   }
 
   /**
-   * Validate every plugin's `promptFragments[].file` source against the SSTI
-   * whitelist (`validateTemplate()`). Plugins whose fragments contain
-   * forbidden tokens (e.g. `{{ set }}`, `{{ include }}`, `{{> jsExpr }}`)
-   * are removed from `#plugins` so they leave no observable side effects.
+   * Refuse a plugin after the directories have been read. The built-in plugin
+   * that it replaced takes its place again, unless its own fragments are unsafe.
    *
-   * MUST be invoked before hook registration / backend module loading.
-   * Idempotent — safe to call again after `#plugins` mutates.
+   * @param refusedDirs Receives the directory of a refused external plugin.
+   * @returns The entry that is now registered under `name`, if any.
    */
-  async validatePluginFragments(): Promise<void> {
-    await promptVarsValidatePluginFragments(this.#plugins);
+  async #refusePlugin(
+    name: string,
+    refusedDirs: Map<string, string>,
+  ): Promise<PluginEntry | undefined> {
+    const refusedDir = this.#plugins.get(name)!.dir;
+    const builtin = this.#loader.refuse(name);
+    if (!builtin) return undefined;
+    if ((await findPluginsWithUnsafeFragments(new Map([[name, builtin]]))).length > 0) {
+      this.#loader.refuse(name);
+      return undefined;
+    }
+    refusedDirs.set(name, refusedDir);
+    return builtin;
   }
 
   /**

@@ -17,10 +17,8 @@
  * Prompt-variable + parameter aggregation across loaded plugins.
  *
  * The functions here consume already-discovered plugin entries (read-only
- * map references for read paths; the live mutable map for the
- * fragment-validation prune pass) and a `getSettings` callback for
- * per-plugin enable/disable gating. They perform no plugin loading
- * themselves.
+ * map references) and a `getSettings` callback for per-plugin
+ * enable/disable gating. They perform no plugin loading themselves.
  *
  * Extracted from {@link PluginManager} so the prompt-variable rules
  * (SSTI revalidation on read, priority sort, named-vs-unnamed split,
@@ -77,18 +75,19 @@ const CORE_TEMPLATE_VARS = new Set<string>([
 ]);
 
 /**
- * Validate every plugin's `promptFragments[].file` source against the SSTI
- * whitelist (`validateTemplate()`). Plugins whose fragments contain
- * forbidden tokens are removed from `plugins` so they leave no observable
- * side effects.
+ * Check every plugin's `promptFragments[].file` source against the SSTI
+ * whitelist (`validateTemplate()`), and log each plugin that has a forbidden
+ * token, an unreadable file or a path outside its directory.
  *
- * MUST be invoked before hook registration / backend module loading.
- * Idempotent — safe to call again after `plugins` mutates.
+ * MUST be invoked before hook registration / backend module loading. The
+ * caller refuses the plugins.
+ *
+ * @returns The names of the plugins with an unusable fragment.
  */
-export async function validatePluginFragments(
-  plugins: Map<string, PromptVarsEntry>,
-): Promise<void> {
-  const toRemove: string[] = [];
+export async function findPluginsWithUnsafeFragments(
+  plugins: ReadonlyMap<string, PromptVarsEntry>,
+): Promise<string[]> {
+  const unsafe: string[] = [];
   for (const [name, entry] of plugins) {
     const manifest = entry.manifest;
     if (!Array.isArray(manifest.promptFragments)) continue;
@@ -97,11 +96,11 @@ export async function validatePluginFragments(
       if (!frag.file) continue;
       const filePath = resolve(entry.dir, frag.file);
       if (!isPathContained(entry.dir, filePath)) {
-        log.error("Plugin fragment path escapes plugin directory — removing plugin", {
+        log.error("Plugin fragment path escapes plugin directory — refusing plugin", {
           plugin: name,
           file: frag.file,
         });
-        toRemove.push(name);
+        unsafe.push(name);
         break;
       }
 
@@ -109,31 +108,29 @@ export async function validatePluginFragments(
       try {
         source = await fs.readFile(filePath, "utf8");
       } catch (err: unknown) {
-        log.error("Plugin fragment file unreadable during SSTI validation — removing plugin", {
+        log.error("Plugin fragment file unreadable during SSTI validation — refusing plugin", {
           plugin: name,
           file: frag.file,
           error: errorMessage(err),
         });
-        toRemove.push(name);
+        unsafe.push(name);
         break;
       }
 
       const errors = validateTemplate(source);
       if (errors.length > 0) {
-        log.error("Plugin fragment failed SSTI validation — removing plugin", {
+        log.error("Plugin fragment failed SSTI validation — refusing plugin", {
           plugin: name,
           file: frag.file,
           expressions: errors,
         });
-        toRemove.push(name);
+        unsafe.push(name);
         break;
       }
     }
   }
 
-  for (const name of toRemove) {
-    plugins.delete(name);
-  }
+  return unsafe;
 }
 
 /**

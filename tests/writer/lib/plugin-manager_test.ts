@@ -662,7 +662,7 @@ test("PluginManager", async (t) => {
         await pm.init();
 
         // BREAKING: a plugin whose fragment is unreadable during init is removed
-        // entirely (validatePluginFragments runs before backend loading).
+        // entirely (the fragments are checked before backend loading).
         const pv = await pm.getPromptVariables();
         assertEquals(pv.fragments.length, 0);
         assertEquals(pm.hasPlugin("miss-frag-plugin"), false);
