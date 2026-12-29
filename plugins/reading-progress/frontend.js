@@ -505,11 +505,9 @@ function restoreScroll(container, saved, settings, chapters, currentIdentity, pu
   applyScroll();
 
   // ResizeObserver for layout shifts (observe the content container)
-  let resizeCount = 0;
   try {
     observer = new ResizeObserver(() => {
       if (cancelled) return;
-      resizeCount++;
       applyScroll();
     });
     observer.observe(container);

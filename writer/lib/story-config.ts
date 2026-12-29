@@ -80,7 +80,7 @@ export function validateStoryLlmConfig(input: unknown): StoryLlmConfigOverrides 
   const src = input as Record<string, unknown>;
   const out: Record<string, unknown> = {};
 
-  if (Object.prototype.hasOwnProperty.call(src, "model")) {
+  if (Object.hasOwn(src, "model")) {
     const v = src.model;
     if (v !== null && v !== undefined) {
       if (typeof v !== "string" || v.length === 0) {
@@ -91,7 +91,7 @@ export function validateStoryLlmConfig(input: unknown): StoryLlmConfigOverrides 
   }
 
   for (const key of NUMERIC_FIELDS) {
-    if (!Object.prototype.hasOwnProperty.call(src, key)) continue;
+    if (!Object.hasOwn(src, key)) continue;
     const v = src[key];
     if (v === null || v === undefined) continue;
     if (typeof v !== "number" || !Number.isFinite(v)) {
@@ -100,7 +100,7 @@ export function validateStoryLlmConfig(input: unknown): StoryLlmConfigOverrides 
     out[key] = v;
   }
 
-  if (Object.prototype.hasOwnProperty.call(src, "reasoningEnabled")) {
+  if (Object.hasOwn(src, "reasoningEnabled")) {
     const v = src.reasoningEnabled;
     if (v !== null && v !== undefined) {
       if (typeof v !== "boolean") {
@@ -110,7 +110,7 @@ export function validateStoryLlmConfig(input: unknown): StoryLlmConfigOverrides 
     }
   }
 
-  if (Object.prototype.hasOwnProperty.call(src, "reasoningEffort")) {
+  if (Object.hasOwn(src, "reasoningEffort")) {
     const v = src.reasoningEffort;
     if (v !== null && v !== undefined) {
       if (typeof v !== "string" || !(REASONING_EFFORTS as readonly string[]).includes(v)) {
@@ -122,7 +122,7 @@ export function validateStoryLlmConfig(input: unknown): StoryLlmConfigOverrides 
     }
   }
 
-  if (Object.prototype.hasOwnProperty.call(src, "maxCompletionTokens")) {
+  if (Object.hasOwn(src, "maxCompletionTokens")) {
     const v = src.maxCompletionTokens;
     if (v === undefined) {
       // undefined → skip (treat as not present, fall through to env default)

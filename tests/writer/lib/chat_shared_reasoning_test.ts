@@ -230,7 +230,7 @@ test({
         } finally {
           cap.restore();
         }
-        assertEquals(Object.prototype.hasOwnProperty.call(cap.captured.body!, "reasoning"), false);
+        assertEquals(Object.hasOwn(cap.captured.body!, "reasoning"), false);
       } finally {
         await fs.rm(tmpDir, { recursive: true });
       }
@@ -327,7 +327,7 @@ test({
         cap.restore();
       }
       assert(
-        !Object.prototype.hasOwnProperty.call(cap.captured.body!, "max_completion_tokens"),
+        !Object.hasOwn(cap.captured.body!, "max_completion_tokens"),
         `expected max_completion_tokens to be absent from upstream body; got: ${JSON.stringify(
           cap.captured.body,
         )}`,

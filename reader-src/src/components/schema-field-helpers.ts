@@ -90,10 +90,10 @@ export function evaluateShowWhen(
   const siblingPath = parent ? `${parent}.${s.field}` : s.field;
   const sibling = getValueAtPath(rootModel, siblingPath);
 
-  if (Object.prototype.hasOwnProperty.call(s, "equals")) {
+  if (Object.hasOwn(s, "equals")) {
     return deepEqual(sibling, s.equals);
   }
-  if (Object.prototype.hasOwnProperty.call(s, "notEquals")) {
+  if (Object.hasOwn(s, "notEquals")) {
     return !deepEqual(sibling, s.notEquals);
   }
   if (Array.isArray(s.in)) {
