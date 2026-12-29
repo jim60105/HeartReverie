@@ -14,7 +14,7 @@ patch_from() {
 ## 1. Tests and harness
 
 - [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./scripts/__tests__/shell-scripts_test.ts` fails only in "podman-build-run.sh replaces the absolute host paths of .env".
-- [x] 1.2 Do not commit before this task is done. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/harness_test.ts` passes. Copy `tests/_support/harness.ts` to `$T`, restore the old file with `git checkout -- tests/_support/harness.ts`, verify that only "temporary directories are removed after the tests of a file" and "the removal of temporary directories spares everything else" fail, and copy the new file back. Do not use `git stash`, because all worktrees share it.
+- [x] 1.2 Do not commit before this task is done. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/harness_test.ts` passes. Copy `tests/_support/harness.ts` to `$T`, restore the old file with `git checkout -- tests/_support/harness.ts`, verify that only the last three tests of `harness_test.ts` fail, and copy the new file back. Do not use `git stash`, because all worktrees share it.
 - [x] 1.3 Verify that `mkdir "$T/tmp" && TMPDIR="$T/tmp" bun run test:backend` leaves `$T/tmp` empty. One test fails until 2.1.
 - [x] 1.4 In `reader-src/src/composables/useAuth.ts`, change the address `/api/auth/verify`, verify that `cd reader-src && bun --bun x --no-install vitest run useAuth` fails in "verify() asks the server with the passphrase in the header", and undo the change.
 

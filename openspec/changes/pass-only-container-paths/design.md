@@ -21,13 +21,13 @@
 
 ## Decisions
 
-**Replace only absolute paths outside of `/app/` and `/dev/`.** A relative path may be intended, above all for `PROMPT_FILE`. A path below `/app/` was written for the container, and `/dev/null` turns a log off in both places; replacing it would turn the log on. Quotes and spaces before an absolute path do not hide it. In front of a relative path they still reach the container, so the documentation asks to leave the quotes out.
+**Replace only absolute paths outside of `/app/` and `/dev/`.** A relative path may be intended, above all for `PROMPT_FILE`. A path below `/app/` was written for the container, and an unquoted `/dev/null` turns a log off in both places; replacing it would turn the log on. Quotes and spaces before an absolute path do not hide it. In front of a relative path they still reach the container, so the documentation asks to leave the quotes out.
 
 **Tell the user.** Otherwise it would be hard to find out why the own theme is missing. The notice comes after the builds, whose output would hide it, and before the old container is removed, because the check fails without `.env`.
 
 **Read the four lines with `sed`.** The script must not execute `.env`, and it prints no value from it.
 
-**Remove the directories in the harness.** One `afterAll` replaces the clean-up in many files, also in future ones. A directory that a test has removed is no error. The harness stores the real path of each directory together with its device, inode number and time of birth, and removes only what still matches. With the path alone, a relative `TMPDIR` and a changed working directory, or another directory at the same path, would lead to the removal of something that the harness did not create. `makeTempDir()` creates the directory synchronously, so that nothing changes before it is recorded. A failed removal does not stop the others and fails the run.
+**Remove the directories in the harness.** One `afterAll` replaces the clean-up in many files, also in future ones. A directory that a test has removed is no error. The harness stores the real path of each directory and keeps the directory open. It removes only what still has the same device and inode number, and the open directory keeps the file system from giving that number away. With the path alone, a relative `TMPDIR` and a changed working directory, or another directory at the same path, would lead to the removal of something that the harness did not create. `makeTempDir()` creates the directory synchronously, so that nothing changes before it is recorded. A failed removal does not stop the others and fails the run.
 
 ### Human review
 
@@ -61,7 +61,7 @@ index df9fde9..4d6106e 100644
      mockFetch(200);
      const auth = await getUseAuth();
 diff --git a/scripts/__tests__/shell-scripts_test.ts b/scripts/__tests__/shell-scripts_test.ts
-index dca7261..0822305 100644
+index dca7261..804cb8b 100644
 --- a/scripts/__tests__/shell-scripts_test.ts
 +++ b/scripts/__tests__/shell-scripts_test.ts
 @@ -95,17 +95,21 @@ test("serve.sh starts the checkout it belongs to", async (t) => {
@@ -108,7 +108,7 @@ index dca7261..0822305 100644
 +    const env = args.slice(args.indexOf("--env-file")).filter((_, i, a) => a[i - 1] === "-e");
 +    const paths = env.filter((entry) => !PATHS.includes(entry.split("=")[0] ?? ""));
 +    // The notice names each variable that is replaced, and nothing prints a value of `.env`.
-+    assertEquals(stdout.match(/\w+=\/app\/\S+/g) ?? [], paths);
++    assertEquals(stdout.match(/\w+=\/app\/[^\s,]+/g) ?? [], paths);
 +    assertEquals(stdout.includes("/home/user"), false);
 +    return paths;
 +  };
@@ -155,7 +155,7 @@ index dca7261..0822305 100644
 +  }
 +});
 diff --git a/tests/_support/harness.ts b/tests/_support/harness.ts
-index 202060b..ff33d6c 100644
+index 202060b..43b0444 100644
 --- a/tests/_support/harness.ts
 +++ b/tests/_support/harness.ts
 @@ -5,11 +5,11 @@
@@ -163,7 +163,7 @@ index 202060b..ff33d6c 100644
  import { spawn } from "node:child_process";
  import fs from "node:fs/promises";
 -import { mkdtempSync } from "node:fs";
-+import { lstatSync, mkdtempSync, realpathSync } from "node:fs";
++import { closeSync, fstatSync, lstatSync, mkdtempSync, openSync, realpathSync } from "node:fs";
  import { constants, tmpdir } from "node:os";
  import { sep } from "node:path";
  import process from "node:process";
@@ -172,32 +172,37 @@ index 202060b..ff33d6c 100644
  
  export interface TestContext {
    readonly name: string;
-@@ -108,13 +108,42 @@ export const test: TestFunction = (
+@@ -108,13 +108,47 @@ export const test: TestFunction = (
  // Not `join()`: it would drop the separator for an empty prefix.
  const tempPrefix = (prefix = "test-") => `${tmpdir()}${sep}${prefix}`;
  
 -/** Creates a new directory in the system's temporary directory. */
 -export function makeTempDir(options?: { prefix?: string }): Promise<string> {
 -  return fs.mkdtemp(tempPrefix(options?.prefix));
-+/** The directories to remove, by path, with what identifies each of them. */
-+const tempDirs = new Map<string, string>();
++/**
++ * The directories to remove, by path. Each one stays open, so that the file system cannot give its
++ * inode number to another file or directory.
++ */
++const tempDirs = new Map<string, number>();
 +
-+/** Tells a directory from another one that is later at the same path; `null` if there is none. */
-+function identify(path: string): string | null {
-+  const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
-+  // A file system may give a freed inode number to the next directory.
-+  return stat ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : null;
++/** Whether the directory at `path` is still the one that is open as `fd`. */
++function isSameDirectory(path: string, fd: number): boolean {
++  const found = lstatSync(path, { bigint: true, throwIfNoEntry: false });
++  const created = fstatSync(fd, { bigint: true });
++  return found?.dev === created.dev && found.ino === created.ino;
  }
  
 +// Runs once per test file, because `bun test --isolate` loads this module for each of them.
 +afterAll(async () => {
 +  const errors: unknown[] = [];
-+  for (const [dir, identity] of tempDirs) {
++  for (const [dir, fd] of tempDirs) {
 +    try {
 +      // Leave alone what a test has put in the place of the directory.
-+      if (identify(dir) === identity) await fs.rm(dir, { recursive: true });
++      if (isSameDirectory(dir, fd)) await fs.rm(dir, { recursive: true });
 +    } catch (error) {
 +      errors.push(error);
++    } finally {
++      closeSync(fd);
 +    }
 +  }
 +  if (errors.length > 0) throw new AggregateError(errors, "temporary directories remain");
@@ -209,7 +214,7 @@ index 202060b..ff33d6c 100644
 +  const dir = mkdtempSync(tempPrefix(options?.prefix));
 +  // The real path stays right when a test changes the working directory or a link in `TMPDIR`.
 +  const path = realpathSync(dir);
-+  tempDirs.set(path, identify(path)!);
++  tempDirs.set(path, openSync(path, "r"));
 +  return dir;
 +}
 +
@@ -220,10 +225,10 @@ index 202060b..ff33d6c 100644
  
  export interface ScriptResult {
 diff --git a/tests/writer/lib/harness_test.ts b/tests/writer/lib/harness_test.ts
-index ba1dcc5..58a44c9 100644
+index ba1dcc5..5dbe4ae 100644
 --- a/tests/writer/lib/harness_test.ts
 +++ b/tests/writer/lib/harness_test.ts
-@@ -175,3 +175,97 @@ process.exit(3);
+@@ -175,3 +175,122 @@ process.exit(3);
      assert.match(result.stderr, /to stderr/);
    });
  });
@@ -321,13 +326,38 @@ index ba1dcc5..58a44c9 100644
 +    for (const path of kept) await fs.lstat(path);
 +  });
 +});
++
++test("a temporary directory that cannot be removed fails the run but not the clean-up", async () => {
++  await withTempDir(async (dir) => {
++    const list = join(dir, "list");
++    const { status, output } = await runFixture(
++      dir,
++      `import fs from "node:fs/promises";
++import { makeTempDirSync } from ${JSON.stringify(HARNESS_URL)};
++test("fixture", async () => {
++  process.env.TMPDIR = await fs.realpath(${JSON.stringify(dir)});
++  const dirs = [makeTempDirSync(), makeTempDirSync()];
++  await fs.writeFile(${JSON.stringify(list)}, dirs.join("\\n"));
++  const rm = fs.rm;
++  fs.rm = (path, options) =>
++    path === dirs[0] ? Promise.reject(new Error("still in use")) : rm(path, options);
++});
++`,
++    );
++    assert.notEqual(status, 0);
++    assert.match(output, /still in use/);
++    const [stuck, removed] = (await fs.readFile(list, "utf8")).split("\n");
++    await fs.stat(stuck!);
++    await assert.rejects(fs.stat(removed!), { code: "ENOENT" });
++  });
++});
 ````
 
 ### Patch: code
 
 ````diff
 diff --git a/docs/contributing/cli-scripts.md b/docs/contributing/cli-scripts.md
-index ddbd402..099cbfc 100644
+index ddbd402..6a377ee 100644
 --- a/docs/contributing/cli-scripts.md
 +++ b/docs/contributing/cli-scripts.md
 @@ -6,7 +6,7 @@
@@ -335,12 +365,12 @@ index ddbd402..099cbfc 100644
  | `serve.sh` | shell | 以 Bun 啟動後端服務於 `localhost:8080`，可用參數或環境變數 `PORT` 指定其他連接埠。預設載入主專案同一層的 `HeartReverie_Plugins`；要改用其他目錄時，請在執行前以絕對路徑設定環境變數 `PLUGIN_DIR`、`PLAYGROUND_DIR` 或 `READER_DIR`。這四個變數寫在 `.env` 裡不會影響此腳本 |
  | `serve-docs.sh` | shell | 以 docsify-cli 啟動文件預覽於 `localhost:3001`，自動 watch 變更 |
 -| `podman-build-run.sh` | shell | 重建核心映像檔與外掛映像檔，並啟動 `heartreverie` 容器，整合測試流程依此啟動。需要 Linux 主機、Podman、Bun、主專案的 `.env`，以及放在主專案同一層的 `HeartReverie_Plugins`。容器不採用 `.env` 中的 `PORT`、`PLAYGROUND_DIR`、`READER_DIR` 與 `PLUGIN_DIR`；若要改變主機上的連接埠，請在執行前設定環境變數 `PORT` |
-+| `podman-build-run.sh` | shell | 重建核心映像檔與外掛映像檔，並啟動 `heartreverie` 容器，整合測試流程依此啟動。需要 Linux 主機、Podman、Bun、主專案的 `.env`，以及放在主專案同一層的 `HeartReverie_Plugins`。容器不採用 `.env` 中的 `PORT`、`PLAYGROUND_DIR`、`READER_DIR` 與 `PLUGIN_DIR`。`THEME_DIR`、`PROMPT_FILE`、`LOG_FILE` 或 `LLM_LOG_FILE` 若是主機的絕對路徑，腳本會改用容器的預設路徑並顯示提示。相對路徑會原樣傳入容器，例如 `playground/_prompts/night.md`；Podman 不會移除引號，因此請勿替路徑加上引號。若要改變主機上的連接埠，請在執行前設定環境變數 `PORT` |
++| `podman-build-run.sh` | shell | 重建核心映像檔與外掛映像檔，並啟動 `heartreverie` 容器，整合測試流程依此啟動。需要 Linux 主機、Podman、Bun、主專案的 `.env`，以及放在主專案同一層的 `HeartReverie_Plugins`。容器不採用 `.env` 中的 `PORT`、`PLAYGROUND_DIR`、`READER_DIR` 與 `PLUGIN_DIR`。`THEME_DIR`、`PROMPT_FILE`、`LOG_FILE` 或 `LLM_LOG_FILE` 若是主機的絕對路徑，腳本會改用容器的預設路徑並顯示提示。相對路徑會原樣傳入容器；要讀寫主機上的檔案時，請使用 `playground/` 之下的路徑，例如 `playground/_prompts/night.md`。Podman 不會移除引號，請勿替路徑加上引號。若要改變主機上的連接埠，請在執行前設定環境變數 `PORT` |
  | `sync-playground.sh` | shell | 在本機的 `playground/` 與 Kubernetes Pod 之間同步故事資料 |
  | `coverage.ts` | Bun | 合併後端與前端的 lcov 報告、輸出行覆蓋率摘要，並檢查是否高於門檻 |
  | `check-vento-helpers.ts` | Bun | 校驗 `VENTO_HELPERS` 常數與後端註冊的 filter 一致 |
 diff --git a/scripts/podman-build-run.sh b/scripts/podman-build-run.sh
-index d82b7e7..d035129 100755
+index d82b7e7..3631402 100755
 --- a/scripts/podman-build-run.sh
 +++ b/scripts/podman-build-run.sh
 @@ -32,6 +32,29 @@ echo ""
@@ -365,7 +395,7 @@ index d82b7e7..d035129 100755
 +  # quotes and the spaces, so a path that has them is in use there.
 +  value="$(sed -nE "s/^[[:space:]]*$name=[[:space:]]*[\"'\`]?//p" "$PROJECT_DIR/.env" | tail -n 1)"
 +  if [[ "$value" == /* && "$value" != /app/* && "$value" != /dev/* ]]; then
-+    echo "⚠️ The container uses $entry instead of the path in .env, which exists only on the host"
++    echo "⚠️ The container uses $entry, because the path in .env belongs to the host"
 +    CONTAINER_PATHS+=(-e "$entry")
 +  fi
 +done
