@@ -16,7 +16,12 @@ const VARIABLE_TAG =
 /** What Vento skips as a comment: from `{{#` to the first `#}}`, or to the end of the template. */
 const COMMENT = /\{\{#[\s\S]*?(?:#\}\}|$)/g;
 
-const LORE_PREFIX = "lore_";
+export const LORE_PREFIX = "lore_";
+
+/** Replaces the comments with spaces, so every other character keeps its position. */
+export function blankComments(template: string): string {
+  return template.replace(COMMENT, (comment) => comment.replace(/[^\n]/g, " "));
+}
 
 function withoutDigits(name: string): string {
   return name.replace(/\d+/g, "");
@@ -38,6 +43,20 @@ function misspellingDistance(name: string, existing: string): number | null {
   return distance <= limit ? distance : null;
 }
 
+/** Returns the name in `existing` that `name` nearly matches, or `null`. */
+export function nearestName(name: string, existing: Iterable<string>): string | null {
+  let nearest: string | null = null;
+  let best = Infinity;
+  for (const candidate of existing) {
+    const distance = misspellingDistance(name, candidate);
+    if (distance !== null && distance < best) {
+      nearest = candidate;
+      best = distance;
+    }
+  }
+  return nearest;
+}
+
 /**
  * Lists the variables that `template` reads, that are not in `existing`, and
  * that nearly match a name in it. A variable that the template tests with
@@ -49,22 +68,14 @@ export function findMisspelledVariables(
 ): MisspelledVariable[] {
   const read = new Set<string>();
   const skipped = new Set([...existing, "else"]);
-  for (const [, tested, binder, name] of template.replace(COMMENT, " ").matchAll(VARIABLE_TAG)) {
+  for (const [, tested, binder, name] of blankComments(template).matchAll(VARIABLE_TAG)) {
     if (binder) skipped.add(binder);
     (tested ? skipped : read).add(name!);
   }
   const found: MisspelledVariable[] = [];
   for (const name of read) {
     if (skipped.has(name)) continue;
-    let suggestion: string | null = null;
-    let best = Infinity;
-    for (const candidate of existing) {
-      const distance = misspellingDistance(name, candidate);
-      if (distance !== null && distance < best) {
-        suggestion = candidate;
-        best = distance;
-      }
-    }
+    const suggestion = nearestName(name, existing);
     if (suggestion !== null) found.push({ name, suggestion });
   }
   return found;

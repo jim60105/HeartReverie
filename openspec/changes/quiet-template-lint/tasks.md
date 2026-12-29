@@ -13,12 +13,12 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/template-lint-branches_test.ts` fails in exactly two tests: "buildVariableCatalog: chapter_number exists only in a plugin fragment" and "checkUnknownVariables: names that may be absent are not reported".
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate ./tests/writer/lib/template-lint-branches_test.ts` fails in exactly two tests: "buildVariableCatalog: chapter_number exists only in a plugin fragment" and "checkUnknownVariables: names that may be absent are not reported".
 
 ## 2. Lint
 
-- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes and that `bun test --no-env-file --isolate ./tests/writer/lib/misspelled-variables_test.ts` passes without a change to that test.
+- [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes and that `bun test --no-env-file --isolate ./tests/writer/lib/misspelled-variables_test.ts` passes without a change to that test.
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.

@@ -70,19 +70,20 @@ const CORE_VARIABLES: ReadonlyArray<VariableRef> = [
     description: "Display name of the current story",
   },
   {
-    name: "chapter_number",
-    type: "number",
-    source: "core",
-    description:
-      "1-based index of the chapter being generated (injected when rendering plugin promptFragments)",
-  },
-  {
     name: "plugin_fragments",
     type: "array",
     source: "core",
     description: "Array of plugin-contributed prompt fragments",
   },
 ];
+
+/** The engine sets this one only when it renders a fragment of a plugin. */
+const CHAPTER_NUMBER: VariableRef = {
+  name: "chapter_number",
+  type: "number",
+  source: "core",
+  description: "1-based index of the chapter being generated",
+};
 
 const CORE_LORE_SNAPSHOT_VARS: ReadonlyArray<VariableRef> = [
   {
@@ -129,7 +130,7 @@ export interface CatalogResult {
 /**
  * Build a variable catalog according to the templatePath kind:
  *   - `system`: core + plugin-fragment-vars + plugin-parameters + (if series/story) plugin-dynamic + lore + helpers
- *   - `plugin-fragment`: core + this plugin's fragment vars + lore (if series/story) + helpers
+ *   - `plugin-fragment`: core + chapter_number + this plugin's fragment vars + lore (if series/story) + helpers
  *   - `lore`: snapshot (lore_* + series_name + story_name) + helpers
  *
  * Each plugin's `getDynamicVariables()` is wrapped in try/catch — on throw a
@@ -156,6 +157,7 @@ export async function buildVariableCatalog(opts: CatalogBuildOptions): Promise<C
   }
 
   const out: VariableRef[] = [...CORE_VARIABLES];
+  if (opts.kind === "plugin-fragment") out.push(CHAPTER_NUMBER);
 
   for (const p of opts.pluginManager.getParameters()) {
     if (p.source === "core") continue;

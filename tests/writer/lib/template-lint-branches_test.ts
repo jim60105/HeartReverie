@@ -282,3 +282,54 @@ test("lintTemplate: catalog build failure is swallowed with warn log", async () 
 // Pull in `join` so the import isn't unused in environments where the tests above
 // don't actually need it on this branch.
 void join;
+
+test("buildVariableCatalog: chapter_number exists only in a plugin fragment", async () => {
+  const tmp = await makeTempDir({ prefix: "tl-chapter-" });
+  try {
+    const kinds = ["system", "plugin-fragment", "lore", "prompt-message-body"] as const;
+    const listed: string[] = [];
+    for (const kind of kinds) {
+      const options = { kind, pluginManager: fakePM(), playgroundDir: tmp };
+      const { variables } = await buildVariableCatalog(options);
+      if (variables.some((v) => v.name === "chapter_number")) listed.push(kind);
+    }
+    assertEquals(listed, ["plugin-fragment"]);
+  } finally {
+    await fs.rm(tmp, { recursive: true });
+  }
+});
+
+test("checkUnknownVariables: names that may be absent are not reported", () => {
+  const catalog = ["items", "lore_character", "lore_scene_1"].map(
+    (name): VariableRef => ({ name, source: "core" }),
+  );
+  const reported = (source: string) =>
+    // biome-ignore lint/suspicious/noExplicitAny: the check does not read the compiled template
+    checkUnknownVariables({} as any, source, catalog).map((d) => [
+      d.message.split(" ").at(-1),
+      d.line,
+      d.column,
+    ]);
+
+  // A plugin that is not installed, tested with `if`.
+  assertEquals(reported("{{ if status }}{{ status }}{{ /if }}"), []);
+  assertEquals(reported("{{- if status -}}{{- status -}}{{- /if -}}"), []);
+  assertEquals(reported('{{ if !status || mood == "sad" }}{{ status }}{{ mood }}{{ /if }}'), []);
+  assertEquals(reported("{{ if items }}{{ else if mood }}{{ mood }}{{ /if }}"), []);
+  // The variables of a loop, with and without trim markers.
+  assertEquals(reported("{{ for item of items }}{{ item }}{{ /for }}"), []);
+  assertEquals(reported("{{- for item of items -}}{{ item }}{{- /for -}}"), []);
+  assertEquals(reported("{{ for i, item of items || [] }}{{ i }}{{ item }}{{ /for }}"), []);
+  assertEquals(reported("{{ for {a, b} of items }}{{ a }}{{ b }}{{ /for }}"), []);
+  // Braces and quotes inside the strings of a condition.
+  assertEquals(reported(`{{ if mood == "}" && x == '"' && y == '"' }}{{ x }}{{ y }}{{ /if }}`), []);
+  // The collection of a loop is not optional.
+  assertEquals(reported("{{ for item of itms || items }}{{ item }}{{ /for }}"), [["itms", 1, 16]]);
+  // A lore tag that this story lacks, unless it looks like a misspelling.
+  assertEquals(reported("{{ lore_weapon }}{{ lore_scene_2 }}"), []);
+  assertEquals(reported("\n {{ lore_charcter }}"), [["lore_charcter", 2, 5]]);
+  // Comments, whatever they contain.
+  assertEquals(reported("{{# {{ one }}\n{{ two }} #}}{{ three }}"), [["three", 2, 17]]);
+
+  assertEquals(reported("{{ status }}"), [["status", 1, 4]]);
+});
