@@ -23,7 +23,7 @@ cp .env.example .env   # 設定 PASSPHRASE 等變數
 scripts/podman-build-run.sh
 ```
 
-腳本會重建核心映像與外掛映像、在外掛目錄安裝套件，再移除既有的 `heartreverie` 容器並以新映像啟動，同時掛載 `playground/`、`plugins/` 與外掛目錄。預設服務於 `http://localhost:8080/`，以 `.env` 內的 `PASSPHRASE` 登入。
+腳本會重建核心映像檔與外掛映像檔、在外掛目錄安裝套件，再移除既有的 `heartreverie` 容器並以新映像檔啟動，同時掛載 `playground/`、`plugins/` 與外掛目錄。預設服務於 `http://localhost:8080/`，以 `.env` 內的 `PASSPHRASE` 登入。
 
 文件站的本機預覽：
 

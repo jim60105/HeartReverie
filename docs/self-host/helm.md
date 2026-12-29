@@ -1,6 +1,6 @@
 # Helm 部署指南
 
-本指南說明如何使用本專案內附的 Helm chart（位於 `helm/heart-reverie/`）將 HeartReverie 浮心夜夢部署到 Kubernetes 叢集。chart 將官方 OCI 映像（`ghcr.io/jim60105/heartreverie`）打包為標準 Helm release，內含 Deployment、Service、Secret、PVC、選用的 Ingress 與選用的 ServiceAccount／提示詞 ConfigMap。
+本指南說明如何使用本專案內附的 Helm chart（位於 `helm/heart-reverie/`）將 HeartReverie 浮心夜夢部署到 Kubernetes 叢集。chart 將官方 OCI 映像檔（`ghcr.io/jim60105/heartreverie`）打包為標準 Helm release，內含 Deployment、Service、Secret、PVC、選用的 Ingress 與選用的 ServiceAccount／提示詞 ConfigMap。
 
 英文版 chart README 位於 [`helm/heart-reverie/README.md`](https://github.com/jim60105/HeartReverie/blob/master/helm/heart-reverie/README.md)，記錄完整的 values 介面對照表；本文件聚焦於台灣／繁體中文使用者最常遇到的情境與錯誤排除。
 

@@ -20,7 +20,7 @@ podman run -d --name heartreverie \
   ghcr.io/jim60105/heartreverie:latest
 ```
 
-`--userns=keep-id:uid=1000,gid=1000` 會把主機上的目前使用者對應到容器內執行服務的 UID 1000。以非 root 使用者執行 Podman 時，容器需要這項參數才能寫入掛載的 `playground/`。以 root 執行 Podman 或使用 Docker 時，請移除這項參數。
+`--userns=keep-id:uid=1000,gid=1000` 會把主機上的目前使用者對應到容器內執行服務的 UID 1000。以非 root 使用者執行 Podman 時，容器需要這項參數才能寫入掛載的 `playground/`。以 root 執行 Podman 或使用 Docker 時，請改用 `--user "$(id -u):0"`。
 
 預建置映像檔發佈於 GitHub Container Registry。如需從原始碼自行建置：
 
@@ -28,7 +28,7 @@ podman run -d --name heartreverie \
 podman build -t heartreverie:latest .
 ```
 
-建置完成後沿用上方的 `podman run` 指令，將映像檔名稱換成 `heartreverie:latest` 即可啟動本地映像。
+建置完成後沿用上方的 `podman run` 指令，將映像檔名稱換成 `heartreverie:latest` 即可啟動本地映像檔。
 
 ## 本地部署
 

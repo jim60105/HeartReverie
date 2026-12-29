@@ -1,6 +1,6 @@
 # 快速部署
 
-本頁帶讀者用七個步驟，從零跑起 [HeartReverie 浮心夜夢][project] 至寫下第一章。流程從拉取鏡像、設定密語、登入、建立系列，一直到撰寫章節、觸發 AI 生成、可選載入外掛等等。
+本頁帶讀者用七個步驟，從零跑起 [HeartReverie 浮心夜夢][project] 至寫下第一章。流程從拉取映像檔、設定密語、登入、建立系列，一直到撰寫章節、觸發 AI 生成、可選載入外掛等等。
 
 ## 前置條件
 
@@ -10,7 +10,7 @@
 
 ## 流程
 
-1. **取得容器鏡像**：從 GitHub Container Registry 拉取最新版預建置鏡像。
+1. **取得容器映像檔**：從 GitHub Container Registry 拉取最新版預建置映像檔。
 
     ```bash
     podman pull ghcr.io/jim60105/heartreverie:latest
@@ -33,7 +33,7 @@
       ghcr.io/jim60105/heartreverie:latest
     ```
 
-    `--userns=keep-id:uid=1000,gid=1000` 會把主機上的目前使用者對應到容器內執行服務的 UID 1000。以非 root 使用者執行 Podman 時，容器需要這項參數才能寫入掛載的 `playground/`。以 root 執行 Podman 或使用 Docker 時，請移除這項參數。
+    `--userns=keep-id:uid=1000,gid=1000` 會把主機上的目前使用者對應到容器內執行服務的 UID 1000。以非 root 使用者執行 Podman 時，容器需要這項參數才能寫入掛載的 `playground/`。以 root 執行 Podman 或使用 Docker 時，請改用 `--user "$(id -u):0"`。
 
     <!-- screenshot-recipe
     schema: v1
