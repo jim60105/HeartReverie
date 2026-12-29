@@ -13,7 +13,7 @@
 
 **Non-Goals:**
 
-- The static mounts `/assets/*`, `/plugins/*`, `/js/utils.js` and the reader itself. They are outside `/api/`, serve only files that a manifest or the build names, and have to load before the user can enter the passphrase.
+- The static mounts `/assets/*`, `/plugins/*`, `/js/utils.js` and the reader itself. They are outside `/api/`, serve static files of the front end, and have to load before the user can enter the passphrase.
 - Reserving `themes` as the name of a series. With a passphrase such a series works like any other.
 - Public routes of plugins. All of them stay behind the check.
 
@@ -34,7 +34,7 @@ The theme routes stay after the global rate limiter and count for it as before.
 
 ````diff
 diff --git a/tests/writer/routes/themes_test.ts b/tests/writer/routes/themes_test.ts
-index 0622188..3823367 100644
+index 0622188..ea2b950 100644
 --- a/tests/writer/routes/themes_test.ts
 +++ b/tests/writer/routes/themes_test.ts
 @@ -14,6 +14,7 @@
@@ -45,7 +45,29 @@ index 0622188..3823367 100644
  import { assert, assertEquals } from "@std/assert";
  import { makeTempDir, test } from "../../_support/harness.ts";
  import { createApp } from "../../../writer/app.ts";
-@@ -140,3 +141,38 @@ test({
+@@ -24,7 +25,7 @@ import type { Hono } from "@hono/hono";
+ import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
+ import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+ 
+-async function createTestApp(): Promise<Hono> {
++async function createTestApp(playgroundDir = "/nonexistent-playground"): Promise<Hono> {
+   const tmpDir = await makeTempDir();
+   const defaultToml = `
+ id = "default"
+@@ -53,10 +54,10 @@ text-main = "#333"
+     config: {
+       THEME_DIR: tmpDir,
+       READER_DIR: "/nonexistent-reader",
+-      PLAYGROUND_DIR: "/nonexistent-playground",
++      PLAYGROUND_DIR: playgroundDir,
+       ROOT_DIR: "/nonexistent-root",
+     } as unknown as AppConfig,
+-    safePath: createSafePath("/nonexistent-playground"),
++    safePath: createSafePath(playgroundDir),
+     pluginManager: {
+       getPlugins: () => [],
+       getParameters: () => [],
+@@ -140,3 +141,43 @@ test({
      assertEquals(res.status, 200);
    },
  });
@@ -53,17 +75,22 @@ index 0622188..3823367 100644
 +test({
 +  name: "themes route: only the two theme routes answer without a passphrase",
 +  fn: async () => {
-+    const app = await createTestApp();
++    const playgroundDir = await makeTempDir();
++    await fs.mkdir(`${playgroundDir}/themes/story`, { recursive: true });
++    const app = await createTestApp(playgroundDir);
 +    const status = async (method: string, path: string, headers = {}) =>
 +      (await app.fetch(new Request(`http://localhost${path}`, { method, headers }))).status;
 +    const previous = process.env.PASSPHRASE;
 +    process.env.PASSPHRASE = "test-pass";
 +    try {
-+      assertEquals(await status("GET", "/api/themes"), 200);
-+      assertEquals(await status("GET", "/api/themes/light"), 200);
++      for (const method of ["GET", "HEAD"]) {
++        assertEquals(await status(method, "/api/themes"), 200, method);
++        assertEquals(await status(method, "/api/themes/light"), 200, method);
++      }
 +
 +      const protectedRequests = [
 +        ["GET", "/api/themes/story/config"],
++        ["HEAD", "/api/themes/story/config"],
 +        ["PUT", "/api/themes/story/config"],
 +        ["GET", "/api/%74hemes/story/config"],
 +        ["GET", "/api/themes/"],
@@ -77,7 +104,7 @@ index 0622188..3823367 100644
 +
 +      // With the passphrase, the story route answers for a series with this name.
 +      const headers = { "X-Passphrase": "test-pass" };
-+      assertEquals(await status("GET", "/api/themes/story/config", headers), 404);
++      assertEquals(await status("GET", "/api/themes/story/config", headers), 200);
 +    } finally {
 +      if (previous === undefined) delete process.env.PASSPHRASE;
 +      else process.env.PASSPHRASE = previous;
@@ -124,7 +151,7 @@ index 9237e90..5a5230d 100644
 
 ````diff
 diff --git a/AGENTS.md b/AGENTS.md
-index 349e853..d9f42fb 100644
+index 349e853..52ecb08 100644
 --- a/AGENTS.md
 +++ b/AGENTS.md
 @@ -448,7 +448,7 @@ Key files:
@@ -132,7 +159,7 @@ index 349e853..d9f42fb 100644
  ### Security Patterns
  
 -- **Authentication**: Passphrase via `X-Passphrase` header (HTTP) or first-message auth (WebSocket), timing-safe comparison (`timingSafeEqual` from `node:crypto`)
-+- **Authentication**: Passphrase via `X-Passphrase` header (HTTP) or first-message auth (WebSocket), timing-safe comparison (`timingSafeEqual` from `node:crypto`). Only `GET /api/themes`, `GET /api/themes/:id` and the WebSocket endpoint answer without the header; a public route is registered before the check in `writer/app.ts`
++- **Authentication**: Passphrase via `X-Passphrase` header (HTTP) or first-message auth (WebSocket), timing-safe comparison (`timingSafeEqual` from `node:crypto`). Below `/api/`, only `GET /api/themes`, `GET /api/themes/:id` and the WebSocket endpoint answer without the header; a public route is registered before the check in `writer/app.ts`
  - **Rate limiting**: Global 300 req/min, auth 30 req/min, chat 30 req/min, preview-prompt 60 req/min (WebSocket bypasses rate limiting)
  - **Path traversal prevention**: `isValidParam()`, `safePath()`, `isPathContained()`, `isValidPluginName()` — all enforce directory boundaries
  - **SSTI prevention**: `validateTemplate()` whitelist-only parser for user-submitted Vento templates — blocks function calls, property access, `process.env`

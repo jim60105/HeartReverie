@@ -4,12 +4,12 @@
 
 ### Requirement: Passphrase verification middleware
 
-The writer backend SHALL mount a `verifyPassphrase` middleware on `/api/*`. Only `GET /api/themes`, `GET /api/themes/:id` and `/api/ws` SHALL answer without it; every other method and path SHALL pass it. It checks the `X-Passphrase` header against `process.env.PASSPHRASE` using `crypto.timingSafeEqual`. If `PASSPHRASE` is not set or empty, it SHALL return HTTP 503, and for a missing or incorrect header HTTP 401, both with an RFC 9457 Problem Details body.
+The writer backend SHALL mount a `verifyPassphrase` middleware on `/api/*`. Only `GET` and `HEAD` requests for `/api/themes` and `/api/themes/:id`, and `/api/ws`, SHALL answer without it; every other request below `/api/` SHALL pass it. It checks the `X-Passphrase` header against `process.env.PASSPHRASE` using `crypto.timingSafeEqual`. If `PASSPHRASE` is not set or empty, it SHALL return HTTP 503, and for a missing or incorrect header HTTP 401, both with an RFC 9457 Problem Details body.
 
 #### Scenario: Middleware mounted before all API routes
 - **WHEN** the server starts
 - **THEN** the `verifyPassphrase` middleware SHALL be mounted for `/api/*` before every API route handler except those of the two theme routes and of the WebSocket
-- **AND** these routes SHALL answer without it
+- **AND** these routes SHALL answer without it, the two theme routes also to a `HEAD` request
 - **AND** the WebSocket SHALL check the passphrase in its first message, and refuse every passphrase while `PASSPHRASE` is not set
 
 #### Scenario: PASSPHRASE not set returns 503
@@ -25,7 +25,7 @@ The writer backend SHALL mount a `verifyPassphrase` middleware on `/api/*`. Only
 - **THEN** the middleware SHALL return HTTP 401
 
 #### Scenario: Other requests below the path of the themes
-- **WHEN** a client sends, without the `X-Passphrase` header, a request below `/api/themes` that differs from the two theme routes in its method, in a trailing slash or in the number of path segments, such as `POST /api/themes` or `GET /api/themes/<story>/config`
+- **WHEN** `PASSPHRASE` is set and a client sends, without the `X-Passphrase` header, a request below `/api/themes` that differs from the two theme routes in a method other than `GET` and `HEAD`, in a trailing slash or in the number of path segments, such as `POST /api/themes` or `GET /api/themes/<story>/config`
 - **THEN** the server SHALL return HTTP 401, also when the path contains percent-encoded characters
 - **AND** with a valid passphrase, `GET /api/themes/<story>/config` SHALL reach the route for the settings of a story in the series `themes`
 

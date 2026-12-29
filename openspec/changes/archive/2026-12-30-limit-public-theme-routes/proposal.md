@@ -6,7 +6,7 @@
 
 ## What Changes
 
-- Only `GET /api/themes` and `GET /api/themes/:id` answer without a passphrase. **BREAKING** for a client that relied on other requests below this path.
+- Below `/api/`, only `GET /api/themes` and `GET /api/themes/:id` answer HTTP requests without a passphrase. **BREAKING** for a client that relied on other requests below this path.
 - The passphrase check no longer has a list of public theme paths. The public routes are registered before it, so the router decides what matches.
 
 ## Capabilities
