@@ -27,7 +27,7 @@
 
 **Replace comments with spaces.** The remaining characters keep their positions, so line and column stay correct.
 
-**Treat only `lore_*` as possibly absent.** These names depend on the passages of the story. All other names come from the core or from an installed plugin. Without a selected story the catalog has no lore variables of a story, so a misspelled one is not reported there.
+**Treat only `lore_*` as possibly absent.** These names depend on the passages of the story. All other names come from the core or from an installed plugin. Without a selected story the catalog has no lore variables of a story, so a misspelled one is not reported there. The rule of the hint also tolerates only one edit, and none in a tag shorter than six characters, so `lore_hreo` for `lore_hero` is not reported.
 
 ### Human review
 
