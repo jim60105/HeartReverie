@@ -66,6 +66,7 @@ test("routes create directories with mode 0o775", async () => {
     const path = join(entry.parentPath, entry.name);
     modes[path.slice(root.length + 1)] = ((await fs.stat(path)).mode & 0o777).toString(8);
   }
+  await fs.rm(root, { recursive: true });
   const expected = [
     "s/a/_lore/people",
     "s/b/_lore/people",

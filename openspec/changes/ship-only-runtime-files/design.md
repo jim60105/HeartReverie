@@ -35,7 +35,7 @@
 
 ````diff
 diff --git a/scripts/__tests__/shell-scripts_test.ts b/scripts/__tests__/shell-scripts_test.ts
-index 5bc3991..1421fe0 100644
+index 5bc3991..dca7261 100644
 --- a/scripts/__tests__/shell-scripts_test.ts
 +++ b/scripts/__tests__/shell-scripts_test.ts
 @@ -94,3 +94,34 @@ test("serve.sh starts the checkout it belongs to", async (t) => {
@@ -75,10 +75,10 @@ index 5bc3991..1421fe0 100644
 +});
 diff --git a/tests/writer/routes/directory_mode_test.ts b/tests/writer/routes/directory_mode_test.ts
 new file mode 100644
-index 0000000..c117c75
+index 0000000..96f0542
 --- /dev/null
 +++ b/tests/writer/routes/directory_mode_test.ts
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,82 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +
 +import fs from "node:fs/promises";
@@ -147,6 +147,7 @@ index 0000000..c117c75
 +    const path = join(entry.parentPath, entry.name);
 +    modes[path.slice(root.length + 1)] = ((await fs.stat(path)).mode & 0o777).toString(8);
 +  }
++  await fs.rm(root, { recursive: true });
 +  const expected = [
 +    "s/a/_lore/people",
 +    "s/b/_lore/people",
@@ -190,7 +191,7 @@ index 9bb7554..80bc52b 100644
  WORKDIR /app
  
 diff --git a/docs/contributing/cli-scripts.md b/docs/contributing/cli-scripts.md
-index d0019c2..710bb72 100644
+index d0019c2..ddbd402 100644
 --- a/docs/contributing/cli-scripts.md
 +++ b/docs/contributing/cli-scripts.md
 @@ -6,7 +6,7 @@
@@ -198,7 +199,7 @@ index d0019c2..710bb72 100644
  | `serve.sh` | shell | 以 Bun 啟動後端服務於 `localhost:8080`，可用參數或環境變數 `PORT` 指定其他連接埠。預設載入主專案同一層的 `HeartReverie_Plugins`；要改用其他目錄時，請在執行前以絕對路徑設定環境變數 `PLUGIN_DIR`、`PLAYGROUND_DIR` 或 `READER_DIR`。這四個變數寫在 `.env` 裡不會影響此腳本 |
  | `serve-docs.sh` | shell | 以 docsify-cli 啟動文件預覽於 `localhost:3001`，自動 watch 變更 |
 -| `podman-build-run.sh` | shell | 重建核心映像檔與外掛映像檔，並啟動 `heartreverie` 容器，整合測試流程依此啟動。需要 Linux 主機、Podman、Bun、主專案的 `.env`，以及放在主專案同一層的 `HeartReverie_Plugins` |
-+| `podman-build-run.sh` | shell | 重建核心映像檔與外掛映像檔，並啟動 `heartreverie` 容器，整合測試流程依此啟動。需要 Linux 主機、Podman、Bun、主專案的 `.env`，以及放在主專案同一層的 `HeartReverie_Plugins`。容器不採用 `.env` 中的 `PORT`、`PLAYGROUND_DIR`、`READER_DIR` 與 `PLUGIN_DIR` |
++| `podman-build-run.sh` | shell | 重建核心映像檔與外掛映像檔，並啟動 `heartreverie` 容器，整合測試流程依此啟動。需要 Linux 主機、Podman、Bun、主專案的 `.env`，以及放在主專案同一層的 `HeartReverie_Plugins`。容器不採用 `.env` 中的 `PORT`、`PLAYGROUND_DIR`、`READER_DIR` 與 `PLUGIN_DIR`；若要改變主機上的連接埠，請在執行前設定環境變數 `PORT` |
  | `sync-playground.sh` | shell | 在本機的 `playground/` 與 Kubernetes Pod 之間同步故事資料 |
  | `coverage.ts` | Bun | 合併後端與前端的 lcov 報告、輸出行覆蓋率摘要，並檢查是否高於門檻 |
  | `check-vento-helpers.ts` | Bun | 校驗 `VENTO_HELPERS` 常數與後端註冊的 filter 一致 |
@@ -254,10 +255,10 @@ The entries describe the changes of the batch as they were implemented. The firs
 
 ````diff
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index bdb2cd8..15d65e1 100644
+index bdb2cd8..5209099 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
+@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
  
  ## [Unreleased]
  
@@ -268,12 +269,17 @@ index bdb2cd8..15d65e1 100644
  ### Changed
  
  - **`.env` values are taken literally.** When the server loads `.env` from its working directory, it no longer expands `$VAR` or `${VAR}` in unquoted values, so a passphrase or key that contains `$` now works without quoting. If your file relied on expansion, write the full value. In double-quoted values `\n` is still a line break, but `\t` and `\r` are no longer converted; `\"` keeps its backslash, so use single quotes around a value that contains a double quote. A multi-line value keeps a line break next to its quotes. Backticks around a value now act as quotes. Variables passed with `--env-file`, Helm or an orchestrator are not affected.
+-- **BREAKING: the engine runs on Bun instead of Deno.** The container image now contains Bun 1.4.4. Stories, prompts, settings, environment variables, the HTTP and WebSocket APIs and the plugin manifest stay the same. If you use the plugin image, update it together with the core image, because older plugins do not load on the new engine. To go back, deploy the previous tags of both images; your data needs no conversion.
++- **BREAKING: the engine runs on Bun instead of Deno.** The container image now contains Bun 1.4.4. The switch itself does not change stories, prompts, settings, environment variables, the HTTP and WebSocket APIs or the plugin manifest; other entries describe separate changes to them. If you use the plugin image, update it together with the core image, because older plugins do not load on the new engine. To go back, deploy the previous tags of both images; your data needs no conversion.
+ - **BREAKING: development uses `bun install` and `bun run <script>`.** They replace `deno task <task>`, and `scripts/serve.sh` and `scripts/podman-build-run.sh` need Bun. The formatter and the linter are now Biome, which `bun install` installs, so Deno is no longer needed.
+ - **BREAKING: backend plugins can no longer use the `Deno` global.** A plugin that calls it while it loads is skipped with an error in the log; the other plugins still load. A plugin that calls it only in a hook or a route loads and then fails when that code runs, so a clean start is no proof that it works. Use the `node:` modules instead:
+ 
 @@ -34,9 +38,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
  - **BREAKING: the engine no longer provides or downloads packages for backend plugins.** A plugin that imports packages needs its own `package.json` and has to be installed with `bun install` in its directory, or in a directory above it. `jsr:` and `npm:` specifiers still work, but only for installed packages, and the version in the specifier is ignored; if the plugin has no copy, the engine's own one is used when it has the package. Bare names such as `@std/path` or `@std/yaml` are no longer mapped by the engine and only resolve from the plugin's location. `@std/path`, `@std/crypto` and `@std/dotenv` are not part of the engine at all; `node:path` and `node:crypto` cover most uses.
  - **Plugin routes see less in `c.env`.** For the peer address it holds only `remoteAddr.hostname`; the port, the transport and `completed` are gone.
  - **Requests from backend plugins end after about six minutes without data.** Bun's `fetch` aborts a request that receives nothing for that long with a `TimeoutError`; Deno has no such limit. The engine turns the limit off for its own model requests, but not for requests that a plugin sends. If your plugin calls a slower service, such as image generation, pass `timeout: false` together with your own limit, for example `signal: AbortSignal.timeout(15 * 60 * 1000)`.
 +- **BREAKING: strip-tag patterns follow their own flags.** The reader, the prompt and the story export used to match every pattern in `promptStripTags` and `displayStripTags` without regard to letter case, whatever its flags said, and `m` and `s` had no effect. Now the flags `i`, `m` and `s` apply to the pattern that declares them. A pattern without `i` is therefore case-sensitive: `/<Task>.*?<\/Task>/g` in your own plugin no longer removes `<task>`, and `/<Task>.*?<\/Task>/gi` still does. A pattern with another or a repeated flag is skipped with a warning. Plain tag names still ignore case.
-+- **Ten colour and font properties no longer have an effect in themes.** The plugin settings page, the template editor and the code editor read `bg-warning`, `border-warning`, `text-warning`, the same three names for `info` and `error`, and `font-monospace`. No built-in theme declares them, and they now have the fixed values that were visible before. If your own theme declares one of these names, it loses that effect.
++- **Ten colour and font properties no longer have an effect in themes.** The plugin settings page, the template editor and the code editor used to read `bg-warning`, `border-warning`, `text-warning`, the same three names for `info` and `error`, and `font-monospace`. No built-in theme declares them, and the pages now use the fixed values that were visible before. If your own theme declares one of these names, it loses that effect.
 +- **The container image contains only the script that it can run.** `bun run introspect:hooks` still works inside the container; the development scripts in `/app/scripts/` are gone. Run those from a checkout.
  
  ### Fixed
