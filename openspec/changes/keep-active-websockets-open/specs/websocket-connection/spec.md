@@ -29,7 +29,7 @@ The server SHALL track open WebSocket connections and release the subscription, 
 - **THEN** the server SHALL keep the connection open
 
 #### Scenario: Unauthenticated connection closed at the auth deadline despite pre-auth frames
-- **WHEN** a connection is upgraded and the client sends only non-`auth` frames (or nothing) and never authenticates within the auth deadline
+- **WHEN** a connection is upgraded and the client sends nothing, or only text frames within the pre-auth cap that are not JSON objects with a `type`, until the auth deadline
 - **THEN** the server SHALL close the connection with code 4002 regardless of how many pre-auth frames were sent, because pre-auth frames do not reset the auth deadline
 
 #### Scenario: Authentication success replaces the auth deadline with the idle timer
