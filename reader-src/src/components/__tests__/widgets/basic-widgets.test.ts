@@ -79,13 +79,32 @@ describe("ColorWidget", () => {
 });
 
 describe("RangeNumberWidget", () => {
-  it("clamps emitted value to schema bounds", async () => {
-    const { wrapper, emitted } = mountWidget(RangeNumberWidget, {
-      schema: { type: "integer", minimum: 0, maximum: 10 },
-      modelValue: 5,
-    });
-    const numberInput = wrapper.findAll("input").find((w) => w.attributes("type") === "number")!;
-    await numberInput.setValue("100");
-    expect(emitted()?.[0]).toEqual([10]);
+  const schema = { type: "integer", minimum: 64, maximum: 4096, default: 832 };
+
+  it("clamps the slider to schema bounds", async () => {
+    const { wrapper, emitted } = mountWidget(RangeNumberWidget, { schema, modelValue: 832 });
+    await wrapper.get('input[type="range"]').setValue("9999");
+    expect(emitted()?.[0]).toEqual([4096]);
+  });
+
+  it("never replaces typed numbers, even out of range", async () => {
+    const { wrapper, emitted } = mountWidget(RangeNumberWidget, { schema, modelValue: 832 });
+    const input = wrapper.get<HTMLInputElement>('input[type="number"]');
+    for (const [text, model] of [
+      ["", null],
+      ["9", 9],
+      ["96", 96],
+      ["960", 960],
+      ["9600", 9600],
+      ["9.60", 9.6],
+    ] as const) {
+      await input.setValue(text);
+      expect(emitted()?.at(-1)).toEqual([model]);
+      await wrapper.setProps({ modelValue: model });
+      await input.trigger("blur");
+      expect(input.element.value).toBe(text);
+    }
+    await wrapper.setProps({ modelValue: 832 });
+    expect(input.element.value).toBe("832");
   });
 });

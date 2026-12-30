@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import type { WidgetProps } from "./types";
 import WidgetErrors from "./WidgetErrors.vue";
 
@@ -34,6 +34,22 @@ const value = computed<number>(() => {
   return 0;
 });
 
+// The number input always shows what the user typed. Out-of-range or partial entries
+// ("9" on the way to "960") reach the model unchanged and the form validation reports them.
+// Only a value from elsewhere (slider, reset) replaces the text.
+const draft = ref<string | null>(null);
+
+function parseDraft(text: string): number | null {
+  return text === "" ? null : Number(text);
+}
+
+watch(
+  () => props.modelValue,
+  (v) => {
+    if (draft.value !== null && v !== parseDraft(draft.value)) draft.value = null;
+  },
+);
+
 function clamp(n: number): number {
   let x = n;
   if (typeof min.value === "number" && x < min.value) x = min.value;
@@ -44,17 +60,16 @@ function clamp(n: number): number {
 function onRangeInput(ev: Event): void {
   const raw = (ev.target as HTMLInputElement).value;
   const n = isInteger.value ? Number.parseInt(raw, 10) : Number.parseFloat(raw);
+  draft.value = null;
   if (Number.isFinite(n)) emit("update:modelValue", clamp(n));
 }
 
 function onNumberInput(ev: Event): void {
-  const raw = (ev.target as HTMLInputElement).value;
-  if (raw === "") {
-    emit("update:modelValue", null);
-    return;
-  }
-  const n = isInteger.value ? Number.parseInt(raw, 10) : Number.parseFloat(raw);
-  if (Number.isFinite(n)) emit("update:modelValue", clamp(n));
+  const input = ev.target as HTMLInputElement;
+  draft.value = input.value;
+  // Unparsable text such as "-" also reads as "", but the field was not cleared.
+  if (input.validity.badInput) return;
+  emit("update:modelValue", parseDraft(input.value));
 }
 
 const inputId = computed(() => `f-${props.path || "root"}`);
@@ -76,7 +91,7 @@ const inputId = computed(() => `f-${props.path || "root"}`);
       <input
         type="number"
         class="field-input range-number"
-        :value="value"
+        :value="draft ?? value"
         :min="min"
         :max="max"
         :step="step"
