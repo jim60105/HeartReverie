@@ -13,9 +13,9 @@ patch_from() {
 
 ## 1. Code
 
-- [ ] 1.1 Apply the patches `code` and `tests` together, because the test imports the new function. Verify that `bun test --no-env-file --isolate tests/writer/lib/template_tags_test.ts tests/writer/lib/template_test.ts` has 0 failures.
-- [ ] 1.2 Check that the comparison works: in `templateTags()`, change `index + 2` in the second `indexOf()` to `position`, run `bun test --no-env-file --isolate tests/writer/lib/template_tags_test.ts`, and verify that "templateTags() finds the same tags as the pattern" fails. Undo the edit.
-- [ ] 1.3 Add to `CHANGELOG.md`, at the end of `### Fixed` below `## [Unreleased]`:
+- [x] 1.1 Apply the patches `code` and `tests` together, because the test imports the new function. Verify that `bun test --no-env-file --isolate tests/writer/lib/template_tags_test.ts tests/writer/lib/template_test.ts` has 0 failures.
+- [x] 1.2 Check that the comparison works: in `templateTags()`, change `index + 2` in the second `indexOf()` to `position`, run `bun test --no-env-file --isolate tests/writer/lib/template_tags_test.ts`, and verify that "templateTags() finds the same tags as the pattern" fails. Undo the edit.
+- [x] 1.3 Add to `CHANGELOG.md`, at the end of `### Fixed` below `## [Unreleased]`:
 
   ```markdown
   - **A template with many unclosed tags no longer blocks the server.** Checking a long text with thousands of `{{` and no `}}` took seconds, and nothing else was answered meanwhile. The check now needs a few milliseconds and accepts and refuses the same templates as before.
@@ -23,4 +23,4 @@ patch_from() {
 
 ## 2. Acceptance
 
-- [ ] 2.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 2.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.

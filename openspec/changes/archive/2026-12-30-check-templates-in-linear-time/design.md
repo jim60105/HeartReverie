@@ -25,19 +25,21 @@
 
 **Compare with the tokenizer of Vento itself.** For every accepted text of up to five parts, taken once from the signs that matter to the tokenizer and once from the pieces of the allowed tags such as `/if` and `message "user"`, each tag of Vento, joined with its filters, has to be a tag that the check has seen. A Vento update that finds tags differently fails this test.
 
+**Count the tags of long texts.** The short texts hold only a few tags. The test with the time limit therefore also counts 50,000 refused tags and checks a tag of 500,000 characters, so a search that skips one of them fails. Its longest text has single `}` and no `}}`, because a search for `}}` that starts again at each `{{` is still quick in a text without any `}`.
+
 ## Risks / Trade-offs
 
-- [The time limit in the test depends on the machine] → The limit is 2 seconds for work that takes a few milliseconds. The old pattern needs more than ten.
+- [The time limit in the test depends on the machine] → The limit is 2 seconds for work that takes tens of milliseconds at most. The old pattern needs about ten.
 
 ### Patch: tests
 
 ````diff
 diff --git a/tests/writer/lib/template_tags_test.ts b/tests/writer/lib/template_tags_test.ts
 new file mode 100644
-index 0000000..e7d8011
+index 0000000..bdc062c
 --- /dev/null
 +++ b/tests/writer/lib/template_tags_test.ts
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,77 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +//
 +// `validateTemplate()` is a security boundary: a tag that Vento compiles must be a tag that the
@@ -78,29 +80,39 @@ index 0000000..e7d8011
 +    ...["{{#", "#}}", "|>trim", "a"],
 +  ];
 +  let compared = 0;
-+  for (const text of [...texts(signs, 5), ...texts(words, 5)]) {
-+    if (validateTemplate(text).length > 0) continue;
-+    const tokens = tokenize(text);
-+    // The last tag has no end: Vento refuses the template with "Unclosed tag".
-+    if (tokens.at(-1)?.[0] !== "string") continue;
-+    const compiled: string[] = [];
-+    for (const [type, content] of tokens) {
-+      if (type === "tag") compiled.push(content);
-+      // Vento splits the filters off the tag.
-+      else if (type === "filter") compiled.push(`${compiled.pop()}|>${content}`);
++  for (const parts of [signs, words]) {
++    for (const text of texts(parts, 5)) {
++      if (validateTemplate(text).length > 0) continue;
++      const tokens = tokenize(text);
++      // The last tag has no end: Vento refuses the template with "Unclosed tag".
++      if (tokens.at(-1)?.[0] !== "string") continue;
++      const compiled: string[] = [];
++      for (const [type, content] of tokens) {
++        if (type === "tag") compiled.push(content);
++        // Vento splits the filters off the tag.
++        else if (type === "filter") compiled.push(`${compiled.pop()}|>${content}`);
++      }
++      const seen = new Set(Array.from(templateTags(text), (tag) => tag.content));
++      for (const tag of compiled) assert(seen.has(tag), `${JSON.stringify(text)}: ${tag}`);
++      compared += compiled.length;
 +    }
-+    const seen = new Set(Array.from(templateTags(text), (tag) => tag.content));
-+    for (const tag of compiled) assert(seen.has(tag), `${JSON.stringify(text)}: ${tag}`);
-+    compared += compiled.length;
 +  }
 +  assert(compared > 0);
 +});
 +
 +test("the time of the check grows in proportion to the length of the template", () => {
-+  // The pattern takes more than ten seconds for the open tags.
-+  for (const text of ["{{ a ".repeat(100_000), "{{ a }}".repeat(70_000)]) {
++  const cases: [text: string, errors: number][] = [
++    // The pattern takes about ten seconds.
++    ["{{ a ".repeat(100_000), 0],
++    // A search for `}}` that starts again at each `{{` takes about as long.
++    ["{{ a } ".repeat(300_000), 0],
++    // No tag is skipped, however many there are and however long they are.
++    ["{{ a.b }}".repeat(50_000), 50_000],
++    [`{{ a.${"b".repeat(500_000)} }}`, 1],
++  ];
++  for (const [text, errors] of cases) {
 +    const start = performance.now();
-+    assertEquals(validateTemplate(text), []);
++    assertEquals(validateTemplate(text).length, errors);
 +    const elapsed = performance.now() - start;
 +    assert(elapsed < 2_000, `${elapsed} ms`);
 +  }

@@ -66,6 +66,29 @@ function loopsSkipFunctions(env: VentoEnvironment): void {
     typeof item === "function" ? [] : toIterator(item, withKeys);
 }
 
+/** The text between the `{{` and `}}` of a tag, and the position of its `{{`. */
+export interface TemplateTag {
+  readonly content: string;
+  readonly index: number;
+}
+
+/**
+ * Find the tags of a template: from each `{{` to the next `}}`, like the
+ * pattern `/\{\{([\s\S]*?)\}\}/g`. Unlike the pattern, which reads the rest of
+ * the text again for each `{{` without a `}}`, it reads the text only once.
+ */
+export function* templateTags(template: string): Generator<TemplateTag> {
+  let position = 0;
+  while (true) {
+    const index = template.indexOf("{{", position);
+    if (index < 0) return;
+    const end = template.indexOf("}}", index + 2);
+    if (end < 0) return;
+    yield { content: template.slice(index + 2, end), index };
+    position = end + 2;
+  }
+}
+
 /**
  * Validate a Vento template string — only safe expressions are allowed.
  * Prevents SSTI by whitelisting: simple variables, for/if control flow,
@@ -74,12 +97,9 @@ function loopsSkipFunctions(env: VentoEnvironment): void {
  * @returns {string[]} Array of error messages (empty = valid)
  */
 export function validateTemplate(templateStr: string): string[] {
-  const tagRegex: RegExp = /\{\{([\s\S]*?)\}\}/g;
   const errors: string[] = [];
-  let match: RegExpExecArray | null;
 
-  // biome-ignore lint/suspicious/noAssignInExpressions: the condition finds the next match
-  while ((match = tagRegex.exec(templateStr)) !== null) {
+  for (const { content, index } of templateTags(templateStr)) {
     // Strip Vento whitespace-trim markers (`{{-` … `-}}`) before whitelist
     // matching. The leading/trailing `-` only controls surrounding-whitespace
     // trimming and is not part of the expression; stripping a single one on
@@ -87,11 +107,11 @@ export function validateTemplate(templateStr: string): string[] {
     // the SSTI whitelist. As in Vento, a marker touches the braces: any other
     // `-` (e.g. `{{ - foo }}`, `{{-- foo }}`) is an operator that Vento
     // compiles, so it stays in the expression and fails the whitelist.
-    const expr = match[1]!.replace(/^-/, "").replace(/-$/, "").trim();
+    const expr = content.replace(/^-/, "").replace(/-$/, "").trim();
     if (!expr) continue;
 
     // Vento comments. Vento knows them only by the literal `{{#`; it compiles `{{ # … }}`.
-    if (match[1]!.startsWith("#")) continue;
+    if (content.startsWith("#")) continue;
 
     // Reject any identifier token starting with `__` (reserved for internal
     // side-channel state such as `__messageState`). This prevents user
@@ -102,7 +122,7 @@ export function validateTemplate(templateStr: string): string[] {
     const internal = identifiers.filter((id) => id.startsWith("__"));
     if (internal.length > 0) {
       errors.push(
-        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (name not allowed: ${internal.join(", ")})`,
+        `Unsafe template expression at position ${index}: {{ ${expr} }} (name not allowed: ${internal.join(", ")})`,
       );
       continue;
     }
@@ -139,7 +159,7 @@ export function validateTemplate(templateStr: string): string[] {
       }
       if (reasons.length === 0) continue;
       errors.push(
-        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (${reasons.join("; ")})`,
+        `Unsafe template expression at position ${index}: {{ ${expr} }} (${reasons.join("; ")})`,
       );
       continue;
     }
@@ -147,13 +167,13 @@ export function validateTemplate(templateStr: string): string[] {
     const role = expr.match(/^message\s+([\s\S]+)$/)?.[1];
     if (role !== undefined) {
       errors.push(
-        `Unsafe template expression at position ${match.index}: {{ ${expr} }} (role not allowed: ${role}; allowed: "system", "user", "assistant", or a variable)`,
+        `Unsafe template expression at position ${index}: {{ ${expr} }} (role not allowed: ${role}; allowed: "system", "user", "assistant", or a variable)`,
       );
       continue;
     }
     // Include: disallowed — potential file-inclusion vector in user templates
 
-    errors.push(`Unsafe template expression at position ${match.index}: {{ ${expr} }}`);
+    errors.push(`Unsafe template expression at position ${index}: {{ ${expr} }}`);
   }
 
   return errors;
