@@ -134,7 +134,7 @@
 
 路由回應 `{ "ok": true }` 或 `{ "ok": false, "error": "原因" }`，閱讀器依 `ok` 顯示「✓ 連線成功」或「✗ 原因」，不看 HTTP 狀態碼。回應不是 JSON，或請求沒有送達時，顯示「✗ 網路錯誤，無法執行操作」。
 
-`writeOnly: true` 的欄位：`GET /api/plugins/:name/settings` 與 `GET /api/plugins` 的回應都遮蔽為 `null`；`PUT` 收到 `null` 表示「保留現值」（短路在型別檢查之前），`""` 表示「清空」，其他值正常驗證後寫入。外掛前端的 `getSettings()` 讀取 `GET /api/plugins` 的回應，所以不要用它取得這類欄位的值。
+`writeOnly: true` 的欄位：`GET /api/plugins/:name/settings` 與 `GET /api/plugins` 的回應都遮蔽為 `null`；`PUT` 收到 `null` 表示「保留現值」（短路在型別檢查之前），`""` 表示「清空」，其他值正常驗證後寫入。外掛前端的 `getSettings()` 讀取 `GET /api/plugins` 的回應，使用者儲存設定後更新的快照也遮蔽為 `null`，所以不要用它取得這類欄位的值。
 
 ## Settings 端點
 

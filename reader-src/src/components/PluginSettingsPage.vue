@@ -274,6 +274,15 @@ function notifyFailure(title: string, reason: string): void {
   });
 }
 
+/** Replaces the values of the `writeOnly` fields with `null`, like the answers of the server. */
+function maskWriteOnly(values: Record<string, unknown>): Record<string, unknown> {
+  const masked = { ...values };
+  for (const [key, property] of schemaProperties.value) {
+    if (property.writeOnly === true && key in masked) masked[key] = null;
+  }
+  return masked;
+}
+
 async function save(): Promise<void> {
   saving.value = true;
   try {
@@ -307,7 +316,7 @@ async function save(): Promise<void> {
       originalSettings.value = sent;
       emitEvent("plugin-settings:changed", {
         name: pluginName,
-        settings: { ...sent },
+        settings: maskWriteOnly(sent),
       });
     } else {
       notifyFailure(

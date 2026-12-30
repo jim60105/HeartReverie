@@ -474,6 +474,34 @@ describe("PluginSettingsPage", () => {
     },
   );
 
+  it("does not pass a new value of a write-only field to the plugins", async () => {
+    const { putFn } = installFetch({
+      schema: {
+        type: "object",
+        properties: {
+          greeting: { type: "string" },
+          password: { type: "string", writeOnly: true },
+        },
+      },
+      settings: { greeting: "hello", password: null },
+    });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    await wrapper.get("input[type='password']").setValue("top-secret");
+
+    const changed = vi.fn();
+    const stop = onEvent("plugin-settings:changed", changed);
+    // The form keeps the value, so saving again must not lose it.
+    for (let i = 0; i < 2; i++) {
+      await wrapper.get("form").trigger("submit");
+      await flushPromises();
+    }
+    stop();
+    expect(putFn.mock.calls.map(([body]) => body.password)).toEqual(["top-secret", "top-secret"]);
+    const event = { name: "demo", settings: { greeting: "hello", password: null } };
+    expect(changed.mock.calls).toEqual([[event], [event]]);
+  });
+
   it("offers to set an unreadable settings file aside, and then shows the defaults", async () => {
     installFetch({
       schema: { type: "object", properties: { greeting: { type: "string" } } },
