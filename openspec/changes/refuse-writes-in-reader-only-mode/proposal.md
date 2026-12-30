@@ -22,7 +22,7 @@ None.
 ### Modified Capabilities
 
 - `writer-backend`: reader-only mode over HTTP.
-- `websocket-connection`: reader-only mode over the WebSocket.
+- `websocket-connection`: reader-only mode over the WebSocket, as an exception to ignoring unknown types.
 - `story-selector`: failed creation of a story.
 - `env-example`: the new entry.
 

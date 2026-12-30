@@ -19,7 +19,7 @@
 - Restricting what plugins do in `GET` routes, at the start of the server, or in hooks that the prompt preview runs. Plugins are trusted code. The documentation says so.
 - Removing buttons in the reader. The buttons stay, and the message explains why they do nothing.
 - Read access without a passphrase.
-- Storing the reading progress. The plugin sends it with `PUT`; the request is refused, and the plugin ignores that.
+- Storing the reading progress. The plugin sends it with `PUT`; the request is refused, and the plugin ignores that. A position that was saved earlier is still restored; the documentation says so.
 - Turning off the log files.
 
 ## Decisions
@@ -46,8 +46,17 @@
 
 A person reviews these points; no requirement covers them:
 
-- The message 「伺服器目前為唯讀模式，無法修改內容或產生新的文字」 in the chat input, in the editor of a chapter, in the prompt editor, in the lore editor and in the form for a new story.
+- The message 「伺服器目前為唯讀模式，無法修改內容或產生新的文字」 in the chat input, in the editor of a chapter, in the prompt editor, in the lore editor, in the template editor (below its title for a refused save, 「此檔案唯讀，無法儲存」) and in the form for a new story.
 - The section 「唯讀模式」 in `docs/reference/configuration.md` and the entries in `.env.example` and `AGENTS.md`.
+
+## Changes during the implementation
+
+The patches below are the plan. The commits differ from them in these points:
+
+- The spec `websocket-connection` said that a message of an unknown type is always ignored. The delta now also modifies that requirement, so it does not contradict the new one.
+- `POST /api/ws` without a passphrase gets 403 instead of 401, because the passphrase check lets that path through. No route answers it, so only the scenario names the exception.
+- The test also covers other methods and other forms of a path, `HEAD`, the checks in both modes, and the values `0` and `true`.
+- `docs/reference/api.md` mentions the 403, and `docs/reference/configuration.md` and `CHANGELOG.md` say what happens to the reading progress.
 
 ### Patch: tests
 

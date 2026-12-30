@@ -23,5 +23,5 @@ While `HEARTREVERIE_READER_ONLY` is `1`, one guard SHALL answer every HTTP reque
 - **THEN** the server SHALL answer 404
 
 #### Scenario: Missing passphrase
-- **WHEN** a request below `/api/` that the guard would refuse has no passphrase
+- **WHEN** a request below `/api/` that the guard would refuse has no passphrase, and its path is not `/api/ws`, which the passphrase check lets through
 - **THEN** the server SHALL answer 401
