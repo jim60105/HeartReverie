@@ -72,6 +72,7 @@ test("a plugin whose registerRoutes() fails does not stop the server", async () 
     const errors = errorStub.calls.map((call) => call.args.map(String).join(" "));
     assertEquals(errors.length, 2);
     for (const [index, name] of ["throwing", "rejecting"].entries()) {
+      assertStringIncludes(errors[index]!, `"plugin":"${name}"`);
       assertStringIncludes(errors[index]!, `/plugins/${name}`);
       assertStringIncludes(errors[index]!, "broken on purpose");
     }

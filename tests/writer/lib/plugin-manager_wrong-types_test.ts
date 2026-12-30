@@ -71,6 +71,7 @@ test("a manifest field of a wrong type refuses only its plugin", async (t) => {
       // The parameter list reads the manifests of all plugins.
       assert(pm.getParameters().length > 0);
       assertEquals(errors.length, 1);
+      assertStringIncludes(errors[0]!, `"plugin":"demo"`);
       assertStringIncludes(errors[0]!, `'${field}'`);
       assertStringIncludes(errors[0]!, JSON.stringify(dir));
     });
