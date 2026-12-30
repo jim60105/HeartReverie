@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-30
+
 ### Removed
 
-- The reader header no longer shows the line about write access and the active prompt. `GET /api/prompt-status` still reports both.
+- The reader header no longer shows the line about write access and the active prompt. This includes its notices about reader-only mode, an unreadable or blank prompt file and a prompt path replaced by the container helper. To check these after deployment, call `GET /api/prompt-status`. Reader-only mode still blocks writes.
+
+### Fixed
+
+- Number fields beside sliders in plugin settings keep what you type. Entering `960` no longer turns the first `9` into the minimum of `64`. A number outside the allowed range stays in the field with an error message, and saving is disabled until you correct it. The slider keeps its limits.
+- In plugin settings, the button that fetches options no longer touches the field beside it.
 
 ## [1.0.0] - 2026-12-30
 
@@ -400,7 +407,8 @@ Initial public release of **HeartReverie 浮心夜夢** — an AI-driven interac
 
 ---
 
-[Unreleased]: https://github.com/jim60105/HeartReverie/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/jim60105/HeartReverie/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/jim60105/HeartReverie/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/jim60105/HeartReverie/compare/v0.14.0...v1.0.0
 [0.14.0]: https://github.com/jim60105/HeartReverie/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/jim60105/HeartReverie/compare/v0.12.1...v0.13.0
