@@ -23,6 +23,7 @@ import { atomicWriteChapter, listChapterFiles, readStateDiff } from "../lib/stor
 import { chapterReason } from "../lib/chapter-incomplete.ts";
 import {
   deleteLastChapter,
+  invalidateChapterState,
   readChapterContent,
   resolveChapterName,
 } from "../lib/story-chapter-io.ts";
@@ -184,25 +185,13 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
 
       await checkChapterFiles(dirPath);
       try {
-        await atomicWriteChapter(dirPath, chapterFile, content);
+        await atomicWriteChapter(dirPath, chapterFile, content, "edit");
         log.info("Chapter edited", {
           op: "write",
           path: filePath,
           chapter: num,
           bytes: content.length,
         });
-
-        // Cache invalidation: delete state/diff from edited chapter onward
-        const stateFiles: Promise<unknown>[] = [];
-        for (const entry of await fs.readdir(dirPath, { withFileTypes: true })) {
-          if (!entry.isFile()) continue;
-          const stateMatch = entry.name.match(/^(\d+)-state(?:-diff)?\.yaml$/);
-          if (stateMatch && parseInt(stateMatch[1]!, 10) >= num) {
-            stateFiles.push(fs.rm(join(dirPath, entry.name)).catch(() => {}));
-          }
-        }
-        stateFiles.push(fs.rm(join(dirPath, "current-status.yaml")).catch(() => {}));
-        await Promise.allSettled(stateFiles);
 
         return c.json({ number: num, content });
       } catch (err: unknown) {
@@ -256,7 +245,6 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
         const path = join(dirPath, file);
         try {
           await fs.rm(path);
-          await chapterReason(dirPath, n, null, true);
           deleted.push(n);
           log.info("Chapter deleted", { op: "delete", path, chapter: n });
         } catch (err: unknown) {
@@ -270,20 +258,9 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
         }
       }
 
-      // Clean up state/diff files for rewound chapters
-      const stateCleanup: Promise<unknown>[] = [];
-      for (const entry of await fs.readdir(dirPath, { withFileTypes: true })) {
-        if (!entry.isFile()) continue;
-        const stateMatch = entry.name.match(/^(\d+)-state(?:-diff)?\.yaml$/);
-        if (stateMatch && parseInt(stateMatch[1]!, 10) > num) {
-          stateCleanup.push(fs.rm(join(dirPath, entry.name)).catch(() => {}));
-        }
-      }
-      stateCleanup.push(fs.rm(join(dirPath, "current-status.yaml")).catch(() => {}));
-      await Promise.allSettled(stateCleanup);
-
-      // Keep usage records aligned with remaining chapters.
+      await invalidateChapterState(dirPath, num + 1);
       await pruneUsage(dirPath, num);
+      for (const n of deleted) await chapterReason(dirPath, n, null, true);
 
       deleted.sort((a, b) => a - b);
       return c.json({ deleted });

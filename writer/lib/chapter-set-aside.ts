@@ -421,7 +421,7 @@ export async function prepareReplacement(
   const work = join(store.dir, tx);
   const workId = await makePrivateDir(work);
   const output = await createFile(join(work, OUTPUT), "", true);
-  const marker = await createFile(join(work, MARKER), "");
+  const marker = await createFile(join(work, MARKER), "", true);
   const usage = ledger === null ? null : await createFile(join(work, USAGE), ledger, true);
   await syncDir(work);
   await syncDir(store.dir);

@@ -473,6 +473,8 @@ test("no usable story text restores the previous partial answer", async () => {
     sse("<thi") + sse("nk>thought</think>\n<THINKING>open"),
     sse("<user_message>q</user_message>"),
     sse('<user_message source="x">q</user_message>'),
+    event({ choices: [{ delta: { reasoning: "only" } }] }) + sse("</thi") + sse("nk>"),
+    sse("</thinking></user_message>"),
     sse("<thinking>reason</thinking>") + finish("content_filter"),
   ]) {
     const err = await assertRejects(

@@ -186,9 +186,26 @@ test("committed status is readable before cleanup releases private links", async
   }
 });
 
-for (const mode of ["edit", "plugin", "delete"] as const)
+for (const mode of ["edit", "plugin", "delete", "rewind"] as const)
   test(`failed cleanup after ${mode} never labels identical new bytes`, async () => {
-    const { file, marker, check, request, plugin, safePath } = await fixture();
+    const { dir, file, marker, check, request, plugin, safePath } = await fixture();
+    const removed = mode === "delete" || mode === "rewind";
+    const ledger = join(dir, "_usage.json");
+    await fs.writeFile(
+      ledger,
+      JSON.stringify([
+        {
+          chapter: 1,
+          promptTokens: 1,
+          completionTokens: 2,
+          totalTokens: 3,
+          model: "m",
+          timestamp: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+    );
+    await fs.writeFile(join(dir, "001-state-diff.yaml"), "entries: []");
+    await fs.writeFile(join(dir, "current-status.yaml"), "old");
     const unlink = fs.unlink;
     fs.unlink = async (path) => {
       if (path === marker) throw new Error("cleanup blocked");
@@ -208,16 +225,19 @@ for (const mode of ["edit", "plugin", "delete"] as const)
       else if (mode === "edit")
         assertEquals((await request("n/chapters/1", "PUT", { content: "body\n" })).status, 500);
       else {
-        assertEquals((await request("n/chapters/last", "DELETE")).status, 500);
+        const route = mode === "delete" ? "n/chapters/last" : "n/chapters/after/0";
+        assertEquals((await request(route, "DELETE")).status, 500);
+        assertEquals(JSON.parse(await fs.readFile(ledger, "utf8")), []);
         assertEquals((await request("n/init", "POST")).status, 500);
         await assertRejects(() => fs.stat(file));
       }
       assert((await fs.stat(marker)).isFile());
-      if (mode !== "delete") await check("body\n");
+      await assertRejects(() => fs.stat(join(dir, "current-status.yaml")));
+      if (!removed) await check("body\n");
     } finally {
       fs.unlink = unlink;
     }
-    if (mode === "delete") {
+    if (removed) {
       assertEquals((await request("n/init", "POST")).status, 201);
       await fs.writeFile(file, "body\n");
     }
@@ -231,26 +251,29 @@ for (const mode of ["edit", "plugin", "delete"] as const)
 
 for (const after of [false, true])
   test(`an interrupted binding handoff selects the ${after ? "new" : "old"} revision`, async () => {
-    const { file, marker, check, request, plugin } = await fixture();
+    const { file, marker, check, request, plugin, hooks } = await fixture();
+    const dispatched: unknown[] = [];
+    hooks.register("post-response", async (ctx) => {
+      dispatched.push(ctx.content);
+    });
     const rename = fs.rename;
     fs.rename = async (from, to) => {
       if (to === (after ? marker : file)) throw new Error("interrupted handoff");
       return rename(from, to);
     };
     try {
-      await assertRejects(
-        () =>
-          plugin(
-            { kind: "append-to-existing-chapter", pluginName: "example", appendTag: null },
-            "more",
-          ),
-        Error,
-        "interrupted handoff",
-      );
+      const append = () =>
+        plugin(
+          { kind: "append-to-existing-chapter", pluginName: "example", appendTag: null },
+          "more",
+        );
+      if (after) assertEquals((await append()).content, "body\n\nmore\n");
+      else await assertRejects(append, Error, "interrupted handoff");
     } finally {
       fs.rename = rename;
     }
     const expected = after ? "body\n\nmore\n" : "body\n";
+    assertEquals(dispatched, after ? [expected] : []);
     await check(expected, "interrupted");
     assertEquals(
       (await request("n/branch", "POST", { newName: "fork", fromChapter: 1 })).status,

@@ -71,7 +71,11 @@ function hasStoryBody(text: string): boolean {
   for (const match of text.matchAll(tags)) {
     const tag = match[2]!.toLowerCase();
     if (depth === 0) {
-      if (match[1] || text.slice(start, match.index).trim()) return true;
+      if (text.slice(start, match.index).trim()) return true;
+      if (match[1]) {
+        start = match.index + match[0].length;
+        continue;
+      }
       envelope = tag;
     }
     if (tag === envelope) depth += match[1] ? -1 : 1;

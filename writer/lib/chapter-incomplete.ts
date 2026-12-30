@@ -16,6 +16,7 @@
 import type { BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { createLogger } from "./logger.ts";
 import type { IncompleteReason } from "../types.ts";
 import {
   authority,
@@ -101,7 +102,7 @@ export async function chapterReason(
   dir: string,
   chapter: number,
   stat: BigIntStats | null,
-  settle = false,
+  settle: boolean | "published" = false,
 ) {
   const path = markerPath(dir, chapter);
   // Inspect the staging name first: promotion between these reads can expose
@@ -123,7 +124,16 @@ export async function chapterReason(
       await verifyFile(`${path}.next`, next.evidence);
       if (newReason) {
         if (!current) requireSafe(!(await lookup(path)));
-        await fs.rename(`${path}.next`, path);
+        try {
+          await fs.rename(`${path}.next`, path);
+        } catch (err) {
+          // Publication already succeeded. Retry promotion under the next mutation lock
+          // only if the durable staged binding is still intact and readable.
+          if (settle !== "published") throw err;
+          await verifyFile(`${path}.next`, next.evidence);
+          createLogger("file").warn("Chapter marker promotion pending", { chapter });
+          return newReason;
+        }
       } else await fs.unlink(`${path}.next`);
     }
     if (current && !oldReason && !newReason) await fs.unlink(path);

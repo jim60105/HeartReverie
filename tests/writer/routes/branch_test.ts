@@ -316,8 +316,12 @@ test({
             accesses.push({ path: relative(srcDir, String(path)), locked });
           }
         };
-        const { copyFile, readdir, readFile } = fs;
+        const { copyFile, open, readdir, readFile } = fs;
         const stubs = [
+          stub(fs, "open", (...args) => {
+            record(args[0]);
+            return open(...args);
+          }),
           stub(fs, "copyFile", (...args) => {
             record(args[0]);
             return copyFile(...args);

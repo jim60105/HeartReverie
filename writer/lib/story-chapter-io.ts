@@ -251,7 +251,6 @@ export async function deleteLastChapter(dirPath: string): Promise<DeleteLastChap
   const lastNum = parseInt(lastFile, 10);
   const deletePath = join(dirPath, lastFile);
   await fs.rm(deletePath);
-  await chapterReason(dirPath, lastNum, null, true);
   log.info("Chapter deleted", { op: "delete", path: deletePath, chapter: lastNum });
 
   // Best-effort cleanup of state/diff artifacts for the deleted chapter.
@@ -264,8 +263,20 @@ export async function deleteLastChapter(dirPath: string): Promise<DeleteLastChap
 
   // Keep usage records aligned with the remaining chapters.
   await pruneUsage(dirPath, lastNum - 1);
+  await chapterReason(dirPath, lastNum, null, true);
 
   return { ok: true, deleted: lastNum };
+}
+
+/** Invalidate cached state from the first changed chapter onward. */
+export async function invalidateChapterState(dir: string, first: number): Promise<void> {
+  const paths = [join(dir, "current-status.yaml")];
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const match = entry.name.match(/^(\d+)-state(?:-diff)?\.yaml$/);
+    if (match && Number(match[1]) >= first) paths.push(join(dir, entry.name));
+  }
+  await Promise.allSettled(paths.map((path) => fs.rm(path)));
 }
 
 /**
@@ -283,7 +294,7 @@ export async function atomicWriteChapter(
   dirPath: string,
   chapterFile: string,
   content: string,
-  binding?: "retain" | IncompleteReason,
+  binding?: "retain" | "edit" | IncompleteReason,
 ): Promise<void> {
   const tmpName = `${chapterFile}.tmp-${crypto.randomUUID()}`;
   const tmpPath = join(dirPath, tmpName);
@@ -291,7 +302,7 @@ export async function atomicWriteChapter(
   const chapter = parseInt(chapterFile, 10);
   const old = await checkedFile(finalPath);
   const prior = await chapterReason(dirPath, chapter, old, true);
-  const reason = binding === "retain" ? prior : binding;
+  const reason = binding === "retain" ? prior : binding === "edit" ? undefined : binding;
   await writeTemporary(tmpPath, content);
   let renamed = false;
   try {
@@ -302,17 +313,19 @@ export async function atomicWriteChapter(
       requireSafe(staged);
       const next = `${markerPath(dirPath, chapter)}.next`;
       const temp = `${tmpPath}.marker`;
-      await createFile(temp, markerBody(chapter, staged, reason));
+      await createFile(temp, markerBody(chapter, staged, reason), true);
       requireSafe(!(await lookup(next)));
       await fs.rename(temp, next);
       await syncDir(dirPath);
     }
     await fs.rename(tmpPath, finalPath);
     renamed = true;
+    // Invalidate edited state before marker cleanup can fail on a published revision.
+    if (binding === "edit" || (prior && !reason)) await invalidateChapterState(dirPath, chapter);
     if (prior || reason) {
       await syncDir(dirPath);
       const live = await checkedFile(finalPath);
-      requireSafe(live && (await chapterReason(dirPath, chapter, live, true)) === reason);
+      requireSafe(live && (await chapterReason(dirPath, chapter, live, "published")) === reason);
     }
   } finally {
     if (!renamed) {

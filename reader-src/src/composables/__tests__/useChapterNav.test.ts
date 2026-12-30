@@ -203,6 +203,32 @@ describe("useChapterNav", () => {
     expect(nav.chapters.value[0]?.incompleteReason).toBeUndefined();
   });
 
+  it("an older deletion snapshot cannot undo a newer subscription reload", async () => {
+    mockWsIsConnected.value = true;
+    const first = { number: 1, content: "same", incompleteReason: "interrupted" };
+    const second = { number: 2, content: "same" };
+    let release!: (response: Response) => void;
+    const delayed = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json([first, second]))
+        .mockReturnValueOnce(delayed)
+        .mockResolvedValueOnce(Response.json([first, second])),
+    );
+    const nav = await getNav();
+    await nav.loadFromBackend("s", "t", 2);
+    const update = mockWsOnMessage.mock.calls.find(([event]) => event === "chapters:updated")![1];
+    const older = update({ series: "s", story: "t", count: 1 });
+    await update({ series: "s", story: "t", count: 2 });
+    release(Response.json([first]));
+    await older;
+    expect(nav.chapters.value[nav.currentIndex.value]).toEqual(second);
+  });
+
   describe("WebSocket integration", () => {
     it("subscribe on loadFromBackend when WS connected", async () => {
       mockWsIsConnected.value = true;

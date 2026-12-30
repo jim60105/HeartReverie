@@ -527,12 +527,14 @@ function initRouteSync(): void {
   const { isConnected, onMessage: wsOnMessage } = useWebSocket();
 
   // chapters:updated — reload chapters when count changes
+  let subscriptionLoad = 0;
   wsOnMessage("chapters:updated", async (msg) => {
     if (msg.series !== currentSeries.value || msg.story !== currentStory.value) return;
     const token = loadToken;
+    const sequence = ++subscriptionLoad;
     const prevLen = chapters.value.length;
     const loaded = await loadFromBackendInternal(msg.series, msg.story);
-    if (token !== loadToken) return;
+    if (token !== loadToken || sequence !== subscriptionLoad) return;
     if (msg.series !== currentSeries.value || msg.story !== currentStory.value) return;
     if (loaded.length > prevLen && loaded.length > 0) {
       // Atomic update: jump to the new last chapter without leaving a
