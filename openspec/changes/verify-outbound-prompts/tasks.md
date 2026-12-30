@@ -4,8 +4,8 @@ Run commands from the core repository root in an isolated checkout. Use temporar
 
 ## 1. Distinguish strip rules
 
-- [ ] 1.1 Extend `tests/writer/lib/template_tags_test.ts` and `reader-src/src/composables/__tests__/usePlugins.test.ts` with the mixed-case and multiline corpus in design. Assert independent flags, all matches, surviving near misses, invalid siblings, named references and separation of prompt and display. Use behavioral output, never source or shipped fixture snapshots.
-- [ ] 1.2 Run `bun test --no-env-file --isolate ./tests/writer/lib/template_tags_test.ts` and `(cd reader-src && bun --no-env-file --bun x --no-install vitest run usePlugins.test.ts)`; expect pass with mocked discovery and no real services.
+- [x] 1.1 Extend `tests/writer/lib/template_tags_test.ts` and `reader-src/src/composables/__tests__/usePlugins.test.ts` with the mixed-case and multiline corpus in design. Assert independent flags, all matches, surviving near misses, invalid siblings, named references and separation of prompt and display. Use behavioral output, never source or shipped fixture snapshots.
+- [x] 1.2 Run `bun test --no-env-file --isolate ./tests/writer/lib/template_tags_test.ts` and `(cd reader-src && bun --no-env-file --bun x --no-install vitest run usePlugins.test.ts)`; expect pass with mocked discovery and no real services.
 
 ## 2. Compare actual outbound bodies
 
