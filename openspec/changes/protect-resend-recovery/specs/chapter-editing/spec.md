@@ -33,3 +33,15 @@ A writable server SHALL recover authenticated pending resends before accepting r
 #### Scenario: Read-only restart
 - **WHEN** a reader-only server starts with pending or committed work
 - **THEN** all recovery evidence and story files SHALL remain unchanged
+
+#### Scenario: Replacement cannot be verified
+- **WHEN** committed cleanup finds the replacement missing, linked, substituted or modified
+- **THEN** it SHALL preserve the remaining original files and recovery record without restoring over the live destination
+
+#### Scenario: Recovery outside public listings
+- **WHEN** a valid dot-prefixed story omitted from public listings has an authenticated pending record
+- **THEN** writable startup SHALL recover it before listening
+
+#### Scenario: Preparation loses a destination
+- **WHEN** a destination becomes occupied after an earlier original moved and before preparation returns
+- **THEN** the server SHALL preserve the occupant, restore every provably restorable original if the inventory is safe, and otherwise retain recovery evidence and block writes
