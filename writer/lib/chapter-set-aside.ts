@@ -54,6 +54,8 @@ const log = createLogger("file");
 const OUTPUT = "replacement";
 const MARKER = "incomplete";
 const USAGE = "usage";
+/** Derived file that plugins may publish again during a resend, so no identity can be pinned. */
+const STATUS = "current-status.yaml";
 
 /** The chat pipeline holds this capability only after preparation has succeeded. */
 export interface ResendTransaction {
@@ -125,6 +127,7 @@ class Replacement {
       aliases.length <= 1 && aliases.every((name) => name === r.original || name === r.replacement),
     );
     const old = [];
+    let rebuilt: string | null = null;
     for (const [index, name] of this.names.entries()) {
       const home = join(this.home, name);
       const slot = join(this.work, name);
@@ -145,7 +148,10 @@ class Replacement {
         old.push({ home, slot, expected, ...pos });
       }
       const occupant = pos.atHome ? null : await lookup(home);
-      if (occupant) {
+      if (occupant && r.phase === "pending" && name === STATUS) {
+        requireSafe(occupant.isFile() && occupant.nlink === 1n);
+        rebuilt = identity(occupant);
+      } else if (occupant) {
         const staged =
           home === this.output
             ? r.output
@@ -191,7 +197,7 @@ class Replacement {
     if (usage?.inWork) remaining.delete(USAGE);
     if (ready && usage) requireSafe(usage.atHome && !usage.inWork);
     requireSafe(remaining.size === 0);
-    return { old, output, marker, usage, usagePath, usageSlot, control, work };
+    return { old, output, marker, usage, usagePath, usageSlot, control, work, rebuilt };
   }
 
   /** Set aside without overwriting even a destination that appeared after preflight. */
@@ -293,8 +299,10 @@ class Replacement {
 
   /** Undo only pending output and replay missing or half-finished restores. */
   async restore(): Promise<void> {
-    const { old, output, marker, usage, usagePath, usageSlot, control } = await this.inventory();
+    const { old, output, marker, usage, usagePath, usageSlot, control, rebuilt } =
+      await this.inventory();
     if (control.paired) await this.unlink(control.temp, control.evidence, control.path);
+    if (rebuilt) await this.unlink(join(this.home, STATUS), rebuilt);
     if (marker?.atHome && this.record.marker)
       await this.unlink(this.marker, this.record.marker, this.markerPin);
     if (output.atHome) await this.unlink(this.output, this.record.output, join(this.work, OUTPUT));
