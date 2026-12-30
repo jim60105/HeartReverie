@@ -16,6 +16,9 @@
 import fs from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Hono } from "@hono/hono";
+import { mutateStory } from "../lib/story-mutation.ts";
+import { RecoveryConflict } from "../lib/resend-journal.ts";
+import { checkStoryPath } from "../lib/story-files.ts";
 import type { AppDeps } from "../types.ts";
 import { errorMessage, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
@@ -109,56 +112,68 @@ export function registerTemplateWriteRoutes(app: Hono, deps: AppDeps): void {
       );
     }
 
-    try {
-      if (
-        parsed.value.kind === "lore" &&
-        !(await isPublicLorePath(deps.config.PLAYGROUND_DIR, resolved.value.absolute))
-      )
-        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
-      // Ensure parent directory exists before realpath checks. `dirname()` is
-      // what `atomicWriteWithBackup()` uses, so a `\` in a name is no separator.
-      await fs.mkdir(dirname(resolved.value.absolute), { recursive: true, mode: 0o775 });
-      // Ensure allowedBase exists too
-      await fs.mkdir(resolved.value.allowedBase, { recursive: true, mode: 0o775 });
+    const save = async () => {
+      try {
+        if (
+          parsed.value.kind === "lore" &&
+          !(await isPublicLorePath(deps.config.PLAYGROUND_DIR, resolved.value.absolute, "write"))
+        )
+          return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+        // Ensure parent directory exists before realpath checks. `dirname()` is
+        // what `atomicWriteWithBackup()` uses, so a `\` in a name is no separator.
+        await fs.mkdir(dirname(resolved.value.absolute), { recursive: true, mode: 0o775 });
+        // Ensure allowedBase exists too
+        await fs.mkdir(resolved.value.allowedBase, { recursive: true, mode: 0o775 });
 
-      const result = await withWriteMutex(resolved.value.absolute, async () => {
-        return await atomicWriteWithBackup(
-          resolved.value.absolute,
-          source,
-          resolved.value.allowedBase,
-        );
-      });
-      log.info("Template saved", {
-        templatePath,
-        path: result.path,
-        backupPath: result.backupPath,
-        bytes: new TextEncoder().encode(source).length,
-      });
-      return c.json({
-        ok: true,
-        path: result.path,
-        backupPath: result.backupPath,
-      });
-    } catch (err: unknown) {
-      if (err instanceof PathSafetyError) {
-        if (err.code === "symlink-rejected") {
-          log.warn("Template write rejected — symlink target", {
-            templatePath,
-            error: err.message,
-          });
+        const result = await withWriteMutex(resolved.value.absolute, async () => {
+          return await atomicWriteWithBackup(
+            resolved.value.absolute,
+            source,
+            resolved.value.allowedBase,
+          );
+        });
+        log.info("Template saved", {
+          templatePath,
+          path: result.path,
+          backupPath: result.backupPath,
+          bytes: new TextEncoder().encode(source).length,
+        });
+        return c.json({
+          ok: true,
+          path: result.path,
+          backupPath: result.backupPath,
+        });
+      } catch (err: unknown) {
+        if (err instanceof RecoveryConflict) {
+          if (parsed.value.loreScope === "story") throw err;
+          return c.json(problemJson("Conflict", 409, "Unsafe template or backup path"), 409);
+        }
+        if (err instanceof PathSafetyError) {
+          if (err.code === "symlink-rejected") {
+            log.warn("Template write rejected — symlink target", {
+              templatePath,
+              error: err.message,
+            });
+            return c.json(problemJson("Bad Request", 400, err.message), 400);
+          }
+          log.warn("Template write rejected — path safety", { templatePath, error: err.message });
+          if (err.code === "directory-target") {
+            return c.json(problemJson("Conflict", 409, "A directory with this name exists"), 409);
+          }
           return c.json(problemJson("Bad Request", 400, err.message), 400);
         }
-        log.warn("Template write rejected — path safety", { templatePath, error: err.message });
-        if (err.code === "directory-target") {
-          return c.json(problemJson("Conflict", 409, "A directory with this name exists"), 409);
-        }
-        return c.json(problemJson("Bad Request", 400, err.message), 400);
+        log.error("PUT /api/templates failed", {
+          templatePath,
+          error: errorMessage(err),
+        });
+        return c.json(problemJson("Internal Server Error", 500, "Failed to save template"), 500);
       }
-      log.error("PUT /api/templates failed", {
-        templatePath,
-        error: errorMessage(err),
-      });
-      return c.json(problemJson("Internal Server Error", 500, "Failed to save template"), 500);
-    }
+    };
+    const { loreScope, series, story } = parsed.value;
+    if (loreScope !== "story") return await save();
+    return await mutateStory(c, deps.safePath, series!, story!, async () => {
+      await checkStoryPath(dirname(resolved.value.allowedBase), resolved.value.absolute);
+      return await save();
+    });
   });
 }

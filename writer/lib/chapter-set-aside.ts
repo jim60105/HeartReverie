@@ -306,8 +306,17 @@ export async function setAsideLastChapter(
   series: string,
   story: string,
 ): Promise<ResendTransaction | null> {
+  await recoverSetAside(dataRoot, series, story);
+  return await prepareReplacement(dataRoot, series, story);
+}
+
+/** Called under the story lock after recovery and generation preflight. */
+export async function prepareReplacement(
+  dataRoot: string,
+  series: string,
+  story: string,
+): Promise<ResendTransaction | null> {
   const root = resolve(dataRoot);
-  await recoverSetAside(root, series, story);
   const storyId = await storyIdentity(root, series, story);
   if (!storyId) return null;
   const home = join(root, series, story);

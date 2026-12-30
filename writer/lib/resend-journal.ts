@@ -27,7 +27,7 @@ import { USAGE_FILENAME } from "./usage.ts";
 /** A request must not proceed until recovery has completed. */
 export class RecoveryConflict extends ChatError {
   constructor(cause?: unknown) {
-    super("conflict", "Cannot verify or recover resend files; check the story backup", 409);
+    super("conflict", "Story recovery required", 409);
     this.cause = cause;
   }
 }
@@ -107,12 +107,15 @@ export async function storyIdentity(
   for (const leaf of [series, story]) requireSafe(leaf && leaf !== "." && isValidParam(leaf));
   if (!(await directory(root)) || !(await directory(join(root, series)))) return null;
   const home = join(root, series, story);
-  const id = await directory(home);
-  if (id) {
-    requireSafe(
-      !(await lookup(join(home, "_resend"))) && !(await lookup(join(home, "_resend.discard"))),
-    );
-  }
+  // A regular file in place of a story is absent for route-level existence
+  // checks. A journal referring to that missing directory still conflicts.
+  const stat = await lookup(home);
+  if (!stat || stat.isFile()) return null;
+  requireSafe(stat.isDirectory());
+  const id = identity(stat);
+  requireSafe(
+    !(await lookup(join(home, "_resend"))) && !(await lookup(join(home, "_resend.discard"))),
+  );
   return id;
 }
 

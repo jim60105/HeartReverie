@@ -165,37 +165,28 @@ test({
         assertEquals(res.body.stateDiff, undefined);
       });
 
-      // ── PUT chapter: state cleanup loop must skip non-file entries (line 231) ──
+      await t.step("PUT refuses a nonregular state companion before editing", async () => {
+        const dir = join(tmpDir, "put-subdir", "story");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(join(dir, "001.md"), "before");
+        // Subdirectory whose name matches the state-yaml regex but is NOT a file
+        await fs.mkdir(join(dir, "002-state.yaml"), { recursive: true });
+        await fs.writeFile(join(dir, "002-state.yaml", "keep"), "k");
 
-      await t.step(
-        "PUT chapter skips non-file entries during state cache invalidation",
-        async () => {
-          const dir = join(tmpDir, "put-subdir", "story");
-          await fs.mkdir(dir, { recursive: true });
-          await fs.writeFile(join(dir, "001.md"), "before");
-          // Subdirectory whose name matches the state-yaml regex but is NOT a file
-          await fs.mkdir(join(dir, "002-state.yaml"), { recursive: true });
-          await fs.writeFile(join(dir, "002-state.yaml", "keep"), "k");
+        const res = await makeRequest(app, "PUT", "/api/stories/put-subdir/story/chapters/1", {
+          content: "after",
+        });
+        assertEquals(res.status, 409);
+        assertEquals(await fs.readFile(join(dir, "001.md"), "utf8"), "before");
+        const stat = await fs.stat(join(dir, "002-state.yaml"));
+        assertEquals(stat.isDirectory(), true);
+      });
 
-          const res = await makeRequest(app, "PUT", "/api/stories/put-subdir/story/chapters/1", {
-            content: "after",
-          });
-          assertEquals(res.status, 200);
-          assertEquals(res.body.content, "after");
-          // The directory must still exist (was skipped, not removed)
-          const stat = await fs.stat(join(dir, "002-state.yaml"));
-          assertEquals(stat.isDirectory(), true);
-        },
-      );
-
-      // ── DELETE /after: state cleanup loop must skip non-file entries (line 310) ──
-
-      await t.step("DELETE /chapters/after skips non-file entries during cleanup", async () => {
+      await t.step("rewind refuses a nonregular state companion before deleting", async () => {
         const dir = join(tmpDir, "after-subdir", "story");
         await fs.mkdir(dir, { recursive: true });
         await fs.writeFile(join(dir, "001.md"), "a");
         await fs.writeFile(join(dir, "002.md"), "b");
-        // Make a directory whose name parses as a state file but should be skipped
         await fs.mkdir(join(dir, "003-state.yaml"), { recursive: true });
         await fs.writeFile(join(dir, "003-state.yaml", "k"), "k");
 
@@ -204,8 +195,8 @@ test({
           "DELETE",
           "/api/stories/after-subdir/story/chapters/after/1",
         );
-        assertEquals(res.status, 200);
-        assertEquals(res.body.deleted, [2]);
+        assertEquals(res.status, 409);
+        assertEquals(await fs.readFile(join(dir, "002.md"), "utf8"), "b");
         const stat = await fs.stat(join(dir, "003-state.yaml"));
         assertEquals(stat.isDirectory(), true);
       });
@@ -266,36 +257,33 @@ test({
         assertEquals(res.body.detail, "Failed to read chapter");
       });
 
-      await t.step("DELETE last chapter on non-empty directory → 500", async () => {
+      await t.step("DELETE last chapter on non-empty directory → 409", async () => {
         const dir = join(tmpDir, "del500", "del500");
         await fs.mkdir(dir, { recursive: true });
         await fs.mkdir(join(dir, "001.md"));
         await fs.writeFile(join(dir, "001.md", "child"), "x");
         const res = await makeRequest(app, "DELETE", "/api/stories/del500/del500/chapters/last");
-        assertEquals(res.status, 500);
-        assertEquals(res.body.detail, "Failed to delete chapter");
+        assertEquals(res.status, 409);
       });
 
-      await t.step("PUT chapter over directory path → 500", async () => {
+      await t.step("PUT chapter over directory path → 409", async () => {
         const dir = join(tmpDir, "put500", "put500");
         await fs.mkdir(dir, { recursive: true });
         await fs.mkdir(join(dir, "001.md"));
         const res = await makeRequest(app, "PUT", "/api/stories/put500/put500/chapters/1", {
           content: "new",
         });
-        assertEquals(res.status, 500);
-        assertEquals(res.body.detail, "Failed to write chapter");
+        assertEquals(res.status, 409);
       });
 
-      await t.step("DELETE rewind on non-empty directory chapter → 500", async () => {
+      await t.step("DELETE rewind on non-empty directory chapter → 409", async () => {
         const dir = join(tmpDir, "rw500", "rw500");
         await fs.mkdir(dir, { recursive: true });
         await fs.writeFile(join(dir, "001.md"), "a");
         await fs.mkdir(join(dir, "002.md"));
         await fs.writeFile(join(dir, "002.md", "child"), "b");
         const res = await makeRequest(app, "DELETE", "/api/stories/rw500/rw500/chapters/after/1");
-        assertEquals(res.status, 500);
-        assertEquals(res.body.detail, "Failed to delete chapters");
+        assertEquals(res.status, 409);
       });
 
       await t.step("POST init when dirPath collides with regular file → 500", async () => {
@@ -317,7 +305,7 @@ test({
         assertEquals(res.body.detail, "Failed to stat chapter");
       });
 
-      await t.step("DELETE rewind when stat fails (series path is a file) → 500", async () => {
+      await t.step("DELETE rewind when stat fails (series path is a file) → 409", async () => {
         const series = "rwstat";
         await fs.writeFile(join(tmpDir, series), "not a directory");
         const res = await makeRequest(
@@ -325,8 +313,7 @@ test({
           "DELETE",
           `/api/stories/${series}/rwstat/chapters/after/0`,
         );
-        assertEquals(res.status, 500);
-        assertEquals(res.body.detail, "Failed to access story");
+        assertEquals(res.status, 409);
       });
     } finally {
       if (previousPassphrase === undefined) {

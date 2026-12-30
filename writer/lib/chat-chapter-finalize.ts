@@ -33,6 +33,7 @@
  */
 
 import fs from "node:fs/promises";
+import { basename } from "node:path";
 import type { PostResponsePayload, TokenUsageRecord } from "../types.ts";
 import type { HookDispatcher } from "./hooks.ts";
 import type { Logger } from "./logger.ts";
@@ -179,8 +180,7 @@ async function finalizeAppendToExisting(
     appendTag === null ? `\n${normalised}\n` : `\n<${appendTag}>\n${normalised}\n</${appendTag}>\n`;
   const existingChapter = await fs.readFile(chapterPath, "utf8");
   const newChapterContent = existingChapter + wrapped;
-  const padded = String(targetNum).padStart(3, "0");
-  await atomicWriteChapter(storyDir, `${padded}.md`, newChapterContent);
+  await atomicWriteChapter(storyDir, basename(chapterPath), newChapterContent);
   const chapterContentAfter = await fs.readFile(chapterPath, "utf8");
 
   reqFileLog.info("Chapter file appended (plugin-action)", {
@@ -283,7 +283,6 @@ async function finalizeReplaceLastChapter(
   } = args;
   const { storyDir, rootDir, series, name, correlationId } = storyCtx;
 
-  const padded = String(targetNum).padStart(3, "0");
   // Atomic replace: only commit AFTER the stream completes successfully.
   // Aborts / errors are caught by upstream try/catch blocks and the
   // pre-existing file remains untouched (no file handle was opened
@@ -311,7 +310,7 @@ async function finalizeReplaceLastChapter(
     }
   }
   const newContent = preservedPrefix + body + "\n";
-  await atomicWriteChapter(storyDir, `${padded}.md`, newContent);
+  await atomicWriteChapter(storyDir, basename(chapterPath), newContent);
 
   const chapterContentAfter = await fs.readFile(chapterPath, "utf8");
 
@@ -425,8 +424,7 @@ async function finalizeInsertIntoChapter(
   const resolved = resolveInsertions(entries, paragraphs);
   const spliced = applyInsertions(chapterSnapshot, resolved);
 
-  const padded = String(targetNum).padStart(3, "0");
-  await atomicWriteChapter(storyDir, `${padded}.md`, spliced);
+  await atomicWriteChapter(storyDir, basename(chapterPath), spliced);
   const chapterContentAfter = await fs.readFile(chapterPath, "utf8");
 
   reqFileLog.info("Chapter file inserted (plugin-action)", {

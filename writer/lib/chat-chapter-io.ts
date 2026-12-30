@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import fs from "node:fs/promises";
+import { checkedFile, openStoryFile } from "./story-files.ts";
+import { openKnown } from "./resend-journal.ts";
 import type { FileHandle } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
@@ -21,6 +22,7 @@ import { isNotFound } from "./errors.ts";
 import type { HookDispatcher } from "./hooks.ts";
 import type { Logger } from "./logger.ts";
 import { listChapterFiles } from "./story.ts";
+import { resolveChapterName } from "./story-chapter-io.ts";
 import { ChatError, type WriteMode } from "./chat-types.ts";
 
 /**
@@ -65,8 +67,11 @@ export async function resolveChapterTarget(
     case "write-new-chapter":
     case "continue-last-chapter": {
       const targetNum = writeMode.targetChapterNumber;
-      const padded = String(targetNum).padStart(3, "0");
-      return { targetNum, chapterPath: join(storyDir, `${padded}.md`) };
+      const file =
+        writeMode.kind === "write-new-chapter" && writeMode.replacement
+          ? `${String(targetNum).padStart(3, "0")}.md`
+          : await resolveChapterName(storyDir, targetNum);
+      return { targetNum, chapterPath: join(storyDir, file) };
     }
     case "append-to-existing-chapter":
       return await resolveLastChapter(storyDir, "append");
@@ -131,6 +136,7 @@ export async function openChapterForStream(args: {
     const preWriteCtx = await hookDispatcher.dispatch("pre-write", {
       correlationId,
       message: writeMode.userMessage,
+      chapterNumber: targetNum,
       chapterPath,
       storyDir,
       series,
@@ -143,7 +149,7 @@ export async function openChapterForStream(args: {
     try {
       file = writeMode.replacement
         ? await writeMode.replacement.open()
-        : await fs.open(chapterPath, "w", 0o664);
+        : (await openStoryFile(chapterPath)).file;
       if (preContent) {
         await file.appendFile(encoder.encode(preContent));
       }
@@ -159,29 +165,24 @@ export async function openChapterForStream(args: {
   }
 
   if (writeMode.kind === "continue-last-chapter" && chapterPath !== null && targetNum !== null) {
-    let onDiskContent: string;
-    try {
-      onDiskContent = await fs.readFile(chapterPath, "utf8");
-    } catch (err) {
-      if (isNotFound(err)) {
-        throw new ChatError("no-chapter", "Cannot continue: chapter file no longer exists", 400);
-      }
-      throw err;
-    }
-    if (onDiskContent !== writeMode.existingContent) {
-      throw new ChatError("conflict", "Latest chapter changed during continue; please retry", 409);
-    }
-
-    reqFileLog.info("Appending to chapter file (continue)", {
-      op: "append",
-      path: chapterPath,
-      chapter: targetNum,
-    });
-
     let file: FileHandle | null = null;
     try {
-      // No O_CREAT: a chapter deleted since the snapshot read must stay deleted.
-      file = await fs.open(chapterPath, constants.O_WRONLY | constants.O_APPEND);
+      const stat = await checkedFile(chapterPath);
+      if (!stat)
+        throw new ChatError("no-chapter", "Cannot continue: chapter file no longer exists", 400);
+      file = await openKnown(chapterPath, stat, constants.O_RDWR | constants.O_APPEND);
+      if ((await file.readFile("utf8")) !== writeMode.existingContent) {
+        throw new ChatError(
+          "conflict",
+          "Latest chapter changed during continue; please retry",
+          409,
+        );
+      }
+      reqFileLog.info("Appending to chapter file (continue)", {
+        op: "append",
+        path: chapterPath,
+        chapter: targetNum,
+      });
       return { file, preContent: "" };
     } catch (err) {
       try {

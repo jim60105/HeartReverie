@@ -248,6 +248,25 @@ function makeContinueDeps() {
   };
 }
 
+test("ordinary send and continue keep their own targets across a chapter gap", async () => {
+  const dir = await makeTempDir();
+  const deps = makeContinueDeps();
+  const engine = createStoryEngine(
+    deps.pluginManagerStub,
+    (p: string) => p,
+    deps.renderSystemPrompt,
+    deps.hookDispatcherStub,
+  );
+  await fs.writeFile(`${dir}/001.md`, "start");
+  await fs.writeFile(`${dir}/009.md`, "last");
+  await engine.buildPromptFromStory("s", "n", dir, "next");
+  assertEquals(deps.getCaptured()?.chapterNumber, 10);
+  const result = await engine.buildContinuePromptFromStory("s", "n", dir);
+  assertEquals([deps.getCaptured()?.chapterNumber, result.targetChapterNumber], [9, 9]);
+  await fs.writeFile(`${dir}/009.md`, "");
+  await engine.buildPromptFromStory("s", "n", dir, "again");
+  assertEquals(deps.getCaptured()?.chapterNumber, 9);
+});
 test("buildContinuePromptFromStory: throws no-chapter when story directory has no chapters", async () => {
   const storyDir = await makeTempDir({ prefix: "hr_test_continue_no_chap_" });
   try {

@@ -34,6 +34,7 @@
  *   "what chapter number gets written next" rule.
  */
 
+import { checkedFile, writeTemporary } from "./story-files.ts";
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import { parse as parseYaml } from "@std/yaml";
@@ -105,7 +106,7 @@ export function parseChapterForContinue(
 /**
  * List chapter files (`NNN.md`) in the given directory, sorted by numeric order.
  *
- * Returns an empty array when the directory does not exist or cannot be read.
+ * Returns an empty array when the directory does not exist.
  *
  * @param dir - Absolute path to the story directory.
  * @returns Sorted array of chapter filenames like `["001.md", "002.md", …]`.
@@ -123,6 +124,14 @@ export async function listChapterFiles(dir: string): Promise<string[]> {
   return entries
     .filter((f) => /^\d+\.md$/.test(f))
     .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+}
+
+/** Preserve the spelling of existing chapters. Only new targets use padded names. */
+export async function resolveChapterName(dir: string, chapter: number): Promise<string> {
+  const files = await listChapterFiles(dir);
+  return (
+    files.find((name) => parseInt(name, 10) === chapter) ?? `${String(chapter).padStart(3, "0")}.md`
+  );
 }
 
 /**
@@ -257,9 +266,10 @@ export async function atomicWriteChapter(
   const tmpName = `${chapterFile}.tmp-${crypto.randomUUID()}`;
   const tmpPath = join(dirPath, tmpName);
   const finalPath = join(dirPath, chapterFile);
+  await checkedFile(finalPath);
+  await writeTemporary(tmpPath, content);
   let renamed = false;
   try {
-    await fs.writeFile(tmpPath, content, { mode: 0o664 });
     await ensureSharedFileMode(tmpPath);
     await fs.rename(tmpPath, finalPath);
     renamed = true;

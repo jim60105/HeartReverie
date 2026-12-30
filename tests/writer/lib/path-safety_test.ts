@@ -6,6 +6,8 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { makeTempDir, test } from "../../_support/harness.ts";
+import { stub } from "@std/testing/mock";
+import { writeTemporary } from "../../../writer/lib/story-files.ts";
 import { atomicWriteChapter } from "../../../writer/lib/story-chapter-io.ts";
 import { writeStoryLlmConfig } from "../../../writer/lib/story-config.ts";
 import { appendUsage, buildRecord, copyUsage, pruneUsage } from "../../../writer/lib/usage.ts";
@@ -15,6 +17,25 @@ import {
   isPathContained,
   PathSafetyError,
 } from "../../../writer/lib/path-safety.ts";
+
+test("a failed temporary write removes only its own partial file", async () => {
+  const dir = await makeTempDir();
+  const temp = join(dir, "partial");
+  const write = fs.writeFile;
+  const fail = stub(fs, "writeFile", async (handle) => {
+    await write(handle, "part");
+    throw new Error("disk full");
+  });
+  try {
+    await assertRejects(() => writeTemporary(temp, "content"), Error, "disk full");
+  } finally {
+    fail.restore();
+  }
+  assertEquals(await fs.readdir(dir), []);
+  await fs.writeFile(temp, "owned elsewhere");
+  await assertRejects(() => writeTemporary(temp, "content"));
+  assertEquals(await fs.readFile(temp, "utf8"), "owned elsewhere");
+});
 
 test("isPathContained: same path", () => {
   assertEquals(isPathContained("/a/b", "/a/b"), true);

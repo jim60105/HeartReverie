@@ -47,7 +47,7 @@ import {
 import {
   type ResendTransaction,
   recoverSetAside,
-  setAsideLastChapter,
+  prepareReplacement,
 } from "./chapter-set-aside.ts";
 import { normaliseAppendContent } from "./chat-chapter-io.ts";
 import { streamLlmAndPersist } from "./chat-stream-and-persist.ts";
@@ -55,7 +55,8 @@ import { errorMessage, isNotFound } from "./errors.ts";
 import { readTemplate } from "./prompt-file.ts";
 import type { ChatMessage, ContinuePromptResult, LlmConfig } from "../types.ts";
 import { resolveStoryLlmConfig, StoryConfigValidationError } from "./story-config.ts";
-import { clearGenerationActive, tryMarkGenerationActive } from "./generation-registry.ts";
+import { withRecoveredStory } from "./story-mutation.ts";
+import { checkChapterFiles } from "./story-files.ts";
 
 export {
   ChatAbortError,
@@ -144,30 +145,6 @@ async function resolveTemplateOverride(
 }
 
 /**
- * Acquire the per-story generation lock, run `fn`, and ALWAYS release on
- * success or failure. Throws `ChatError("concurrent", ...)` when another
- * generation is already in progress for `(series, name)`.
- */
-async function runUnderGenerationLock<T>(
-  series: string,
-  name: string,
-  fn: () => Promise<T>,
-): Promise<T> {
-  if (!tryMarkGenerationActive(series, name)) {
-    throw new ChatError(
-      "concurrent",
-      "Another generation is already in progress for this story",
-      409,
-    );
-  }
-  try {
-    return await fn();
-  } finally {
-    clearGenerationActive(series, name);
-  }
-}
-
-/**
  * Execute a chat request: resolve template, build prompt, call LLM with
  * streaming, write to file incrementally, and run lifecycle hooks. Thin
  * wrapper around `streamLlmAndPersist({ writeMode: { kind: "write-new-chapter" } })`
@@ -210,7 +187,7 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
   const storyDir = ensureSafeStoryDir(safePath, series, name);
   const templateOverride = await resolveTemplateOverride(template, config, log);
 
-  const buildPrompt = async () => {
+  const buildPrompt = async (replacementChapterNumber?: number) => {
     const { messages, ventoError, chapterFiles, chapters } = await buildPromptFromStory(
       series,
       name,
@@ -219,6 +196,7 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
       templateOverride,
       undefined,
       correlationId,
+      replacementChapterNumber,
     );
     if (ventoError) {
       throw new ChatError("vento", "Template rendering error", 422, ventoError);
@@ -226,7 +204,11 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
     if (messages.length === 0) {
       throw new ChatError("no-prompt", "Failed to generate prompt", 500);
     }
-    return { messages, targetChapterNumber: resolveTargetChapterNumber(chapterFiles, chapters) };
+    return {
+      messages,
+      targetChapterNumber:
+        replacementChapterNumber ?? resolveTargetChapterNumber(chapterFiles, chapters),
+    };
   };
 
   const generate = async (
@@ -261,10 +243,9 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
     };
   };
 
-  return await runUnderGenerationLock(series, name, async () => {
-    const root = config.PLAYGROUND_DIR;
-    if (!replaceLastChapter) await recoverSetAside(root, series, name);
-    const replacement = replaceLastChapter ? await setAsideLastChapter(root, series, name) : null;
+  return await withRecoveredStory(safePath, series, name, async (root) => {
+    await checkChapterFiles(storyDir);
+    const replacement = replaceLastChapter ? await prepareReplacement(root, series, name) : null;
     // Preparation owns its own failures. Only a successful handoff needs caller recovery.
     try {
       const llmConfig = await resolveLlmConfigOrThrow(
@@ -274,11 +255,11 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
         series,
         name,
       );
-      const prompt = await buildPrompt();
+      const prompt = await buildPrompt(replacement?.chapter);
       return await generate(
         llmConfig,
         prompt.messages,
-        replacement?.chapter ?? prompt.targetChapterNumber,
+        prompt.targetChapterNumber,
         replacement ?? undefined,
       );
     } catch (err) {
@@ -319,8 +300,8 @@ export async function executeContinue(options: ContinueOptions): Promise<Continu
   const storyDir = ensureSafeStoryDir(safePath, series, name);
   const templateOverride = await resolveTemplateOverride(template, config, log);
 
-  return await runUnderGenerationLock(series, name, async () => {
-    await recoverSetAside(config.PLAYGROUND_DIR, series, name);
+  return await withRecoveredStory(safePath, series, name, async () => {
+    await checkChapterFiles(storyDir);
     const llmConfig = await resolveLlmConfigOrThrow(
       storyDir,
       config.llmDefaults,

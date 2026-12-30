@@ -20,6 +20,9 @@ import { errorMessage, isDirectoryError, isNotFound, problemJson } from "../lib/
 import { collectPassagesFromScope, filterByTag, parseFrontmatter } from "../lib/lore.ts";
 import { validateTemplate } from "../lib/template.ts";
 import { createLogger } from "../lib/logger.ts";
+import { mutateStory } from "../lib/story-mutation.ts";
+import { lookup, RecoveryConflict } from "../lib/resend-journal.ts";
+import { checkStoryPath, openStoryFile } from "../lib/story-files.ts";
 import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import type { LorePassage, LoreScope } from "../lib/lore.ts";
 import type { Context, Hono } from "@hono/hono";
@@ -295,7 +298,21 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
     return handleReadPassage(c, "story", series, story);
   });
 
-  // ── Write (create/update) a passage ──
+  /** Global and series passages do not belong to a story lock. */
+  async function mutatePassage(
+    c: Context,
+    scope: LoreScope,
+    series: string | undefined,
+    story: string | undefined,
+    path: string,
+    run: () => Promise<Response>,
+  ) {
+    if (scope !== "story") return await run();
+    return await mutateStory(c, safePath, series!, story!, async () => {
+      await checkStoryPath(join(config.PLAYGROUND_DIR, series!, story!), path);
+      return await run();
+    });
+  }
 
   async function handleWritePassage(
     c: Context,
@@ -350,41 +367,44 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
 
     const fileContent = serializePassage(validation.frontmatter, validation.content);
 
-    try {
-      if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath)))
-        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
-      await fs.mkdir(dirname(filePath), { recursive: true, mode: 0o775 });
-      let isNew = false;
+    return await mutatePassage(c, scope, series, story, filePath, async () => {
       try {
-        await fs.stat(filePath);
-      } catch (err: unknown) {
-        if (isNotFound(err)) {
-          isNew = true;
-        } else {
-          log.warn(`[lore] Stat failed for passage: ${errorMessage(err)}`);
-          return c.json(
-            problemJson("Internal Server Error", 500, "Failed to check passage status"),
-            500,
-          );
+        if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath, "write")))
+          return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+        await fs.mkdir(dirname(filePath), { recursive: true, mode: 0o775 });
+        const { file, isNew } = await openStoryFile(filePath);
+        try {
+          await fs.writeFile(file, fileContent);
+        } finally {
+          await file.close();
         }
+        await ensureSharedFileMode(filePath);
+        log.info("Lore passage written", {
+          op: "write",
+          path: filePath,
+          bytes: new TextEncoder().encode(fileContent).length,
+          isNew,
+        });
+        return c.json(
+          { message: isNew ? "Passage created" : "Passage updated" },
+          isNew ? 201 : 200,
+        );
+      } catch (err: unknown) {
+        if (err instanceof RecoveryConflict && scope === "story") throw err;
+        if (
+          isDirectoryError(err) ||
+          (err instanceof RecoveryConflict && (await lookup(filePath))?.isDirectory())
+        ) {
+          return c.json(problemJson("Conflict", 409, "A directory with this name exists"), 409);
+        }
+        if (err instanceof RecoveryConflict) {
+          return c.json(problemJson("Conflict", 409, "Unsafe passage path"), 409);
+        }
+        const message = errorMessage(err);
+        log.error(`[PUT /api/lore/:scope/:path] ${message}`);
+        return c.json(problemJson("Internal Server Error", 500, "Failed to write passage"), 500);
       }
-      await fs.writeFile(filePath, fileContent, { mode: 0o664 });
-      await ensureSharedFileMode(filePath);
-      log.info("Lore passage written", {
-        op: "write",
-        path: filePath,
-        bytes: new TextEncoder().encode(fileContent).length,
-        isNew,
-      });
-      return c.json({ message: isNew ? "Passage created" : "Passage updated" }, isNew ? 201 : 200);
-    } catch (err: unknown) {
-      if (isDirectoryError(err)) {
-        return c.json(problemJson("Conflict", 409, "A directory with this name exists"), 409);
-      }
-      const message = errorMessage(err);
-      log.error(`[PUT /api/lore/:scope/:path] ${message}`);
-      return c.json(problemJson("Internal Server Error", 500, "Failed to write passage"), 500);
-    }
+    });
   }
 
   app.put("/api/lore/global/:path{.+}", (c) => handleWritePassage(c, "global"));
@@ -427,20 +447,22 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
       return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
     }
 
-    try {
-      if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath)))
-        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
-      await fs.rm(filePath);
-      log.info("Lore passage deleted", { op: "delete", path: filePath });
-      return c.body(null, 204);
-    } catch (err: unknown) {
-      if (isNotFound(err) || isDirectoryError(err)) {
-        return c.json(problemJson("Not Found", 404, "Passage not found"), 404);
+    return await mutatePassage(c, scope, series, story, filePath, async () => {
+      try {
+        if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath, "write")))
+          return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
+        await fs.rm(filePath);
+        log.info("Lore passage deleted", { op: "delete", path: filePath });
+        return c.body(null, 204);
+      } catch (err: unknown) {
+        if (isNotFound(err) || isDirectoryError(err)) {
+          return c.json(problemJson("Not Found", 404, "Passage not found"), 404);
+        }
+        const message = errorMessage(err);
+        log.error(`[DELETE /api/lore/:scope/:path] ${message}`);
+        return c.json(problemJson("Internal Server Error", 500, "Failed to delete passage"), 500);
       }
-      const message = errorMessage(err);
-      log.error(`[DELETE /api/lore/:scope/:path] ${message}`);
-      return c.json(problemJson("Internal Server Error", 500, "Failed to delete passage"), 500);
-    }
+    });
   }
 
   app.delete("/api/lore/global/:path{.+}", (c) => handleDeletePassage(c, "global"));

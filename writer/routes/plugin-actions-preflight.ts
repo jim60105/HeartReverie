@@ -14,17 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Pre-flight validation for `runPluginActionWithDeps`. Encapsulates the
- * full chain of checks that must succeed BEFORE the per-story generation
- * lock is acquired:
+ * Validate the plugin and request before acquiring the generation lock.
  *
  *  1. Plugin gate — name shape, presence, `enabled !== false`, has dir
  *  2. Input validation — series/story/storyDir, promptPath, mode combo,
  *     extraVariables
  *  3. Prompt file read — translates `NotFound` to a 400 problem, other
  *     I/O failures to a 500 problem
- *  4. LLM config resolution — `StoryConfigValidationError` → 422, other
- *     failures → 500
+ *  4. Under lock, verify the recovered story and resolve its LLM config.
  *
  * Failure outcomes are returned as a closed `PluginActionOutcome` so the
  * caller can forward them directly. Success carries the {@link
@@ -36,6 +33,8 @@
  */
 
 import fs from "node:fs/promises";
+import { checkChapterFiles } from "../lib/story-files.ts";
+import { lookup } from "../lib/resend-journal.ts";
 import { errorMessage, isNotFound, pluginActionProblems, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
 import { isValidPluginName } from "../lib/plugin-manager.ts";
@@ -68,29 +67,23 @@ export interface PreflightContext {
   readonly llmConfig: LlmConfig;
 }
 
-export type PreflightResult =
-  | { readonly ok: true; readonly ctx: PreflightContext }
+type RequestContext = Omit<PreflightContext, "llmConfig">;
+export type PreflightResult<T = PreflightContext> =
+  | { readonly ok: true; readonly ctx: T }
   | { readonly ok: false; readonly outcome: PluginActionOutcome };
 
 /** Subset of `AppDeps` required by {@link runPreflight}. */
 export type PreflightDeps = Pick<AppDeps, "config" | "safePath" | "pluginManager">;
 
 /**
- * Execute the full preflight chain. Returns a discriminated result; on
- * `ok: false` the outcome is shaped for direct return to the caller.
- *
- * No side effects beyond:
- *  - settings-read attempt (best-effort; failures are warn-logged via
- *    `console.warn` and treated as non-fatal — matches original)
- *  - prompt file read
- *  - story config read (via `resolveStoryLlmConfig`)
+ * Validate the request and load the plugin prompt without accessing story files.
  */
 export async function runPreflight(
   args: PluginActionRequestArgs,
   deps: PreflightDeps,
-): Promise<PreflightResult> {
+): Promise<PreflightResult<RequestContext>> {
   const { pluginName, series, story, promptPath, mode, appendTag, replace } = args;
-  const { config, safePath, pluginManager } = deps;
+  const { safePath, pluginManager } = deps;
 
   if (!isValidPluginName(pluginName)) {
     return {
@@ -149,7 +142,7 @@ export async function runPreflight(
     };
   }
 
-  const storyResolution = await validateAndResolveStoryDir(series, story, safePath);
+  const storyResolution = validateAndResolveStoryDir(series, story, safePath);
   if (!storyResolution.ok) {
     return {
       ok: false,
@@ -242,6 +235,39 @@ export async function runPreflight(
     };
   }
 
+  return {
+    ok: true,
+    ctx: {
+      validSeries,
+      validStory,
+      storyDir,
+      resolvedPromptPath,
+      validatedMode,
+      validatedAppendTag,
+      extras: extraResult.value,
+      promptContent,
+    },
+  };
+}
+
+/** Resolve story-dependent inputs only after the generation lock and recovery. */
+export async function storyPreflight(
+  ctx: RequestContext,
+  config: AppDeps["config"],
+): Promise<PreflightResult> {
+  const { storyDir } = ctx;
+  if (!(await lookup(storyDir))?.isDirectory()) {
+    return {
+      ok: false,
+      outcome: {
+        ok: false,
+        aborted: false,
+        problem: problemJson("Not Found", 404, "Story directory not found"),
+        status: 404,
+      },
+    };
+  }
+  await checkChapterFiles(storyDir);
   let llmConfig: LlmConfig;
   try {
     llmConfig = await resolveStoryLlmConfig(storyDir, config.llmDefaults);
@@ -268,18 +294,5 @@ export async function runPreflight(
     };
   }
 
-  return {
-    ok: true,
-    ctx: {
-      validSeries,
-      validStory,
-      storyDir,
-      resolvedPromptPath,
-      validatedMode,
-      validatedAppendTag,
-      extras: extraResult.value,
-      promptContent,
-      llmConfig,
-    },
-  };
+  return { ok: true, ctx: { ...ctx, llmConfig } };
 }

@@ -120,24 +120,19 @@ export async function resolvePromptPath(
   return { ok: true, path: realCandidate };
 }
 
-/**
- * Validate `series`/`story` parameters and assert that the resolved story
- * directory exists on disk. Narrows the unknown inputs to validated strings
- * so callers can use them in downstream calls without further casts.
- */
-export async function validateAndResolveStoryDir(
+/** Resolve the lexical path only. Story I/O must wait until recovery. */
+export function validateAndResolveStoryDir(
   series: unknown,
   story: unknown,
   safePath: (series: string, story: string) => string | null,
-): Promise<
+):
   | {
       ok: true;
       series: string;
       story: string;
       storyDir: string;
     }
-  | ValidationFailure
-> {
+  | ValidationFailure {
   if (
     typeof series !== "string" ||
     typeof story !== "string" ||
@@ -157,25 +152,6 @@ export async function validateAndResolveStoryDir(
       problem: problemJson("Bad Request", 400, "Invalid path"),
       status: 400,
     };
-  }
-  try {
-    const stat = await fs.stat(storyDir);
-    if (!stat.isDirectory()) {
-      return {
-        ok: false,
-        problem: problemJson("Not Found", 404, "Story directory not found"),
-        status: 404,
-      };
-    }
-  } catch (err) {
-    if (isNotFound(err)) {
-      return {
-        ok: false,
-        problem: problemJson("Not Found", 404, "Story directory not found"),
-        status: 404,
-      };
-    }
-    throw err;
   }
   return { ok: true, series, story, storyDir };
 }

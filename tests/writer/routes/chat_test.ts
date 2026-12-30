@@ -26,6 +26,7 @@ import { register as registerUserMessage } from "../../../plugins/user-message/h
 import type { Hono } from "@hono/hono";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+import { createStoryEngine } from "../../../writer/lib/story.ts";
 
 async function makeRequest(
   app: Hono,
@@ -699,6 +700,69 @@ test({
       }
     });
 
+    await t.step(
+      "POST /chat/resend completes the first round in new and initialized stories",
+      async () => {
+        const root = await makeTempDir();
+        process.env.PASSPHRASE = "test-pass";
+        const deps = makeDeps({ _tmpDir: root });
+        const engine = createStoryEngine(
+          deps.pluginManager,
+          deps.safePath,
+          async (_series, _story, options) => ({
+            messages: [
+              {
+                role: "user",
+                content: `${options?.isFirstRound}:${options?.chapterNumber}:${options?.userInput}`,
+              },
+            ],
+            error: null,
+          }),
+          deps.hookDispatcher,
+        );
+        const app = createApp({ ...deps, ...engine });
+        const sent: string[] = [];
+        globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+          sent.push(JSON.parse(String(init?.body)).messages[0].content);
+          return new Response(
+            'data: {"choices":[{"delta":{"content":"answer"}}]}\n\ndata: [DONE]\n\n',
+          );
+        }) as typeof fetch;
+        try {
+          for (const story of ["missing", "empty", "initialized"]) {
+            const dir = join(root, "first", story);
+            if (story !== "missing") await fs.mkdir(dir, { recursive: true });
+            if (story === "initialized") await fs.writeFile(join(dir, "001.md"), "");
+            const result = await makeRequest(
+              app,
+              "POST",
+              `/api/stories/first/${story}/chat/resend`,
+              { message: story },
+            );
+            assertEquals([result.status, result.body.chapter], [200, 1]);
+            assertEquals(sent.shift(), `true:1:${story}`);
+            assertEquals(await fs.readdir(dir), ["001.md"]);
+            assertMatch(await fs.readFile(join(dir, "001.md"), "utf8"), /answer/);
+            if (story !== "initialized")
+              assertEquals((await fs.readdir(root)).includes(".hr-resend-v1"), false);
+          }
+          const dir = join(root, "first", "unpadded");
+          await fs.mkdir(dir);
+          await fs.writeFile(join(dir, "9.md"), "");
+          const url = "/api/stories/first/unpadded/chat";
+          const send = await makeRequest(app, "POST", url, { message: "hello" });
+          assertEquals([send.status, send.body.chapter], [200, 9]);
+          const first = await fs.readFile(join(dir, "9.md"), "utf8");
+          assertMatch(first, /answer/);
+          const more = await makeRequest(app, "POST", `${url}/continue`, {});
+          assertEquals([more.status, more.body.chapter], [200, 9]);
+          assertEquals(await fs.readFile(join(dir, "9.md"), "utf8"), first + "answer");
+          assertEquals(await fs.readdir(dir), ["9.md"]);
+        } finally {
+          globalThis.fetch = originalFetch;
+        }
+      },
+    );
     await t.step("POST /chat/resend replaces the last chapter only on success", async () => {
       const tmpDir = await makeTempDir({ prefix: "chat-resend-" });
       process.env.PASSPHRASE = "test-pass";

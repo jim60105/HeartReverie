@@ -845,13 +845,9 @@ test({
       }
     });
 
-    await t.step("resolveStoryLlmConfig non-validation error surfaces 500", async () => {
+    await t.step("a directory in place of story config refuses the action", async () => {
       const { deps, cleanup, tmpDir } = await makeScenario();
       try {
-        // Replace _config.json with a directory so fs.readFile throws
-        // an IsADirectory error — neither NotFound (treated as missing) nor
-        // StoryConfigValidationError (which would map to 422). The route's
-        // generic catch must surface this as 500.
         const cfgPath = join(tmpDir, "play", "s1", "n1", "_config.json");
         await fs.mkdir(cfgPath, { recursive: true });
         const outcome = await runPluginActionWithDeps(
@@ -866,7 +862,7 @@ test({
         );
         assertEquals(outcome.ok, false);
         if (outcome.ok === false && outcome.aborted === false) {
-          assertEquals(outcome.status, 500);
+          assertEquals(outcome.status, 409);
         } else {
           throw new Error("expected non-aborted failure outcome");
         }

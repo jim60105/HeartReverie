@@ -139,9 +139,7 @@ test({
         }
       });
 
-      // ── Symlinks in _lore are skipped (line 36) ──
-
-      await t.step("branch skips symlink entries in _lore", async () => {
+      await t.step("branch refuses symlink entries in _lore", async () => {
         const src = join(tmpDir, "sym", "src");
         await fs.mkdir(join(src, "_lore"), { recursive: true });
         await fs.writeFile(join(src, "001.md"), "ch1");
@@ -160,19 +158,9 @@ test({
           fromChapter: 1,
           newName: "sym-fork",
         });
-        assertEquals(res.status, 201);
-
-        const dst = join(tmpDir, "sym", "sym-fork");
-        const real = await fs.readFile(join(dst, "_lore", "real.md"), "utf8");
-        assertEquals(real.includes("real"), true);
-        // Symlink must NOT have been copied
-        let foundLink = true;
-        try {
-          await fs.lstat(join(dst, "_lore", "link.md"));
-        } catch {
-          foundLink = false;
-        }
-        assertEquals(foundLink, false);
+        assertEquals(res.status, 409);
+        assertEquals(await fs.readdir(join(tmpDir, "sym")), ["src"]);
+        assertEquals(await fs.readFile(externalFile, "utf8"), "EXTERNAL");
       });
 
       // ── Chapter gap: missing chapter numbers are skipped (line 147) ──
@@ -270,12 +258,12 @@ test({
           newName: "x".repeat(300),
         });
         assertEquals(res.status, 500);
-        assertEquals(res.body.detail, "Failed to create destination story");
+        assertEquals(res.body.status, 500);
         assertEquals(isGenerationActive(series, "src"), false);
       });
 
       await t.step(
-        "POST branch when source chapter path is a directory → 500 + cleanup",
+        "branch refuses a directory in place of a chapter before creating a destination",
         async () => {
           const series = "branch-copy-fail";
           const src = join(tmpDir, series, "src");
@@ -286,10 +274,8 @@ test({
             fromChapter: 1,
             newName: "dest",
           });
-          assertEquals(res.status, 500);
-          assertEquals(res.body.detail, "Failed to branch story");
+          assertEquals(res.status, 409);
           assertEquals(isGenerationActive(series, "src"), false);
-          // Best-effort cleanup deleted destDir.
           const destStat = await fs
             .stat(join(tmpDir, series, "dest"))
             .then(() => true)
