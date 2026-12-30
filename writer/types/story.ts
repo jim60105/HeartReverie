@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import type { trustedDefault } from "../lib/prompt-file.ts";
+
 /**
  * Story / template engine return types and prompt-assembly result shapes.
  * Kept together because `BuildPromptResult` / `ContinuePromptResult` /
@@ -82,7 +84,7 @@ export interface RenderOptions {
   previousContext?: string[];
   userInput?: string;
   isFirstRound?: boolean;
-  templateOverride?: string;
+  templateOverride?: PromptTemplate;
   storyDir?: string;
   chapterNumber?: number;
   previousContent?: string;
@@ -152,7 +154,7 @@ export type BuildPromptFn = (
   name: string,
   storyDir: string,
   message: string,
-  template?: string,
+  template?: PromptTemplate,
   extraVariables?: Record<string, unknown>,
   correlationId?: string,
   replacementChapterNumber?: number,
@@ -163,7 +165,7 @@ export type BuildContinuePromptFn = (
   series: string,
   name: string,
   storyDir: string,
-  template?: string,
+  template?: PromptTemplate,
   correlationId?: string,
 ) => Promise<ContinuePromptResult>;
 
@@ -184,6 +186,9 @@ export interface TemplateEngine {
   validateTemplate: (templateStr: string) => string[];
   ventoEnv: import("ventojs/core/environment.js").Environment;
 }
+
+/** Strings are always restricted. A JSON request cannot carry this symbol. */
+export type PromptTemplate = string | { readonly [trustedDefault]: string };
 
 /**
  * Story export payload shape emitted by `GET /api/stories/:series/:name/export?format=json`.

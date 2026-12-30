@@ -58,6 +58,7 @@ export type {
   ContinuePromptResult,
   IncompleteReason,
   MisspelledVariable,
+  PromptTemplate,
   RenderOptions,
   RenderResult,
   StateDiffEntry,

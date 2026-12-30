@@ -21,6 +21,7 @@ import { createLogger } from "../lib/logger.ts";
 import { isPublicLorePath } from "../lib/middleware.ts";
 import { buildVariableCatalog, type TemplateKind } from "../lib/template-lint.ts";
 import { parseTemplatePath, resolveTemplatePath } from "./templates-path.ts";
+import { readTemplate } from "../lib/prompt-file.ts";
 import { enumerateAllLore } from "./templates-lore-enum.ts";
 
 const log = createLogger("template");
@@ -171,23 +172,13 @@ export function registerTemplateReadRoutes(app: Hono, deps: AppDeps): void {
         !(await isPublicLorePath(deps.config.PLAYGROUND_DIR, resolved.value.absolute))
       )
         return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
-      const source = await fs.readFile(resolved.value.absolute, "utf8");
+      const source =
+        parsed.value.kind === "system"
+          ? (await readTemplate(deps.config)).content
+          : await fs.readFile(resolved.value.absolute, "utf8");
       return c.json({ templatePath, source });
     } catch (err: unknown) {
       if (isNotFound(err)) {
-        // For `system.md`, fall back to the engine default at
-        // `ROOT_DIR/system.md` when the user has not yet customised the
-        // playground copy. Matches `renderSystemPrompt` / `readTemplate`
-        // fallback semantics so the editor opens with the same content the
-        // engine would actually render.
-        if (parsed.value.kind === "system") {
-          try {
-            const fallback = await fs.readFile(`${deps.config.ROOT_DIR}/system.md`, "utf8");
-            return c.json({ templatePath, source: fallback });
-          } catch {
-            /* fall through to empty */
-          }
-        }
         return c.json({ templatePath, source: "" });
       }
       if (isDirectoryError(err)) {

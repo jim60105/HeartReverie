@@ -79,7 +79,7 @@ function buildConfig(tmpDir: string, opts: ConfigOpts = {}): AppConfig {
     LLM_MAX_COMPLETION_TOKENS: maxCompletionTokens,
     llmDefaults,
     THEME_DIR: "./themes/",
-    PROMPT_FILE: "x",
+    PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
   } as unknown as AppConfig;
 }
 

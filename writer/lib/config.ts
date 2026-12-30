@@ -260,6 +260,7 @@ const llmDefaults: LlmConfig = {
   maxCompletionTokens: LLM_MAX_COMPLETION_TOKENS,
 };
 
+const PROMPT_REMAPPED = process.env.HEARTREVERIE_PROMPT_REMAPPED === "1";
 const PROMPT_FILE: string = (() => {
   const raw = process.env.PROMPT_FILE;
   if (!raw) return join(PLAYGROUND_DIR, "_prompts", "system.md");
@@ -293,6 +294,7 @@ export {
   PLUGINS_DIR,
   PORT,
   PROMPT_FILE,
+  PROMPT_REMAPPED,
   READER_DIR,
   ROOT_DIR,
   THEME_DIR,

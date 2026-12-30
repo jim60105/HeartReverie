@@ -22,6 +22,7 @@ import type { Environment as VentoEnvironment } from "ventojs/core/environment.j
 import type { ChatMessage, RenderOptions, RenderResult, TemplateEngine } from "../types.ts";
 import type { PluginManager } from "./plugin-manager.ts";
 import { PLAYGROUND_DIR, ROOT_DIR } from "./config.ts";
+import { trustedDefault } from "./prompt-file.ts";
 import { buildVentoError } from "./errors.ts";
 import { generateLoreVariables, resolveLoreVariables } from "./lore.ts";
 import { createLogger } from "./logger.ts";
@@ -199,20 +200,22 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
       extraVariables,
     }: RenderOptions = {},
   ): Promise<RenderResult> {
-    const systemTemplatePath: string = join(ROOT_DIR, "system.md");
-
-    // Validate user-provided templates to prevent SSTI
-    if (templateOverride) {
-      if (templateOverride.length > 500_000) {
-        return {
-          messages: [],
-          error: {
-            title: "Template Validation Error",
-            message: "Template exceeds maximum length",
-            detail: "Template exceeds maximum length",
-          },
-        };
-      }
+    const systemTemplatePath = join(ROOT_DIR, "system.md");
+    const restricted = typeof templateOverride === "string";
+    const systemTemplate = restricted
+      ? templateOverride
+      : templateOverride === undefined
+        ? await fs.readFile(systemTemplatePath, "utf8")
+        : templateOverride[trustedDefault];
+    const tooLong = restricted && systemTemplate.length > 500_000;
+    if (tooLong || !systemTemplate.trim()) {
+      const message = tooLong ? "Template exceeds maximum length" : "Template cannot be blank";
+      return {
+        messages: [],
+        error: { title: "Template Validation Error", message, detail: message },
+      };
+    }
+    if (restricted) {
       const templateErrors = validateTemplate(templateOverride);
       if (templateErrors.length > 0) {
         return {
@@ -226,9 +229,6 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
         };
       }
     }
-
-    const systemTemplate: string =
-      templateOverride || (await fs.readFile(systemTemplatePath, "utf8"));
 
     // Resolve lore: raw passages + first-pass variables (snapshot for rendering context)
     const loreResolution = await resolveLoreVariables(PLAYGROUND_DIR, series, story);
@@ -392,7 +392,7 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
         roleCounts,
       });
       log.debug("Template render details", {
-        templatePath: templateOverride ? "(override)" : systemTemplatePath,
+        templatePath: restricted ? "(override)" : "system.md",
         variableNames: [
           ...Object.keys(loreVars),
           ...Object.keys(renderedPluginVariables),
@@ -411,7 +411,7 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
     } catch (err: unknown) {
       log.error("Template rendering failed", {
         error: errorMessage(err),
-        templatePath: templateOverride ? "(override)" : systemTemplatePath,
+        templatePath: restricted ? "(override)" : "system.md",
       });
       return {
         messages: [],

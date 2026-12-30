@@ -20,7 +20,14 @@ import type { Environment as VentoEnvironment } from "ventojs/core/environment.j
 import { validateTemplate } from "./template.ts";
 import { needsRemediationHint, REMEDIATION_HINT } from "./template-lint.ts";
 import { createLogger } from "./logger.ts";
-import type { AppDeps, BuildPromptResult, ChatMessage } from "../types.ts";
+import type {
+  AppDeps,
+  BuildPromptResult,
+  ChatMessage,
+  MisspelledVariable,
+  VentoError,
+} from "../types.ts";
+import { findMisspelledVariables } from "./misspelled-variables.ts";
 import {
   assertHasUserMessage,
   filterEmptyMessages,
@@ -74,7 +81,8 @@ export type PreviewResult =
       readonly kind: "messages";
       readonly messages: ChatMessage[];
       readonly variables: InjectedFieldReport;
-      readonly ventoError?: { message: string };
+      readonly ventoError?: VentoError;
+      readonly misspelledVariables?: readonly MisspelledVariable[];
       readonly fixtureUsed: "default" | "inline" | "current";
     }
   | {
@@ -191,7 +199,13 @@ async function renderMessagesPure(
         fixtureUsed: mode,
       };
     }
-    return { kind: "messages", messages, variables: { injected }, fixtureUsed: mode };
+    return {
+      kind: "messages",
+      messages,
+      variables: { injected },
+      fixtureUsed: mode,
+      misspelledVariables: findMisspelledVariables(source, Object.keys(context)),
+    };
   } catch (err: unknown) {
     log.warn("Preview render (messages) failed", {
       mode,
@@ -264,7 +278,7 @@ async function renderCurrentMode(args: PreviewArgs & { mode: "current" }): Promi
           kind: "messages",
           messages: result.messages,
           variables: { injected: [] },
-          ventoError: { message: result.ventoError.message ?? "Vento error" },
+          ventoError: result.ventoError,
           fixtureUsed: "current",
         };
       }
@@ -272,6 +286,7 @@ async function renderCurrentMode(args: PreviewArgs & { mode: "current" }): Promi
         kind: "messages",
         messages: result.messages,
         variables: { injected: [] },
+        misspelledVariables: result.misspelledVariables,
         fixtureUsed: "current",
       };
     } catch (err: unknown) {

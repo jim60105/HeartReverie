@@ -48,6 +48,7 @@ export interface AppConfig {
   readonly LLM_MAX_COMPLETION_TOKENS: number | null;
   readonly THEME_DIR: string;
   readonly PROMPT_FILE: string;
+  readonly PROMPT_REMAPPED: boolean;
   /** Defaults for per-story LLM overrides, assembled from the flat `LLM_*` env vars. */
   readonly llmDefaults: import("./llm.ts").LlmConfig;
 }

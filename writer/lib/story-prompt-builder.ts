@@ -44,6 +44,7 @@ import type {
   ChapterEntry,
   ChatMessage,
   ContinuePromptResult,
+  PromptTemplate,
   RenderOptions,
   RenderResult,
 } from "../types.ts";
@@ -103,7 +104,7 @@ export async function buildPromptFromStory(
   name: string,
   storyDir: string,
   message: string,
-  template?: string,
+  template?: PromptTemplate,
   extraVariables?: Record<string, unknown>,
   correlationId?: string,
   replacementChapterNumber?: number,
@@ -174,7 +175,7 @@ export async function buildPromptFromStory(
     chapterNumber,
     previousContent,
     chapterCount: totalChapterCount,
-    templateOverride: typeof template === "string" ? template : undefined,
+    templateOverride: template,
     extraVariables,
   });
 
@@ -204,7 +205,7 @@ export async function buildContinuePromptFromStory(
   series: string,
   name: string,
   storyDir: string,
-  template?: string,
+  template?: PromptTemplate,
   correlationId?: string,
 ): Promise<ContinuePromptResult> {
   const { stripPromptTags, renderSystemPrompt, hookDispatcher } = deps;
@@ -281,7 +282,7 @@ export async function buildContinuePromptFromStory(
     chapterNumber: targetChapterNumber,
     previousContent,
     chapterCount: totalChapterCount,
-    templateOverride: typeof template === "string" ? template : undefined,
+    templateOverride: template,
   });
 
   if (ventoError) {

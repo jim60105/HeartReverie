@@ -70,6 +70,7 @@ test({
         PLAYGROUND_DIR: tmpDir,
         ROOT_DIR: tmpDir,
         PROMPT_FILE: promptFile,
+        PROMPT_REMAPPED: true,
       } as unknown as AppConfig,
       safePath,
       pluginManager: {
@@ -404,14 +405,50 @@ test({
         }
       });
 
-      await t.step("POST preview-prompt renders when no template file exists", async () => {
+      await t.step(
+        "status reports selection independently of syntax and contains no template data",
+        async () => {
+          const unauthorized = await app.request("/api/prompt-status");
+          assertEquals(unauthorized.status, 401);
+          assert(!("source" in (await unauthorized.json())));
+          const check = async (source: string) => {
+            const res = await makeRequest(app, "GET", "/api/prompt-status");
+            assertEquals(res.status, 200);
+            assertEquals(res.headers["cache-control"], "no-store");
+            assertEquals(res.body, {
+              readerOnly: false,
+              restrictedSyntax: true,
+              source,
+              promptRemapped: true,
+            });
+          };
+          await check("default");
+          await fs.mkdir(join(tmpDir, "_prompts"), { recursive: true });
+          await fs.writeFile(promptFile, "private {{ process }}");
+          await check("custom");
+          await fs.writeFile(promptFile, "  ");
+          await check("unavailable");
+          assertEquals((await makeRequest(app, "GET", "/api/template")).body, {
+            source: "custom",
+            content: "  ",
+          });
+          await fs.rm(promptFile);
+          await fs.mkdir(promptFile);
+          await check("unavailable");
+          assertEquals((await makeRequest(app, "GET", "/api/template")).status, 500);
+          await fs.rmdir(promptFile);
+        },
+      );
+
+      await t.step("POST preview-prompt fails when neither file exists", async () => {
         await fs.rm(promptFile).catch(() => {});
         await fs.rename(join(tmpDir, "system.md"), join(tmpDir, "system.md.away"));
         try {
           const res = await makeRequest(app, "POST", "/api/stories/s1/n1/preview-prompt", {
             message: "Hello world",
           });
-          assertEquals(res.status, 200);
+          assertEquals(res.status, 500);
+          assert(!JSON.stringify(res.body).includes(tmpDir));
         } finally {
           await fs.rename(join(tmpDir, "system.md.away"), join(tmpDir, "system.md"));
         }
@@ -437,7 +474,7 @@ test({
       });
 
       await t.step("POST preview-prompt prefers request template override", async () => {
-        let capturedTemplate: string | undefined;
+        let capturedTemplate: unknown;
         const appCapture = createApp({
           config: {
             READER_DIR: "/nonexistent-reader",
@@ -482,6 +519,7 @@ test({
           template: "custom override",
         });
         assertEquals(res.status, 200);
+        assertEquals(res.headers["x-heartreverie-prompt-source"], "override");
         assertEquals(capturedTemplate, "custom override");
         assertEquals(res.body.misspelledVariables, []);
       });

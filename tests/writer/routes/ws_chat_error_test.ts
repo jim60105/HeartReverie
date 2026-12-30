@@ -23,6 +23,8 @@ import { createApp } from "../../../writer/app.ts";
 import { serveHttp } from "../../../writer/runtime/http.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
+import { createStoryEngine } from "../../../writer/lib/story.ts";
+import { createTemplateEngine } from "../../../writer/lib/template.ts";
 import type {
   AppConfig,
   AppDeps,
@@ -49,7 +51,7 @@ test({
     process.env.LLM_API_KEY = "test-key-for-validation";
 
     const safePath = createSafePath(tmpDir);
-    const app = createApp({
+    const deps = {
       config: {
         READER_DIR: "/nonexistent-reader",
         PLAYGROUND_DIR: tmpDir,
@@ -57,7 +59,7 @@ test({
         LLM_API_BASE_URL: "http://localhost:1/nonexistent",
         LLM_API_MODE: "chat-completions",
         LLM_MODEL: "test-model",
-        PROMPT_FILE: "",
+        PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
       } as unknown as AppConfig,
       safePath,
       pluginManager: {
@@ -89,13 +91,72 @@ test({
       })) as unknown as BuildContinuePromptFn,
       templateEngine: null,
       verifyPassphrase,
-    } as AppDeps);
+    } as AppDeps;
+    const app = createApp(deps);
 
     const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
     const { port } = server;
 
     try {
       await fs.mkdir(join(tmpDir, "s1", "n1"), { recursive: true });
+
+      await t.step(
+        "WS ignores client templates and correlates stored syntax and read failures",
+        async () => {
+          const file = join(tmpDir, "custom.md");
+          const templateEngine = createTemplateEngine(deps.pluginManager);
+          const actual = createApp({
+            ...deps,
+            config: { ...deps.config, ROOT_DIR: tmpDir, PROMPT_FILE: file },
+            ...createStoryEngine(
+              deps.pluginManager,
+              safePath,
+              templateEngine.renderSystemPrompt,
+              deps.hookDispatcher,
+            ),
+          });
+          const endpoint = serveHttp((req, env) => actual.fetch(req, env), { port: 0 });
+          const ws = await openWs(endpoint.port);
+          const original = globalThis.fetch;
+          let calls = 0;
+          globalThis.fetch = (async (_url: unknown) => {
+            calls++;
+            return new Response(null, { status: 500 });
+          }) as typeof fetch;
+          try {
+            await authenticate(ws);
+            const request = async (id: string) => {
+              ws.send(
+                JSON.stringify({
+                  type: "chat:send",
+                  id,
+                  series: "s1",
+                  story: "n1",
+                  message: "hello",
+                  template: '{{ message "user" }}ignored{{ /message }}',
+                }),
+              );
+              const msg = await readUntilType(ws, "chat:error");
+              assertEquals(msg.id, id);
+              return msg;
+            };
+            await fs.writeFile(file, "{{ user_input |> trim |> badFilter }}{{ process }}");
+            const error = (await request("syntax")).ventoError as { expressions: string[] };
+            assertEquals(error.expressions[0]?.includes("position 0:"), true);
+            assertEquals(error.expressions[0]?.includes("filter not allowed: badFilter"), true);
+            assertEquals(error.expressions[1]?.includes("name not allowed: process"), true);
+            await fs.rm(file);
+            const failure = await request("read");
+            assertEquals(JSON.stringify(failure).includes(tmpDir), false);
+            assertEquals(failure.ventoError, undefined);
+            assertEquals(calls, 0);
+          } finally {
+            globalThis.fetch = original;
+            ws.close();
+            await endpoint.shutdown();
+          }
+        },
+      );
 
       await t.step("chat:send vento error → chat:error with ventoError payload", async () => {
         const ws = await openWs(port);

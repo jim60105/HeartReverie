@@ -16,6 +16,22 @@
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import { isNotFound } from "./errors.ts";
+import type { PromptTemplate } from "../types.ts";
+
+export const trustedDefault = Symbol("bundled system template");
+
+/** Bind source and bytes before assembly starts. Only the bundled file is trusted. */
+export async function selectTemplate(
+  config: { PROMPT_FILE: string; ROOT_DIR: string },
+  override?: unknown,
+): Promise<{
+  source: "override" | "custom" | "default";
+  template: PromptTemplate;
+}> {
+  if (typeof override === "string") return { source: "override", template: override };
+  const { source, content } = await readTemplate(config);
+  return { source, template: source === "default" ? { [trustedDefault]: content } : content };
+}
 
 /** Read the custom prompt file; fall back to system.md only when the custom file does not exist. */
 export async function readTemplate(config: {

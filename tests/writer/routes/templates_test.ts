@@ -137,6 +137,44 @@ test({
         assert(diagnostics.some((d) => d.ruleId === "vento.unsafe-expression"));
       });
 
+      await t.step(
+        "lint, save and fixture preview identify refused tokens at their source location",
+        async () => {
+          const original = await fs.readFile(promptFile, "utf8");
+          for (const token of ["user_input |> trim |> badFilter", "process", "__messageState"]) {
+            const body = { templatePath: "system.md", source: "abc\n  {{ " + token + " }}" };
+            const lint = await makeRequest(app, "POST", "/api/templates/lint", body);
+            const [error] = lint.body.diagnostics as {
+              line: number;
+              column: number;
+              message: string;
+            }[];
+            assertEquals([error?.line, error?.column], [2, 3]);
+            assert(error?.message.includes(token));
+            const save = await makeRequest(app, "PUT", "/api/templates", body);
+            assertEquals(save.status, 422);
+            const preview = await makeRequest(app, "POST", "/api/templates/preview", body);
+            assertEquals(preview.status, 200);
+            for (const message of [
+              (save.body.expressions as string[])[0],
+              (preview.body.ventoError as { message: string }).message,
+            ]) {
+              assert(message?.includes(token) && message.includes("position 6"));
+            }
+          }
+          assertEquals(await fs.readFile(promptFile, "utf8"), original);
+          const preview = await makeRequest(app, "POST", "/api/templates/preview", {
+            templatePath: "system.md",
+            source:
+              '{{ message "user" }}ok{{ user_inptu }}{{ if story_nam }}{{ story_nam }}{{ /if }}{{ /message }}',
+          });
+          assertEquals(preview.body.messages, [{ role: "user", content: "ok" }]);
+          assertEquals(preview.body.misspelledVariables, [
+            { name: "user_inptu", suggestion: "user_input" },
+          ]);
+        },
+      );
+
       await t.step("POST /api/templates/preview default fixture", async () => {
         const res = await makeRequest(app, "POST", "/api/templates/preview", {
           templatePath: "system.md",
@@ -438,6 +476,20 @@ test({
       await fs.rm(tmpDir, { recursive: true });
     }
   },
+});
+
+test("the system editor distinguishes missing files from a failed default read", async () => {
+  const { app, promptFile, tmpDir, pluginsDir } = await buildApp();
+  try {
+    const url = "/api/templates/source?templatePath=system.md";
+    await fs.rm(promptFile);
+    assertEquals((await makeRequest(app, "GET", url)).body.source, "");
+    await fs.mkdir(join(tmpDir, "system.md"));
+    assertEquals((await makeRequest(app, "GET", url)).status, 404);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true });
+    await fs.rm(pluginsDir, { recursive: true });
+  }
 });
 
 test("PUT /api/templates saves a PROMPT_FILE whose name has a backslash", async () => {

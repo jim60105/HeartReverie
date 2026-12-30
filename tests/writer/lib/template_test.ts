@@ -288,6 +288,37 @@ test("createTemplateEngine", async (t) => {
     assertEquals(result.messages, [{ role: "user", content: "Hello world!" }]);
   });
 
+  await t.step(
+    "refuses forbidden tokens before evaluating a variable and keeps optional guards",
+    async () => {
+      const { renderSystemPrompt } = createTemplateEngine(mockPluginManager);
+      let reads = 0;
+      const result = await renderSystemPrompt("test", undefined, {
+        templateOverride: "{{ probe }}{{ user_input |> trim |> notAllowed }}{{ globalThis }}",
+        extraVariables: {
+          get probe() {
+            reads++;
+            return "probe";
+          },
+        },
+      });
+      assertEquals(reads, 0);
+      assertStringIncludes(result.error!.expressions![0]!, "position 11:");
+      assertStringIncludes(result.error!.expressions![0]!, "filter not allowed: notAllowed");
+      assertStringIncludes(result.error!.expressions![1]!, "name not allowed: globalThis");
+      const corrected = await renderSystemPrompt("test", undefined, {
+        templateOverride:
+          '{{ message "user" }}{{ user_input |> trim |> toUpperCase }}{{ if story_nam }}{{ story_nam }}{{ /if }}{{ user_inptu }}{{ /message }}',
+        userInput: " ok ",
+      });
+      assertEquals(corrected.messages, [{ role: "user", content: "OK" }]);
+      assert(corrected.error === null);
+      assertEquals(corrected.misspelledVariables, [
+        { name: "user_inptu", suggestion: "user_input" },
+      ]);
+    },
+  );
+
   await t.step("templateOverride exceeding max length returns error", async () => {
     const { renderSystemPrompt } = createTemplateEngine(mockPluginManager);
     const longTemplate = "x".repeat(500_001);

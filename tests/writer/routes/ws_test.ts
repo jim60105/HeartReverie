@@ -49,7 +49,7 @@ function makeWsApp(tmpDir: string) {
       LLM_API_BASE_URL: "http://localhost:1/nonexistent",
       LLM_API_MODE: "chat-completions",
       LLM_MODEL: "test-model",
-      PROMPT_FILE: "",
+      PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
     } as unknown as AppConfig,
     safePath,
     pluginManager: {
@@ -99,7 +99,7 @@ test({
         LLM_API_BASE_URL: "http://localhost:1/nonexistent",
         LLM_API_MODE: "chat-completions",
         LLM_MODEL: "test-model",
-        PROMPT_FILE: "",
+        PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
       } as unknown as AppConfig,
       safePath,
       pluginManager: {

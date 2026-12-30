@@ -51,11 +51,23 @@
 
 | Method | Path | 說明 |
 |--------|------|------|
+| GET | `/api/prompt-status` | 取得伺服器模式與系統模板來源 |
 | GET | `/api/template` | 取得目前 `system.md` |
+| POST | `/api/stories/:series/:name/preview-prompt` | 以故事內容預覽提示詞 |
 | PUT | `/api/template` | 寫入 `system.md`（atomic + `.bak`） |
 | POST | `/api/templates/lint` | Lint 模板來源 |
 | POST | `/api/templates/preview` | 預覽渲染後 messages |
 | GET | `/api/templates/variables` | 列出可用變數 catalog |
+
+`GET /api/prompt-status` 需要通關密語，驗證失敗回傳 401。成功時回應含 `Cache-Control: no-store`，以下為回應範例。
+
+```json
+{ "readerOnly": true, "restrictedSyntax": true, "source": "default", "promptRemapped": true }
+```
+
+`readerOnly` 表示唯讀模式。`restrictedSyntax` 固定為 `true`，代表自訂模板須遵守 Vento 語法限制。`promptRemapped` 表示容器啟動腳本已替換路徑，與檔案來源無關。`source` 為 `custom`（自訂）、`default`（找不到自訂檔案，改用內建模板）或 `unavailable`（無法讀取或內容空白）。查詢不會執行模板，也不會回傳檔案路徑或內容。
+
+故事預覽成功時，`X-HeartReverie-Prompt-Source` 標頭會指出該次預覽使用的來源。傳入 `template` 字串時為 `override`（草稿），否則為 `custom` 或 `default`。讀取失敗回傳 500，空白或語法受限的模板回傳 422。續寫一律使用伺服器上的模板。
 
 ## 典籍 Lore
 
