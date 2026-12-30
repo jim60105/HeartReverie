@@ -17,6 +17,8 @@ Facts, measured with an inotify watch on `playground/` during `bun run test:back
 
 - The frontend tests. They run in Vitest without the server and do not touch the file system of the checkout.
 - Access through `node:fs`, `Bun.write()`, named imports of `node:fs/promises`, or child processes. The replacement cannot see them. The server and the tests use the default import, and children inherit the changed environment. `AGENTS.md` names this gap.
+- Calls that reach the directory without naming a path below it: recursive calls on a directory above it, `glob()`, and symbolic links. No test does this.
+- A child process with an environment of its own that lacks `PLAYGROUND_DIR`. It uses the default of `config.ts`. `server_test.ts` sets the variable, and `AGENTS.md` names the rule.
 - Changes to `writer/lib/config.ts` or to `template_test.ts`. The latter works unchanged in the temporary directory.
 
 ## Decisions
@@ -25,10 +27,13 @@ Facts, measured with an inotify watch on `playground/` during `bun run test:back
 
 **Refuse and record.** Server code often catches file errors, so a rejected promise alone could stay unnoticed. The guard remembers the refused calls and throws in `afterAll()`. The test of the guard takes its own refused calls out of the list with `takeRefusedCalls()`.
 
+**Test the entry in `bunfig.toml`.** The test file of the guard imports the guard, so it would pass without the entry. One of its tests therefore starts a test runner in the checkout, whose test file does not import the guard. If the guard is not loaded, the call in that file fails without an effect, because the parent directory does not exist.
+
 **Empty strings for the log paths.** `LOG_FILE=""` is the documented way to turn a log file off, and child processes inherit it. The test of the defaults in `config_coverage_test.ts` therefore expects no log file for an empty string, too, and clears `PLAYGROUND_DIR` for its own child.
 
 ## Risks / Trade-offs
 
+- [The tests are started in another directory, where Bun does not find `bunfig.toml`] → `AGENTS.md` says to start them from the repository root. The package scripts always run there.
 - [A future Bun version makes the functions of the module read-only] → The test of the guard fails, because it expects refused calls.
 - [A developer sets `PROMPT_FILE` in the shell] → The guard removes it, so the default path below the temporary directory applies.
 
@@ -49,7 +54,7 @@ index 3b47b55..af2d109 100644
  coveragePathIgnorePatterns = ["tests/**", "../**", "**/node_modules/**"]
 diff --git a/tests/_support/playground-guard.ts b/tests/_support/playground-guard.ts
 new file mode 100644
-index 0000000..05f8d05
+index 0000000..d96e029
 --- /dev/null
 +++ b/tests/_support/playground-guard.ts
 @@ -0,0 +1,56 @@
@@ -59,7 +64,7 @@ index 0000000..05f8d05
 +// before every test file, so it runs before `writer/lib/config.ts` reads the environment.
 +
 +import fs from "node:fs/promises";
-+import { join, relative, resolve } from "node:path";
++import { join, relative, resolve, sep } from "node:path";
 +import process from "node:process";
 +import { fileURLToPath } from "node:url";
 +import { afterAll } from "bun:test";
@@ -79,8 +84,8 @@ index 0000000..05f8d05
 +
 +function isInPlayground(path: unknown): boolean {
 +  if (typeof path !== "string" && !(path instanceof URL)) return false;
-+  const full = resolve(path instanceof URL ? fileURLToPath(path) : path);
-+  return !relative(PLAYGROUND, full).startsWith("..");
++  const inner = relative(PLAYGROUND, resolve(path instanceof URL ? fileURLToPath(path) : path));
++  return inner !== ".." && !inner.startsWith(`..${sep}`);
 +}
 +
 +/** Returns the calls that were refused so far, and forgets them. */
@@ -111,10 +116,10 @@ index 0000000..05f8d05
 +});
 diff --git a/tests/writer/lib/playground-guard_test.ts b/tests/writer/lib/playground-guard_test.ts
 new file mode 100644
-index 0000000..d9d2a20
+index 0000000..12d4231
 --- /dev/null
 +++ b/tests/writer/lib/playground-guard_test.ts
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,64 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +//
 +// The refused calls below name files that do not exist, and the guard stops them before they
@@ -147,6 +152,7 @@ index 0000000..d9d2a20
 +    () => fs.rm(relative(process.cwd(), PRIVATE)),
 +    () => fs.copyFile(source, PRIVATE),
 +    () => fs.rename(PRIVATE, source),
++    () => fs.writeFile(join(ROOT, "playground", "..no-such-directory", "file.md"), "text"),
 +  ];
 +  try {
 +    for (const call of calls) await assertRejects(call, Error, REFUSED);
@@ -168,14 +174,15 @@ index 0000000..d9d2a20
 +});
 +`,
 +  );
-+  const guard = fileURLToPath(new URL("../../_support/playground-guard.ts", import.meta.url));
-+  const { status, stdout, stderr } = spawnSync(
-+    process.execPath,
-+    ["test", "--no-env-file", "--preload", guard, file],
-+    { cwd: dir, encoding: "utf8", timeout: 30_000 },
-+  );
++  // Starts in the checkout, so that `bunfig.toml` has to load the guard. Without the guard, the
++  // call fails as well, because the parent directory does not exist.
++  const { status, stdout, stderr } = spawnSync(process.execPath, ["test", "--no-env-file", file], {
++    cwd: ROOT,
++    encoding: "utf8",
++    timeout: 30_000,
++  });
 +  assert(status !== 0, stdout + stderr);
-+  assertStringIncludes(stdout + stderr, "touched the story data");
++  assertStringIncludes(stdout + stderr, `touched the story data: fs.mkdir(${PRIVATE})`);
 +});
 ````
 
@@ -247,7 +254,7 @@ index 2f5ce90..7bf1118 100644
 
 ````diff
 diff --git a/AGENTS.md b/AGENTS.md
-index 42a51bd..033530f 100644
+index 42a51bd..8e3f8de 100644
 --- a/AGENTS.md
 +++ b/AGENTS.md
 @@ -146,7 +146,7 @@ plugins/                  # Built-in plugins (manifest-driven) + shared utils
@@ -272,7 +279,7 @@ index 42a51bd..033530f 100644
  ## Important Constraints
  
  - Do **NOT** read or modify files under `playground/` — they contain user story data
-+- A backend test must not touch `playground/` either. `tests/_support/playground-guard.ts`, which `bunfig.toml` loads before every test file, moves `PLAYGROUND_DIR` to a temporary directory and fails a test file that uses the story data through the default import of `node:fs/promises`. It does not see `node:fs`, named imports, `Bun.write()` or child processes, so do not use the first three for files in tests. Give a child process a temporary directory as its working directory
++- A backend test must not touch `playground/` either. `tests/_support/playground-guard.ts`, which `bunfig.toml` loads before every test file, moves `PLAYGROUND_DIR` to a temporary directory and fails a test file that uses the story data through the default import of `node:fs/promises`. Bun reads `bunfig.toml` only from the working directory, so start the backend tests from the repository root. The guard does not see `node:fs`, named imports, `Bun.write()`, child processes, or calls that reach `playground/` from a directory above it or through a link. In test files, use the default import of `node:fs/promises` for files. A child process has to inherit `process.env` or set `PLAYGROUND_DIR` itself, because the default is `playground/` of the checkout in every working directory. If it loads `.env` or writes to relative paths, give it a temporary directory as its working directory, too
  - Do **NOT** commit `.env` or `.certs/` — they are gitignored
  - Run tests: `bun run test` (backend + frontend), `bun run test:backend`, `bun run test:frontend`; plugin tests separately: `bun test --no-env-file --isolate ./tests/plugins`
  - The frontend **has a build step**: `bun run build:reader` — edit sources in `reader-src/`, built output goes to `reader-dist/`

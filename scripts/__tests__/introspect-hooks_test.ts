@@ -8,7 +8,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, assertEquals } from "@std/assert";
-import { runScript, test } from "../../tests/_support/harness.ts";
+import { makeTempDir, runScript, test } from "../../tests/_support/harness.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const scriptPath = join(here, "..", "introspect-hooks.ts");
@@ -19,6 +19,8 @@ test({
     await t.step("exits 0 and emits valid JSON shape, no passphrase leak", async () => {
       const sentinel = "passphrase-sentinel-9f3a";
       const { code, stdout, stderr } = await runScript(scriptPath, {
+        // Away from the checkout, whose `.env` the script would load.
+        cwd: await makeTempDir(),
         env: {
           PASSPHRASE: sentinel,
           PLUGIN_DIR: "",

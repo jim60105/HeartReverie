@@ -78,8 +78,8 @@ async function evalAll(env: Record<string, string>): Promise<{
       THEME_DIR: c.THEME_DIR,
       PROMPT_FILE: c.PROMPT_FILE,
       LOG_LEVEL: c.LOG_LEVEL,
-      LOG_FILE: c.LOG_FILE ?? null,
-      LLM_LOG_FILE: c.LLM_LOG_FILE ?? null,
+      LOG_FILE: c.LOG_FILE || null,
+      LLM_LOG_FILE: c.LLM_LOG_FILE || null,
       llmDefaults: c.llmDefaults,
     }));
   `;
@@ -90,7 +90,9 @@ async function evalAll(env: Record<string, string>): Promise<{
 test("config.ts – defaults when no env vars set", async () => {
   // `runConfigSubprocess` merges the parent shell env, so pin the endpoint
   // vars to "" to keep this scenario independent of the developer's shell.
+  // `playground-guard.ts` sets PLAYGROUND_DIR for the other tests.
   const { values } = await evalAll({
+    PLAYGROUND_DIR: "",
     LLM_API_URL: "",
     LLM_API_BASE_URL: "",
     LLM_API_MODE: "",
@@ -115,10 +117,7 @@ test("config.ts – defaults when no env vars set", async () => {
   assertEquals(values.THEME_DIR, "./themes/");
   assertEquals(values.LOG_LEVEL, "info");
   assertEquals(values.LOG_FILE, null);
-  assert(
-    typeof values.PLAYGROUND_DIR === "string" &&
-      (values.PLAYGROUND_DIR as string).endsWith("playground"),
-  );
+  assertEquals(values.PLAYGROUND_DIR, join(ROOT, "playground"));
   assert(
     typeof values.READER_DIR === "string" && (values.READER_DIR as string).endsWith("reader-dist"),
   );

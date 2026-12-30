@@ -15,16 +15,16 @@ Run the backend suite only in your worktree. Its `playground/` holds nothing but
 
 ## 1. Guard
 
-- [ ] 1.1 Apply the patch `guard`. Verify that `bun test --no-env-file --isolate tests/writer/lib/playground-guard_test.ts` passes 3 tests, and that `bun run test:backend` fails in exactly one test, "config.ts – defaults when no env vars set".
+- [x] 1.1 Apply the patch `guard`. Verify that `bun test --no-env-file --isolate tests/writer/lib/playground-guard_test.ts` passes 3 tests, and that `bun run test:backend` fails in exactly one test, "config.ts – defaults when no env vars set".
 
 ## 2. Tests
 
-- [ ] 2.1 Apply the patch `tests`. Run `git status --short --ignored playground`, then `bun run test:backend`, then the first command again. Verify 0 failures, and that both outputs are the same. In a new worktree both are empty. Delete nothing below `playground/`; if the outputs differ, stop and report it.
+- [x] 2.1 Apply the patch `tests`. Run `git status --short --ignored playground`, then `bun run test:backend`, then the first command again. Verify 0 failures, and that both outputs are the same. In a new worktree both are empty. Delete nothing below `playground/`; if the outputs differ, stop and report it.
 
 ## 3. Documentation
 
-- [ ] 3.1 Apply the patch `docs`.
+- [x] 3.1 Apply the patch `docs`.
 
 ## 4. Acceptance
 
-- [ ] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
