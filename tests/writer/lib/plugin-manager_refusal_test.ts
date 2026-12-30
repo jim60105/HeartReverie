@@ -8,11 +8,12 @@
 
 import fs from "node:fs/promises";
 import { join } from "node:path";
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+import { PluginSettingsAmbiguousOwnerError } from "../../../writer/lib/plugin-settings.ts";
 import type { DynamicVariableContext, PluginRouteContext } from "../../../writer/types.ts";
 
 const NAME = "same";
@@ -31,7 +32,7 @@ const seen: string[] = [];
 const backend = (label: string, after = "") =>
   `const seen = globalThis.refusalSeen;
   seen.push("import ${label}");
-  export async function register({ hooks }) {
+  export async function register({ hooks, getSettings }) {
     hooks.onHandlerStart(() => seen.push("event ${label}"));
     hooks.register("post-response", () => { seen.push("hook ${label}"); });
     ${after}
@@ -52,7 +53,15 @@ async function writePlugin(dir: string, name: string, displayName: string, sourc
 async function load(
   builtin: Source,
   external: Source,
-  { name = NAME, others = {} }: { name?: string; others?: Record<string, Source> } = {},
+  {
+    name = NAME,
+    others = {},
+    saved,
+  }: {
+    name?: string;
+    others?: Record<string, Source>;
+    saved?: Record<string, unknown>;
+  } = {},
 ) {
   seen.length = 0;
   const root = await makeTempDir({ prefix: "pm-refusal-" });
@@ -63,6 +72,11 @@ async function load(
     await writePlugin(builtinDir, dir, dir === name ? "built-in" : dir, source);
   }
   await writePlugin(externalDir, name, "external", external);
+  if (saved) {
+    const dir = join(root, "playground", "_plugins", name);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(join(dir, "config.json"), JSON.stringify(saved));
+  }
 
   const warnStub = stub(console, "warn", () => {});
   const errorStub = stub(console, "error", () => {});
@@ -78,6 +92,7 @@ async function load(
       pm,
       hooks,
       kept,
+      logs: JSON.stringify([...warnStub.calls, ...errorStub.calls].map((call) => call.args)),
       builtinDir: join(builtinDir, name),
       externalDir: join(externalDir, name),
     };
@@ -169,6 +184,69 @@ test("a built-in plugin stays loaded when the external one is refused", async (t
   };
 
   try {
+    await t.step("registration and later callbacks see only the built-in view", async () => {
+      const saved = {
+        note: "sentinel-overlap",
+        old: "sentinel-alias",
+        secret: "sentinel-secret",
+        extra: { nested: "sentinel-unknown" },
+      };
+      const builtin: Source = {
+        manifest: {
+          ...BACKEND,
+          settingsSchema: {
+            type: "object",
+            "x-schema-version": 1,
+            properties: {
+              note: { type: "string", default: "local" },
+              current: { type: "string", "x-previous-names": ["old"] },
+              secret: { type: "string", writeOnly: true },
+            },
+          },
+        },
+        files: {
+          "handler.js": `
+            const record = async (read) => globalThis.refusalSeen.push(JSON.stringify(await read()));
+            export async function register({ getSettings, hooks }) {
+              await record(getSettings);
+              hooks.register("post-response", async () => { await record(getSettings); });
+            }
+            export const getDynamicVariables = async ({ getSettings }) => ({ from: await getSettings() });
+            export const registerRoutes = async ({ getSettings }) => { await record(getSettings); };`,
+        },
+      };
+      const failures: Source[] = [
+        { files: { "plugin.json": "{" } },
+        { manifest: { name: "wrong" } },
+        { manifest: { hooks: [{ stage: "strip-tags" }] } },
+        unsafe,
+        { manifest: BACKEND },
+        {
+          manifest: BACKEND,
+          files: {
+            "handler.js": backend("external", "throw new Error((await getSettings()).secret);"),
+          },
+        },
+      ];
+      for (const external of failures) {
+        const { pm, hooks, logs } = await load(builtin, external, { saved });
+        assert(!logs.includes("sentinel-"));
+        const safe = { note: "local" };
+        assertEquals(seen.at(-1), JSON.stringify(safe));
+        seen.length = 0;
+        await hooks.dispatch("post-response", {});
+        for (const { registerRoutes } of pm.getPluginRouteRegistrars()) {
+          await registerRoutes({
+            getSettings: () => pm.getPluginSettings(NAME),
+          } as PluginRouteContext);
+        }
+        assertEquals(seen, [JSON.stringify(safe), JSON.stringify(safe)]);
+        assertEquals(await pm.getDynamicVariables({} as DynamicVariableContext), { from: safe });
+      }
+      const { pm } = await load(builtin, {}, { saved });
+      assertEquals(await pm.getPluginSettings(NAME), saved);
+    });
+
     for (const [reason, { external, importsExternal }] of Object.entries(cases)) {
       await t.step(reason, async () => {
         const loaded = await load(healthy, external);
@@ -277,5 +355,84 @@ test("a built-in plugin stays loaded when the external one is refused", async (t
     });
   } finally {
     delete (globalThis as Record<string, unknown>).refusalSeen;
+  }
+});
+
+test("a built-in plugin stays loaded when external discovery fails", async () => {
+  const root = await makeTempDir({ prefix: "pm-discovery-" });
+  const builtin = join(root, "builtin");
+  const external = join(root, "external");
+  const playground = join(root, "playground");
+  const start = async (dir: string) => {
+    const pm = new PluginManager(builtin, dir, new HookDispatcher(), playground);
+    await pm.init();
+    return pm;
+  };
+  const content = '{ "enabled": false, "note": "sentinel-discovery" }\n';
+  const names = [NAME, "unrelated"];
+  for (const name of names) {
+    await writePlugin(builtin, name, "local", {
+      manifest: {
+        settingsSchema: {
+          type: "object",
+          "x-schema-version": 1,
+          properties: { note: { default: "safe" }, enabled: { default: true } },
+        },
+      },
+    });
+    const dir = join(playground, "_plugins", name);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(join(dir, "config.json"), content);
+  }
+  await writePlugin(external, NAME, "replacement", {});
+  const readdir = fs.readdir;
+  const denied = stub(fs, "readdir", ((...args: Parameters<typeof readdir>) =>
+    args[0] === external
+      ? Promise.reject(Object.assign(new Error("permission denied"), { code: "EACCES" }))
+      : readdir(...args)) as typeof readdir);
+  try {
+    const pm = await start(external);
+    for (const name of names) {
+      assertEquals(await pm.getPluginSettings(name), { note: "safe", enabled: false });
+      await assertRejects(() => pm.savePluginSettings(name, {}), PluginSettingsAmbiguousOwnerError);
+      assertEquals(
+        await fs.readFile(join(playground, "_plugins", name, "config.json"), "utf8"),
+        content,
+      );
+    }
+  } finally {
+    denied.restore();
+  }
+  const relative = await start("relative/external");
+  assertEquals(await relative.getPluginSettings(NAME), { note: "safe", enabled: false });
+  await assertRejects(
+    () => relative.savePluginSettings(NAME, {}),
+    PluginSettingsAmbiguousOwnerError,
+  );
+
+  const incomplete = join(root, "incomplete");
+  await fs.mkdir(join(incomplete, NAME), { recursive: true });
+  await fs.mkdir(join(incomplete, "other"));
+  const warn = stub(console, "warn", () => {});
+  try {
+    const missing = await start(incomplete);
+    assertEquals(await missing.getPluginSettings(NAME), { note: "safe", enabled: false });
+    assertEquals(await missing.getPluginSettings("unrelated"), JSON.parse(content));
+    const warnings = warn.calls.map((c) => c.args.join(" ")).join("\n");
+    assert(warnings.includes(join(incomplete, NAME, "plugin.json")));
+    assert(warnings.includes("ENOENT"));
+    assert(!warnings.includes(join(incomplete, "other")));
+    assert(!warnings.includes("sentinel-discovery"));
+  } finally {
+    warn.restore();
+  }
+  const absent = await start(join(root, "absent"));
+  assertEquals(await absent.getPluginSettings(NAME), JSON.parse(content));
+  const loaded = await start(external);
+  assertEquals(loaded.getPluginDir(NAME), join(external, NAME));
+  for (const name of names) {
+    assertEquals(await loaded.getPluginSettings(name), JSON.parse(content));
+    await loaded.savePluginSettings(name, { note: "new" });
+    assertEquals((await loaded.getPluginSettings(name)).note, "new");
   }
 });

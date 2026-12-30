@@ -104,6 +104,7 @@ export class PluginManager {
     // Scan external plugins (override built-in on name collision)
     if (this.#externalDir) {
       if (!isAbsolute(this.#externalDir)) {
+        this.#loader.isolateBuiltinSettings();
         log.warn("PLUGIN_DIR must be an absolute path — skipping external plugins", {
           path: this.#externalDir,
         });
@@ -388,6 +389,11 @@ export class PluginManager {
   }
 
   // ---- Settings (delegated to PluginSettingsService) ----
+
+  /** The active built-in shares its settings path with a possible external owner. */
+  hasFallbackSettings(name: string): boolean {
+    return this.#plugins.get(name)?.fallbackSettings === true;
+  }
 
   hasSettingsSchema(name: string): boolean {
     return this.#settings.hasSettingsSchema(name);

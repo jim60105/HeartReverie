@@ -48,7 +48,7 @@
 import fs from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join, resolve } from "node:path";
-import { errorMessage, isNotFound } from "./errors.ts";
+import { errorCode, errorMessage, isNotFound } from "./errors.ts";
 import { isPathContained } from "./path-safety.ts";
 import { createLogger } from "./logger.ts";
 import { HookDispatcher } from "./hooks.ts";
@@ -80,6 +80,8 @@ export interface PluginEntry {
   readonly manifest: PluginManifest;
   readonly dir: string;
   readonly source: string;
+  /** A same-name external candidate may own the shared settings file. */
+  fallbackSettings?: true;
   readonly validatedStyles: string[];
   readonly validatedActionButtons: ActionButtonDescriptor[];
   /**
@@ -114,8 +116,7 @@ export function isValidPluginName(name: unknown): name is string {
 /**
  * Encapsulates plugin manifest discovery and backend-module loading.
  *
- * Holds mutable references to the manager-owned state maps; mutations are
- * always confined to `scanDir`, `loadBackendModule` and `refuse`.
+ * Holds mutable references to the manager-owned state maps.
  */
 export class PluginLoader {
   readonly #plugins: Map<string, PluginEntry>;
@@ -137,6 +138,13 @@ export class PluginLoader {
     this.#getSettings = getSettings;
   }
 
+  /** Failed discovery leaves no built-in able to rule out a collision. */
+  isolateBuiltinSettings(): void {
+    for (const plugin of this.#plugins.values()) {
+      if (plugin.source === "built-in") plugin.fallbackSettings = true;
+    }
+  }
+
   /**
    * Scan a directory for plugin subdirectories containing `plugin.json`.
    * Invalid / non-conforming manifests are skipped with a warn log and leave
@@ -146,24 +154,25 @@ export class PluginLoader {
   async scanDir(dir: string, source: string): Promise<void> {
     let entries: Dirent[];
     try {
-      entries = [];
-      for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-        entries.push(entry);
-      }
+      entries = await fs.readdir(dir, { withFileTypes: true });
     } catch (err: unknown) {
       if (isNotFound(err)) {
         // Directory doesn't exist yet — that's fine
         return;
       }
-      log.warn("Failed to read plugin directory", {
-        dir,
-        error: errorMessage(err),
-      });
+      if (source === "external") this.isolateBuiltinSettings();
+      log.warn("Failed to read plugin directory", { dir, code: errorCode(err) });
       return;
     }
 
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+
+      // Even a missing or malformed manifest can leave settings behind.
+      // #replaced retains this same entry for failures after the scan.
+      const existing = this.#plugins.get(entry.name);
+      const replacingBuiltin = source === "external" && existing?.source === "built-in";
+      if (replacingBuiltin) existing.fallbackSettings = true;
 
       if (!isValidPluginName(entry.name)) {
         log.warn("Skipping plugin with invalid name", {
@@ -176,7 +185,13 @@ export class PluginLoader {
       const pluginDir = join(dir, entry.name);
       const manifestPath = join(pluginDir, "plugin.json");
 
-      const manifest = await parseManifestFile(pluginDir, manifestPath, entry.name, log);
+      const manifest = await parseManifestFile(
+        pluginDir,
+        manifestPath,
+        entry.name,
+        log,
+        replacingBuiltin,
+      );
       if (manifest === null) continue;
 
       // Refuse wrong field types and hook declarations
@@ -184,8 +199,7 @@ export class PluginLoader {
       if (!validateHookDeclarations(manifest, pluginDir)) continue;
 
       // Log override when external plugin replaces built-in
-      if (this.#plugins.has(manifest.name)) {
-        const existing = this.#plugins.get(manifest.name)!;
+      if (existing) {
         log.warn("Plugin override", {
           plugin: manifest.name,
           source,
@@ -326,7 +340,8 @@ export class PluginLoader {
     } catch (err: unknown) {
       log.error("Failed to load backend module", {
         plugin: name,
-        error: errorMessage(err),
+        // A failing override may quote settings it read during register().
+        error: this.#replaced.has(name) ? "External override failed" : errorMessage(err),
       });
       // Tear down any handler-event subscriptions the plugin made during
       // its (now-failed) register() call so the dispatcher does not retain

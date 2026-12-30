@@ -66,7 +66,9 @@ export interface ValidateContext {
   name: string;
   schema: Record<string, unknown> | undefined;
   audit: SettingsAudit | undefined;
-  /** Raw on-disk config; this fn clones before mutating. */
+  /** A fallback may compare the disable flag but cannot reuse it as a legacy value. */
+  fallbackSettings?: true;
+  /** The saved view for the current plugin. */
   onDisk: Record<string, unknown>;
   projectRoot: string;
   pathRoots: { display: string[]; absolute: string[] } | null;
@@ -142,7 +144,7 @@ export async function runValidateAndPrepare(
   delete stripped["_changedPaths"];
 
   // Clone on-disk BEFORE mutating; the caller owns the original.
-  const diskNoLegacy: Record<string, unknown> = { ...ctx.onDisk };
+  const diskNoLegacy: Record<string, unknown> = ctx.fallbackSettings ? {} : { ...ctx.onDisk };
   const xLegacyExisting = diskNoLegacy["x-legacy"];
   delete diskNoLegacy["x-legacy"];
 
@@ -174,7 +176,9 @@ export async function runValidateAndPrepare(
   }
 
   // Diff against the post-rename disk so we don't mark renames as diffs.
-  const diskPostRename = applyPreviousNamesMigration(diskNoLegacy, audit);
+  const diskPostRename = ctx.fallbackSettings
+    ? ctx.onDisk
+    : applyPreviousNamesMigration(diskNoLegacy, audit);
   let actualDiffPaths = computeDeepDiff(diskPostRename, stripped);
 
   // Conditional fields (x-show-when=false on the SUBMITTED body) are

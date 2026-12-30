@@ -60,12 +60,15 @@ export type { ValidateAndPrepareResult };
  */
 export interface PluginSettingsEntry {
   readonly manifest: PluginManifest;
+  readonly fallbackSettings?: true;
   /** Absent when the plugin has no usable `settingsSchema`. */
   readonly settingsAudit?: SettingsAudit;
 }
 
 export interface SettingsForResponse {
   settings: Record<string, unknown>;
+  /** Evaluated before masking, even if the schema marks `enabled` write-only. */
+  disabled: boolean;
   legacyWarnings: ValidationError[];
   schemaVersionMismatch: boolean;
   /** `true` when `config.json` exists but cannot be used; `settings` then holds the defaults. */
@@ -89,6 +92,14 @@ export class PluginSettingsUnreadableError extends Error {
   override readonly name = "PluginSettingsUnreadableError";
   constructor(readonly configPath: string) {
     super(`The settings file ${configPath} exists but cannot be read as a JSON object`);
+  }
+}
+
+/** The active built-in cannot claim a file that may belong to an external plugin. */
+export class PluginSettingsAmbiguousOwnerError extends Error {
+  override readonly name = "PluginSettingsAmbiguousOwnerError";
+  constructor(name: string) {
+    super(`Cannot determine which plugin owns the settings for ${name}`);
   }
 }
 
@@ -145,7 +156,12 @@ export class PluginSettingsService {
     const audit = entry.settingsAudit;
 
     const defaults = extractSchemaDefaults(schema);
-    const disk = await this.#readDiskConfig(name);
+    const disk = await this.#readDiskView(name, entry);
+
+    if (entry.fallbackSettings) {
+      if (disk.ok && disk.config.enabled === false) defaults.enabled = false;
+      return { settings: defaults, unreadable: !disk.ok };
+    }
 
     if (audit?.versionMismatch) {
       return { settings: defaults, unreadable: !disk.ok };
@@ -176,18 +192,12 @@ export class PluginSettingsService {
 
     const { settings: merged, unreadable } = await this.#loadSettings(name);
 
-    if (audit?.versionMismatch) {
-      return {
-        settings: merged,
-        legacyWarnings: [],
-        schemaVersionMismatch: true,
-        unreadable,
-      };
-    }
+    const schemaVersionMismatch = audit?.versionMismatch === true;
+    const disabled = merged.enabled === false;
 
     // Validate the post-rename payload to produce legacy warnings.
     let legacyWarnings: ValidationError[] = [];
-    if (schema) {
+    if (schema && !schemaVersionMismatch) {
       const roots = this.#getEffectivePathRootsForPlugin(name);
       const opts = roots
         ? {
@@ -207,7 +217,7 @@ export class PluginSettingsService {
       }
     }
 
-    return { settings: merged, legacyWarnings, schemaVersionMismatch: false, unreadable };
+    return { settings: merged, disabled, legacyWarnings, schemaVersionMismatch, unreadable };
   }
 
   /**
@@ -221,6 +231,7 @@ export class PluginSettingsService {
    * @throws {PluginSettingsUnreadableError} When a file exists whose content cannot be read.
    */
   async saveSettings(name: string, settings: Record<string, unknown>): Promise<void> {
+    this.#assertWritable(name);
     const result = await this.validateAndPrepare(name, settings);
     if (result.unreadable) throw new PluginSettingsUnreadableError(this.#configPath(name));
     if (result.errors.length > 0) {
@@ -245,11 +256,12 @@ export class PluginSettingsService {
     if (!entry) throw new Error(`Unknown plugin: ${name}`);
     const audit = entry.settingsAudit;
     const schema = entry.manifest.settingsSchema as Record<string, unknown> | undefined;
-    const disk = await this.#readDiskConfig(name);
+    const disk = await this.#readDiskView(name, entry);
     const result = await runValidateAndPrepare(body, {
       name,
       schema,
       audit,
+      fallbackSettings: entry.fallbackSettings,
       onDisk: disk.ok ? disk.config : {},
       projectRoot: this.#projectRoot(),
       pathRoots: this.#getEffectivePathRootsForPlugin(name),
@@ -266,8 +278,7 @@ export class PluginSettingsService {
    * @throws {PluginSettingsUnreadableError} When a file exists whose content cannot be read.
    */
   async commit(name: string, finalSettings: Record<string, unknown>): Promise<void> {
-    const entry = this.#plugins.get(name);
-    if (!entry) throw new Error(`Unknown plugin: ${name}`);
+    this.#assertWritable(name);
 
     const configPath = this.#configPath(name);
     if (!(await this.#readDiskConfig(name)).ok) throw new PluginSettingsUnreadableError(configPath);
@@ -283,7 +294,7 @@ export class PluginSettingsService {
    * @returns The new file name, or `null` when there was nothing to set aside.
    */
   async setAsideUnreadable(name: string): Promise<string | null> {
-    if (!this.#plugins.has(name)) throw new Error(`Unknown plugin: ${name}`);
+    this.#assertWritable(name);
     if ((await this.#readDiskConfig(name)).ok) return null;
     const configPath = this.#configPath(name);
     const backup = `config.json.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
@@ -339,6 +350,20 @@ export class PluginSettingsService {
 
   #configPath(name: string): string {
     return join(this.#playgroundDir, "_plugins", name, "config.json");
+  }
+
+  #assertWritable(name: string): void {
+    const entry = this.#plugins.get(name);
+    if (!entry) throw new Error(`Unknown plugin: ${name}`);
+    if (entry.fallbackSettings) throw new PluginSettingsAmbiguousOwnerError(name);
+  }
+
+  /** Project before migration, validation or merging. Only explicit disablement is shared. */
+  async #readDiskView(name: string, entry: PluginSettingsEntry): Promise<DiskConfig> {
+    const disk = await this.#readDiskConfig(name);
+    if (!disk.ok || !entry.fallbackSettings) return disk;
+    const disabled = Object.hasOwn(disk.config, "enabled") && disk.config.enabled === false;
+    return { ok: true, config: disabled ? { enabled: false } : {} };
   }
 
   async #readDiskConfig(name: string): Promise<DiskConfig> {

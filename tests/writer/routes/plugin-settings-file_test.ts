@@ -22,7 +22,10 @@ import { Hono } from "@hono/hono";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
-import { PluginSettingsUnreadableError } from "../../../writer/lib/plugin-settings.ts";
+import {
+  PluginSettingsAmbiguousOwnerError,
+  PluginSettingsUnreadableError,
+} from "../../../writer/lib/plugin-settings.ts";
 import { registerPluginRoutes } from "../../../writer/routes/plugins.ts";
 import { registerPluginSettingsRoutes } from "../../../writer/routes/plugin-settings.ts";
 import type { AppConfig } from "../../../writer/types.ts";
@@ -35,7 +38,7 @@ function systemError(code: string): Error {
 }
 
 /** An app with the plugin `demo`, whose settings directory is `dir`. */
-async function setup(schemaVersion = 1) {
+async function setup(schemaVersion = 1, fallback = false) {
   const root = await makeTempDir({ prefix: "plugin-settings-file-" });
   const dir = join(root, "playground", "_plugins", "demo");
   await fs.mkdir(join(root, "plugins", "demo"), { recursive: true });
@@ -55,13 +58,31 @@ async function setup(schemaVersion = 1) {
       },
     }),
   );
-  const pluginManager = new PluginManager(
-    join(root, "plugins"),
-    undefined,
-    new HookDispatcher(),
-    join(root, "playground"),
-  );
-  await pluginManager.init();
+  const external = join(root, "external");
+  const manifest = join(external, "demo", "plugin.json");
+  if (fallback) {
+    await fs.mkdir(join(external, "demo"), { recursive: true });
+    await fs.writeFile(
+      manifest,
+      JSON.stringify({
+        name: "demo",
+        displayName: "External",
+        hooks: [{ stage: "strip-tags" }],
+        settingsSchema: { type: "object", "x-schema-version": 2, properties: {} },
+      }),
+    );
+  }
+  const start = async () => {
+    const manager = new PluginManager(
+      join(root, "plugins"),
+      fallback ? external : undefined,
+      new HookDispatcher(),
+      join(root, "playground"),
+    );
+    await manager.init();
+    return manager;
+  };
+  const pluginManager = await start();
   const app = new Hono();
   registerPluginRoutes(app, { pluginManager, config: {} as AppConfig });
   registerPluginSettingsRoutes(app, { pluginManager });
@@ -75,13 +96,109 @@ async function setup(schemaVersion = 1) {
     const text = await res.text();
     return { status: res.status, text, body: text ? JSON.parse(text) : null };
   };
-  return { dir, file: join(dir, "config.json"), pluginManager, request };
+  return { dir, file: join(dir, "config.json"), pluginManager, request, app, manifest, start };
 }
 
 test("settings file of a plugin", async (t) => {
   const warnStub = stub(console, "warn", () => {});
   const logStub = stub(console, "log", () => {});
   try {
+    await t.step(
+      "a fallback protects the shared file until the external plugin loads",
+      async () => {
+        const { dir, file, pluginManager, request, manifest, start } = await setup(1, true);
+        const saved = { note: SECRET, password: SECRET, extra: { nested: SECRET }, enabled: false };
+        const bytes = JSON.stringify(saved, null, 4) + "\n";
+        await fs.writeFile(file, bytes);
+        const list = await request("GET", "");
+        const get = await request("GET", "/demo/settings");
+        const schema = await request("GET", "/demo/settings-schema");
+        const meta = await request("GET", "/demo/settings/schema-meta");
+        const valid = await request("POST", "/demo/settings/validate", { password: null });
+        const invalid = await request("POST", "/demo/settings/validate", { note: 5 });
+        for (const res of [list, get, schema, meta, valid, invalid]) {
+          assertEquals(res.status, 200);
+          assert(!res.text.includes(SECRET));
+        }
+        assertEquals(get.body, { note: "default note", enabled: false });
+        assertEquals(list.body[0].settings, get.body);
+        assertEquals(schema.body.properties.note.default, "default note");
+        assertEquals(meta.body.schemaVersion, 1);
+        assertEquals(valid.body, { errors: [], warnings: [] });
+        assertEquals(invalid.body.errors[0].path, "note");
+        const put = await request("PUT", "/demo/settings", { note: "new" });
+        const aside = await request("POST", "/demo/settings/set-aside");
+        for (const res of [put, aside]) {
+          assertEquals([res.status, res.body.type], [409, "plugin-settings:ambiguous-owner"]);
+          assert(!res.text.includes(SECRET));
+        }
+        await assertRejects(
+          () => pluginManager.savePluginSettings("demo", { note: 1 }),
+          PluginSettingsAmbiguousOwnerError,
+        );
+        await assertRejects(
+          () => pluginManager.commitPluginSettings("demo", {}),
+          PluginSettingsAmbiguousOwnerError,
+        );
+        await assertRejects(
+          () => pluginManager.setAsideUnreadablePluginSettings("demo"),
+          PluginSettingsAmbiguousOwnerError,
+        );
+        assertEquals(await fs.readdir(dir), ["config.json"]);
+        assertEquals(await fs.readFile(file, "utf8"), bytes);
+
+        await fs.writeFile(manifest, JSON.stringify({ name: "demo", displayName: "External" }));
+        const repaired = await start();
+        assertEquals(await repaired.getPluginSettings("demo"), saved);
+        assertEquals(await fs.readdir(dir), ["config.json"]);
+        assertEquals(await fs.readFile(file, "utf8"), bytes);
+        await repaired.savePluginSettings("demo", { note: "new" });
+        assertEquals(await repaired.getPluginSettings("demo"), { note: "new" });
+      },
+    );
+
+    await t.step(
+      "fallback conflicts precede invalid input but preserve unreadable errors",
+      async () => {
+        const { app, dir, file, request, pluginManager } = await setup(2, true);
+        await fs.rmdir(dir);
+        const put = await app.request("/api/plugins/demo/settings", { method: "PUT", body: "{" });
+        assertEquals(
+          [put.status, (await put.json()).type],
+          [409, "plugin-settings:ambiguous-owner"],
+        );
+        const aside = await request("POST", "/demo/settings/set-aside");
+        assertEquals([aside.status, aside.body.type], [409, "plugin-settings:ambiguous-owner"]);
+        await assertRejects(
+          () => pluginManager.commitPluginSettings("demo", {}),
+          PluginSettingsAmbiguousOwnerError,
+        );
+        assertEquals(await fs.readdir(join(dir, "..")), []);
+
+        await fs.mkdir(dir);
+        const broken = `{"note":"${SECRET}`;
+        await fs.writeFile(file, broken);
+        const list = await request("GET", "");
+        assertEquals(list.body[0].settingsUnreadable, true);
+        assertEquals(list.body[0].settings, { note: "default note" });
+        assert(!list.text.includes(SECRET));
+        for (const method of ["GET", "PUT"]) {
+          const res = await request(
+            method,
+            "/demo/settings",
+            method === "PUT" ? { note: 1 } : undefined,
+          );
+          assertEquals([res.status, res.body.type], [409, "plugin-settings:unreadable"]);
+          assert(!res.text.includes(SECRET));
+        }
+        const refused = await request("POST", "/demo/settings/set-aside");
+        assertEquals([refused.status, refused.body.type], [409, "plugin-settings:ambiguous-owner"]);
+        assert(!refused.text.includes(SECRET));
+        assertEquals(await fs.readdir(dir), ["config.json"]);
+        assertEquals(await fs.readFile(file, "utf8"), broken);
+      },
+    );
+
     await t.step("the plugin list masks writeOnly fields, and saving it keeps them", async () => {
       const { file, request } = await setup();
       await fs.writeFile(file, JSON.stringify({ note: "mine", password: SECRET }));
@@ -238,12 +355,21 @@ test("settings file of a plugin", async (t) => {
     }
 
     await t.step("the route is hidden without a schema and in reader-only mode", async () => {
-      const { request } = await setup();
+      const { request } = await setup(1, true);
       assertEquals((await request("POST", "/other/settings/set-aside")).status, 404);
       const previous = process.env.HEARTREVERIE_READER_ONLY;
       process.env.HEARTREVERIE_READER_ONLY = "1";
       try {
-        assertEquals((await request("POST", "/demo/settings/set-aside")).status, 404);
+        for (const [method, path] of [
+          ["GET", "/demo/settings"],
+          ["GET", "/demo/settings-schema"],
+          ["GET", "/demo/settings/schema-meta"],
+          ["POST", "/demo/settings/validate"],
+          ["PUT", "/demo/settings"],
+          ["POST", "/demo/settings/set-aside"],
+        ] as const) {
+          assertEquals((await request(method, path)).status, 404);
+        }
       } finally {
         if (previous === undefined) delete process.env.HEARTREVERIE_READER_ONLY;
         else process.env.HEARTREVERIE_READER_ONLY = previous;

@@ -16,14 +16,17 @@
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
-import type { Hono } from "@hono/hono";
+import { Hono } from "@hono/hono";
+import { registerPluginRoutes } from "../../../writer/routes/plugins.ts";
+import { registerPluginSettingsRoutes } from "../../../writer/routes/plugin-settings.ts";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
-import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+import { PluginSettingsAmbiguousOwnerError } from "../../../writer/lib/plugin-settings.ts";
 
 async function makeRequest(
   app: Hono,
@@ -79,6 +82,7 @@ test({
       safePath: () => null,
       pluginManager: {
         getPlugins: () => testPlugins,
+        hasFallbackSettings: () => false,
         getParameters: () => [
           {
             name: "scenario",
@@ -179,6 +183,75 @@ test({
   },
 });
 
+test("fallback actions respect saved disablement even without a schema or with masking", async () => {
+  const root = await makeTempDir({ prefix: "fallback-actions-" });
+  const builtin = join(root, "builtin");
+  const external = join(root, "external");
+  const playground = join(root, "playground");
+  const names = ["no-schema", "masked"];
+  for (const name of names) {
+    await fs.mkdir(join(builtin, name), { recursive: true });
+    await fs.mkdir(join(external, name), { recursive: true });
+    await fs.mkdir(join(playground, "_plugins", name), { recursive: true });
+    await fs.writeFile(
+      join(builtin, name, "plugin.json"),
+      JSON.stringify({
+        name,
+        displayName: name,
+        actionButtons: [{ id: "run", label: "Run" }],
+        settingsSchema:
+          name === "masked"
+            ? {
+                type: "object",
+                "x-schema-version": 1,
+                properties: { enabled: { type: "boolean", writeOnly: true } },
+              }
+            : undefined,
+      }),
+    );
+    await fs.writeFile(join(external, name, "plugin.json"), "{");
+  }
+  const pluginManager = new PluginManager(builtin, external, new HookDispatcher(), playground);
+  await pluginManager.init();
+  const app = new Hono();
+  registerPluginRoutes(app, { pluginManager, config: { PLAYGROUND_DIR: playground } as AppConfig });
+  registerPluginSettingsRoutes(app, { pluginManager });
+  const buttons = () => makeRequest(app, "GET", "/api/plugins/action-buttons");
+  assertEquals(
+    (await buttons()).body.map((b: { pluginName: string }) => b.pluginName).sort(),
+    [...names].sort(),
+  );
+  for (const name of names) {
+    await fs.writeFile(
+      join(playground, "_plugins", name, "config.json"),
+      '{"enabled":false,"secret":"sentinel"}',
+    );
+  }
+  assertEquals((await buttons()).body, []);
+  const list = await makeRequest(app, "GET", "/api/plugins");
+  assertEquals(list.status, 200);
+  for (const name of names) {
+    const plugin = list.body.find((p: { name: string }) => p.name === name);
+    assertEquals(plugin.settings, { enabled: name === "masked" ? null : false });
+    assertEquals(plugin.actionButtons, []);
+  }
+  await assertRejects(
+    () => pluginManager.savePluginSettings("no-schema", {}),
+    PluginSettingsAmbiguousOwnerError,
+  );
+  for (const [method, path] of [
+    ["GET", "settings"],
+    ["GET", "settings-schema"],
+    ["GET", "settings/schema-meta"],
+    ["PUT", "settings"],
+    ["POST", "settings/validate"],
+    ["POST", "settings/set-aside"],
+  ] as const) {
+    const res = await makeRequest(app, method, `/api/plugins/no-schema/${path}`);
+    assertEquals(res.status, 404);
+  }
+});
+
 test({
   name: "plugin frontend module routes",
   fn: async (t) => {
@@ -209,6 +282,7 @@ test({
             },
           ],
           getPluginDir: (name: string) => (name === "my-plugin" ? pluginDir : null),
+          hasFallbackSettings: () => false,
           getBuiltinDir: () => "/nonexistent-plugins",
           getParameters: () => [],
           getPromptVariables: async () => ({ variables: {}, fragments: [] }),
@@ -712,6 +786,7 @@ test({
             },
           ],
           getPluginDir: (name: string) => (name === "styled-plugin" ? pluginDir : null),
+          hasFallbackSettings: () => false,
           getBuiltinDir: () => "/nonexistent-plugins",
           getParameters: () => [],
           getPromptVariables: async () => ({ variables: {}, fragments: [] }),

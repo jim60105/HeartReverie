@@ -159,9 +159,17 @@
 
 使用者可以修正檔案，或在設定頁按下「保留舊檔並改用預設值」。後者呼叫 `set-aside`，把檔案改名為同一目錄下的 `config.json.bak-<時間>`。
 
+### 同名外掛共用設定檔
+
+若伺服器拒絕載入外部外掛而沿用同名的內建外掛，`getSettings()` 會從註冊階段起採用內建外掛的預設值。共用檔案中只有 `"enabled": false` 能覆寫預設值。若 `PLUGIN_DIR` 為相對路徑，或伺服器因權限等問題無法列出目錄內容，所有內建外掛都適用這項限制。未指定目錄或指定的絕對路徑不存在時不受影響。
+
+設定 API 沿用內建外掛的 `settingsSchema`。驗證時不會從共用檔案還原密碼或套用舊欄位名稱。`saveSettings()` 會擲回 `PluginSettingsAmbiguousOwnerError`。`PUT /settings` 與 `POST /settings/set-aside` 會回傳 HTTP 409，`type` 為 `plugin-settings:ambiguous-owner`。若檔案無法讀取，`GET /settings` 與 `PUT /settings` 仍優先回傳 `plugin-settings:unreadable`。
+
+請先備份 `config.json`，再依啟動紀錄修正外掛或目錄權限。重新啟動伺服器並確認外部外掛已載入後，即可讀寫原有設定。
+
 ### 結構化錯誤封套
 
-除了 `config.json` 無法讀取時的 409，`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。`ValidationError` shape：
+除了上述兩種檔案衝突，`PUT` 的成功與失敗回應都含 `{ errors: ValidationError[], warnings: ValidationError[] }`。以下是 `ValidationError` 的範例。
 
 ```
 { "path": "items[0].name", "keyword": "pattern", "messageKey": "pattern", "params": { "pattern": "^[a-z]+$" } }

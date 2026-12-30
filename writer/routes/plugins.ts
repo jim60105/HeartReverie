@@ -33,9 +33,11 @@ export function registerPluginRoutes(
     const plugins = await Promise.all(
       pluginManager.getPlugins().map(async (p) => {
         // The view for responses masks the `writeOnly` fields.
-        const { settings, unreadable } = p.settingsSchema
-          ? await pluginManager.getPluginSettingsForResponse(p.name)
-          : { settings: {}, unreadable: false };
+        const fallback = pluginManager.hasFallbackSettings(p.name);
+        const { settings, unreadable, disabled } =
+          p.settingsSchema || fallback
+            ? await pluginManager.getPluginSettingsForResponse(p.name)
+            : { settings: {}, unreadable: false, disabled: false };
         return {
           name: p.name,
           displayName: p.displayName,
@@ -51,7 +53,7 @@ export function registerPluginRoutes(
           frontendStyles: pluginManager
             .getPluginStyles(p.name)
             .map((cssPath) => `/plugins/${p.name}/${cssPath}`),
-          actionButtons: pluginManager.getPluginActionButtons(p.name),
+          actionButtons: fallback && disabled ? [] : pluginManager.getPluginActionButtons(p.name),
           hooks: Array.isArray(p.hooks) ? p.hooks : [],
         };
       }),
