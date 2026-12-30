@@ -15,26 +15,26 @@ Start only after `keep-tests-out-of-playground`, `survive-broken-plugins` and `s
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/routes/reader_only_test.ts` fails because `writer/lib/reader-only.ts` does not exist, and that `bun run test:frontend` fails in exactly one test, "shows why a story was not created".
+- [x] 1.1 Apply the patch `tests`. Verify that `bun test --no-env-file --isolate tests/writer/routes/reader_only_test.ts` fails because `writer/lib/reader-only.ts` does not exist, and that `bun run test:frontend` fails in exactly one test, "shows why a story was not created".
 
 ## 2. Code
 
-- [ ] 2.1 Apply the patch `code`. Verify that `bun test --no-env-file --isolate tests/writer/routes/reader_only_test.ts` passes 2 tests, and that `bun run test:frontend` has 0 failures.
-- [ ] 2.2 Check that the test finds a missing guard: remove the line `app.use("*", readerOnlyGuard);` from `writer/app.ts`, run the first command of 2.1, and verify that "refuses every route that is not listed as a check" fails. Undo the edit.
+- [x] 2.1 Apply the patch `code`. Verify that `bun test --no-env-file --isolate tests/writer/routes/reader_only_test.ts` passes 2 tests, and that `bun run test:frontend` has 0 failures.
+- [x] 2.2 Check that the test finds a missing guard: remove the line `app.use("*", readerOnlyGuard);` from `writer/app.ts`, run the first command of 2.1, and verify that "refuses every route that is not listed as a check" fails. Undo the edit.
 
 ## 3. Documentation
 
-- [ ] 3.1 Apply the patch `docs`.
-- [ ] 3.2 Add to `CHANGELOG.md`, at the end of `### Changed` below `## [Unreleased]`:
+- [x] 3.1 Apply the patch `docs`.
+- [x] 3.2 Add to `CHANGELOG.md`, at the end of `### Changed` below `## [Unreleased]`:
 
   ```markdown
-  - **BREAKING: `HEARTREVERIE_READER_ONLY=1` makes the server read-only.** It used to hide only the plugin settings. Now the server refuses every request that changes stories, settings, templates or lore, or that starts a generation or a plugin action, including requests to plugins, and the reader says why. Reading, exporting, the prompt preview and the template check still work. If you set the variable and still want to write, remove it. Without the variable nothing changes.
+  - **BREAKING: `HEARTREVERIE_READER_ONLY=1` makes the server read-only.** It used to hide only the plugin settings. Now the server refuses every request that changes stories, settings, templates or lore, or that starts a generation or a plugin action, including requests to plugins, and the reader says why. Reading, exporting, the prompt preview and the template check still work. The server no longer saves the reading progress, and a position saved earlier stays as it is. If you set the variable and still want to write, remove it. Without the variable nothing changes.
   ```
 
 ## 4. Acceptance
 
-- [ ] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass. The lint command prints warnings that were there before; only its exit code counts.
-- [ ] 4.2 Start the server with an empty directory of your own as data directory and as working directory, and a free port that is not 7860 or 8080. `<worktree>` and `<empty directory>` are absolute paths:
+- [x] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass. The lint command prints warnings that were there before; only its exit code counts.
+- [x] 4.2 Start the server with an empty directory of your own as data directory and as working directory, and a free port that is not 7860 or 8080. `<worktree>` and `<empty directory>` are absolute paths:
 
   ```bash
   cd <empty directory>

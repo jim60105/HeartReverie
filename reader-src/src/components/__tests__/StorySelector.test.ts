@@ -74,6 +74,27 @@ describe("StorySelector", () => {
     expect(navigateToStoryMock).toHaveBeenCalledWith("alpha", "new-story");
   });
 
+  it("shows why a story was not created", async () => {
+    createStoryMock.mockRejectedValueOnce(new Error("read-only server"));
+    selectedSeriesRef.value = "alpha";
+    const wrapper = mount(StorySelector);
+    await flushPromises();
+    await wrapper.get("input[type='text']").setValue("new-story");
+    const create = wrapper.findAll("button").find((b) => b.text().includes("建立"))!;
+    await create.trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[role='alert']").text()).toContain("read-only server");
+    expect(selectedStoryRef.value).toBe("");
+    expect(navigateToStoryMock).not.toHaveBeenCalled();
+    expect(loadFromBackendMock).not.toHaveBeenCalled();
+    expect((wrapper.get("input[type='text']").element as HTMLInputElement).value).toBe("new-story");
+
+    await create.trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[role='alert']").exists()).toBe(false);
+    expect(navigateToStoryMock).toHaveBeenCalledWith("alpha", "new-story");
+  });
+
   it("loads selected story and skips load when selection is incomplete", async () => {
     const wrapper = mount(StorySelector);
     await wrapper.findAll(".action-btn")[1]!.trigger("click");

@@ -2,6 +2,8 @@
 
 [HeartReverie 浮心夜夢][project] 後端提供下列 REST API。除非另有說明，所有端點皆受 passphrase 認證 middleware 保護（`X-Passphrase` header 或 WebSocket 認證）。
 
+在[唯讀模式][reader-only]下，會修改資料或觸發生成的請求一律回應 403（`type` 為 `reader-only`），外掛設定的端點則回應 404。
+
 ## 故事與章節
 
 | Method | Path | 說明 |
@@ -103,8 +105,8 @@ PUT 請求主體格式與單一篇章回應格式相同。建立新篇章回傳 
 
 | Method | Path | 說明 |
 |--------|------|------|
-| GET | `/api/themes` | 列出 `THEME_DIR` 內所有主題 |
-| GET | `/api/themes/:id` | 取得單一主題 TOML 內容 |
+| GET | `/api/themes` | 列出 `THEME_DIR` 內所有主題（不需驗證） |
+| GET | `/api/themes/:id` | 取得單一主題 TOML 內容（不需驗證） |
 
 ## 認證與健康檢查
 
@@ -115,3 +117,4 @@ PUT 請求主體格式與單一篇章回應格式相同。建立新篇章回傳 
 
 [project]: https://github.com/jim60105/HeartReverie
 [lore-codex]: ../author/lore-codex.md
+[reader-only]: ./configuration.md?id=唯讀模式

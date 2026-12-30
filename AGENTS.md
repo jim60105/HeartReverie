@@ -186,6 +186,7 @@ HeartReverie speaks plain HTTP only. For production, terminate TLS at an upstrea
 |----------|----------|---------|-------------|
 | `LLM_API_KEY` | No | — | LLM provider API key (stored in `.env`); omit for keyless local/private providers (Ollama, vLLM, LM Studio) |
 | `PASSPHRASE` | Yes | — | API authentication passphrase (stored in `.env`) |
+| `HEARTREVERIE_READER_ONLY` | No | — | `1` starts the server in reader-only mode: one guard in `writer/lib/reader-only.ts` refuses every HTTP request except `GET`, `HEAD` and a short list of checks, and every WebSocket message except subscribing and aborting. A new route that only checks something has to be added to that list |
 | `PORT` | No | `8080` | Server listen port |
 | `LLM_MODEL` | No | `deepseek/deepseek-v4-pro` | LLM model identifier |
 | `LLM_API_BASE_URL` | No | `https://openrouter.ai/api/v1` | OpenAI-SDK-style API base URL. The engine appends the transport path (`/responses` or `/chat/completions`); values that are not absolute http(s) URLs, contain a query/fragment, or already name an endpoint fail startup. |

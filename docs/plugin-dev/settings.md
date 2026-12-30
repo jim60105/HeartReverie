@@ -147,7 +147,7 @@
 | `POST /api/plugins/:name/settings/set-aside` | 將無法讀取的 `config.json` 改名，之後改用預設值。回傳 `{ backup: string \| null }`，檔案可以讀取或不存在時為 `null` |
 | `GET /api/plugins/:name/settings/schema-meta` | 回傳 `{ schemaVersion, pathRoots, formats }` |
 
-所有端點皆受 passphrase middleware 保護；reader-only 部署（`HEARTREVERIE_READER_ONLY=1`）時全部回 404。
+所有端點皆受 passphrase middleware 保護；唯讀模式（`HEARTREVERIE_READER_ONLY=1`）下全部回 404。
 
 ### 無法讀取的 `config.json`
 

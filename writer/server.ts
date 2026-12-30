@@ -25,6 +25,7 @@ import { createSafePath, verifyPassphrase } from "./lib/middleware.ts";
 import { createTemplateEngine } from "./lib/template.ts";
 import { createStoryEngine } from "./lib/story.ts";
 import { recoverAllSetAside } from "./lib/chapter-set-aside.ts";
+import { isReaderOnly } from "./lib/reader-only.ts";
 import { loadThemes } from "./lib/themes.ts";
 import { createApp, initPluginRoutes, registerSpaFallback } from "./app.ts";
 import { serveHttp } from "./runtime/http.ts";
@@ -63,7 +64,7 @@ await pluginManager.init();
 
 // ── Interrupted resends ─────────────────────────────────────────
 // A reader-only server may share the playground with a writer that is generating right now.
-if (process.env.HEARTREVERIE_READER_ONLY !== "1") {
+if (!isReaderOnly()) {
   await recoverAllSetAside(config.PLAYGROUND_DIR);
 }
 
