@@ -21,6 +21,7 @@ import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
+import { isGenerationActive } from "../../../writer/lib/generation-registry.ts";
 import type { Hono } from "@hono/hono";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
@@ -253,6 +254,7 @@ test({
           });
           assertEquals(res.status, 400);
           assertEquals((res.body.detail as string).includes("exceeds highest existing"), true);
+          assertEquals(isGenerationActive("empty", "src"), false);
         },
       );
 
@@ -269,6 +271,7 @@ test({
         });
         assertEquals(res.status, 500);
         assertEquals(res.body.detail, "Failed to create destination story");
+        assertEquals(isGenerationActive(series, "src"), false);
       });
 
       await t.step(
@@ -285,6 +288,7 @@ test({
           });
           assertEquals(res.status, 500);
           assertEquals(res.body.detail, "Failed to branch story");
+          assertEquals(isGenerationActive(series, "src"), false);
           // Best-effort cleanup deleted destDir.
           const destStat = await fs
             .stat(join(tmpDir, series, "dest"))
