@@ -33,6 +33,7 @@ import type {
 } from "../types.ts";
 import type { HookDispatcher } from "./hooks.ts";
 import type { ChapterParagraph } from "./chapter-paragraphs.ts";
+import type { ResendTransaction } from "./chapter-set-aside.ts";
 
 /** Options for executing a chat request. */
 export interface ChatOptions {
@@ -194,7 +195,7 @@ export type WriteMode =
       readonly userMessage: string;
       readonly targetChapterNumber: number;
       /** The old chapter is deleted afterwards, so a cut-off answer has to fail. */
-      readonly replacesChapter?: boolean;
+      readonly replacement?: ResendTransaction;
     }
   | {
       readonly kind: "append-to-existing-chapter";

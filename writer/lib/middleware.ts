@@ -23,7 +23,10 @@ import { createLogger } from "./logger.ts";
 
 const log = createLogger("auth");
 
+export const RESEND_ROOT = ".hr-resend-v1";
+
 const RESERVED_PLATFORM_DIRECTORY_NAMES = new Set<string>([
+  RESEND_ROOT,
   "lost+found",
   "$RECYCLE.BIN",
   "System Volume Information",
@@ -42,9 +45,11 @@ export function isValidParam(value: string): boolean {
 }
 
 export function createSafePath(playgroundDir: string): SafePathFn {
+  const base = resolve(playgroundDir);
+  const journal = resolve(base, RESEND_ROOT);
   return function safePath(...segments: string[]): string | null {
-    const base = resolve(playgroundDir);
     const resolved = resolve(base, ...segments);
+    if (resolved === journal || resolved.startsWith(journal + sep)) return null;
     if (resolved !== base && !resolved.startsWith(base + sep)) {
       return null;
     }

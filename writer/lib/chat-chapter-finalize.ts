@@ -511,6 +511,7 @@ export async function finalizeStreamMode(args: {
 
   switch (writeMode.kind) {
     case "write-new-chapter":
+      await writeMode.replacement?.commit();
       return { content: await finalizeWriteNewChapter(common), insertedCount: 0 };
     case "append-to-existing-chapter":
       return {

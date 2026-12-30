@@ -13,200 +13,405 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-/**
- * Keeps the last chapter of a story while a resend generates its replacement.
- *
- * Prompt building, plugins and the chapter list have to see the story without the old chapter, so
- * the chapter and its companion files move into the directory `_resend/` of the story. A resend
- * that succeeds discards the directory, any other outcome moves the files back.
- *
- * Crash safety rests on three rules:
- *  - The chapter file moves in last and moves back before the other files. While it is in
- *    `_resend/`, everything that the story directory holds for this chapter number belongs to
- *    the unfinished replacement.
- *  - `_resend/` always means "restore". Renaming it to `_resend.discard/` is the one step that
- *    makes the replacement final, and that name always means "delete".
- *  - {@link recoverSetAside} can run any number of times and continues where it was interrupted.
- *
- * The caller holds the generation lock of the story.
- */
-
-import fs from "node:fs/promises";
-import type { Dirent } from "node:fs";
-import { join } from "node:path";
-import { errorMessage, isNotFound } from "./errors.ts";
+/** Last-chapter replacement under the story generation lock, or before listen on restart. */
+import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import fs, { type FileHandle } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { createLogger } from "./logger.ts";
-import { isReservedDirectoryName } from "./middleware.ts";
-import { ensureSharedFileMode } from "./shared-file-mode.ts";
+import { isValidParam } from "./middleware.ts";
+import {
+  type Authority,
+  authority,
+  createFile,
+  current,
+  directory,
+  type Evidence,
+  identity,
+  inspect,
+  type Journal,
+  linkKnown,
+  lookup,
+  openKnown,
+  originals,
+  publish,
+  readRecord,
+  recordName,
+  RecoveryConflict,
+  requireSafe,
+  storyIdentity,
+  syncDir,
+  verifyFile,
+} from "./resend-journal.ts";
 import { listChapterFiles } from "./story-chapter-io.ts";
-import { pruneUsage, USAGE_FILENAME } from "./usage.ts";
+import { stageResendUsage, USAGE_FILENAME } from "./usage.ts";
 
+export { RecoveryConflict };
 const log = createLogger("file");
+const OUTPUT = "replacement";
+const USAGE = "usage";
 
-/** Holds the files of the old chapter while its replacement is generated. */
-export const SET_ASIDE_DIR = "_resend";
-/** The same directory after the replacement has become final. */
-export const DISCARD_DIR = "_resend.discard";
-
-const CURRENT_STATUS = "current-status.yaml";
-
-/** The name that a generation gives to the file of this chapter. */
-function chapterFileName(chapterNumber: number): string {
-  return `${String(chapterNumber).padStart(3, "0")}.md`;
+/** The chat pipeline holds this capability only after preparation has succeeded. */
+export interface ResendTransaction {
+  chapter: number;
+  open(): Promise<FileHandle>;
+  commit(): Promise<void>;
 }
 
-/** The files that belong to a chapter besides its own file and the usage records. */
-function companionFiles(chapterNumber: number): string[] {
-  const padded = String(chapterNumber).padStart(3, "0");
-  return [`${padded}-state.yaml`, `${padded}-state-diff.yaml`, CURRENT_STATUS];
+/** Bound diagnostics; never log raw records, file contents or exception paths. */
+function report(operation: string, story: string): void {
+  log.error("Resend recovery needs attention", { op: operation, story: story.slice(0, 128) });
 }
 
-async function moveIfPresent(from: string, to: string): Promise<void> {
-  try {
-    await fs.rename(from, to);
-  } catch (err: unknown) {
-    if (!isNotFound(err)) throw err;
+/** Include both ends of a move in the preflight before scheduling any changes. */
+async function locations(home: string, slot: string, expected: Evidence | string) {
+  const id = typeof expected === "string" ? expected : expected.id;
+  const live = await lookup(home);
+  const atHome = !!live && identity(live) === id;
+  const inWork = !!(await lookup(slot));
+  const links = atHome && inWork ? 2 : 1;
+  if (atHome) await verifyFile(home, expected, links);
+  if (inWork) await verifyFile(slot, expected, links);
+  return { atHome, inWork };
+}
+
+/** All paths derive from the configured root and authenticated identifiers. */
+class Replacement {
+  readonly home: string;
+  readonly work: string;
+  readonly output: string;
+  readonly names: string[];
+  readonly chapter: number;
+
+  constructor(
+    readonly store: Authority,
+    readonly record: Journal,
+  ) {
+    this.home = join(store.root, record.series, record.story);
+    this.work = join(store.dir, record.tx);
+    this.output = join(this.home, record.replacement);
+    this.names = originals(record.chapter, record.original);
+    this.chapter = record.chapter;
+  }
+
+  /** Recheck the entire path chain and durable phase before every mutation. */
+  async guard(allowMissing = false) {
+    const r = this.record;
+    const control = await current(this.store, r);
+    requireSafe((await storyIdentity(this.store.root, r.series, r.story)) === r.storyId);
+    const work = await directory(this.work, true);
+    requireSafe(work === r.workId || (allowMissing && work === null));
+    return { control, work };
+  }
+
+  /** Validate every slot, including absences, before touching even the first file. */
+  async inventory(ready = false) {
+    const r = this.record;
+    const { work, control } = await this.guard(r.phase !== "pending");
+    const remaining = new Set(work ? await fs.readdir(this.work) : []);
+    const aliases = (await listChapterFiles(this.home)).filter(
+      (name) => parseInt(name, 10) === r.chapter,
+    );
+    requireSafe(
+      aliases.length <= 1 && aliases.every((name) => name === r.original || name === r.replacement),
+    );
+    const old = [];
+    for (const [index, name] of this.names.entries()) {
+      const home = join(this.home, name);
+      const slot = join(this.work, name);
+      const expected = r.originals[index];
+      if (r.phase === "committed") {
+        // Plugins and usage append may have replaced live companions after commit.
+        if (expected && remaining.delete(name)) await verifyFile(slot, expected);
+        continue;
+      }
+      const pos = expected
+        ? await locations(home, slot, expected)
+        : { atHome: false, inWork: false };
+      if (expected) {
+        requireSafe(pos.atHome || pos.inWork);
+        if (ready) requireSafe(!pos.atHome && pos.inWork);
+        if (r.phase === "restored") requireSafe(pos.atHome && !pos.inWork);
+        if (pos.inWork) remaining.delete(name);
+        old.push({ home, slot, expected, ...pos });
+      }
+      const occupant = pos.atHome ? null : await lookup(home);
+      if (occupant) {
+        const staged = home === this.output ? r.output : name === USAGE_FILENAME ? r.usage : null;
+        requireSafe(r.phase === "pending" && staged);
+        requireSafe(identity(occupant) === (typeof staged === "string" ? staged : staged.id));
+      }
+    }
+    const pin = join(this.work, OUTPUT);
+    const output = await locations(this.output, pin, r.final ?? r.output);
+    if (output.inWork) remaining.delete(OUTPUT);
+    if (r.phase === "committed") {
+      requireSafe(output.atHome);
+    } else {
+      if (r.phase === "pending") requireSafe(output.inWork);
+      if (ready) requireSafe(output.atHome);
+      if (r.phase === "restored") requireSafe(!output.atHome);
+      if (r.original !== r.replacement && !output.atHome) requireSafe(!(await lookup(this.output)));
+    }
+    const usagePath = join(this.home, USAGE_FILENAME);
+    const usageSlot = join(this.work, USAGE);
+    const usage =
+      r.phase === "pending" && r.usage ? await locations(usagePath, usageSlot, r.usage) : null;
+    if (usage?.inWork) remaining.delete(USAGE);
+    if (ready && usage) requireSafe(usage.atHome && !usage.inWork);
+    requireSafe(remaining.size === 0);
+    return { old, output, usage, usagePath, usageSlot, control, work };
+  }
+
+  /** Set aside without overwriting even a destination that appeared after preflight. */
+  async prepare(): Promise<void> {
+    const { old, usageSlot, usagePath } = await this.inventory();
+    for (const { home, slot, expected } of old) await this.move(home, slot, expected);
+    if (this.record.usage) await this.move(usageSlot, usagePath, this.record.usage);
+    await this.sync();
+  }
+
+  /** Both links remain recoverable until the verified source is removed. */
+  async move(from: string, to: string, expected: Evidence): Promise<void> {
+    await this.guard();
+    await linkKnown(from, to, expected);
+    await this.unlink(from, expected, to);
+  }
+
+  /** Delete only a single verified file or one end of an exact pair. */
+  async unlink(path: string, expected: Evidence | string, other?: string): Promise<void> {
+    await this.guard();
+    if (other) await verifyFile(other, expected, 2);
+    await verifyFile(path, expected, other ? 2 : 1);
+    await fs.unlink(path);
+  }
+
+  async sync(): Promise<void> {
+    await syncDir(this.home);
+    await syncDir(this.work);
+  }
+
+  /** Keep the private hard link as an inode pin until commit or restoration. */
+  async open(): Promise<FileHandle> {
+    const { old, output } = await this.inventory();
+    requireSafe(!output.atHome && old.every((entry) => !entry.atHome));
+    const pin = join(this.work, OUTPUT);
+    const staged = await verifyFile(pin, this.record.output);
+    requireSafe(staged.stat.size === 0n);
+    await linkKnown(pin, this.output, staged.evidence);
+    await this.guard();
+    const live = await verifyFile(this.output, staged.evidence, 2);
+    return await openKnown(this.output, live.stat, constants.O_WRONLY | constants.O_APPEND);
+  }
+
+  /** A phase switch is irrevocable, even if the subsequent directory sync fails. */
+  async commit(): Promise<void> {
+    await this.inventory(true);
+    await this.sync();
+    const final = (await verifyFile(this.output, this.record.output, 2)).evidence;
+    const committed: Journal = { ...this.record, phase: "committed", final };
+    try {
+      await publish(this.store, committed, this.record);
+    } catch (err) {
+      // A rename may have succeeded despite a reported error. Never infer rollback from the error.
+      const durable = await readRecord(this.store, recordName(committed.series, committed.story));
+      if (durable?.record.phase !== "committed" || durable.record.tx !== committed.tx) throw err;
+      report("commit-sync", recordName(committed.series, committed.story));
+      return;
+    }
+    try {
+      await new Replacement(this.store, committed).cleanup();
+    } catch {
+      report("cleanup", recordName(committed.series, committed.story));
+    }
+  }
+
+  /** Undo only pending output and replay missing or half-finished restores. */
+  async restore(): Promise<void> {
+    const { old, output, usage, usagePath, usageSlot, control } = await this.inventory();
+    if (control.paired) await this.unlink(control.temp, control.evidence, control.path);
+    if (output.atHome) await this.unlink(this.output, this.record.output, join(this.work, OUTPUT));
+    if (usage && this.record.usage) {
+      if (usage.atHome)
+        await this.unlink(usagePath, this.record.usage, usage.inWork ? usageSlot : undefined);
+      if (usage.inWork) await this.unlink(usageSlot, this.record.usage);
+    }
+    for (const { home, slot, expected, atHome, inWork } of old) {
+      if (!atHome) await this.move(slot, home, expected);
+      else if (inWork) await this.unlink(slot, expected, home);
+    }
+    await this.sync();
+    const restored: Journal = { ...this.record, phase: "restored" };
+    await publish(this.store, restored, this.record);
+    await new Replacement(this.store, restored).cleanup();
+  }
+
+  /** Validate the entire remaining subset, then remove individual entries and the record last. */
+  async cleanup(): Promise<void> {
+    const { work, output } = await this.inventory();
+    const r = this.record;
+    if (work) {
+      if (r.final) {
+        for (const [index, name] of this.names.entries()) {
+          const expected = r.originals[index];
+          const slot = join(this.work, name);
+          if (!expected || !(await lookup(slot))) continue;
+          await verifyFile(this.output, r.final, output.inWork ? 2 : 1);
+          await this.unlink(slot, expected);
+        }
+      }
+      if (output.inWork)
+        await this.unlink(
+          join(this.work, OUTPUT),
+          r.final ?? r.output,
+          r.final ? this.output : undefined,
+        );
+      await this.guard();
+      await fs.rmdir(this.work);
+      await syncDir(this.store.dir);
+    }
+    const { control } = await this.guard(true);
+    await fs.unlink(control.path);
+    await syncDir(this.store.dir);
   }
 }
 
-/** Whether the chapter of a resend still waits in this story. */
-async function hasSetAside(storyDir: string): Promise<boolean> {
+/** Resolve a record fully, or block writes to this story until it can be resolved. */
+export async function recoverSetAside(
+  dataRoot: string,
+  series: string,
+  story: string,
+): Promise<void> {
   try {
-    return (await fs.stat(join(storyDir, SET_ASIDE_DIR))).isDirectory();
-  } catch (err: unknown) {
-    if (isNotFound(err)) return false;
+    const root = resolve(dataRoot);
+    const id = await storyIdentity(root, series, story);
+    const store = await authority(root);
+    if (!store) return;
+    const found = await readRecord(store, recordName(series, story));
+    if (!found) return;
+    const { record } = found;
+    requireSafe(record.series === series && record.story === story && id === record.storyId);
+    const tx = new Replacement(store, record);
+    if (record.phase === "pending") await tx.restore();
+    else await tx.cleanup();
+  } catch (err) {
+    throw err instanceof RecoveryConflict ? err : new RecoveryConflict(err);
+  }
+}
+
+/** Publish evidence before moving anything. Preparation owns rollback until handoff. */
+export async function setAsideLastChapter(
+  dataRoot: string,
+  series: string,
+  story: string,
+): Promise<ResendTransaction | null> {
+  const root = resolve(dataRoot);
+  await recoverSetAside(root, series, story);
+  const storyId = await storyIdentity(root, series, story);
+  if (!storyId) return null;
+  const home = join(root, series, story);
+  const chapters = await listChapterFiles(home);
+  const original = chapters.at(-1);
+  if (!original) return null;
+  const chapter = parseInt(original, 10);
+  requireSafe(
+    Number.isSafeInteger(chapter) &&
+      chapter > 0 &&
+      chapters.filter((name) => parseInt(name, 10) === chapter).length === 1,
+  );
+  const entries = [];
+  let ledger: string | null = null;
+  for (const name of originals(chapter, original)) {
+    const found = await inspect(join(home, name));
+    requireSafe(!found || found.stat.nlink === 1n);
+    entries.push(found?.evidence ?? null);
+    if (found && name === USAGE_FILENAME) ledger = stageResendUsage(found.bytes, chapter);
+  }
+  requireSafe(entries[0]);
+  const store = await authority(root, true);
+  requireSafe(store);
+  const tx = randomUUID();
+  const work = join(store.dir, tx);
+  await fs.mkdir(work, { mode: 0o700 });
+  const workId = await directory(work, true);
+  requireSafe(workId);
+  const output = await createFile(join(work, OUTPUT), "", true);
+  const usage = ledger === null ? null : await createFile(join(work, USAGE), ledger, true);
+  await syncDir(work);
+  await syncDir(store.dir);
+  const record: Journal = {
+    version: 1,
+    server: store.id,
+    series,
+    story,
+    storyId,
+    tx,
+    workId,
+    temp: `${tx}.pending`,
+    chapter,
+    original,
+    replacement: `${String(chapter).padStart(3, "0")}.md`,
+    originals: entries,
+    usage,
+    output: output.id,
+    phase: "pending",
+    final: null,
+  };
+  const replacement = new Replacement(store, record);
+  try {
+    await publish(store, record);
+    await replacement.prepare();
+    return replacement;
+  } catch (err) {
+    try {
+      const published = await readRecord(store, recordName(series, story));
+      if (published?.record.tx === tx) await recoverSetAside(root, series, story);
+    } catch (failure) {
+      throw new RecoveryConflict(failure);
+    }
     throw err;
   }
 }
 
-/**
- * Move the last chapter out of the story.
- *
- * @returns Its number, or `null` when the story has no chapter.
- */
-export async function setAsideLastChapter(storyDir: string): Promise<number | null> {
-  await recoverSetAside(storyDir);
-  // A leftover here would make the last step of this resend fail, so it has to be gone now.
-  await fs.rm(join(storyDir, DISCARD_DIR), { recursive: true, force: true });
-  const chapterFiles = await listChapterFiles(storyDir);
-  const lastFile = chapterFiles.at(-1);
-  if (lastFile === undefined) return null;
-  const chapterNumber = parseInt(lastFile, 10);
-  // The replacement is written to this name. When an imported story has `2.md` and `002.md`,
-  // the file with this name is the one to keep.
-  const writtenFile = chapterFileName(chapterNumber);
-  const chapterFile = chapterFiles.includes(writtenFile) ? writtenFile : lastFile;
-  const asideDir = join(storyDir, SET_ASIDE_DIR);
-
-  await fs.mkdir(asideDir, { mode: 0o775 });
-  // The usage records stay in place for the prompt; only a copy moves. The copy gets its name
-  // when it is complete.
-  const usageCopy = join(asideDir, USAGE_FILENAME);
+/** Legacy discovery is diagnostic only. Skip reserved and hidden listing entries. */
+async function visible(dir: string): Promise<string[]> {
   try {
-    await fs.copyFile(join(storyDir, USAGE_FILENAME), `${usageCopy}.tmp`);
-    await ensureSharedFileMode(`${usageCopy}.tmp`);
-    await fs.rename(`${usageCopy}.tmp`, usageCopy);
-  } catch (err: unknown) {
-    if (!isNotFound(err)) throw err;
-  }
-  for (const file of companionFiles(chapterNumber)) {
-    await moveIfPresent(join(storyDir, file), join(asideDir, file));
-  }
-  await fs.rename(join(storyDir, chapterFile), join(asideDir, chapterFile));
-  await pruneUsage(storyDir, chapterNumber - 1);
-  log.info("Chapter set aside for resend", {
-    op: "rename",
-    path: join(storyDir, chapterFile),
-    chapter: chapterNumber,
-  });
-  return chapterNumber;
-}
-
-/** Make the replacement final: the old chapter is gone after this. */
-export async function discardSetAside(storyDir: string): Promise<void> {
-  const discardDir = join(storyDir, DISCARD_DIR);
-  await fs.rename(join(storyDir, SET_ASIDE_DIR), discardDir);
-  log.info("Replaced chapter deleted", { op: "delete", path: discardDir });
-  await deleteDiscarded(storyDir);
-}
-
-/** Failing here is harmless: the replacement is final already, and the next recovery tries again. */
-async function deleteDiscarded(storyDir: string): Promise<void> {
-  const discardDir = join(storyDir, DISCARD_DIR);
-  try {
-    await fs.rm(discardDir, { recursive: true, force: true });
-  } catch (err: unknown) {
-    log.warn("Failed to delete the replaced chapter", {
-      op: "delete",
-      path: discardDir,
-      error: errorMessage(err),
-    });
-  }
-}
-
-/** Finish what an earlier resend left behind. A story without leftovers stays as it is. */
-export async function recoverSetAside(storyDir: string): Promise<void> {
-  await deleteDiscarded(storyDir);
-  if (!(await hasSetAside(storyDir))) return;
-  const asideDir = join(storyDir, SET_ASIDE_DIR);
-
-  const chapterFile = (await listChapterFiles(asideDir)).at(-1);
-  if (chapterFile !== undefined) {
-    const chapterNumber = parseInt(chapterFile, 10);
-    // Whatever the story holds for this number belongs to the unfinished replacement.
-    for (const file of companionFiles(chapterNumber)) {
-      await fs.rm(join(storyDir, file), { force: true });
-    }
-    await pruneUsage(storyDir, chapterNumber - 1);
-    const replacement = chapterFileName(chapterNumber);
-    if (replacement !== chapterFile) await fs.rm(join(storyDir, replacement), { force: true });
-    await fs.rename(join(asideDir, chapterFile), join(storyDir, chapterFile));
-    log.info("Chapter restored after resend", {
-      op: "rename",
-      path: join(storyDir, chapterFile),
-      chapter: chapterNumber,
-    });
-  }
-  const movedBack = /^(?:\d+-state(?:-diff)?|current-status)\.yaml$/;
-  for (const file of await fs.readdir(asideDir)) {
-    if (file === USAGE_FILENAME || movedBack.test(file)) {
-      await fs.rename(join(asideDir, file), join(storyDir, file));
-    }
-  }
-  await fs.rm(asideDir, { recursive: true, force: true });
-}
-
-/** The directories that the story list shows too. One that cannot be read counts as empty. */
-async function subdirectories(dir: string): Promise<string[]> {
-  let entries: Dirent[];
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
-  } catch (err: unknown) {
-    if (!isNotFound(err)) {
-      log.warn("Cannot look for interrupted resends", { path: dir, error: errorMessage(err) });
-    }
+    if (!(await directory(dir))) return [];
+    return (await fs.readdir(dir, { withFileTypes: true }))
+      .filter((e) => e.isDirectory() && !e.name.startsWith(".") && isValidParam(e.name))
+      .map((e) => e.name);
+  } catch {
+    report("list", "public");
     return [];
   }
-  return entries
-    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !isReservedDirectoryName(e.name))
-    .map((e) => join(dir, e.name));
 }
 
-/**
- * Recover every story after a restart. Must run before the server accepts requests, because it
- * takes no lock. A story that cannot be recovered is logged and does not stop the start.
- */
-export async function recoverAllSetAside(playgroundDir: string): Promise<void> {
-  for (const seriesDir of await subdirectories(playgroundDir)) {
-    for (const storyDir of await subdirectories(seriesDir)) {
+/** Pre-listen writable startup. Discover records independently of public story listings. */
+export async function recoverAllSetAside(dataRoot: string): Promise<void> {
+  const root = resolve(dataRoot);
+  try {
+    const store = await authority(root);
+    if (store) {
+      for (const name of await fs.readdir(store.dir)) {
+        if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
+        try {
+          const found = await readRecord(store, name);
+          requireSafe(found);
+          await recoverSetAside(root, found.record.series, found.record.story);
+        } catch {
+          report("recover", name);
+        }
+      }
+    }
+  } catch {
+    report("list", "journal");
+  }
+  for (const series of await visible(root)) {
+    for (const story of await visible(join(root, series))) {
       try {
-        await recoverSetAside(storyDir);
-      } catch (err: unknown) {
-        log.error("Failed to restore a chapter after an interrupted resend", {
-          op: "rename",
-          storyDir,
-          error: errorMessage(err),
-        });
+        await storyIdentity(root, series, story);
+      } catch {
+        report("inspect", recordName(series, story));
       }
     }
   }

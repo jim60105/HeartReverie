@@ -44,7 +44,11 @@ import {
   type StreamLlmResult,
   type WriteMode,
 } from "./chat-types.ts";
-import { discardSetAside, recoverSetAside, setAsideLastChapter } from "./chapter-set-aside.ts";
+import {
+  type ResendTransaction,
+  recoverSetAside,
+  setAsideLastChapter,
+} from "./chapter-set-aside.ts";
 import { normaliseAppendContent } from "./chat-chapter-io.ts";
 import { streamLlmAndPersist } from "./chat-stream-and-persist.ts";
 import { errorMessage, isNotFound } from "./errors.ts";
@@ -164,34 +168,6 @@ async function runUnderGenerationLock<T>(
 }
 
 /**
- * Run `generate` while the last chapter is set aside. The chapter is discarded when `generate`
- * succeeds and restored in every other case. The caller holds the generation lock.
- */
-async function replacingLastChapter(
-  storyDir: string,
-  generate: (replacedChapter: number | null) => Promise<ChatResult>,
-): Promise<ChatResult> {
-  try {
-    const replaced = await setAsideLastChapter(storyDir);
-    const result = await generate(replaced);
-    if (replaced !== null) await discardSetAside(storyDir);
-    return result;
-  } catch (err: unknown) {
-    try {
-      await recoverSetAside(storyDir);
-    } catch (restoreErr: unknown) {
-      // The files stay in place for the next request or the next start of the server.
-      log.error("Failed to restore the chapter after a resend", {
-        op: "rename",
-        storyDir,
-        error: errorMessage(restoreErr),
-      });
-    }
-    throw err;
-  }
-}
-
-/**
  * Execute a chat request: resolve template, build prompt, call LLM with
  * streaming, write to file incrementally, and run lifecycle hooks. Thin
  * wrapper around `streamLlmAndPersist({ writeMode: { kind: "write-new-chapter" } })`
@@ -232,13 +208,6 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
 
   noteApiKeyMissing(reqLog);
   const storyDir = ensureSafeStoryDir(safePath, series, name);
-  const llmConfig = await resolveLlmConfigOrThrow(
-    storyDir,
-    config.llmDefaults,
-    reqLog,
-    series,
-    name,
-  );
   const templateOverride = await resolveTemplateOverride(template, config, log);
 
   const buildPrompt = async () => {
@@ -261,9 +230,10 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
   };
 
   const generate = async (
+    llmConfig: LlmConfig,
     messages: ChatMessage[],
     targetChapterNumber: number,
-    replacesChapter: boolean,
+    replacement?: ResendTransaction,
   ): Promise<ChatResult> => {
     const result = await streamLlmAndPersist({
       messages,
@@ -277,7 +247,7 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
         kind: "write-new-chapter",
         userMessage: message,
         targetChapterNumber,
-        replacesChapter,
+        replacement,
       },
       onDelta,
       hookDispatcher,
@@ -292,17 +262,29 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
   };
 
   return await runUnderGenerationLock(series, name, async () => {
-    if (replaceLastChapter) {
-      return await replacingLastChapter(storyDir, async (replaced) => {
-        const prompt = await buildPrompt();
-        const target = replaced ?? prompt.targetChapterNumber;
-        return await generate(prompt.messages, target, replaced !== null);
-      });
+    const root = config.PLAYGROUND_DIR;
+    if (!replaceLastChapter) await recoverSetAside(root, series, name);
+    const replacement = replaceLastChapter ? await setAsideLastChapter(root, series, name) : null;
+    // Preparation owns its own failures. Only a successful handoff needs caller recovery.
+    try {
+      const llmConfig = await resolveLlmConfigOrThrow(
+        storyDir,
+        config.llmDefaults,
+        reqLog,
+        series,
+        name,
+      );
+      const prompt = await buildPrompt();
+      return await generate(
+        llmConfig,
+        prompt.messages,
+        replacement?.chapter ?? prompt.targetChapterNumber,
+        replacement ?? undefined,
+      );
+    } catch (err) {
+      if (replacement) await recoverSetAside(root, series, name);
+      throw err;
     }
-    // Left over when neither the failed resend nor the start of the server could restore it.
-    await recoverSetAside(storyDir);
-    const prompt = await buildPrompt();
-    return await generate(prompt.messages, prompt.targetChapterNumber, false);
   });
 }
 
@@ -335,17 +317,17 @@ export async function executeContinue(options: ContinueOptions): Promise<Continu
 
   noteApiKeyMissing(reqLog);
   const storyDir = ensureSafeStoryDir(safePath, series, name);
-  const llmConfig = await resolveLlmConfigOrThrow(
-    storyDir,
-    config.llmDefaults,
-    reqLog,
-    series,
-    name,
-  );
   const templateOverride = await resolveTemplateOverride(template, config, log);
 
   return await runUnderGenerationLock(series, name, async () => {
-    await recoverSetAside(storyDir);
+    await recoverSetAside(config.PLAYGROUND_DIR, series, name);
+    const llmConfig = await resolveLlmConfigOrThrow(
+      storyDir,
+      config.llmDefaults,
+      reqLog,
+      series,
+      name,
+    );
     let promptResult: ContinuePromptResult;
     try {
       promptResult = await buildContinuePromptFromStory(

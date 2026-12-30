@@ -100,7 +100,7 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
 
   // ── Resolve target chapter info (mode-dependent) ──
   const { targetNum, chapterPath } = await resolveChapterTarget(writeMode, storyDir);
-  if (writeMode.kind === "write-new-chapter") {
+  if (writeMode.kind === "write-new-chapter" && !writeMode.replacement) {
     await fs.mkdir(storyDir, { recursive: true, mode: 0o775 });
   }
   const target: ChapterTarget = { chapterPath, targetNum };
@@ -239,7 +239,7 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
   }
 
   // ── A replacement has to be complete, because the old chapter is deleted ──
-  const replacesChapter = writeMode.kind === "write-new-chapter" && writeMode.replacesChapter;
+  const replacesChapter = writeMode.kind === "write-new-chapter" && writeMode.replacement;
   const cutOff =
     answerEnd === "content-filter"
       ? "The content filter of the AI service cut off the answer"

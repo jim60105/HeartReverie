@@ -102,7 +102,7 @@ async function resolveLastChapter(
  * have side effects; other modes are a no-op.
  *
  * - `write-new-chapter` dispatches the `pre-write` hook (which may rewrite
- *   `preContent`), opens the target path with `truncate`, and writes the
+ *   `preContent`), opens the staged inode for a resend or truncates a new chapter, and writes the
  *   pre-content bytes.
  * - `continue-last-chapter` runs the snapshot guard (re-reads disk and
  *   compares against `writeMode.existingContent`; mismatch → 409) and
@@ -141,7 +141,9 @@ export async function openChapterForStream(args: {
 
     let file: FileHandle | null = null;
     try {
-      file = await fs.open(chapterPath, "w", 0o664);
+      file = writeMode.replacement
+        ? await writeMode.replacement.open()
+        : await fs.open(chapterPath, "w", 0o664);
       if (preContent) {
         await file.appendFile(encoder.encode(preContent));
       }

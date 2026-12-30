@@ -18,13 +18,14 @@ import { once } from "node:events";
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
+import { setAsideLastChapter } from "../../writer/lib/chapter-set-aside.ts";
 import { makeTempDir, test } from "../_support/harness.ts";
 
 const ROOT = join(import.meta.dirname!, "..", "..");
 
 /** Starts the server for a data directory, and ends it as soon as it accepts requests. */
-async function startOnce(dir: string, readerOnly: "0" | "1"): Promise<void> {
+async function startOnce(dir: string, readerOnly: "0" | "1"): Promise<string> {
   const child = spawn(process.execPath, ["--no-env-file", join(ROOT, "writer/server.ts")], {
     // The server reads `.env` from the working directory. It must not get the settings of a user.
     cwd: dir,
@@ -63,19 +64,52 @@ async function startOnce(dir: string, readerOnly: "0" | "1"): Promise<void> {
     child.kill("SIGKILL");
     await closed;
   }
+  return output;
 }
 
-test("the start restores the chapter of an interrupted resend", async () => {
+test("only writable startup recovers owned work and isolates conflicts", async () => {
   const dir = await makeTempDir({ prefix: "server-start-" });
-  const story = join(dir, "s", "n");
-  await fs.mkdir(join(story, "_resend"), { recursive: true });
-  await fs.writeFile(join(story, "_resend", "002.md"), "old");
-  await fs.writeFile(join(story, "002.md"), "partial");
+  const series = join(dir, "s");
+  const broken = join(series, "broken");
+  const legacy = join(series, "legacy");
+  await fs.mkdir(join(legacy, "_resend"), { recursive: true });
+  await fs.writeFile(join(legacy, "_resend", "002.md"), "manual");
+  const stories = ["broken", "n", ".hidden"];
+  for (const name of stories) {
+    const story = join(series, name);
+    await fs.mkdir(story);
+    await fs.writeFile(join(story, "002.md"), `old ${name}`);
+    const tx = await setAsideLastChapter(dir, "s", name);
+    assert(tx);
+    const file = await tx.open();
+    await file.writeFile("partial");
+    await file.close();
+  }
+  await fs.mkdir(join(broken, "_resend.discard"));
 
+  const snapshot = async () => {
+    const state: Record<string, unknown> = {};
+    for (const root of [series, join(dir, ".hr-resend-v1")]) {
+      for (const path of await fs.readdir(root, { recursive: true })) {
+        const full = join(root, path);
+        const stat = await fs.lstat(full);
+        state[full] = [stat.ino, stat.nlink, stat.isFile() ? await fs.readFile(full, "hex") : null];
+      }
+    }
+    return state;
+  };
+  const before = await snapshot();
   await startOnce(dir, "1");
-  assertEquals((await fs.readdir(story)).sort(), ["002.md", "_resend"]);
+  assertEquals(await snapshot(), before);
 
+  const output = await startOnce(dir, "0");
+  assert(output.includes("ERROR"));
+  assertEquals(await fs.readFile(join(legacy, "_resend", "002.md"), "utf8"), "manual");
+  assertEquals(await fs.readFile(join(broken, "002.md"), "utf8"), "partial");
+  for (const name of ["n", ".hidden"]) {
+    assertEquals(await fs.readFile(join(series, name, "002.md"), "utf8"), `old ${name}`);
+  }
+  await fs.rmdir(join(broken, "_resend.discard"));
   await startOnce(dir, "0");
-  assertEquals(await fs.readdir(story), ["002.md"]);
-  assertEquals(await fs.readFile(join(story, "002.md"), "utf8"), "old");
+  assertEquals(await fs.readFile(join(broken, "002.md"), "utf8"), "old broken");
 });
