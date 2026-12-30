@@ -212,7 +212,11 @@ scenario(
         ...mode,
       });
       assertEquals(
-        [reply?.type, reply?.correlationId, (reply?.problem as { status: number }).status],
+        [
+          reply?.type,
+          reply?.correlationId,
+          (reply?.problem as { status: number } | undefined)?.status,
+        ],
         ["plugin-action:error", correlationId, 409],
       );
     }

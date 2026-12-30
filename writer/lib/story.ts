@@ -70,6 +70,7 @@ export function createStoryEngine(
       template,
       extraVariables,
       correlationId,
+      replacementChapterNumber,
     ) =>
       buildPromptFromStory(
         deps,
@@ -80,6 +81,7 @@ export function createStoryEngine(
         template,
         extraVariables,
         correlationId,
+        replacementChapterNumber,
       ),
     buildContinuePromptFromStory: (series, name, storyDir, template, correlationId) =>
       buildContinuePromptFromStory(deps, series, name, storyDir, template, correlationId),

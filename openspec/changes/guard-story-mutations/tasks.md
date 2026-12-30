@@ -13,10 +13,10 @@ Run commands from the core repository root in an isolated checkout. Use temporar
 
 ## 2. Align the replacement target
 
-- [ ] 2.1 Pass the optional target through `writer/types/story.ts`, `writer/lib/story.ts`, `story-prompt-builder.ts` and `executeChat`. In `tests/writer/lib/chat_resend_test.ts` use a real named fragment and dynamic provider, record chapter-aware hooks and inspect provider messages, persisted chapter and usage for gaps, an empty predecessor and a trailing empty target. Expect identical N throughout.
-- [ ] 2.2 Extend `tests/writer/routes/chat_test.ts` and `ws_test.ts` from reaching a provider to successful first sends on missing and empty directories and an initialized empty first chapter. Verify chapter 1, first-round context, transport completion and no replacement journal for a missing target. Confirm ordinary send and continue target behavior in `story_test.ts`.
+- [x] 2.1 Pass the optional target through `writer/types/story.ts`, `writer/lib/story.ts`, `story-prompt-builder.ts` and `executeChat`. In `tests/writer/lib/chat_resend_test.ts` use a real named fragment and dynamic provider, record chapter-aware hooks and inspect provider messages, persisted chapter and usage for gaps, an empty predecessor and a trailing empty target. Expect identical N throughout.
+- [x] 2.2 Extend `tests/writer/routes/chat_test.ts` and `ws_test.ts` from reaching a provider to successful first sends on missing and empty directories and an initialized empty first chapter. Verify chapter 1, first-round context, transport completion and no replacement journal for a missing target. Confirm ordinary send and continue target behavior in `story_test.ts`.
 
 ## 3. Integration checks
 
-- [ ] 3.1 Run `bun test --no-env-file --isolate ./tests/writer/routes/story_mutation_test.ts ./tests/writer/routes/chat_test.ts ./tests/writer/routes/ws_test.ts ./tests/writer/routes/reader_only_test.ts ./tests/writer/lib/chat_resend_test.ts ./tests/writer/lib/story_test.ts` and `bun run typecheck`; expect pass.
-- [ ] 3.2 Run `bun run fmt` and `bun run lint` per core implementation rules; expect no lint errors and keep changes scoped.
+- [x] 3.1 Run `bun test --no-env-file --isolate ./tests/writer/routes/story_mutation_test.ts ./tests/writer/routes/chat_test.ts ./tests/writer/routes/ws_test.ts ./tests/writer/routes/reader_only_test.ts ./tests/writer/lib/chat_resend_test.ts ./tests/writer/lib/story_test.ts` and `bun run typecheck`; expect pass.
+- [x] 3.2 Run `bun run fmt` and `bun run lint` per core implementation rules; expect no lint errors and keep changes scoped.

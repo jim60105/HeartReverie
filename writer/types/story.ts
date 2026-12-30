@@ -150,6 +150,7 @@ export type BuildPromptFn = (
   template?: string,
   extraVariables?: Record<string, unknown>,
   correlationId?: string,
+  replacementChapterNumber?: number,
 ) => Promise<BuildPromptResult>;
 
 /** Function signature for buildContinuePromptFromStory. */

@@ -32,6 +32,10 @@ import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { createSafePath } from "../../../writer/lib/middleware.ts";
 import type { AppConfig, BuildPromptResult } from "../../../writer/types.ts";
 
+import { createStoryEngine } from "../../../writer/lib/story.ts";
+import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+import { createTemplateEngine } from "../../../writer/lib/template.ts";
+import type { BuildPromptFn, ChatMessage } from "../../../writer/types.ts";
 type Files = Record<string, string>;
 
 const usage = (chapter: number) => ({
@@ -107,6 +111,9 @@ interface Resend {
   hooks?: HookDispatcher;
   /** Runs while the prompt is built. */
   onPrompt?: () => Promise<void>;
+  template?: string;
+  build?: BuildPromptFn;
+  onMessages?: (messages: ChatMessage[]) => void;
 }
 
 /** Runs `executeChat` and returns its result with the files that the prompt builder saw. */
@@ -114,14 +121,16 @@ async function resend(options: Resend) {
   const { playground, storyDir, respond = () => new Response(sse("new") + DONE) } = options;
   let seen: string[] = [];
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async (_url: unknown, init?: RequestInit) =>
-    respond(init?.signal ?? undefined)) as typeof fetch;
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    options.onMessages?.(JSON.parse(String(init?.body)).messages);
+    return respond(init?.signal ?? undefined);
+  }) as typeof fetch;
   try {
     const result = await executeChat({
       series: "s",
       name: "n",
       message: "hi",
-      template: "t",
+      template: options.template ?? "t",
       config: {
         ROOT_DIR: "/nonexistent",
         PLAYGROUND_DIR: playground,
@@ -131,16 +140,18 @@ async function resend(options: Resend) {
       } as unknown as AppConfig,
       safePath: createSafePath(playground),
       hookDispatcher: options.hooks ?? new HookDispatcher(),
-      buildPromptFromStory: async () => {
-        await options.onPrompt?.();
-        seen = (await fs.readdir(storyDir)).sort();
-        return {
-          messages: [{ role: "user", content: "p" }],
-          ventoError: options.ventoError ?? null,
-          chapterFiles: [],
-          chapters: [],
-        } as unknown as BuildPromptResult;
-      },
+      buildPromptFromStory:
+        options.build ??
+        (async () => {
+          await options.onPrompt?.();
+          seen = (await fs.readdir(storyDir)).sort();
+          return {
+            messages: [{ role: "user", content: "p" }],
+            ventoError: options.ventoError ?? null,
+            chapterFiles: [],
+            chapters: [],
+          } as unknown as BuildPromptResult;
+        }),
       onDelta: options.onDelta,
       signal: options.signal,
       replaceLastChapter: options.replaceLastChapter ?? true,
@@ -209,6 +220,84 @@ async function withFs<T>(
   }
 }
 
+test("a resend renders, streams and accounts for the original chapter number", async (t) => {
+  for (const ending of ["replace this ending", ""]) {
+    await t.step(ending ? "gap after an empty predecessor" : "empty highest chapter", async () => {
+      const story = await createStory({ "001.md": "beginning", "004.md": "", "009.md": ending });
+      const plugins = join(story.playground, "_plugins");
+      const dir = join(plugins, "number");
+      await fs.mkdir(dir, { recursive: true });
+      await write(dir, {
+        "plugin.json": JSON.stringify({
+          name: "number",
+          displayName: "Number",
+          version: "1.0.0",
+          backendModule: "provider.js",
+          promptFragments: [{ file: "fragment.md", variable: "fragment" }],
+        }),
+        "fragment.md": "chapter={{ chapter_number }}",
+        "provider.js": `export function getDynamicVariables(ctx) {
+          return { dynamic: [ctx.chapterNumber, ctx.chapterCount, ctx.previousContent, ctx.isFirstRound].join(":") };
+        }`,
+      });
+      const hooks = new HookDispatcher();
+      const observations: [string, unknown][] = [];
+      for (const stage of [
+        "prompt-assembly",
+        "pre-write",
+        "response-stream",
+        "post-response",
+      ] as const) {
+        hooks.register(stage, async (context) => {
+          observations.push([stage, context.chapterNumber]);
+        });
+      }
+      const manager = new PluginManager(plugins, undefined, hooks, story.playground);
+      await manager.init();
+      const engine = createStoryEngine(
+        manager,
+        createSafePath(story.playground),
+        createTemplateEngine(manager).renderSystemPrompt,
+        hooks,
+      );
+      let sent: ChatMessage[] = [];
+      const { result } = await resend({
+        ...story,
+        hooks,
+        build: engine.buildPromptFromStory,
+        template:
+          '{{ message "user" }}{{ fragment }}|{{ dynamic }}|{{ previous_context }}{{ /message }}',
+        onMessages: (messages) => {
+          sent = messages;
+        },
+        respond: () =>
+          new Response(
+            sse("new ending") +
+              event({
+                choices: [],
+                usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 },
+              }) +
+              DONE,
+          ),
+      });
+      assertEquals(sent, [{ role: "user", content: "chapter=9|9:2:beginning:false|beginning" }]);
+      assertEquals(observations, [
+        ["prompt-assembly", 9],
+        ["pre-write", 9],
+        ["response-stream", 9],
+        ["post-response", 9],
+      ]);
+      assertEquals([result.chapter, result.usage?.chapter], [9, 9]);
+      const files = await read(story.storyDir);
+      assertEquals(
+        JSON.parse(files["_usage.json"]!).map((row: { chapter: number }) => row.chapter),
+        [9],
+      );
+      delete files["_usage.json"];
+      assertEquals(files, { "001.md": "beginning", "004.md": "", "009.md": "new ending" });
+    });
+  }
+});
 test("a resend replaces the last chapter when it completes", async (t) => {
   await t.step("the prompt sees the story without the chapter", async () => {
     const story = await createStory(STORY);

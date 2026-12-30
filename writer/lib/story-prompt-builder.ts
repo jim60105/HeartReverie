@@ -106,6 +106,7 @@ export async function buildPromptFromStory(
   template?: string,
   extraVariables?: Record<string, unknown>,
   correlationId?: string,
+  replacementChapterNumber?: number,
 ): Promise<BuildPromptResult> {
   const { stripPromptTags, renderSystemPrompt, hookDispatcher } = deps;
   // Mint a correlationId when callers don't supply one so the
@@ -130,7 +131,8 @@ export async function buildPromptFromStory(
   // `previousContent` is the *unstripped* content of the chapter immediately
   // preceding the target: if the target reuses a trailing empty file, use
   // the last non-empty chapter; otherwise use the last chapter on disk.
-  const chapterNumber = resolveTargetChapterNumber(chapterFiles, chapters);
+  const chapterNumber =
+    replacementChapterNumber ?? resolveTargetChapterNumber(chapterFiles, chapters);
   let previousContent = "";
   const lastChapter = chapters[chapters.length - 1];
   if (lastChapter && lastChapter.content.trim() === "") {
@@ -155,6 +157,7 @@ export async function buildPromptFromStory(
     storyDir,
     series,
     name,
+    chapterNumber,
     correlationId: effectiveCorrelationId,
   };
   await hookDispatcher.dispatch("prompt-assembly", hookContext);
@@ -247,6 +250,7 @@ export async function buildContinuePromptFromStory(
     storyDir,
     series,
     name,
+    chapterNumber: targetChapterNumber,
     correlationId: effectiveCorrelationId,
   };
   await hookDispatcher.dispatch("prompt-assembly", hookContext);

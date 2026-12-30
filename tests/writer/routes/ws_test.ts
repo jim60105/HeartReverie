@@ -34,6 +34,7 @@ import { HookDispatcher } from "../../../writer/lib/hooks.ts";
 import { getLiveWsConnectionCount } from "../../../writer/routes/ws.ts";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
+import { createStoryEngine } from "../../../writer/lib/story.ts";
 
 /** Build a minimal app instance for WebSocket-focused tests. */
 function makeWsApp(tmpDir: string) {
@@ -88,7 +89,7 @@ test({
     process.env.LLM_API_KEY = "test-key-for-validation";
 
     const safePath = createSafePath(tmpDir);
-    const app = createApp({
+    const deps = {
       config: {
         READER_DIR: "/nonexistent-reader",
         PLAYGROUND_DIR: tmpDir,
@@ -108,26 +109,28 @@ test({
         getStripTagPatterns: () => null,
       } as unknown as PluginManager,
       hookDispatcher: new HookDispatcher(),
-      buildPromptFromStory: async () =>
-        ({
-          messages: [{ role: "user" as const, content: "test prompt" }],
-          ventoError: null,
-          chapterFiles: [],
-          chapters: [],
-          previousContext: [],
-          isFirstRound: true,
-        }) as unknown as BuildPromptResult,
-      buildContinuePromptFromStory: (async () => ({
-        messages: [],
-        ventoError: null,
-        targetChapterNumber: 0,
-        existingContent: "",
-        userMessageText: "",
-        assistantPrefill: "",
-      })) as unknown as import("../../../writer/types.ts").BuildContinuePromptFn,
       templateEngine: null,
       verifyPassphrase,
-    } as AppDeps);
+    };
+    const engine = createStoryEngine(
+      deps.pluginManager,
+      safePath,
+      async (_series, _story, options) => ({
+        messages: [
+          {
+            role: "user",
+            content: `${options?.isFirstRound}:${options?.chapterNumber}:${options?.userInput}`,
+          },
+        ],
+        error: null,
+      }),
+      deps.hookDispatcher,
+    );
+    const app = createApp({ ...deps, ...engine });
+    const savedFetch = globalThis.fetch;
+    globalThis.fetch = (async (_url: unknown) => {
+      throw new Error("upstream unavailable");
+    }) as unknown as typeof fetch;
 
     const server = serveHttp((req, env) => app.fetch(req, env), { port: 0 });
     const { port } = server;
@@ -361,26 +364,50 @@ test({
 
       // ── 8.5: chat:resend ──
 
-      await t.step("chat:resend: a story without a directory reaches the provider", async () => {
-        const ws = await openWs(port);
-        await authenticate(ws);
-
-        ws.send(
-          JSON.stringify({
-            type: "chat:resend",
-            id: "req-3",
-            series: "no-series",
-            story: "no-story",
-            message: "hello",
-          }),
-        );
-        const msg = await readMessage(ws, 3000);
-        assertEquals([msg.type, msg.id], ["chat:error", "req-3"]);
-        assertEquals(msg.detail, "AI service request failed"); // The provider is unreachable.
-        ws.close();
-        await waitForClose(ws);
-      });
-
+      await t.step(
+        "chat:resend completes the first round in new and initialized stories",
+        async () => {
+          const ws = await openWs(port);
+          const previous = globalThis.fetch;
+          const sent: string[] = [];
+          globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+            sent.push(JSON.parse(String(init?.body)).messages[0].content);
+            return new Response(
+              'data: {"choices":[{"delta":{"content":"answer"}}]}\n\ndata: [DONE]\n\n',
+            );
+          }) as typeof fetch;
+          try {
+            await authenticate(ws);
+            for (const story of ["missing", "empty", "initialized"]) {
+              const dir = join(tmpDir, "first", story);
+              if (story !== "missing") await fs.mkdir(dir, { recursive: true });
+              if (story === "initialized") await fs.writeFile(join(dir, "001.md"), "");
+              ws.send(
+                JSON.stringify({
+                  type: "chat:resend",
+                  id: story,
+                  series: "first",
+                  story,
+                  message: story,
+                }),
+              );
+              const delta = await readMessage(ws);
+              assertEquals([delta.type, delta.id, delta.content], ["chat:delta", story, "answer"]);
+              const done = await readMessage(ws);
+              assertEquals([done.type, done.id], ["chat:done", story]);
+              assertEquals(sent.shift(), `true:1:${story}`);
+              assertEquals(await fs.readdir(dir), ["001.md"]);
+              assertEquals(await fs.readFile(join(dir, "001.md"), "utf8"), "answer");
+              if (story !== "initialized")
+                assertEquals((await fs.readdir(tmpDir)).includes(".hr-resend-v1"), false);
+            }
+          } finally {
+            globalThis.fetch = previous;
+            ws.close();
+            await waitForClose(ws);
+          }
+        },
+      );
       await t.step("chat:resend: invalid params returns error", async () => {
         const ws = await openWs(port);
         await authenticate(ws);
@@ -679,6 +706,7 @@ test({
         await waitForClose(ws);
       });
     } finally {
+      globalThis.fetch = savedFetch;
       await server.shutdown();
       await fs.rm(tmpDir, { recursive: true }).catch(() => {});
     }

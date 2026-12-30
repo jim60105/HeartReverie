@@ -187,7 +187,7 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
   const storyDir = ensureSafeStoryDir(safePath, series, name);
   const templateOverride = await resolveTemplateOverride(template, config, log);
 
-  const buildPrompt = async () => {
+  const buildPrompt = async (replacementChapterNumber?: number) => {
     const { messages, ventoError, chapterFiles, chapters } = await buildPromptFromStory(
       series,
       name,
@@ -196,6 +196,7 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
       templateOverride,
       undefined,
       correlationId,
+      replacementChapterNumber,
     );
     if (ventoError) {
       throw new ChatError("vento", "Template rendering error", 422, ventoError);
@@ -203,7 +204,11 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
     if (messages.length === 0) {
       throw new ChatError("no-prompt", "Failed to generate prompt", 500);
     }
-    return { messages, targetChapterNumber: resolveTargetChapterNumber(chapterFiles, chapters) };
+    return {
+      messages,
+      targetChapterNumber:
+        replacementChapterNumber ?? resolveTargetChapterNumber(chapterFiles, chapters),
+    };
   };
 
   const generate = async (
@@ -250,11 +255,11 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
         series,
         name,
       );
-      const prompt = await buildPrompt();
+      const prompt = await buildPrompt(replacement?.chapter);
       return await generate(
         llmConfig,
         prompt.messages,
-        replacement?.chapter ?? prompt.targetChapterNumber,
+        prompt.targetChapterNumber,
         replacement ?? undefined,
       );
     } catch (err) {
