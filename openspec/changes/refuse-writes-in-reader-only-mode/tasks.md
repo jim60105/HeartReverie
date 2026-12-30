@@ -33,8 +33,8 @@ Start only after `keep-tests-out-of-playground`, `survive-broken-plugins` and `s
 
 ## 4. Acceptance
 
-- [ ] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass. The lint command prints warnings that were there before; only its exit code counts.
-- [ ] 4.2 Start the server with an empty directory of your own as data directory and as working directory, and a free port that is not 7860 or 8080. `<worktree>` and `<empty directory>` are absolute paths:
+- [x] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass. The lint command prints warnings that were there before; only its exit code counts.
+- [x] 4.2 Start the server with an empty directory of your own as data directory and as working directory, and a free port that is not 7860 or 8080. `<worktree>` and `<empty directory>` are absolute paths:
 
   ```bash
   cd <empty directory>
