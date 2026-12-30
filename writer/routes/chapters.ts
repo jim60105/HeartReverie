@@ -21,11 +21,10 @@ import { createLogger } from "../lib/logger.ts";
 import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import { atomicWriteChapter, listChapterFiles, readStateDiff } from "../lib/story.ts";
 import { deleteLastChapter } from "../lib/story-chapter-io.ts";
-import {
-  clearGenerationActive,
-  isGenerationActive,
-  tryMarkGenerationActive,
-} from "../lib/generation-registry.ts";
+import { mutateStory } from "../lib/story-mutation.ts";
+import { RecoveryConflict } from "../lib/resend-journal.ts";
+import { isGenerationActive } from "../lib/generation-registry.ts";
+import { checkChapterFiles, checkedFile } from "../lib/story-files.ts";
 import { pruneUsage } from "../lib/usage.ts";
 import type { Hono } from "@hono/hono";
 import type { AppDeps, StateDiffPayload } from "../types.ts";
@@ -111,30 +110,25 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
     }
 
-    // Atomically acquire the generation lock so the delete cannot interleave
-    // with a chat generation (or a concurrent edit/rewind) on the same story.
-    // The early `isGenerationActive` check was folded into this acquire;
-    // released in `finally`.
-    if (!tryMarkGenerationActive(series, name)) {
-      return c.json(problemJson("Conflict", 409, "Generation in progress for this story"), 409);
-    }
-    try {
-      await fs.stat(dirPath);
-      const result = await deleteLastChapter(dirPath);
-      if (!result.ok) {
-        return c.json(problemJson("Not Found", 404, "No chapters to delete"), 404);
+    return await mutateStory(c, safePath, series, name, async () => {
+      try {
+        await fs.stat(dirPath);
+        await checkChapterFiles(dirPath);
+        const result = await deleteLastChapter(dirPath);
+        if (!result.ok) {
+          return c.json(problemJson("Not Found", 404, "No chapters to delete"), 404);
+        }
+        return c.json({ deleted: result.deleted });
+      } catch (err: unknown) {
+        if (err instanceof RecoveryConflict) throw err;
+        if (isNotFound(err)) {
+          return c.json(problemJson("Not Found", 404, "Story not found"), 404);
+        }
+        const message = errorMessage(err);
+        log.error(`[DELETE /api/stories/:series/:name/chapters/last] ${message}`);
+        return c.json(problemJson("Internal Server Error", 500, "Failed to delete chapter"), 500);
       }
-      return c.json({ deleted: result.deleted });
-    } catch (err: unknown) {
-      if (isNotFound(err)) {
-        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-      }
-      const message = errorMessage(err);
-      log.error(`[DELETE /api/stories/:series/:name/chapters/last] ${message}`);
-      return c.json(problemJson("Internal Server Error", 500, "Failed to delete chapter"), 500);
-    } finally {
-      clearGenerationActive(series, name);
-    }
+    });
   });
 
   // PUT /api/stories/:series/:name/chapters/:number — edit chapter in place
@@ -174,26 +168,18 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
     const chapterFile = `${padded}.md`;
     const filePath = join(dirPath, chapterFile);
 
-    // Atomically acquire the generation lock immediately before the mutation
-    // so a chat generation (or a concurrent edit) cannot interleave between
-    // the early `isGenerationActive` fast-fail above and the write below.
-    // The early check stays as a cheap pre-body optimization; this is the
-    // real guard. Released in `finally` so every early return frees the lock.
-    if (!tryMarkGenerationActive(series, name)) {
-      return c.json(problemJson("Conflict", 409, "Generation in progress for this story"), 409);
-    }
-    try {
+    return await mutateStory(c, safePath, series, name, async () => {
       try {
-        await fs.stat(filePath);
-      } catch (err: unknown) {
-        if (isNotFound(err)) {
+        if (!(await checkedFile(filePath)))
           return c.json(problemJson("Not Found", 404, "Chapter not found"), 404);
-        }
+      } catch (err: unknown) {
+        if (err instanceof RecoveryConflict) throw err;
         const message = errorMessage(err);
         log.error(`[PUT /api/stories/:series/:name/chapters/:number] ${message}`);
         return c.json(problemJson("Internal Server Error", 500, "Failed to stat chapter"), 500);
       }
 
+      await checkChapterFiles(dirPath);
       try {
         await atomicWriteChapter(dirPath, chapterFile, content);
         log.info("Chapter edited", {
@@ -217,13 +203,12 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
 
         return c.json({ number: num, content });
       } catch (err: unknown) {
+        if (err instanceof RecoveryConflict) throw err;
         const errMsg = errorMessage(err);
         log.warn("Failed to edit chapter", { op: "write", path: filePath, error: errMsg });
         return c.json(problemJson("Internal Server Error", 500, "Failed to write chapter"), 500);
       }
-    } finally {
-      clearGenerationActive(series, name);
-    }
+    });
   });
 
   // DELETE /api/stories/:series/:name/chapters/after/:number — rewind story
@@ -247,14 +232,7 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
     }
 
-    // Atomically acquire the generation lock so a chat generation (or a
-    // concurrent edit/rewind) cannot interleave with these deletions. The
-    // early `isGenerationActive` check above is a cheap fast-fail; this is
-    // the real guard. Released in `finally` after `pruneUsage`.
-    if (!tryMarkGenerationActive(series, name)) {
-      return c.json(problemJson("Conflict", 409, "Generation in progress for this story"), 409);
-    }
-    try {
+    return await mutateStory(c, safePath, series, name, async () => {
       try {
         await fs.stat(dirPath);
       } catch (err: unknown) {
@@ -266,16 +244,13 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
         return c.json(problemJson("Internal Server Error", 500, "Failed to access story"), 500);
       }
 
+      await checkChapterFiles(dirPath);
       const chapterFiles = await listChapterFiles(dirPath);
-      const toDelete = chapterFiles
-        .map((f) => parseInt(f, 10))
-        .filter((n) => n > num)
-        .sort((a, b) => b - a);
-
       const deleted: number[] = [];
-      for (const n of toDelete) {
-        const padded = String(n).padStart(3, "0");
-        const path = join(dirPath, `${padded}.md`);
+      for (const file of chapterFiles.reverse()) {
+        const n = parseInt(file, 10);
+        if (n <= num) break;
+        const path = join(dirPath, file);
         try {
           await fs.rm(path);
           deleted.push(n);
@@ -308,36 +283,40 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
 
       deleted.sort((a, b) => a - b);
       return c.json({ deleted });
-    } finally {
-      clearGenerationActive(series, name);
-    }
+    });
   });
 
   // POST /api/stories/:series/:name/init — initialize story
   app.post("/api/stories/:series/:name/init", validateParams, async (c) => {
-    const dirPath = safePath(c.req.param("series")!, c.req.param("name")!);
+    const series = c.req.param("series")!;
+    const name = c.req.param("name")!;
+    const dirPath = safePath(series, name);
     if (!dirPath) {
       return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
     }
 
     const filePath = join(dirPath, "001.md");
 
-    try {
-      await fs.mkdir(dirPath, { recursive: true, mode: 0o775 });
+    return await mutateStory(c, safePath, series, name, async () => {
       try {
-        // `wx` never truncates: a resend may put chapter 1 back at this very moment.
-        await fs.writeFile(filePath, "", { mode: 0o664, flag: "wx" });
+        await checkedFile(filePath);
+        await fs.mkdir(dirPath, { recursive: true, mode: 0o775 });
+        try {
+          // `wx` never truncates: a resend may put chapter 1 back at this very moment.
+          await fs.writeFile(filePath, "", { mode: 0o664, flag: "wx" });
+        } catch (err: unknown) {
+          if (!isAlreadyExists(err)) throw err;
+          return c.json({ message: "Story already exists" }, 200);
+        }
+        await ensureSharedFileMode(filePath);
+        log.info("Story initialized", { op: "write", path: filePath, bytes: 0 });
+        return c.json({ message: "Story initialized" }, 201);
       } catch (err: unknown) {
-        if (!isAlreadyExists(err)) throw err;
-        return c.json({ message: "Story already exists" }, 200);
+        const message = errorMessage(err);
+        if (err instanceof RecoveryConflict) throw err;
+        log.error(`[POST /api/stories/:series/:name/init] ${message}`);
+        return c.json(problemJson("Internal Server Error", 500, "Failed to initialize story"), 500);
       }
-      await ensureSharedFileMode(filePath);
-      log.info("Story initialized", { op: "write", path: filePath, bytes: 0 });
-      return c.json({ message: "Story initialized" }, 201);
-    } catch (err: unknown) {
-      const message = errorMessage(err);
-      log.error(`[POST /api/stories/:series/:name/init] ${message}`);
-      return c.json(problemJson("Internal Server Error", 500, "Failed to initialize story"), 500);
-    }
+    });
   });
 }

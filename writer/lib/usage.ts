@@ -14,6 +14,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
+import { checkedFile, writeTemporary } from "./story-files.ts";
+import { RecoveryConflict } from "./resend-journal.ts";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { join } from "node:path";
 import { createLogger } from "./logger.ts";
@@ -168,6 +170,7 @@ async function readForAppend(storyDir: string): Promise<TokenUsageRecord[]> {
   } catch (err) {
     const msg = errorMessage(err);
     const backupPath = join(storyDir, USAGE_BACKUP_FILENAME);
+    await checkedFile(backupPath);
     try {
       await fs.rename(filePath, backupPath);
       log.warn("Backed up malformed _usage.json", { op: "backup", path: backupPath, error: msg });
@@ -249,10 +252,12 @@ export async function appendUsage(storyDir: string, record: TokenUsageRecord): P
       const filePath = join(storyDir, USAGE_FILENAME);
       const body = `${JSON.stringify(records, null, 2)}\n`;
       const tmpPath = join(storyDir, `.${USAGE_FILENAME}.${crypto.randomUUID()}.tmp`);
-      await fs.writeFile(tmpPath, body, { mode: 0o664 });
+      await checkedFile(filePath);
+      await writeTemporary(tmpPath, body);
       await ensureSharedFileMode(tmpPath);
       await fs.rename(tmpPath, filePath);
     } catch (err) {
+      if (err instanceof RecoveryConflict) throw err;
       const msg = errorMessage(err);
       log.warn("Failed to append usage record", { op: "write", storyDir, error: msg });
     }
@@ -273,10 +278,12 @@ export async function pruneUsage(storyDir: string, keepThroughChapter: number): 
       const filePath = join(storyDir, USAGE_FILENAME);
       const body = `${JSON.stringify(kept, null, 2)}\n`;
       const tmpPath = join(storyDir, `.${USAGE_FILENAME}.${crypto.randomUUID()}.tmp`);
-      await fs.writeFile(tmpPath, body, { mode: 0o664 });
+      await checkedFile(filePath);
+      await writeTemporary(tmpPath, body);
       await ensureSharedFileMode(tmpPath);
       await fs.rename(tmpPath, filePath);
     } catch (err) {
+      if (err instanceof RecoveryConflict) throw err;
       const msg = errorMessage(err);
       log.warn("Failed to prune usage records", { op: "write", storyDir, error: msg });
     }
@@ -300,11 +307,13 @@ export async function copyUsage(
     const body = `${JSON.stringify(kept, null, 2)}\n`;
     await withStoryLock(destDir, async () => {
       const tmpPath = join(destDir, `.${USAGE_FILENAME}.${crypto.randomUUID()}.tmp`);
-      await fs.writeFile(tmpPath, body, { mode: 0o664 });
+      await checkedFile(filePath);
+      await writeTemporary(tmpPath, body);
       await ensureSharedFileMode(tmpPath);
       await fs.rename(tmpPath, filePath);
     });
   } catch (err) {
+    if (err instanceof RecoveryConflict) throw err;
     const msg = errorMessage(err);
     log.warn("Failed to copy usage records", { op: "write", sourceDir, destDir, error: msg });
   }

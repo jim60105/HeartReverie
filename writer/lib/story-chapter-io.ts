@@ -34,6 +34,7 @@
  *   "what chapter number gets written next" rule.
  */
 
+import { checkedFile, writeTemporary } from "./story-files.ts";
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import { parse as parseYaml } from "@std/yaml";
@@ -257,9 +258,10 @@ export async function atomicWriteChapter(
   const tmpName = `${chapterFile}.tmp-${crypto.randomUUID()}`;
   const tmpPath = join(dirPath, tmpName);
   const finalPath = join(dirPath, chapterFile);
+  await checkedFile(finalPath);
+  await writeTemporary(tmpPath, content);
   let renamed = false;
   try {
-    await fs.writeFile(tmpPath, content, { mode: 0o664 });
     await ensureSharedFileMode(tmpPath);
     await fs.rename(tmpPath, finalPath);
     renamed = true;

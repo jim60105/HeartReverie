@@ -16,6 +16,7 @@
 import fs from "node:fs/promises";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { dirname, join } from "node:path";
+import { checkedFile, writeTemporary } from "./story-files.ts";
 import { ensureSharedFileMode } from "./shared-file-mode.ts";
 import type { LlmConfig, StoryLlmConfigOverrides } from "../types.ts";
 import { REASONING_EFFORTS } from "../types.ts";
@@ -197,7 +198,8 @@ export async function writeStoryLlmConfig(
   const filePath = join(storyDir, STORY_CONFIG_FILENAME);
   const tmpPath = join(dirname(filePath), `.${STORY_CONFIG_FILENAME}.${crypto.randomUUID()}.tmp`);
   const body = `${JSON.stringify(overrides, null, 2)}\n`;
-  await fs.writeFile(tmpPath, body, { mode: 0o664 });
+  await checkedFile(filePath);
+  await writeTemporary(tmpPath, body);
   try {
     await fs.rename(tmpPath, filePath);
   } catch (err) {

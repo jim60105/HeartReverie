@@ -16,29 +16,19 @@
 /**
  * Plugin-action HTTP route + shared runner.
  *
- * `runPluginActionWithDeps` is the single core runner used by both the
- * Hono route below and the WebSocket handler. It coordinates three
- * focused phases that live in sibling modules:
- *
- *  - {@link "./plugin-actions-preflight.ts"} — all pre-lock validation
- *    (plugin gate, input shape, prompt-file read, LLM config, API key).
- *  - lock acquisition via `tryMarkGenerationActive` — short-circuits to
- *    409 when another generation is in flight.
- *  - {@link "./plugin-actions-execute.ts"} — under-lock execution (Vento
- *    render, `streamLlmAndPersist`, response shaping).
- *
- * The coordinator catch translates `ChatError` / `ChatAbortError` thrown
- * by the execute phase. The `finally` always releases the lock.
+ * Both transports validate the plugin and request before taking the story lock.
+ * Story preflight, prompt rendering and persistence run after recovery under
+ * that lock. Errors are translated here for both transports.
  */
 
 import type { Hono } from "@hono/hono";
 import { errorMessage, pluginActionProblems, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
-import { clearGenerationActive, tryMarkGenerationActive } from "../lib/generation-registry.ts";
+import { withRecoveredStory } from "../lib/story-mutation.ts";
 import { ChatAbortError, ChatError } from "../lib/chat-shared.ts";
 import type { AppDeps } from "../types.ts";
 import type { PluginActionOutcome, PluginActionRequestArgs } from "./plugin-actions-shared.ts";
-import { runPreflight } from "./plugin-actions-preflight.ts";
+import { runPreflight, storyPreflight } from "./plugin-actions-preflight.ts";
 import { runUnderLock } from "./plugin-actions-execute.ts";
 
 export type { PluginActionOutcome, PluginActionRequestArgs };
@@ -62,26 +52,12 @@ export async function runPluginActionWithDeps(
   if (!preflight.ok) return preflight.outcome;
   const { ctx } = preflight;
 
-  // Acquire the per-story generation lock atomically BEFORE prompt render so
-  // that replace mode can safely read the on-disk chapter under the lock and
-  // inject it as the `draft` variable. For non-replace modes, the lock just
-  // happens slightly earlier than before — semantically identical (the lock
-  // is held for the entire LLM call regardless).
-  if (!tryMarkGenerationActive(ctx.validSeries, ctx.validStory)) {
-    return {
-      ok: false,
-      aborted: false,
-      problem: pluginActionProblems.concurrentGeneration(),
-      status: 409,
-    };
-  }
-
   try {
-    // deepcode ignore PT: storyDir is produced by validateAndResolveStoryDir
-    // which calls deps.safePath(series, story) — the engine's containment-
-    // checked path resolver. Snyk does not recognise safePath() as a
-    // sanitiser. False positive.
-    return await runUnderLock(args, deps, ctx);
+    return await withRecoveredStory(deps.safePath, ctx.validSeries, ctx.validStory, async () => {
+      const ready = await storyPreflight(ctx, deps.config);
+      if (!ready.ok) return ready.outcome;
+      return await runUnderLock(args, deps, ready.ctx);
+    });
   } catch (err) {
     if (err instanceof ChatAbortError) {
       return { ok: false, aborted: true };
@@ -94,6 +70,13 @@ export async function runPluginActionWithDeps(
         detail: err.message,
         ventoError: err.ventoError,
       });
+      if (err.httpStatus === 409) {
+        const problem =
+          err.code === "concurrent"
+            ? pluginActionProblems.concurrentGeneration()
+            : problemJson("Conflict", 409, err.message);
+        return { ok: false, aborted: false, problem, status: 409 };
+      }
       if (err.code === "no-chapter") {
         return {
           ok: false,
@@ -136,8 +119,6 @@ export async function runPluginActionWithDeps(
       problem: problemJson("Internal Server Error", 500, "Plugin action failed"),
       status: 500,
     };
-  } finally {
-    clearGenerationActive(ctx.validSeries, ctx.validStory);
   }
 }
 

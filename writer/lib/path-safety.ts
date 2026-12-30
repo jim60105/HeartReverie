@@ -13,6 +13,9 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { constants } from "node:fs";
+import { checkedFile, writeTemporary } from "./story-files.ts";
+import { requireSafe } from "./resend-journal.ts";
 import fs from "node:fs/promises";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { basename, dirname, join, sep } from "node:path";
@@ -118,36 +121,20 @@ export async function atomicWriteWithBackup(
     }
     // Target does not yet exist — fall through; no backup needed.
   }
-
-  // Backup existing target with rotation. Policy: `.bak` always holds the
-  // most recent previous content. If `.bak` already exists, rotate it to
-  // `.bak.<timestamp>` first, then copy the current `finalPath` to `.bak`.
-  let backupPath: string | null = null;
-  try {
-    await fs.lstat(finalPath); // throws NotFound for brand-new file
-    const primaryBak = `${finalPath}.bak`;
-    try {
-      await fs.lstat(primaryBak);
-      // Already exists — rotate old `.bak` to timestamped name.
-      await fs.rename(primaryBak, `${finalPath}.bak.${Date.now()}`);
-    } catch (err: unknown) {
-      if (!isNotFound(err)) throw err;
-    }
-    await fs.copyFile(finalPath, primaryBak);
-    backupPath = primaryBak;
-  } catch (err: unknown) {
-    if (!isNotFound(err)) {
-      // Genuine failure during backup — surface it.
-      throw err;
-    }
-    // Target was new — no backup created.
-  }
-
-  const tmpName = `.${basename(target)}.tmp.${crypto.randomUUID()}`;
-  const tmpPath = join(parent, tmpName);
+  // Check the entire rotation before moving any backup or publishing a temporary file.
+  const existing = await checkedFile(finalPath);
+  const backupPath = existing ? `${finalPath}.bak` : null;
+  const rotate =
+    backupPath && (await checkedFile(backupPath)) ? `${backupPath}.${Date.now()}` : null;
+  if (rotate) requireSafe(!(await checkedFile(rotate)));
+  const tmpPath = join(parent, `.${basename(target)}.tmp.${crypto.randomUUID()}`);
+  await writeTemporary(tmpPath, content);
   let renamed = false;
   try {
-    await fs.writeFile(tmpPath, content, { mode: 0o664 });
+    if (backupPath) {
+      if (rotate) await fs.rename(backupPath, rotate);
+      await fs.copyFile(finalPath, backupPath, constants.COPYFILE_EXCL);
+    }
     await ensureSharedFileMode(tmpPath);
     await fs.rename(tmpPath, finalPath);
     renamed = true;

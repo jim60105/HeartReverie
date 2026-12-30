@@ -250,7 +250,7 @@ test({
               temperature: 0.5,
             });
             assertEquals(res.status, 500);
-            assertEquals(res.body?.detail, "Failed to stat story directory");
+            assertEquals(res.body?.status, 500);
           } finally {
             statStub.restore();
           }

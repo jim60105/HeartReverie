@@ -13,6 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { mutateStory } from "../lib/story-mutation.ts";
+import { RecoveryConflict } from "../lib/resend-journal.ts";
 import fs from "node:fs/promises";
 import { validateParams } from "../lib/middleware.ts";
 import { errorMessage, isNotFound, problemJson } from "../lib/errors.ts";
@@ -76,24 +78,6 @@ export function registerStoryConfigRoutes(app: Hono, deps: Pick<AppDeps, "safePa
       return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
     }
 
-    // Require the story directory to already exist — PUT must not implicitly create a story.
-    try {
-      const stat = await fs.stat(storyDir);
-      if (!stat.isDirectory()) {
-        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-      }
-    } catch (err) {
-      if (isNotFound(err)) {
-        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-      }
-      const message = errorMessage(err);
-      log.error(`[PUT /api/:series/:name/config] ${message}`);
-      return c.json(
-        problemJson("Internal Server Error", 500, "Failed to stat story directory"),
-        500,
-      );
-    }
-
     let body: unknown;
     try {
       body = await c.req.json();
@@ -101,25 +85,31 @@ export function registerStoryConfigRoutes(app: Hono, deps: Pick<AppDeps, "safePa
       return c.json(problemJson("Bad Request", 400, "Invalid JSON body"), 400);
     }
 
-    try {
-      const persisted = await writeStoryLlmConfig(storyDir, body);
-      log.info("Story config written", {
-        op: "write",
-        series,
-        story: name,
-        fieldCount: Object.keys(persisted).length,
-      });
-      return c.json(persisted);
-    } catch (err) {
-      if (err instanceof StoryConfigValidationError) {
-        return c.json(problemJson("Bad Request", 400, err.message), 400);
+    return await mutateStory(c, safePath, series, name, async () => {
+      try {
+        const persisted = await writeStoryLlmConfig(storyDir, body);
+        log.info("Story config written", {
+          op: "write",
+          series,
+          story: name,
+          fieldCount: Object.keys(persisted).length,
+        });
+        return c.json(persisted);
+      } catch (err) {
+        if (err instanceof RecoveryConflict) throw err;
+        if (err instanceof StoryConfigValidationError) {
+          return c.json(problemJson("Bad Request", 400, err.message), 400);
+        }
+        if (err instanceof StoryConfigNotFoundError) {
+          return c.json(problemJson("Not Found", 404, "Story not found"), 404);
+        }
+        const message = errorMessage(err);
+        log.error(`[PUT /api/:series/:name/config] ${message}`);
+        return c.json(
+          problemJson("Internal Server Error", 500, "Failed to write story config"),
+          500,
+        );
       }
-      if (err instanceof StoryConfigNotFoundError) {
-        return c.json(problemJson("Not Found", 404, "Story not found"), 404);
-      }
-      const message = errorMessage(err);
-      log.error(`[PUT /api/:series/:name/config] ${message}`);
-      return c.json(problemJson("Internal Server Error", 500, "Failed to write story config"), 500);
-    }
+    });
   });
 }
