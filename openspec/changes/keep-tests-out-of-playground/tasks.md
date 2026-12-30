@@ -19,7 +19,7 @@ Run the backend suite only in your worktree. Its `playground/` holds nothing but
 
 ## 2. Tests
 
-- [ ] 2.1 Apply the patch `tests`. Run `git clean -fdxq playground` in the worktree, then `bun run test:backend`. Verify 0 failures, and that `git status --short --ignored playground` prints nothing.
+- [ ] 2.1 Apply the patch `tests`. Run `git status --short --ignored playground`, then `bun run test:backend`, then the first command again. Verify 0 failures, and that both outputs are the same. In a new worktree both are empty. Delete nothing below `playground/`; if the outputs differ, stop and report it.
 
 ## 3. Documentation
 

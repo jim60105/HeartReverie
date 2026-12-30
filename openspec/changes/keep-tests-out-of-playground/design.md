@@ -16,7 +16,7 @@ Facts, measured with an inotify watch on `playground/` during `bun run test:back
 **Non-Goals:**
 
 - The frontend tests. They run in Vitest without the server and do not touch the file system of the checkout.
-- Access through `node:fs`, named imports of `node:fs/promises`, or child processes. The replacement cannot see them. The server and the tests use the default import, and children inherit the changed environment.
+- Access through `node:fs`, `Bun.write()`, named imports of `node:fs/promises`, or child processes. The replacement cannot see them. The server and the tests use the default import, and children inherit the changed environment. `AGENTS.md` names this gap.
 - Changes to `writer/lib/config.ts` or to `template_test.ts`. The latter works unchanged in the temporary directory.
 
 ## Decisions
@@ -247,7 +247,7 @@ index 2f5ce90..7bf1118 100644
 
 ````diff
 diff --git a/AGENTS.md b/AGENTS.md
-index 42a51bd..a1706e2 100644
+index 42a51bd..033530f 100644
 --- a/AGENTS.md
 +++ b/AGENTS.md
 @@ -146,7 +146,7 @@ plugins/                  # Built-in plugins (manifest-driven) + shared utils
@@ -272,7 +272,7 @@ index 42a51bd..a1706e2 100644
  ## Important Constraints
  
  - Do **NOT** read or modify files under `playground/` — they contain user story data
-+- A backend test must not touch `playground/` either. `tests/_support/playground-guard.ts`, which `bunfig.toml` loads before every test file, moves `PLAYGROUND_DIR` to a temporary directory and fails a test file that uses the story data through `node:fs/promises`. Give a child process a temporary directory as its working directory
++- A backend test must not touch `playground/` either. `tests/_support/playground-guard.ts`, which `bunfig.toml` loads before every test file, moves `PLAYGROUND_DIR` to a temporary directory and fails a test file that uses the story data through the default import of `node:fs/promises`. It does not see `node:fs`, named imports, `Bun.write()` or child processes, so do not use the first three for files in tests. Give a child process a temporary directory as its working directory
  - Do **NOT** commit `.env` or `.certs/` — they are gitignored
  - Run tests: `bun run test` (backend + frontend), `bun run test:backend`, `bun run test:frontend`; plugin tests separately: `bun test --no-env-file --isolate ./tests/plugins`
  - The frontend **has a build step**: `bun run build:reader` — edit sources in `reader-src/`, built output goes to `reader-dist/`

@@ -9,7 +9,7 @@
 ## What Changes
 
 - A module that Bun loads before every backend test file moves the data directory to a temporary one and turns the log files off.
-- The module refuses every call of `node:fs/promises` that names a path below `playground/` of the checkout, and fails the test file, even when the code under test catches the error.
+- The module refuses every call through the default import of `node:fs/promises` that names a path below `playground/` of the checkout, and fails the test file, even when the code under test catches the error.
 - The test of `introspect-hooks` runs its child process in a temporary directory.
 - `AGENTS.md` names the rule. It also says that commits need `git commit -s`, which every commit of the project uses but no text mentions.
 
