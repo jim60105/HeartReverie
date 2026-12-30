@@ -85,6 +85,26 @@ function coerceRecord(raw: unknown): TokenUsageRecord | null {
   return upstreamCostUsd !== null ? { ...base, upstreamCostUsd } : base;
 }
 
+/** Resends cannot discard malformed entries or prune unrelated chapters. */
+export function stageResendUsage(raw: Buffer, chapter: number): string {
+  const entries: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+  if (!Array.isArray(entries)) throw new Error("Invalid usage ledger");
+  const kept = entries.filter((entry) => {
+    const record = coerceRecord(entry);
+    if (
+      !record ||
+      ![record.chapter, record.promptTokens, record.completionTokens, record.totalTokens].every(
+        (n) => Number.isSafeInteger(n) && n >= 0,
+      ) ||
+      (entry.upstreamCostUsd !== undefined && record.upstreamCostUsd === undefined)
+    ) {
+      throw new Error("Invalid usage entry");
+    }
+    return record.chapter !== chapter;
+  });
+  return `${JSON.stringify(kept, null, 2)}\n`;
+}
+
 /**
  * Read `_usage.json` from the given story directory.
  *

@@ -14,16 +14,20 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import process from "node:process";
-import { resolve, sep } from "node:path";
+import fs from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "@hono/hono";
 import type { SafePathFn } from "../types.ts";
-import { problemJson } from "./errors.ts";
+import { isNotFound, problemJson } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 
 const log = createLogger("auth");
 
+export const RESEND_ROOT = ".hr-resend-v1";
+
 const RESERVED_PLATFORM_DIRECTORY_NAMES = new Set<string>([
+  RESEND_ROOT,
   "lost+found",
   "$RECYCLE.BIN",
   "System Volume Information",
@@ -42,14 +46,42 @@ export function isValidParam(value: string): boolean {
 }
 
 export function createSafePath(playgroundDir: string): SafePathFn {
+  const base = resolve(playgroundDir);
+  const journal = resolve(base, RESEND_ROOT);
   return function safePath(...segments: string[]): string | null {
-    const base = resolve(playgroundDir);
     const resolved = resolve(base, ...segments);
+    if (resolved === journal || resolved.startsWith(journal + sep)) return null;
     if (resolved !== base && !resolved.startsWith(base + sep)) {
       return null;
     }
     return resolved;
   };
+}
+
+/** Both lore APIs accept user-selected filenames. A link must not expose private recovery data. */
+export async function isPublicLorePath(root: string, path: string): Promise<boolean> {
+  let parent = resolve(root);
+  for (const leaf of relative(parent, path).split(sep)) {
+    if (leaf === RESEND_ROOT || leaf === "..") return false;
+    parent = join(parent, leaf);
+    let linked: boolean;
+    try {
+      linked = (await fs.lstat(parent)).isSymbolicLink();
+    } catch (err) {
+      // A new passage may have missing parent directories.
+      if (isNotFound(err)) return true;
+      throw err;
+    }
+    if (linked) {
+      try {
+        if ((await fs.realpath(parent)).split(sep).includes(RESEND_ROOT)) return false;
+      } catch (err) {
+        if (isNotFound(err)) return false;
+        throw err;
+      }
+    }
+  }
+  return true;
 }
 
 export async function validateParams(c: Context, next: Next): Promise<Response | void> {

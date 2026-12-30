@@ -232,6 +232,60 @@ test({
         assertEquals(res.status, 400);
       });
 
+      await t.step("lore saves cannot initialize private resend storage", async () => {
+        const before = await fs.readdir(tmpDir);
+        for (const templatePath of [
+          "lore:series:.hr-resend-v1:foo.md",
+          "lore:story:.hr-resend-v1:book:foo.md",
+          "lore:story:series:.hr-resend-v1:foo.md",
+        ]) {
+          const res = await makeRequest(app, "PUT", "/api/templates", {
+            templatePath,
+            source: "not a transaction",
+          });
+          assertEquals(res.status, 400);
+        }
+        assertEquals(await fs.readdir(tmpDir), before);
+      });
+
+      await t.step("a passage alias cannot expose or overwrite private recovery data", async () => {
+        const store = join(tmpDir, ".hr-resend-v1");
+        const lore = join(tmpDir, "_lore");
+        await fs.mkdir(store, { mode: 0o700 });
+        await fs.mkdir(lore, { recursive: true });
+        const target = join(store, "identity");
+        await fs.writeFile(target, "synthetic", { mode: 0o600 });
+        await fs.symlink(target, join(lore, "alias.md"));
+        await fs.symlink(store, join(lore, "nested"));
+        const url = "/api/lore/global/alias.md";
+        assertEquals((await makeRequest(app, "GET", url)).status, 400);
+        assertEquals(
+          (
+            await makeRequest(app, "PUT", url, {
+              content: "overwrite",
+              frontmatter: { tags: [], priority: 0, enabled: true },
+            })
+          ).status,
+          400,
+        );
+        assertEquals(
+          (await makeRequest(app, "GET", "/api/templates/source?templatePath=lore:global:alias.md"))
+            .status,
+          400,
+        );
+        assertEquals(
+          (
+            await makeRequest(app, "PUT", "/api/templates", {
+              templatePath: "lore:global:nested/other.md",
+              source: "overwrite",
+            })
+          ).status,
+          400,
+        );
+        assertEquals(await fs.readFile(target, "utf8"), "synthetic");
+        assertEquals(await fs.readdir(store), ["identity"]);
+      });
+
       await t.step("PUT lore with invalid series segment → 400", async () => {
         const res = await makeRequest(app, "PUT", "/api/templates", {
           templatePath: "lore:series:bad..series:foo.md",

@@ -91,6 +91,9 @@ export async function consumeLlmStream(args: {
   llmStartTime: number;
 }): Promise<StreamConsumeResult> {
   const file = args.file;
+  const replacesChapter =
+    args.writeMode.kind === "write-new-chapter" && !!args.writeMode.replacement;
+  let complete = false;
   try {
     const {
       apiResponse,
@@ -108,8 +111,6 @@ export async function consumeLlmStream(args: {
     } = args;
     const { chapterPath, targetNum } = target;
     const { storyDir, series, name, correlationId } = storyCtx;
-    const replacesChapter =
-      writeMode.kind === "write-new-chapter" && writeMode.replacesChapter === true;
 
     let aiContent = "";
     let sawModelContent = false;
@@ -276,6 +277,8 @@ export async function consumeLlmStream(args: {
       }
 
       await handleSseLine(buffer);
+      complete = replacesChapter && !aborted && answerEnd === "complete";
+      if (complete) await closeThinkBlockOnExit();
     } catch (err: unknown) {
       if (err instanceof ChatError) {
         throw err;
@@ -293,7 +296,7 @@ export async function consumeLlmStream(args: {
       throw err;
     } finally {
       try {
-        await closeThinkBlockOnExit();
+        if (!complete) await closeThinkBlockOnExit();
       } catch (cleanupErr) {
         reqLog.warn("close-think-block failed during streaming finally", {
           error: errorMessage(cleanupErr),
@@ -302,12 +305,13 @@ export async function consumeLlmStream(args: {
     }
 
     // The old chapter is deleted next. Some file systems report a full disk or quota only now.
-    if (replacesChapter && !aborted && answerEnd === "complete") await file?.sync();
+    if (complete) await file?.sync();
 
     return { aiContent, sawModelContent, answerEnd, aborted, reasoningLength, tokenUsage };
   } finally {
-    // A failed close must not replace the stream's own result or error.
+    // A replacement is not ready to commit until close has succeeded.
     await file?.close().catch((err: unknown) => {
+      if (complete) throw err;
       args.reqLog.warn("Failed to close chapter file", { error: errorMessage(err) });
     });
   }

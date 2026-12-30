@@ -31,6 +31,7 @@
 
 import { dirname, join, resolve } from "node:path";
 import type { AppDeps } from "../types.ts";
+import { RESEND_ROOT } from "../lib/middleware.ts";
 import { isPathContained } from "../lib/path-safety.ts";
 import type { TemplateKind } from "../lib/template-lint.ts";
 
@@ -127,7 +128,7 @@ export function parseTemplatePath(
       }
       const series = parts[2]!;
       const rel = parts.slice(3).join(":");
-      if (!isValidSegment(series)) {
+      if (series === RESEND_ROOT || !isValidSegment(series)) {
         return { ok: false, err: { status: 400, detail: "Invalid series segment" } };
       }
       if (!isValidLoreRelative(rel)) {
@@ -148,7 +149,12 @@ export function parseTemplatePath(
       const series = parts[2]!;
       const story = parts[3]!;
       const rel = parts.slice(4).join(":");
-      if (!isValidSegment(series) || !isValidSegment(story)) {
+      if (
+        series === RESEND_ROOT ||
+        story === RESEND_ROOT ||
+        !isValidSegment(series) ||
+        !isValidSegment(story)
+      ) {
         return { ok: false, err: { status: 400, detail: "Invalid series/story segment" } };
       }
       if (!isValidLoreRelative(rel)) {

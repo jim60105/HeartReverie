@@ -18,11 +18,9 @@ import { join } from "node:path";
 import { assert, assertEquals, assertNotEquals, assertRejects } from "@std/assert";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import {
-  DISCARD_DIR,
-  discardSetAside,
+  RecoveryConflict,
   recoverAllSetAside,
   recoverSetAside,
-  SET_ASIDE_DIR,
   setAsideLastChapter,
 } from "../../../writer/lib/chapter-set-aside.ts";
 import { ChatError, executeChat, executeContinue } from "../../../writer/lib/chat-shared.ts";
@@ -57,7 +55,7 @@ const STORY: Files = {
 };
 
 /** The story after the last chapter has been set aside. */
-const WITHOUT_LAST = ["001-state.yaml", "001.md", "_resend", "_usage.json", "init-status.yaml"];
+const WITHOUT_LAST = ["001-state.yaml", "001.md", "_usage.json", "init-status.yaml"];
 
 async function createStory(files: Files) {
   const playground = await makeTempDir({ prefix: "resend-" });
@@ -198,7 +196,7 @@ type FsFunction = (...args: unknown[]) => Promise<unknown>;
 
 /** Runs `run` while one function of the file system goes through `replace`. */
 async function withFs<T>(
-  name: "open" | "readdir" | "rename" | "rm",
+  name: "open" | "readdir" | "rename" | "link" | "unlink",
   replace: (original: FsFunction, args: unknown[]) => Promise<unknown>,
   run: () => Promise<T>,
 ): Promise<T> {
@@ -236,6 +234,18 @@ test("a resend replaces the last chapter when it completes", async (t) => {
     assertEquals(Object.keys(await read(story.storyDir)), ["001.md"]);
   });
 
+  await t.step("the prompt sees every usage record except the one being replaced", async () => {
+    const story = await createStory({
+      ...STORY,
+      "_usage.json": JSON.stringify([usage(2), usage(4), usage(1), usage(2)]),
+    });
+    const ledger = join(story.storyDir, "_usage.json");
+    const check = async () =>
+      assertEquals(JSON.parse(await fs.readFile(ledger, "utf8")), [usage(4), usage(1)]);
+    await resend({ ...story, onPrompt: check });
+    await check();
+  });
+
   const marks: Record<string, Partial<Resend>> = {
     "a finish reason": { respond: () => new Response(sse("new") + finish("stop")) },
     "the token limit": { respond: () => new Response(sse("new") + finish("length")) },
@@ -262,7 +272,7 @@ test("a resend replaces the last chapter when it completes", async (t) => {
       await resend({ ...story, ...options });
       const after = await read(story.storyDir);
       assert(after["002.md"]!.includes("new"));
-      assert(!(SET_ASIDE_DIR in after));
+      assertEquals((await fs.stat(join(story.storyDir, "002.md"))).nlink, 1);
     });
   }
 
@@ -370,55 +380,134 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
     }
   });
 
-  await t.step("the new file cannot be saved completely", async () => {
-    const story = await createStory(STORY);
-    const failingSync = async (original: FsFunction, args: unknown[]) => {
-      const file = await original.apply(fs, args);
-      const sync = () => Promise.reject(new Error("quota exceeded"));
-      return Object.assign(file as object, { sync });
-    };
-    await withFs("open", failingSync, () => assertRejects(() => resend(story)));
-    assertEquals(await read(story.storyDir), STORY);
-  });
+  for (const fault of ["sync", "close", "think"] as const)
+    await t.step(`replacement ${fault} fails`, async () => {
+      const story = await createStory(STORY);
+      const hooks = new HookDispatcher();
+      let dispatched = false;
+      hooks.register("post-response", async () => {
+        dispatched = true;
+      });
+      const fail = async (original: FsFunction, args: unknown[]) => {
+        const file = (await original.apply(fs, args)) as fs.FileHandle;
+        if (args[0] === join(story.storyDir, "002.md") && Number(args[1]) & fs.constants.O_WRONLY) {
+          const close = file.close.bind(file);
+          const append = file.appendFile.bind(file);
+          const denied = () => {
+            throw new Error(`failed ${fault}`);
+          };
+          if (fault === "close")
+            file.close = async () => {
+              await close();
+              denied();
+            };
+          if (fault === "sync") file.sync = async () => denied();
+          if (fault === "think")
+            file.appendFile = async (data) => {
+              if (
+                Buffer.from(data as Uint8Array)
+                  .toString()
+                  .includes("</think>")
+              )
+                denied();
+              await append(data);
+            };
+        }
+        return file;
+      };
+      const respond = () =>
+        new Response(sse("new") + event({ choices: [{ delta: { reasoning: "note" } }] }) + DONE);
+      await withFs("open", fail, () =>
+        assertRejects(() => resend({ ...story, hooks, respond }), Error, `failed ${fault}`),
+      );
+      assertEquals(await read(story.storyDir), STORY);
+      assert(!dispatched);
+    });
 
-  await t.step("the new version cannot be made final", async () => {
+  await t.step("commit publication fails before the switch", async () => {
     const story = await createStory(STORY);
-    const failingDiscard = async (original: FsFunction, args: unknown[]) => {
-      if (String(args[1]).endsWith(DISCARD_DIR)) throw new Error("denied");
-      return await original.apply(fs, args);
-    };
-    await withFs("rename", failingDiscard, () => assertRejects(() => resend(story)));
-    assertEquals(await read(story.storyDir), STORY);
-  });
-
-  await t.step("the old chapter cannot be set aside", async () => {
-    const story = await createStory(STORY);
-    const failingMove = async (original: FsFunction, args: unknown[]) => {
-      if (String(args[1]).endsWith(join(SET_ASIDE_DIR, "002.md"))) throw new Error("denied");
-      return await original.apply(fs, args);
-    };
-    const respond = (): Response => {
-      throw new Error("no request may be sent");
-    };
-    await withFs("rename", failingMove, () =>
-      assertRejects(() => resend({ ...story, respond }), Error, "denied"),
+    let first = true;
+    await withFs(
+      "rename",
+      async (original, args) => {
+        if (first) {
+          first = false;
+          throw new Error("publication failed");
+        }
+        return await original.apply(fs, args);
+      },
+      () => assertRejects(() => resend(story), Error, "publication failed"),
     );
     assertEquals(await read(story.storyDir), STORY);
   });
 
-  await t.step("the chapter comes back with the next request when restoring fails", async () => {
+  for (const fault of ["pair", "moved", "occupied"])
+    await t.step(`preparation failure: ${fault}`, async () => {
+      const story = await createStory(STORY);
+      let occupant = "";
+      let fetched = false;
+      let injected = false;
+      const fail = async (original: FsFunction, args: unknown[]) => {
+        if (
+          !injected &&
+          args[0] === join(story.storyDir, fault === "pair" ? "002.md" : "002-state.yaml")
+        ) {
+          injected = true;
+          if (fault === "occupied") {
+            occupant = String(args[1]);
+            await fs.writeFile(occupant, "foreign", { flag: "wx" });
+          } else throw new Error("move failed");
+        }
+        return await original.apply(fs, args);
+      };
+      await withFs(fault === "pair" ? "unlink" : "link", fail, () =>
+        assertRejects(() =>
+          resend({
+            ...story,
+            respond: () => {
+              fetched = true;
+              return new Response(DONE);
+            },
+          }),
+        ),
+      );
+      assert(injected && !fetched);
+      if (occupant) {
+        await assertRejects(() => recoverSetAside(story.playground, "s", "n"), RecoveryConflict);
+        assertEquals(await fs.readFile(occupant, "utf8"), "foreign");
+        await fs.unlink(occupant);
+        await recoverSetAside(story.playground, "s", "n");
+      }
+      assertEquals(await read(story.storyDir), STORY);
+    });
+
+  await t.step("a new canonical occupant survives a lost destination", async () => {
     const story = await createStory(STORY);
-    const failingRestore = async (original: FsFunction, args: unknown[]) => {
-      if (String(args[0]).endsWith(join(SET_ASIDE_DIR, "002.md"))) throw new Error("denied");
-      return await original.apply(fs, args);
-    };
+    const path = join(story.storyDir, "002.md");
+    await assertRejects(
+      () => resend({ ...story, onPrompt: () => fs.writeFile(path, "occupied", { flag: "wx" }) }),
+      RecoveryConflict,
+    );
+    assertEquals(await fs.readFile(path, "utf8"), "occupied");
+    await fs.unlink(path);
+    await recoverSetAside(story.playground, "s", "n");
+    assertEquals(await read(story.storyDir), STORY);
+  });
+
+  await t.step("the next request retries a failed restore", async () => {
+    const story = await createStory(STORY);
     const respond = () => new Response(sse("partial"));
-    const err = await withFs("rename", failingRestore, () =>
-      assertRejects(() => resend({ ...story, respond }), ChatError),
+    await withFs(
+      "link",
+      async (original, args) => {
+        if (String(args[0]).endsWith("/002.md") && args[1] === join(story.storyDir, "002.md"))
+          throw new Error("denied");
+        return await original.apply(fs, args);
+      },
+      () => assertRejects(() => resend({ ...story, respond }), RecoveryConflict),
     );
-    assertEquals(err.code, "llm-stream");
-    assert(SET_ASIDE_DIR in (await read(story.storyDir)));
-    await assertRejects(() => resend({ ...story, respond }));
+    assertNotEquals(await read(story.storyDir), STORY);
+    await assertRejects(() => resend({ ...story, respond }), ChatError, "cut off");
     assertEquals(await read(story.storyDir), STORY);
   });
 
@@ -458,89 +547,183 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
   });
 });
 
-test("an interrupted resend is recovered", async (t) => {
-  const replacement: Files = {
-    "002.md": "partial",
-    "002-state.yaml": "new state",
-    "002-state-diff.yaml": "new diff",
-    "current-status.yaml": "new status",
-    "_usage.json": JSON.stringify([usage(1), { ...usage(2), model: "new" }]),
-  };
-  const stories: Record<string, Files> = {
-    "with all companion files": STORY,
-    "with a chapter only": { "001.md": "one", "002.md": "old two" },
-    "with an unpadded chapter name": { "1.md": "one", "2.md": "old two" },
-    "with two files for the chapter": { "1.md": "one", "2.md": "imported", "002.md": "old two" },
-  };
+/** Leave a committed journal by denying removal of the first private backup. */
+async function failCleanup(original: FsFunction, args: unknown[]) {
+  if (String(args[0]).includes("/.hr-resend-v1/") && String(args[0]).endsWith("/002.md"))
+    throw new Error("busy");
+  return await original.apply(fs, args);
+}
 
-  /** Lets every change of the file system fail from the `n`-th on, as if the process were gone. */
-  async function dyingAt(n: number, run: () => Promise<unknown>): Promise<boolean> {
-    let calls = 0;
-    const originals = { rename: fs.rename, rm: fs.rm, mkdir: fs.mkdir, copyFile: fs.copyFile };
-    const names = Object.keys(originals) as (keyof typeof originals)[];
-    for (const name of names) {
-      const original = originals[name] as (...args: unknown[]) => Promise<unknown>;
+test("an interrupted resend is recovered", async (t) => {
+  /** Stop every further mutation at a boundary. Read-only cleanup checks may still run. */
+  async function interruptedAfter(n: number, run: () => Promise<void>) {
+    let count = 0;
+    let committed = false;
+    const originals = { link: fs.link, unlink: fs.unlink, rename: fs.rename, rmdir: fs.rmdir };
+    for (const name of Object.keys(originals) as (keyof typeof originals)[]) {
+      const original = originals[name] as FsFunction;
       Object.assign(fs, {
         [name]: async (...args: unknown[]) => {
-          if (++calls > n) throw new Error("the process is gone");
-          return await original.apply(fs, args);
+          if (++count > n) throw new Error("process lost");
+          const result = await original.apply(fs, args);
+          if (name === "rename") committed = true;
+          return result;
         },
       });
     }
     try {
       await run();
-    } catch {
-      // Expected as long as `n` is smaller than the number of steps.
+    } catch (err) {
+      if (count <= n) throw err;
     } finally {
       Object.assign(fs, originals);
     }
-    return calls > n;
+    return { interrupted: count > n, committed };
   }
 
-  for (const [kind, files] of Object.entries(stories)) {
-    await t.step(`at any point before the replacement is final, ${kind}`, async () => {
-      let interrupted = true;
-      let n = 0;
-      for (; interrupted; n++) {
-        const { playground, storyDir } = await createStory(files);
-        interrupted = await dyingAt(n, async () => {
-          await setAsideLastChapter(storyDir);
-          await write(storyDir, replacement);
-          await recoverSetAside(storyDir);
-        });
-        await recoverAllSetAside(playground);
-        const after = await read(storyDir);
-        // Without a usage file nothing is known about the old chapter.
-        if (!("_usage.json" in files) && "_usage.json" in after) {
-          assertEquals(JSON.parse(after["_usage.json"]!), [usage(1)]);
-          delete after["_usage.json"];
-        }
-        assertEquals(after, files, `interrupted at step ${n}`);
-      }
-      assert(n > 5);
-    });
-  }
+  for (const [kind, files] of Object.entries({
+    complete: STORY,
+    unpadded: { "1.md": "one", "2.md": "old two" },
+  }))
+    for (const commit of [false, true])
+      await t.step(
+        `every move and ${commit ? "commit" : "restore"} boundary: ${kind}`,
+        async () => {
+          for (let n = 0; ; n++) {
+            const { playground, storyDir } = await createStory(files);
+            const outcome = await interruptedAfter(n, async () => {
+              const tx = await setAsideLastChapter(playground, "s", "n");
+              assert(tx);
+              const file = await tx.open();
+              await file.writeFile("new");
+              await file.sync();
+              await file.close();
+              if (commit) await tx.commit();
+              else await recoverSetAside(playground, "s", "n");
+            });
+            const expected =
+              commit && outcome.committed
+                ? kind === "complete"
+                  ? {
+                      "001.md": "one",
+                      "001-state.yaml": "state one",
+                      "init-status.yaml": "init",
+                      "002.md": "new",
+                      "_usage.json": `${JSON.stringify([usage(1)], null, 2)}\n`,
+                    }
+                  : { "1.md": "one", "002.md": "new" }
+                : files;
+            for (let restart = 0; restart < 2; restart++) {
+              await recoverAllSetAside(playground);
+              assertEquals(await read(storyDir), expected, `step ${n}`);
+              await recoverSetAside(playground, "s", "n");
+              assertEquals(
+                (await fs.lstat(join(storyDir, "002.md" in expected ? "002.md" : "2.md"))).nlink,
+                1,
+              );
+            }
+            if (!outcome.interrupted) break;
+          }
+        },
+      );
 
-  await t.step("a final replacement stays", async () => {
-    let interrupted = true;
-    for (let n = 1; interrupted; n++) {
-      const { playground, storyDir } = await createStory(STORY);
-      await setAsideLastChapter(storyDir);
-      await write(storyDir, replacement);
-      interrupted = await dyingAt(n, () => discardSetAside(storyDir));
-      await recoverAllSetAside(playground);
-      const after = await read(storyDir);
-      assertEquals(after, { ...STORY, ...replacement });
-    }
+  await t.step("a hidden story is recovered independently of public listings", async () => {
+    const { playground, storyDir } = await createStory(STORY);
+    const hidden = join(playground, "s", ".hidden");
+    await fs.rename(storyDir, hidden);
+    await setAsideLastChapter(playground, "s", ".hidden");
+    await recoverAllSetAside(playground);
+    assertEquals(await read(hidden), STORY);
   });
+
+  for (const damage of ["missing", "changed", "substituted", "linked"])
+    await t.step(`committed output ${damage}`, async () => {
+      const story = await createStory(STORY);
+      const path = join(story.storyDir, "002.md");
+      await withFs("unlink", failCleanup, () => resend(story));
+      if (damage === "missing") await fs.unlink(path);
+      if (damage === "changed") await fs.writeFile(path, "bad");
+      if (damage === "substituted") {
+        await fs.rename(path, join(story.playground, "moved"));
+        await fs.writeFile(path, "new");
+      }
+      if (damage === "linked") await fs.link(path, join(story.playground, "linked"));
+      const store = join(story.playground, ".hr-resend-v1");
+      const work = join(
+        store,
+        (await fs.readdir(store, { withFileTypes: true })).find((e) => e.isDirectory())!.name,
+      );
+      const backups = await read(work);
+      const before = await read(story.storyDir);
+      await recoverAllSetAside(story.playground);
+      await assertRejects(() => recoverSetAside(story.playground, "s", "n"), RecoveryConflict);
+      assertEquals(await read(work), backups);
+      assertEquals(await read(story.storyDir), before);
+    });
+
+  await t.step(
+    "commit survives failed cleanup; append precedes one dispatch and writes wait for recovery",
+    async () => {
+      const story = await createStory(STORY);
+      const hooks = new HookDispatcher();
+      const observed: number[] = [];
+      hooks.register("post-response", async () => {
+        observed.push(
+          JSON.parse(await fs.readFile(join(story.storyDir, "_usage.json"), "utf8"))[1].totalTokens,
+        );
+        await fs.writeFile(join(story.storyDir, "current-status.yaml"), "plugin");
+      });
+      const respond = () =>
+        new Response(
+          sse("new") +
+            event({
+              choices: [],
+              usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
+            }) +
+            DONE,
+        );
+      await withFs("unlink", failCleanup, async () => {
+        assertEquals((await resend({ ...story, hooks, respond })).result.chapter, 2);
+        await assertRejects(
+          () => resend({ ...story, replaceLastChapter: false }),
+          RecoveryConflict,
+        );
+      });
+      const committed = await read(story.storyDir);
+      assertEquals(committed["002.md"], "new");
+      assertEquals(committed["current-status.yaml"], "plugin");
+      await recoverAllSetAside(story.playground);
+      await recoverAllSetAside(story.playground);
+      await recoverSetAside(story.playground, "s", "n");
+      assertEquals(await read(story.storyDir), committed);
+      assertEquals(observed, [7]);
+    },
+  );
+
+  await t.step(
+    "an error returned after the phase switch cannot roll back the replacement",
+    async () => {
+      const story = await createStory(STORY);
+      await withFs(
+        "rename",
+        async (original, args) => {
+          await original.apply(fs, args);
+          throw new Error("late failure");
+        },
+        () => resend(story),
+      );
+      await recoverAllSetAside(story.playground);
+      assertEquals((await read(story.storyDir))["002.md"], "new");
+    },
+  );
 
   await t.step("a story that cannot be recovered does not stop the others", async () => {
     const { playground, storyDir } = await createStory(STORY);
     const broken = join(playground, "a", "broken");
-    await fs.mkdir(join(broken, SET_ASIDE_DIR, "001.md"), { recursive: true });
-    await fs.writeFile(join(broken, SET_ASIDE_DIR, "002.md"), "x");
+    await fs.mkdir(join(broken, "_resend", "001.md"), { recursive: true });
+    await fs.writeFile(join(broken, "_resend", "002.md"), "x");
     await fs.mkdir(join(broken, "002.md", "in-the-way"), { recursive: true });
-    await setAsideLastChapter(storyDir);
+    await setAsideLastChapter(playground, "s", "n");
     await recoverAllSetAside(playground);
     assertEquals(await read(storyDir), STORY);
   });
@@ -548,7 +731,7 @@ test("an interrupted resend is recovered", async (t) => {
   await t.step("a directory that cannot be read does not stop the others", async () => {
     const { playground, storyDir } = await createStory(STORY);
     for (const name of ["lost+found", "private"]) await fs.mkdir(join(playground, name));
-    await setAsideLastChapter(storyDir);
+    await setAsideLastChapter(playground, "s", "n");
     const listed: string[] = [];
     const denied = async (original: FsFunction, args: unknown[]) => {
       listed.push(String(args[0]));
@@ -563,31 +746,14 @@ test("an interrupted resend is recovered", async (t) => {
     assert(!listed.includes(join(playground, "lost+found")));
   });
 
-  await t.step("a replaced chapter that cannot be deleted does not block messages", async () => {
-    const story = await createStory({ ...STORY });
-    await fs.mkdir(join(story.storyDir, DISCARD_DIR));
-    const failingDelete = async (original: FsFunction, args: unknown[]) => {
-      if (String(args[0]).endsWith(DISCARD_DIR)) throw new Error("denied");
-      return await original.apply(fs, args);
-    };
-    await withFs("rm", failingDelete, async () => {
-      await resend({ ...story, replaceLastChapter: false });
-      // A resend could not become final, so it ends before it asks the provider.
-      const respond = (): Response => {
-        throw new Error("no request may be sent");
-      };
-      await assertRejects(() => resend({ ...story, respond }), Error, "denied");
-    });
-  });
-
   await t.step("the next message or continue request recovers it first", async () => {
     const story = await createStory(STORY);
-    await setAsideLastChapter(story.storyDir);
+    await setAsideLastChapter(story.playground, "s", "n");
     const { seen } = await resend({ ...story, replaceLastChapter: false });
     assertEquals(seen, Object.keys(STORY).sort());
 
     const other = await createStory(STORY);
-    await setAsideLastChapter(other.storyDir);
+    await setAsideLastChapter(other.playground, "s", "n");
     assertNotEquals(await read(other.storyDir), STORY);
     let content = "";
     let refused: unknown;
@@ -596,7 +762,10 @@ test("an interrupted resend is recovered", async (t) => {
         series: "s",
         name: "n",
         template: "t",
-        config: { llmDefaults: { model: "m" } } as unknown as AppConfig,
+        config: {
+          PLAYGROUND_DIR: other.playground,
+          llmDefaults: { model: "m" },
+        } as unknown as AppConfig,
         safePath: createSafePath(other.playground),
         hookDispatcher: new HookDispatcher(),
         buildContinuePromptFromStory: async () => {
