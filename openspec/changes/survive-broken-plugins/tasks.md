@@ -13,19 +13,19 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Run `bun test --no-env-file --isolate tests/writer/lib/plugin-manager_wrong-types_test.ts tests/writer/routes/plugin_route_failure_test.ts`. Verify that "a manifest field of a wrong type refuses only its plugin" and "a plugin whose registerRoutes() fails does not stop the server" fail, and that "null in an optional manifest field counts as absent" passes.
+- [x] 1.1 Apply the patch `tests`. Run `bun test --no-env-file --isolate tests/writer/lib/plugin-manager_wrong-types_test.ts tests/writer/routes/plugin_route_failure_test.ts`. Verify that "a manifest field of a wrong type refuses only its plugin" and "a plugin whose registerRoutes() fails does not stop the server" fail, and that "null in an optional manifest field counts as absent" passes.
 
 ## 2. Code
 
-- [ ] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes 3 tests.
+- [x] 2.1 Apply the patch `code`. Verify that the command of 1.1 passes 3 tests.
 
 ## 3. Documentation
 
-- [ ] 3.1 Apply the patch `docs`.
-- [ ] 3.2 Add to `CHANGELOG.md`, at the end of `### Changed` below `## [Unreleased]`:
+- [x] 3.1 Apply the patch `docs`.
+- [x] 3.2 Add to `CHANGELOG.md`, at the end of `### Changed` below `## [Unreleased]`:
 
   ```markdown
-  - **BREAKING: a plugin with a wrong type in its manifest is refused.** `backendModule` and `frontendModule` have to be strings. `promptFragments` and `parameters` have to be lists of objects, with a string `name` for each parameter. If one of your own plugins no longer loads, the log names its directory and the field.
+  - **BREAKING: a plugin with a wrong type in its manifest is refused.** `backendModule` and `frontendModule` have to be strings. `promptFragments` and `parameters` have to be lists of objects, with a string `name` for each parameter and only strings as `file` and `variable` of a fragment. If one of your own plugins no longer loads, the log names its directory and the field.
   ```
 
   and at the end of `### Fixed` below `## [Unreleased]`:
@@ -36,4 +36,4 @@ patch_from() {
 
 ## 4. Acceptance
 
-- [ ] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 4.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
