@@ -311,39 +311,83 @@ test("settings follow the manifest that is loaded, not one that it replaces", as
     warnStub.calls.filter((c) => String(c.args[0]).includes("Plugin override")).length;
 
   try {
-    await t.step("an external plugin that is refused does not change the built-in", async () => {
-      const refused = { hooks: [{ stage: "strip-tags" }] };
+    await t.step(
+      "a refused override leaves only built-in defaults and explicit disablement",
+      async () => {
+        const refused = { hooks: [{ stage: "strip-tags" }] };
+        const properties = {
+          key: { type: "string", writeOnly: true, default: "local" },
+          now: { type: "string", "x-previous-names": ["old"] },
+          nested: { type: "object", default: { safe: true } },
+          enabled: { type: "boolean", default: true },
+        };
+        const saved = {
+          enabled: false,
+          key: "sentinel-key",
+          old: "sentinel-old",
+          nested: { secret: "sentinel-nested" },
+          unknown: "sentinel-extra",
+          "x-legacy": { removed: "sentinel-legacy" },
+        };
+        warnStub.calls.length = 0;
+        for (const version of [1, 2]) {
+          const pm = await load(
+            schema(properties, version),
+            { ...schema({}, 2), ...refused },
+            saved,
+          );
+          assertEquals(pm.isSchemaVersionMismatch("same"), version === 2);
+          const safe = { key: "local", nested: { safe: true }, enabled: false };
+          assertEquals(await pm.getPluginSettings("same"), safe);
+          const response = await pm.getPluginSettingsForResponse("same");
+          assertEquals(response.settings, { ...safe, key: null });
+          assertEquals(response.legacyWarnings, []);
+          const result = await pm.validateAndPreparePluginSettings("same", { key: null });
+          assertEquals(result.finalSettings, {});
+          assert(!JSON.stringify(result).includes("sentinel-"));
+        }
+        assertEquals(overrideWarnings(), 0);
+        for (const enabled of [undefined, "false", true]) {
+          const pm = await load(schema({ enabled: { default: false } }), refused, { enabled });
+          assertEquals(await pm.getPluginSettings("same"), { enabled: false });
+        }
+        const alias = await load(
+          schema({ key: { type: "string", writeOnly: true, "x-previous-names": ["enabled"] } }),
+          refused,
+          { enabled: false },
+        );
+        assertEquals(await alias.getPluginSettings("same"), { enabled: false });
+        const prepared = await alias.validateAndPreparePluginSettings("same", { key: null });
+        assertEquals(prepared.finalSettings, {});
+        assertEquals(prepared.changedPaths, ["enabled"]);
+      },
+    );
 
-      const masked = await load(
-        secret,
-        { ...schema({ key: { type: "string" } }), ...refused },
-        { key: "s3cret" },
-      );
-      assertEquals((await masked.getPluginSettingsForResponse("same")).settings, { key: null });
-
-      const renamed = await load(
-        schema({ now: { type: "string", "x-previous-names": ["old"] } }),
-        { ...schema({ now: { type: "string" } }), ...refused },
-        { old: "value" },
-      );
-      assertEquals(await renamed.getPluginSettings("same"), { now: "value" });
-
-      warnStub.calls.length = 0;
-      const supported = await load(
-        secret,
-        { ...schema({}, 2), ...refused },
-        { key: "s3cret", note: "old" },
-      );
-      assertEquals(overrideWarnings(), 0);
-      assertEquals(supported.isSchemaVersionMismatch("same"), false);
-      // The masked value comes back from the client as `null` and keeps the stored secret.
-      await supported.savePluginSettings("same", { key: null, note: "new" });
-      assertEquals(await supported.getPluginSettings("same"), { key: "s3cret", note: "new" });
-      assertEquals((await supported.getPluginSettingsForResponse("same")).settings, {
-        key: null,
-        note: "new",
-      });
-    });
+    await t.step(
+      "a successful override still migrates aliases and keeps masked secrets",
+      async () => {
+        const supported = await load(
+          schema({}, 2),
+          schema({
+            key: { type: "string", writeOnly: true },
+            note: { type: "string", "x-previous-names": ["old"] },
+          }),
+          { key: "s3cret", old: "previous" },
+        );
+        assertEquals(supported.isSchemaVersionMismatch("same"), false);
+        assertEquals(await supported.getPluginSettings("same"), {
+          key: "s3cret",
+          note: "previous",
+        });
+        // The masked value comes back from the client as `null` and keeps the stored secret.
+        await supported.savePluginSettings("same", { key: null, note: "new" });
+        assertEquals(await supported.getPluginSettings("same"), { key: "s3cret", note: "new" });
+        assertEquals((await supported.getPluginSettingsForResponse("same")).settings, {
+          key: null,
+          note: "new",
+        });
+      },
+    );
 
     await t.step("an external plugin masks its own secrets only", async () => {
       warnStub.calls.length = 0;

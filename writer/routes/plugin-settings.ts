@@ -18,7 +18,10 @@ import type { Context, Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
 import { createLogger } from "../lib/logger.ts";
 import { getHardcodedPathRoots } from "../lib/path-allowlist.ts";
-import { PluginSettingsUnreadableError } from "../lib/plugin-settings.ts";
+import {
+  PluginSettingsAmbiguousOwnerError,
+  PluginSettingsUnreadableError,
+} from "../lib/plugin-settings.ts";
 import { isReaderOnly } from "../lib/reader-only.ts";
 
 const log = createLogger("plugin");
@@ -46,6 +49,16 @@ function unreadableResponse(c: Context, name: string): Response {
       `The settings file _plugins/${name}/config.json cannot be read as a JSON object`,
       { type: "plugin-settings:unreadable" },
     ),
+    409,
+  );
+}
+
+/** The file must remain in place until discovery resolves its owner. */
+function ambiguousOwnerResponse(c: Context): Response {
+  return c.json(
+    problemJson("Conflict", 409, "Cannot determine which plugin owns the settings file", {
+      type: "plugin-settings:ambiguous-owner",
+    }),
     409,
   );
 }
@@ -93,6 +106,10 @@ export function registerPluginSettingsRoutes(
     const name = c.req.param("name");
     if (!pluginManager.hasSettingsSchema(name)) {
       return c.json(problemJson("Not Found", 404, "Plugin has no settings"), 404);
+    }
+    if (pluginManager.hasFallbackSettings(name)) {
+      const { unreadable } = await pluginManager.getPluginSettingsForResponse(name);
+      return unreadable ? unreadableResponse(c, name) : ambiguousOwnerResponse(c);
     }
 
     let body: unknown;
@@ -179,6 +196,7 @@ export function registerPluginSettingsRoutes(
     try {
       return c.json({ backup: await pluginManager.setAsideUnreadablePluginSettings(name) });
     } catch (err: unknown) {
+      if (err instanceof PluginSettingsAmbiguousOwnerError) return ambiguousOwnerResponse(c);
       log.error("Failed to set aside plugin settings", { plugin: name, error: errorMessage(err) });
       return c.json(
         problemJson("Internal Server Error", 500, "Failed to rename the settings file"),
