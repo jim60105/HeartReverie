@@ -1,4 +1,5 @@
 import { stubSessionStorage } from "@/__tests__/setup";
+import { chapter, forDisplay, sharedTags } from "@/__tests__/strip-tags";
 
 function mockFetch(body: unknown, status = 200) {
   vi.stubGlobal(
@@ -108,6 +109,26 @@ describe("usePlugins", () => {
     await p.initPlugins();
     const result = p.applyDisplayStrip("before <test>data</test> after");
     expect(result).toBe("before  after");
+  });
+
+  it("strips every display match and keeps prompt-only text beside an invalid rule", async () => {
+    mockFetch([
+      {
+        name: "flags",
+        hasFrontendModule: false,
+        promptStripTags: [...sharedTags, "prompt"],
+        displayStripTags: [...sharedTags, "/keep|\\k<missing>/", "screen"],
+      },
+    ]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const p = await getPlugins();
+      await p.initPlugins();
+      expect(p.applyDisplayStrip(chapter)).toBe(forDisplay);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("applies the flags of each displayStripTags entry to that entry only", async () => {

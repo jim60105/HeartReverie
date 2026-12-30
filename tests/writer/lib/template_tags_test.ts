@@ -5,8 +5,30 @@
 
 import tokenize from "ventojs/core/tokenizer.js";
 import { assert, assertEquals } from "@std/assert";
+import { stub } from "@std/testing/mock";
+import { chapter, forPrompt, sharedTags } from "../../../reader-src/src/__tests__/strip-tags.ts";
 import { test } from "../../_support/harness.ts";
+import { getStripTagPatterns } from "../../../writer/lib/plugin-strip-tags.ts";
 import { templateTags, validateTemplate } from "../../../writer/lib/template.ts";
+
+test("prompt stripping scopes flags and keeps display-only history beside an invalid rule", () => {
+  const manifest = {
+    name: "flags",
+    displayName: "Flags",
+    version: "1.0.0",
+    promptStripTags: [...sharedTags, "/keep|\\k<missing>/", "prompt"],
+    displayStripTags: [...sharedTags, "screen"],
+  };
+  const warning = stub(console, "warn", () => {});
+  try {
+    const pattern = getStripTagPatterns(new Map([[manifest.name, { manifest }]]));
+    assert(pattern);
+    assertEquals(chapter.replace(pattern, ""), forPrompt);
+    assert(warning.calls.length > 0);
+  } finally {
+    warning.restore();
+  }
+});
 
 /** The definition of a tag, which is too slow for a text with many `{{` and no `}}`. */
 const TAG = /\{\{([\s\S]*?)\}\}/g;

@@ -31,6 +31,14 @@ The server SHALL expose `POST /api/stories/:series/:name/preview-prompt` behind 
 - **WHEN** a client sends `POST /api/stories/:series/:name/preview-prompt` with the body `{}` or with an empty `message`
 - **THEN** the server SHALL return HTTP 400 with Problem Details that say that a message is required
 
+#### Scenario: Ordered messages at the transport boundary
+- **WHEN** the same deterministic story snapshot, template, plugin settings and message are used for a preview and an ordinary send
+- **THEN** preview roles and contents in order SHALL equal outbound Chat Completions `messages` or Responses `input`, with per-pattern strip flags respected and disabled prompt fragments excluded
+
+#### Scenario: Mode-specific history
+- **WHEN** an author compares an ordinary preview to a continue or resend for the same story
+- **THEN** the preview SHALL keep ordinary history. Continue SHALL separate the last user message and append nonempty assistant prefill. Resend SHALL omit the replaced chapter and use the new input
+
 ### Requirement: Frontend panel
 
 The reader UI SHALL include `PromptPreview.vue`, rendered inline in `PromptEditorPage.vue`'s flex layout behind a parent-controlled `v-if`/`v-show` toggle, with no fixed positioning, Teleport, `close` emit, or semi-transparent backdrop. Every request SHALL contain the current content of the editor as `template`, saved or not, and the text of the chat input as `message`; series/story context SHALL come from `useChapterNav().getBackendContext()`.
