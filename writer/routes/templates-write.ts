@@ -19,6 +19,7 @@ import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
 import { errorMessage, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
+import { isPublicLorePath } from "../lib/middleware.ts";
 import { validateTemplate } from "../lib/template.ts";
 import { atomicWriteWithBackup, PathSafetyError } from "../lib/path-safety.ts";
 import { parseTemplatePath, resolveTemplatePath } from "./templates-path.ts";
@@ -109,6 +110,11 @@ export function registerTemplateWriteRoutes(app: Hono, deps: AppDeps): void {
     }
 
     try {
+      if (
+        parsed.value.kind === "lore" &&
+        !(await isPublicLorePath(deps.config.PLAYGROUND_DIR, resolved.value.absolute))
+      )
+        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
       // Ensure parent directory exists before realpath checks. `dirname()` is
       // what `atomicWriteWithBackup()` uses, so a `\` in a name is no separator.
       await fs.mkdir(dirname(resolved.value.absolute), { recursive: true, mode: 0o775 });

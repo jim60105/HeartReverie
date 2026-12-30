@@ -15,7 +15,7 @@
 
 import fs from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { isReservedDirectoryName, isValidParam } from "../lib/middleware.ts";
+import { isPublicLorePath, isReservedDirectoryName, isValidParam } from "../lib/middleware.ts";
 import { errorMessage, isDirectoryError, isNotFound, problemJson } from "../lib/errors.ts";
 import { collectPassagesFromScope, filterByTag, parseFrontmatter } from "../lib/lore.ts";
 import { validateTemplate } from "../lib/template.ts";
@@ -258,6 +258,8 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
     }
 
     try {
+      if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath)))
+        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
       const raw = await fs.readFile(filePath, "utf8");
       const { frontmatter, content } = parseFrontmatter(raw);
       return c.json({ frontmatter, content });
@@ -349,6 +351,8 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
     const fileContent = serializePassage(validation.frontmatter, validation.content);
 
     try {
+      if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath)))
+        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
       await fs.mkdir(dirname(filePath), { recursive: true, mode: 0o775 });
       let isNew = false;
       try {
@@ -424,6 +428,8 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
     }
 
     try {
+      if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath)))
+        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
       await fs.rm(filePath);
       log.info("Lore passage deleted", { op: "delete", path: filePath });
       return c.body(null, 204);

@@ -18,6 +18,7 @@ import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
 import { errorMessage, isDirectoryError, isNotFound, problemJson } from "../lib/errors.ts";
 import { createLogger } from "../lib/logger.ts";
+import { isPublicLorePath } from "../lib/middleware.ts";
 import { buildVariableCatalog, type TemplateKind } from "../lib/template-lint.ts";
 import { parseTemplatePath, resolveTemplatePath } from "./templates-path.ts";
 import { enumerateAllLore } from "./templates-lore-enum.ts";
@@ -165,6 +166,11 @@ export function registerTemplateReadRoutes(app: Hono, deps: AppDeps): void {
       );
     }
     try {
+      if (
+        parsed.value.kind === "lore" &&
+        !(await isPublicLorePath(deps.config.PLAYGROUND_DIR, resolved.value.absolute))
+      )
+        return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
       const source = await fs.readFile(resolved.value.absolute, "utf8");
       return c.json({ templatePath, source });
     } catch (err: unknown) {

@@ -14,11 +14,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import process from "node:process";
-import { resolve, sep } from "node:path";
+import fs from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import type { Context, Next } from "@hono/hono";
 import type { SafePathFn } from "../types.ts";
-import { problemJson } from "./errors.ts";
+import { isNotFound, problemJson } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 
 const log = createLogger("auth");
@@ -55,6 +56,32 @@ export function createSafePath(playgroundDir: string): SafePathFn {
     }
     return resolved;
   };
+}
+
+/** Both lore APIs accept user-selected filenames. A link must not expose private recovery data. */
+export async function isPublicLorePath(root: string, path: string): Promise<boolean> {
+  let parent = resolve(root);
+  for (const leaf of relative(parent, path).split(sep)) {
+    if (leaf === RESEND_ROOT || leaf === "..") return false;
+    parent = join(parent, leaf);
+    let linked: boolean;
+    try {
+      linked = (await fs.lstat(parent)).isSymbolicLink();
+    } catch (err) {
+      // A new passage may have missing parent directories.
+      if (isNotFound(err)) return true;
+      throw err;
+    }
+    if (linked) {
+      try {
+        if ((await fs.realpath(parent)).split(sep).includes(RESEND_ROOT)) return false;
+      } catch (err) {
+        if (isNotFound(err)) return false;
+        throw err;
+      }
+    }
+  }
+  return true;
 }
 
 export async function validateParams(c: Context, next: Next): Promise<Response | void> {
