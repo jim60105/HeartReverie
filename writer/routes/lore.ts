@@ -21,7 +21,7 @@ import { collectPassagesFromScope, filterByTag, parseFrontmatter } from "../lib/
 import { validateTemplate } from "../lib/template.ts";
 import { createLogger } from "../lib/logger.ts";
 import { mutateStory } from "../lib/story-mutation.ts";
-import { RecoveryConflict } from "../lib/resend-journal.ts";
+import { lookup, RecoveryConflict } from "../lib/resend-journal.ts";
 import { checkStoryPath, openStoryFile } from "../lib/story-files.ts";
 import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import type { LorePassage, LoreScope } from "../lib/lore.ts";
@@ -369,24 +369,14 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
 
     return await mutatePassage(c, scope, series, story, filePath, async () => {
       try {
-        if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath)))
+        if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath, "write")))
           return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
         await fs.mkdir(dirname(filePath), { recursive: true, mode: 0o775 });
-        let isNew: boolean;
-        if (scope === "story") {
-          const opened = await openStoryFile(filePath);
-          isNew = opened.isNew;
-          try {
-            await opened.file.writeFile(fileContent);
-          } finally {
-            await opened.file.close();
-          }
-        } else {
-          isNew = !(await fs.stat(filePath).catch((err) => {
-            if (!isNotFound(err)) throw err;
-            return null;
-          }));
-          await fs.writeFile(filePath, fileContent, { mode: 0o664 });
+        const { file, isNew } = await openStoryFile(filePath);
+        try {
+          await fs.writeFile(file, fileContent);
+        } finally {
+          await file.close();
         }
         await ensureSharedFileMode(filePath);
         log.info("Lore passage written", {
@@ -400,9 +390,15 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
           isNew ? 201 : 200,
         );
       } catch (err: unknown) {
-        if (err instanceof RecoveryConflict) throw err;
-        if (isDirectoryError(err)) {
+        if (err instanceof RecoveryConflict && scope === "story") throw err;
+        if (
+          isDirectoryError(err) ||
+          (err instanceof RecoveryConflict && (await lookup(filePath))?.isDirectory())
+        ) {
           return c.json(problemJson("Conflict", 409, "A directory with this name exists"), 409);
+        }
+        if (err instanceof RecoveryConflict) {
+          return c.json(problemJson("Conflict", 409, "Unsafe passage path"), 409);
         }
         const message = errorMessage(err);
         log.error(`[PUT /api/lore/:scope/:path] ${message}`);
@@ -453,7 +449,7 @@ export function registerLoreRoutes(app: Hono, deps: Pick<AppDeps, "safePath" | "
 
     return await mutatePassage(c, scope, series, story, filePath, async () => {
       try {
-        if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath)))
+        if (!(await isPublicLorePath(config.PLAYGROUND_DIR, filePath, "write")))
           return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
         await fs.rm(filePath);
         log.info("Lore passage deleted", { op: "delete", path: filePath });

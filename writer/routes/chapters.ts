@@ -20,7 +20,7 @@ import { errorMessage, isAlreadyExists, isNotFound, problemJson } from "../lib/e
 import { createLogger } from "../lib/logger.ts";
 import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import { atomicWriteChapter, listChapterFiles, readStateDiff } from "../lib/story.ts";
-import { deleteLastChapter } from "../lib/story-chapter-io.ts";
+import { deleteLastChapter, resolveChapterName } from "../lib/story-chapter-io.ts";
 import { mutateStory } from "../lib/story-mutation.ts";
 import { RecoveryConflict } from "../lib/resend-journal.ts";
 import { isGenerationActive } from "../lib/generation-registry.ts";
@@ -77,16 +77,15 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       return c.json(problemJson("Bad Request", 400, "Invalid chapter number"), 400);
     }
 
-    const padded = String(num).padStart(3, "0");
-    const filePath = safePath(c.req.param("series")!, c.req.param("name")!, `${padded}.md`);
-    if (!filePath) {
+    const dirPath = safePath(c.req.param("series")!, c.req.param("name")!);
+    if (!dirPath) {
       return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
     }
 
     try {
+      const filePath = join(dirPath, await resolveChapterName(dirPath, num));
       const content = await fs.readFile(filePath, "utf8");
-      const dirPath = safePath(c.req.param("series")!, c.req.param("name")!);
-      const stateDiff = dirPath ? await readStateDiff(dirPath, num, log) : undefined;
+      const stateDiff = await readStateDiff(dirPath, num, log);
       return c.json({ number: num, content, stateDiff });
     } catch (err: unknown) {
       if (isNotFound(err)) {
@@ -164,12 +163,12 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
     }
 
-    const padded = String(num).padStart(3, "0");
-    const chapterFile = `${padded}.md`;
-    const filePath = join(dirPath, chapterFile);
-
     return await mutateStory(c, safePath, series, name, async () => {
+      let chapterFile: string;
+      let filePath: string;
       try {
+        chapterFile = await resolveChapterName(dirPath, num);
+        filePath = join(dirPath, chapterFile);
         if (!(await checkedFile(filePath)))
           return c.json(problemJson("Not Found", 404, "Chapter not found"), 404);
       } catch (err: unknown) {
@@ -295,10 +294,9 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
     }
 
-    const filePath = join(dirPath, "001.md");
-
     return await mutateStory(c, safePath, series, name, async () => {
       try {
+        const filePath = join(dirPath, await resolveChapterName(dirPath, 1));
         await checkedFile(filePath);
         await fs.mkdir(dirPath, { recursive: true, mode: 0o775 });
         try {

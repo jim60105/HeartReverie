@@ -106,7 +106,7 @@ export function parseChapterForContinue(
 /**
  * List chapter files (`NNN.md`) in the given directory, sorted by numeric order.
  *
- * Returns an empty array when the directory does not exist or cannot be read.
+ * Returns an empty array when the directory does not exist.
  *
  * @param dir - Absolute path to the story directory.
  * @returns Sorted array of chapter filenames like `["001.md", "002.md", …]`.
@@ -124,6 +124,14 @@ export async function listChapterFiles(dir: string): Promise<string[]> {
   return entries
     .filter((f) => /^\d+\.md$/.test(f))
     .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+}
+
+/** Preserve the spelling of existing chapters. Only new targets use padded names. */
+export async function resolveChapterName(dir: string, chapter: number): Promise<string> {
+  const files = await listChapterFiles(dir);
+  return (
+    files.find((name) => parseInt(name, 10) === chapter) ?? `${String(chapter).padStart(3, "0")}.md`
+  );
 }
 
 /**

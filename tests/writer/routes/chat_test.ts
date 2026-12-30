@@ -746,6 +746,18 @@ test({
             if (story !== "initialized")
               assertEquals((await fs.readdir(root)).includes(".hr-resend-v1"), false);
           }
+          const dir = join(root, "first", "unpadded");
+          await fs.mkdir(dir);
+          await fs.writeFile(join(dir, "9.md"), "");
+          const url = "/api/stories/first/unpadded/chat";
+          const send = await makeRequest(app, "POST", url, { message: "hello" });
+          assertEquals([send.status, send.body.chapter], [200, 9]);
+          const first = await fs.readFile(join(dir, "9.md"), "utf8");
+          assertMatch(first, /answer/);
+          const more = await makeRequest(app, "POST", `${url}/continue`, {});
+          assertEquals([more.status, more.body.chapter], [200, 9]);
+          assertEquals(await fs.readFile(join(dir, "9.md"), "utf8"), first + "answer");
+          assertEquals(await fs.readdir(dir), ["9.md"]);
         } finally {
           globalThis.fetch = originalFetch;
         }

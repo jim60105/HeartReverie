@@ -116,7 +116,7 @@ export function registerTemplateWriteRoutes(app: Hono, deps: AppDeps): void {
       try {
         if (
           parsed.value.kind === "lore" &&
-          !(await isPublicLorePath(deps.config.PLAYGROUND_DIR, resolved.value.absolute))
+          !(await isPublicLorePath(deps.config.PLAYGROUND_DIR, resolved.value.absolute, "write"))
         )
           return c.json(problemJson("Bad Request", 400, "Invalid path"), 400);
         // Ensure parent directory exists before realpath checks. `dirname()` is
@@ -144,7 +144,10 @@ export function registerTemplateWriteRoutes(app: Hono, deps: AppDeps): void {
           backupPath: result.backupPath,
         });
       } catch (err: unknown) {
-        if (err instanceof RecoveryConflict) throw err;
+        if (err instanceof RecoveryConflict) {
+          if (parsed.value.loreScope === "story") throw err;
+          return c.json(problemJson("Conflict", 409, "Unsafe template or backup path"), 409);
+        }
         if (err instanceof PathSafetyError) {
           if (err.code === "symlink-rejected") {
             log.warn("Template write rejected — symlink target", {

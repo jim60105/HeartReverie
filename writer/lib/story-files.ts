@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { constants } from "node:fs";
-import fs from "node:fs/promises";
+import fs, { type FileHandle } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { isAlreadyExists, isNotFound } from "./errors.ts";
 import { directory, lookup, openKnown, RecoveryConflict, requireSafe } from "./resend-journal.ts";
@@ -88,10 +88,21 @@ export async function openStoryFile(path: string) {
 
 /** A collision never grants ownership of an existing temporary file. */
 export async function writeTemporary(path: string, content: string) {
+  let file: FileHandle;
   try {
-    await fs.writeFile(path, content, { flag: "wx", mode: 0o664 });
+    file = await fs.open(path, "wx", 0o664);
   } catch (err) {
     if (isAlreadyExists(err)) throw new RecoveryConflict(err);
+    throw err;
+  }
+  try {
+    try {
+      await fs.writeFile(file, content);
+    } finally {
+      await file.close();
+    }
+  } catch (err) {
+    await fs.rm(path, { force: true });
     throw err;
   }
 }

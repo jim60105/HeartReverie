@@ -362,8 +362,16 @@ scenario(
       201,
     );
     assertEquals(await fs.readFile(join(root, "s/fork/9.md"), "utf8"), "ending");
+    const fork = "/api/stories/s/fork/chapters/9";
+    assertEquals((await (await http("GET", fork)).json()).content, "ending");
+    assertEquals((await http("PUT", fork, { content: "edited" })).status, 200);
+    assertEquals(await fs.readFile(join(root, "s/fork/9.md"), "utf8"), "edited");
     assertEquals((await http("DELETE", `${story}/chapters/after/1`)).status, 200);
     assertEquals(await fs.readdir(home), ["001.md"]);
+    await fs.rename(join(home, "001.md"), join(home, "1.md"));
+    assertEquals((await http("POST", `${story}/init`)).status, 200);
+    assertEquals(await fs.readdir(home), ["1.md"]);
+    assertEquals(await fs.readFile(join(home, "1.md"), "utf8"), "original");
   },
 );
 scenario(
@@ -382,6 +390,40 @@ scenario(
         assert(isGenerationActive("s", "other"));
         assert(!isGenerationActive("s", "book"));
       };
+      for (const [scope, base] of [
+        ["global", root],
+        ["series/s", join(root, "s")],
+      ] as const) {
+        const dir = join(base, "_lore");
+        await fs.mkdir(dir, { recursive: true });
+        await fs.symlink(other, join(dir, "group"));
+        await fs.symlink(target, join(dir, "alias.md"));
+        await fs.writeFile(join(dir, "draft.md"), "draft");
+        await fs.symlink(target, join(dir, "draft.md.bak"));
+        const before = await snapshot(root);
+        for (const path of ["group/001.md", "alias.md"]) {
+          const url = `/api/lore/${scope}/${path}`;
+          assertEquals((await http("PUT", url, loreBody)).status, 400);
+          assertEquals((await http("DELETE", url)).status, 400);
+        }
+        const prefix = `lore:${scope.replace("/", ":")}:`;
+        assertEquals(
+          (
+            await http("PUT", "/api/templates", {
+              ...template,
+              templatePath: prefix + "group/new/note.md",
+            })
+          ).status,
+          400,
+        );
+        const conflict = await http("PUT", "/api/templates", {
+          ...template,
+          templatePath: prefix + "draft.md",
+        });
+        assertEquals([conflict.status, (await conflict.json()).status], [409, 409]);
+        assertEquals(await snapshot(root), before);
+        assert(isGenerationActive("s", "other"));
+      }
       await fs.symlink(other, join(root, "s/alias"));
       await refuse("POST", "/api/stories/s/alias/init");
       await fs.symlink(join(root, "s"), join(root, "alias"));

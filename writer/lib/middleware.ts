@@ -58,15 +58,21 @@ export function createSafePath(playgroundDir: string): SafePathFn {
   };
 }
 
-/** Both lore APIs accept user-selected filenames. A link must not expose private recovery data. */
-export async function isPublicLorePath(root: string, path: string): Promise<boolean> {
+/** Writes must not follow aliases out of their scope. Reads must not expose recovery data. */
+export async function isPublicLorePath(
+  root: string,
+  path: string,
+  access: "read" | "write" = "read",
+): Promise<boolean> {
   let parent = resolve(root);
   for (const leaf of relative(parent, path).split(sep)) {
     if (leaf === RESEND_ROOT || leaf === "..") return false;
     parent = join(parent, leaf);
     let linked: boolean;
     try {
-      linked = (await fs.lstat(parent)).isSymbolicLink();
+      const stat = await fs.lstat(parent);
+      linked = stat.isSymbolicLink();
+      if (access === "write" && (linked || (stat.isFile() && stat.nlink !== 1))) return false;
     } catch (err) {
       // A new passage may have missing parent directories.
       if (isNotFound(err)) return true;

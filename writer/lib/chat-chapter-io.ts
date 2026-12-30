@@ -22,6 +22,7 @@ import { isNotFound } from "./errors.ts";
 import type { HookDispatcher } from "./hooks.ts";
 import type { Logger } from "./logger.ts";
 import { listChapterFiles } from "./story.ts";
+import { resolveChapterName } from "./story-chapter-io.ts";
 import { ChatError, type WriteMode } from "./chat-types.ts";
 
 /**
@@ -66,8 +67,11 @@ export async function resolveChapterTarget(
     case "write-new-chapter":
     case "continue-last-chapter": {
       const targetNum = writeMode.targetChapterNumber;
-      const padded = String(targetNum).padStart(3, "0");
-      return { targetNum, chapterPath: join(storyDir, `${padded}.md`) };
+      const file =
+        writeMode.kind === "write-new-chapter" && writeMode.replacement
+          ? `${String(targetNum).padStart(3, "0")}.md`
+          : await resolveChapterName(storyDir, targetNum);
+      return { targetNum, chapterPath: join(storyDir, file) };
     }
     case "append-to-existing-chapter":
       return await resolveLastChapter(storyDir, "append");
