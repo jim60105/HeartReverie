@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Resending a chapter works again when a plugin rebuilds `current-status.yaml` while the prompt is prepared, as the `state` plugin does. A failed or cancelled resend restores the chapter and the previous status. Before, the story refused every write with `Story recovery required`, even after a restart. Stories blocked for this reason recover at the next writable start or the next write, without manual repair.
+
 ## [1.0.1] - 2026-12-30
 
 ### Removed

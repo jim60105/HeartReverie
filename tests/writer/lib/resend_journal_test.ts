@@ -118,7 +118,14 @@ test("unsafe journal or inventory blocks recovery before the first mutation", as
     },
     "unexpected backup": ({ work }) => fs.writeFile(join(work, "notes"), "keep"),
     "ambiguous target": ({ home }) => fs.writeFile(join(home, "02.md"), "keep"),
-    "foreign status": ({ home }) => fs.writeFile(join(home, "current-status.yaml"), "keep"),
+    "link at status": ({ home, sentinel }) =>
+      fs.symlink(sentinel, join(home, "current-status.yaml")),
+    "dangling link at status": ({ home, base }) =>
+      fs.symlink(join(base, "missing"), join(home, "current-status.yaml")),
+    "directory at status": ({ home }) => fs.mkdir(join(home, "current-status.yaml")),
+    "status with two links": ({ home, sentinel }) =>
+      fs.link(sentinel, join(home, "current-status.yaml")),
+    "foreign state": ({ home }) => fs.writeFile(join(home, "002-state.yaml"), "keep"),
     "nonregular file": ({ home }) => fs.mkdir(join(home, "002-state.yaml")),
     "alias to backup": ({ work, base }) => fs.link(join(work, "2.md"), join(base, "alias")),
     "alias to output": ({ home, base }) => fs.link(join(home, "002.md"), join(base, "alias")),
@@ -176,6 +183,45 @@ test("unsafe journal or inventory blocks recovery before the first mutation", as
       await fs.symlink(elsewhere, path);
       await blocked(base, root);
     });
+});
+
+test("a restart replaces a rebuilt status file with the one from before the resend", async (t) => {
+  for (const previous of [true, false])
+    for (const opened of [true, false])
+      await t.step(`previous status: ${previous}, output opened: ${opened}`, async () => {
+        const { root, home } = await fixture();
+        const status = join(home, "current-status.yaml");
+        if (!previous) await fs.unlink(status);
+        const before = await snapshot(home);
+        const tx = await setAsideLastChapter(root, "a", "b");
+        assert(tx);
+        // Servers without this recovery stopped before the output was opened.
+        if (opened) await (await tx.open()).close();
+        await fs.writeFile(status, "rebuilt");
+        await recoverAllSetAside(root);
+        assertEquals(await snapshot(home), before);
+        assert(await setAsideLastChapter(root, "a", "b"));
+      });
+});
+
+test("a running resend stops at an unsafe entry in place of the status file", async (t) => {
+  const entries: Record<string, (path: string, sentinel: string) => Promise<unknown>> = {
+    link: (path, sentinel) => fs.symlink(sentinel, path),
+    directory: (path) => fs.mkdir(path),
+    "two links": (path, sentinel) => fs.link(sentinel, path),
+  };
+  for (const [kind, create] of Object.entries(entries))
+    for (const step of ["open", "commit"] as const)
+      await t.step(`${kind} before ${step}`, async () => {
+        const { base, root, home, sentinel } = await fixture();
+        const tx = await setAsideLastChapter(root, "a", "b");
+        assert(tx);
+        if (step === "commit") await (await tx.open()).close();
+        await create(join(home, "current-status.yaml"), sentinel);
+        const before = await snapshot(base);
+        await assertRejects(() => tx[step](), RecoveryConflict);
+        assertEquals(await snapshot(base), before);
+      });
 });
 
 test("legacy paths are never evidence, even in an otherwise clean story", async (t) => {

@@ -34,6 +34,7 @@ import {
 } from "../../../writer/lib/resend-journal.ts";
 import { readChapterContent } from "../../../writer/lib/story-chapter-io.ts";
 import { ChatError, executeChat, executeContinue } from "../../../writer/lib/chat-shared.ts";
+import { ChatAbortError } from "../../../writer/lib/chat-types.ts";
 import {
   clearGenerationActive,
   tryMarkGenerationActive,
@@ -47,6 +48,7 @@ import { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { createTemplateEngine } from "../../../writer/lib/template.ts";
 import type { BuildPromptFn, ChatMessage } from "../../../writer/types.ts";
 type Files = Record<string, string>;
+type Story = { playground: string; storyDir: string };
 
 const usage = (chapter: number) => ({
   chapter,
@@ -68,6 +70,9 @@ const STORY: Files = {
   "_usage.json": `${JSON.stringify([usage(1), usage(2)])}\n`,
 };
 
+const STATUS = "current-status.yaml";
+const { [STATUS]: _status, ...STORY_WITHOUT_STATUS } = STORY;
+
 /** The story after the last chapter has been set aside. */
 const WITHOUT_LAST = ["001-state.yaml", "001.md", "_usage.json", "init-status.yaml"];
 
@@ -83,6 +88,13 @@ async function write(dir: string, files: Files): Promise<void> {
   for (const [name, content] of Object.entries(files)) {
     await fs.writeFile(join(dir, name), content);
   }
+}
+
+/** Publish the status like a plugin: complete a separate file, then rename it over the old one. */
+async function publishStatus({ playground, storyDir }: Story, content: string): Promise<void> {
+  const temp = join(playground, randomUUID());
+  await fs.writeFile(temp, content);
+  await fs.rename(temp, join(storyDir, STATUS));
 }
 
 /**
@@ -801,6 +813,82 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
   });
 });
 
+test("a plugin may rebuild the status file during a resend", async (t) => {
+  /** Dispatch the real `prompt-assembly` stage. Hook errors are only logged, so record success. */
+  async function setup(files: Files) {
+    const story = await createStory(files);
+    const hooks = new HookDispatcher();
+    const published: string[] = [];
+    const present: boolean[] = [];
+    const publish = async () => {
+      present.push((await fs.readdir(story.storyDir)).includes(STATUS));
+      const content = `rebuilt ${published.length + 1}`;
+      await publishStatus(story, content);
+      published.push(content);
+    };
+    hooks.register("prompt-assembly", publish);
+    const plugins = join(story.playground, "_plugins");
+    await fs.mkdir(plugins);
+    const manager = new PluginManager(plugins, undefined, hooks, story.playground);
+    await manager.init();
+    const engine = createStoryEngine(
+      manager,
+      createSafePath(story.playground),
+      createTemplateEngine(manager).renderSystemPrompt,
+      hooks,
+    );
+    const options: Resend = {
+      ...story,
+      hooks,
+      build: engine.buildPromptFromStory,
+      template: '{{ message "user" }}{{ user_input }}{{ /message }}',
+    };
+    return { story, hooks, options, publish, published, present };
+  }
+
+  for (const [kind, files] of Object.entries({
+    "a previous status": STORY,
+    "no previous status": STORY_WITHOUT_STATUS,
+  })) {
+    await t.step(`${kind}: the resend completes`, async () => {
+      const { story, hooks, options, publish, published, present } = await setup(files);
+      // Publish again while the answer is written, so the first rebuilt file is replaced as well.
+      hooks.register("response-stream", publish);
+      assertEquals((await resend(options)).result.chapter, 2);
+      assertEquals(present, [false, true]);
+      const after = await read(story.storyDir);
+      assertEquals(after[STATUS], published.at(-1));
+      assertEquals(after["002.md"], "new");
+      assertEquals(after["002-state.yaml"], undefined);
+      assertEquals((await resend(options)).result.chapter, 2);
+    });
+
+    const failures: Record<string, (abort: AbortController) => Partial<Resend>> = {
+      "the provider fails": () => ({ respond: () => new Response("no", { status: 500 }) }),
+      "the user aborts": (abort) => ({
+        respond: (signal) => openEnded(sse("partial"), signal),
+        onDelta: () => abort.abort(),
+        signal: abort.signal,
+      }),
+    };
+    for (const [reason, failure] of Object.entries(failures))
+      await t.step(`${kind}: ${reason}`, async () => {
+        const { story, options, published, present } = await setup(files);
+        const err = await assertRejects(() =>
+          resend({ ...options, ...failure(new AbortController()) }),
+        );
+        assertEquals([published.length, present], [1, [false]]);
+        assert(!(err instanceof RecoveryConflict), String(err));
+        assert(
+          reason === "the user aborts" ? err instanceof ChatAbortError : err instanceof ChatError,
+        );
+        assertEquals(await read(story.storyDir), files);
+        assertEquals((await resend(options)).result.chapter, 2);
+        assertEquals((await read(story.storyDir))[STATUS], published.at(-1));
+      });
+  }
+});
+
 /** Leave a committed journal by denying removal of the first private backup. */
 async function failCleanup(original: FsFunction, args: unknown[]) {
   if (String(args[0]).includes("/.hr-resend-v1/") && String(args[0]).endsWith("/002.md"))
@@ -871,7 +959,8 @@ test("an interrupted resend is recovered", async (t) => {
         [name]: async (...args: unknown[]) => {
           if (++count > n) throw new Error("process lost");
           const result = await original.apply(fs, args);
-          if (name === "rename") committed = true;
+          // Only the journal record is renamed to this extension, not a rebuilt status file.
+          if (name === "rename" && String(args[1]).endsWith(".json")) committed = true;
           return result;
         },
       });
@@ -886,10 +975,13 @@ test("an interrupted resend is recovered", async (t) => {
     return { interrupted: count > n, committed };
   }
 
-  for (const [kind, files] of Object.entries({
-    complete: STORY,
-    unpadded: { "1.md": "one", "2.md": "old two" },
-  }))
+  const kinds: Record<string, { files: Files; rebuild?: boolean }> = {
+    complete: { files: STORY },
+    unpadded: { files: { "1.md": "one", "2.md": "old two" } },
+    "rebuilt status": { files: STORY, rebuild: true },
+    "rebuilt status without a previous one": { files: STORY_WITHOUT_STATUS, rebuild: true },
+  };
+  for (const [kind, { files, rebuild }] of Object.entries(kinds))
     for (const commit of [false, true])
       await t.step(
         `every move and ${commit ? "commit" : "restore"} boundary: ${kind}`,
@@ -899,6 +991,7 @@ test("an interrupted resend is recovered", async (t) => {
             const outcome = await interruptedAfter(n, async () => {
               const tx = await setAsideLastChapter(playground, "s", "n");
               assert(tx);
+              if (rebuild) await publishStatus({ playground, storyDir }, "rebuilt");
               const file = await tx.open();
               await file.writeFile("new");
               await file.sync();
@@ -906,15 +999,16 @@ test("an interrupted resend is recovered", async (t) => {
               if (commit) await tx.commit();
               else await recoverSetAside(playground, "s", "n");
             });
-            const expected =
+            const expected: Files =
               commit && outcome.committed
-                ? kind === "complete"
+                ? kind !== "unpadded"
                   ? {
                       "001.md": "one",
                       "001-state.yaml": "state one",
                       "init-status.yaml": "init",
                       "002.md": "new",
                       "_usage.json": `${JSON.stringify([usage(1)], null, 2)}\n`,
+                      ...(rebuild && { [STATUS]: "rebuilt" }),
                     }
                   : { "1.md": "one", "002.md": "new" }
                 : files;
