@@ -16,7 +16,7 @@ The project SHALL provide a `.env.example` file at the repository root documenti
 
 #### Scenario: New contributor setup
 - **WHEN** a contributor clones the repository and copies `.env.example` to `.env`
-- **THEN** the file SHALL contain entries for all recognized variables: `LLM_API_KEY`, `LLM_MODEL`, `LLM_API_BASE_URL`, `LLM_API_MODE`, `LLM_TEMPERATURE`, `LLM_FREQUENCY_PENALTY`, `LLM_PRESENCE_PENALTY`, `LLM_TOP_K`, `LLM_TOP_P`, `LLM_REPETITION_PENALTY`, `LLM_MIN_P`, `LLM_TOP_A`, `LLM_MAX_COMPLETION_TOKENS`, `LLM_REASONING_ENABLED`, `LLM_REASONING_EFFORT`, `LLM_REASONING_OMIT`, `PORT`, `PASSPHRASE`, `PLAYGROUND_DIR`, `READER_DIR`, `PLUGIN_DIR`, `PROMPT_FILE`, `THEME_DIR`, `LOG_LEVEL`, `LOG_FILE`, `LLM_LOG_FILE`
+- **THEN** the file SHALL contain entries for all recognized variables: `LLM_API_KEY`, `LLM_MODEL`, `LLM_API_BASE_URL`, `LLM_API_MODE`, `LLM_TEMPERATURE`, `LLM_FREQUENCY_PENALTY`, `LLM_PRESENCE_PENALTY`, `LLM_TOP_K`, `LLM_TOP_P`, `LLM_REPETITION_PENALTY`, `LLM_MIN_P`, `LLM_TOP_A`, `LLM_MAX_COMPLETION_TOKENS`, `LLM_REASONING_ENABLED`, `LLM_REASONING_EFFORT`, `LLM_REASONING_OMIT`, `PORT`, `PASSPHRASE`, `HEARTREVERIE_READER_ONLY`, `PLAYGROUND_DIR`, `READER_DIR`, `PLUGIN_DIR`, `PROMPT_FILE`, `THEME_DIR`, `LOG_LEVEL`, `LOG_FILE`, `LLM_LOG_FILE`
 
 #### Scenario: Placeholder values for secrets
 - **WHEN** the `.env.example` file contains entries for secret variables (e.g., `LLM_API_KEY`, `PASSPHRASE`)
