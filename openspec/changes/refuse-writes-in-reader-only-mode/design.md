@@ -56,6 +56,7 @@ The patches below are the plan. The commits differ from them in these points:
 - The spec `websocket-connection` said that a message of an unknown type is always ignored. The delta now also modifies that requirement, so it does not contradict the new one.
 - `POST /api/ws` without a passphrase gets 403 instead of 401, because the passphrase check lets that path through. No route answers it, so only the scenario names the exception.
 - The test also covers other methods and other forms of a path, `HEAD`, the checks in both modes, and the values `0` and `true`.
+- `.env.example` and `docs/reference/configuration.md` also name the log files and the plugin code that runs for previews.
 - `docs/reference/api.md` mentions the 403, and `docs/reference/configuration.md` and `CHANGELOG.md` say what happens to the reading progress.
 
 ### Patch: tests
