@@ -3,5 +3,7 @@
 auto = "disable"
 
 [test]
+# Keeps the tests away from the story data in playground/.
+preload = ["./tests/_support/playground-guard.ts"]
 coverageSkipTestFiles = true
 coveragePathIgnorePatterns = ["tests/**", "../**", "**/node_modules/**"]
