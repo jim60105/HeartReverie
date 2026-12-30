@@ -55,6 +55,7 @@ let currentPollInterval = POLL_INTERVAL_BASE;
 let initialized = false;
 let isPolling = false;
 let loadToken = 0;
+let pushEpoch = 0;
 
 const totalChapters = computed(() => chapters.value.length);
 const chapterCount = totalChapters;
@@ -186,6 +187,8 @@ async function pollBackend(): Promise<void> {
   if (!currentSeries.value || !currentStory.value) return;
   if (isPolling) return;
   isPolling = true;
+  const token = loadToken;
+  const epoch = pushEpoch;
   const series = currentSeries.value;
   const story = currentStory.value;
 
@@ -209,11 +212,13 @@ async function pollBackend(): Promise<void> {
     }
 
     const nums: number[] = await res.json();
+    if (token !== loadToken || epoch !== pushEpoch) return;
     const cachedLen = chapters.value.length;
 
     if (nums.length !== cachedLen) {
       // New chapters detected — reload all and navigate to last atomically.
       const loaded = await loadFromBackendInternal(series, story);
+      if (token !== loadToken) return;
       if (series !== currentSeries.value || story !== currentStory.value) return;
       const prev = currentIndex.value;
       if (loaded.length > 0) {
@@ -245,21 +250,18 @@ async function pollBackend(): Promise<void> {
       );
       if (series !== currentSeries.value || story !== currentStory.value) return;
       if (!chRes.ok) return;
-      const { content, stateDiff } = (await chRes.json()) as {
-        content: string;
-        stateDiff?: import("@/types").StateDiffPayload;
-      };
+      const chapter = (await chRes.json()) as ChapterData;
+      if (token !== loadToken || epoch !== pushEpoch) return;
       const lastIdx = chapters.value.length - 1;
-      if (content !== chapters.value[lastIdx]?.content) {
-        chapters.value[lastIdx] = {
-          ...chapters.value[lastIdx]!,
-          number: lastNum as number,
-          content,
-          stateDiff,
-        };
-        if (currentIndex.value === lastIdx) {
-          commitContent(content);
-        }
+      const previous = chapters.value[lastIdx];
+      if (
+        chapter.content !== previous?.content ||
+        chapter.incompleteReason !== previous.incompleteReason ||
+        lastNum !== previous.number ||
+        JSON.stringify(chapter.stateDiff) !== JSON.stringify(previous.stateDiff)
+      ) {
+        chapters.value[lastIdx] = { ...chapter, number: lastNum };
+        if (currentIndex.value === lastIdx) commitContent(chapter.content);
       }
     }
   } catch {
@@ -314,6 +316,7 @@ function goToLast(): void {
 }
 
 async function loadFromBackendInternal(series: string, story: string): Promise<ChapterData[]> {
+  const epoch = pushEpoch;
   const loaded = await apiFetchJson<ChapterData[]>(
     `/api/stories/${encodeURIComponent(series)}/${encodeURIComponent(
       story,
@@ -321,6 +324,11 @@ async function loadFromBackendInternal(series: string, story: string): Promise<C
     { errorMessage: "Failed to load chapters" },
   );
 
+  // A same-story push can arrive after the server took the batch snapshot.
+  const latest = chapters.value.at(-1);
+  if (epoch !== pushEpoch && latest && latest.number === loaded.at(-1)?.number) {
+    loaded[loaded.length - 1] = latest;
+  }
   return loaded;
 }
 
@@ -521,8 +529,10 @@ function initRouteSync(): void {
   // chapters:updated — reload chapters when count changes
   wsOnMessage("chapters:updated", async (msg) => {
     if (msg.series !== currentSeries.value || msg.story !== currentStory.value) return;
+    const token = loadToken;
     const prevLen = chapters.value.length;
     const loaded = await loadFromBackendInternal(msg.series, msg.story);
+    if (token !== loadToken) return;
     if (msg.series !== currentSeries.value || msg.story !== currentStory.value) return;
     if (loaded.length > prevLen && loaded.length > 0) {
       // Atomic update: jump to the new last chapter without leaving a
@@ -559,8 +569,10 @@ function initRouteSync(): void {
     const lastIdx = chapters.value.length - 1;
     if (lastIdx < 0) return;
     if (msg.chapter !== chapters.value[lastIdx]!.number) return;
+    pushEpoch++;
     chapters.value[lastIdx] = {
       ...chapters.value[lastIdx]!,
+      incompleteReason: msg.incompleteReason,
       content: msg.content,
       stateDiff: msg.stateDiff,
     };

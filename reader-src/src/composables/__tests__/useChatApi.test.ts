@@ -138,6 +138,15 @@ describe("useChatApi", () => {
     expect(JSON.parse(String(calls[0]![1]!.body))).toEqual({ message: "msg" });
   });
 
+  it("a partial HTTP resend succeeds and reports a warning without retrying", async () => {
+    mockFetch({ incompleteReason: "interrupted", usage: { chapter: 1 } });
+    const api = await getChatApi();
+    const { toasts } = (await import("@/composables/useNotification")).useNotification();
+    expect(await api.resendMessage("s", "t", "retry")).toBe(true);
+    expect(toasts.value.map((t) => t.level)).toEqual(["warning"]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("sendMessage does not include template in body", async () => {
     mockFetch({}, 200);
     const api = await getChatApi();
@@ -191,6 +200,21 @@ describe("useChatApi", () => {
       expect(sentArg.series).toBe("s");
       expect(sentArg.story).toBe("t");
       expect(sentArg.message).toBe("retry");
+    });
+
+    it("only the matching partial completion notifies and resolves once", async () => {
+      const api = await getChatApi();
+      const { toasts } = (await import("@/composables/useNotification")).useNotification();
+      const promise = api.resendMessage("s", "t", "retry");
+      const id = mockWsSendFn.mock.calls[0]![0].id;
+      const done = mockWsOnMessageFn.mock.calls.find(([event]) => event === "chat:done")![1];
+      done({ id: "other", incompleteReason: "provider_incomplete" });
+      expect(toasts.value).toEqual([]);
+      done({ id, incompleteReason: "content_filter" });
+      done({ id, incompleteReason: "interrupted" });
+      expect(await promise).toBe(true);
+      expect(toasts.value.map((t) => t.level)).toEqual(["warning"]);
+      expect(mockWsSendFn).toHaveBeenCalledTimes(1);
     });
 
     it("HTTP fallback is used when WebSocket is disconnected", async () => {

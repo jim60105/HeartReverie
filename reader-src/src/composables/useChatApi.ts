@@ -15,6 +15,7 @@ import { useWebSocket } from "@/composables/useWebSocket";
 import { useNotification } from "@/composables/useNotification";
 import { useUsage } from "@/composables/useUsage";
 import { ApiError, apiFetch, apiFetchJson } from "@/lib/api";
+import { incompleteNotice } from "@/lib/incomplete";
 import { frontendHooks } from "@/lib/plugin-hooks";
 
 const isLoading = ref(false);
@@ -398,6 +399,16 @@ async function sendMessage(series: string, story: string, message: string): Prom
   }
 }
 
+/** Surface partial success immediately, independently of usage reconciliation and chapter reload. */
+function notifyPartial(reason: WsChatDoneMessage["incompleteReason"]): void {
+  if (reason)
+    useNotification().notify({
+      level: "warning",
+      title: "重送後已儲存部分回應",
+      body: incompleteNotice[reason],
+    });
+}
+
 async function resendMessage(series: string, story: string, message: string): Promise<boolean> {
   const { isConnected, isAuthenticated } = useWebSocket();
 
@@ -435,7 +446,8 @@ async function resendMessage(series: string, story: string, message: string): Pr
       },
       onDone: (msg) => {
         useUsage().pushRecord(msg.usage);
-        dispatchNotification("chat:done", { id });
+        notifyPartial(msg.incompleteReason);
+        dispatchNotification("chat:done", { id, incompleteReason: msg.incompleteReason });
         return true;
       },
       onError: (msg) => {
@@ -479,18 +491,17 @@ async function resendMessage(series: string, story: string, message: string): Pr
       return false;
     }
 
+    let incompleteReason: WsChatDoneMessage["incompleteReason"];
     try {
-      const body = (await res.json()) as { usage?: TokenUsageRecord | null };
-      if (body && typeof body === "object" && body.usage) {
-        useUsage().pushRecord(body.usage);
-      } else {
-        await useUsage().load(series, story);
-      }
+      const result = (await res.json()) as Pick<WsChatDoneMessage, "usage" | "incompleteReason">;
+      incompleteReason = result?.incompleteReason;
+      notifyPartial(incompleteReason);
+      if (result?.usage) useUsage().pushRecord(result.usage);
+      else await useUsage().load(series, story);
     } catch {
       await useUsage().load(series, story);
     }
-
-    dispatchNotification("chat:done", {});
+    dispatchNotification("chat:done", { incompleteReason });
     return true;
   } catch (err: unknown) {
     if (err instanceof DOMException && err.name === "AbortError") {

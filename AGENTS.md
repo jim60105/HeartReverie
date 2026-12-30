@@ -435,10 +435,10 @@ The server exposes a WebSocket endpoint at `GET /api/ws` for real-time streaming
 - **Single connection** — one WebSocket per client, registered before body-limit and auth middleware in `writer/app.ts`
 - **First-message auth** — client sends `{ type: "auth", passphrase }` as the first message; server validates with timing-safe comparison, responds `auth:ok` or `auth:error` (close code 4001)
 - **JSON protocol** — all messages are `{ type: "...", ... }` discriminated unions defined in `writer/types.ts` (`WsClientMessage` / `WsServerMessage`)
-- **Chat streaming**: `chat:send` and `chat:resend` use `executeChat()` in `writer/lib/chat-shared.ts`. Each SSE chunk goes to the chapter file and `chat:delta`. The request ends with `chat:done` (optional `usage: TokenUsageRecord | null`) or `chat:error`. Under the generation lock, `chapter-set-aside.ts` journals the original chapter and companions in the private data-root directory `.hr-resend-v1/`. Successful sync and close precede commit. Usage append and `post-response` follow commit once. Before listening, a writable server restores pending originals and finishes committed cleanup without replaying hooks. Chat and continue retry under lock. Legacy `_resend` and `_resend.discard` entries require manual recovery.
-- **Stop generation** — `chat:abort` message cancels an active LLM generation; backend closes the upstream LLM connection via `AbortSignal`, preserves partial chapter content (a resend restores the old chapter instead), and responds with `chat:aborted`
+- **Chat streaming**: `chat:send` and `chat:resend` use `executeChat()` in `writer/lib/chat-shared.ts`. Each SSE chunk goes to the chapter file and `chat:delta`. The request ends with `chat:done` (optional `usage: TokenUsageRecord | null` and `incompleteReason`), `chat:aborted` or `chat:error`. Under the generation lock, `chapter-set-aside.ts` journals the original chapter and companions in the private data-root directory `.hr-resend-v1/`. Successful sync and close precede commit. Usage append and `post-response` follow commit once. Before listening, a writable server restores pending originals and finishes committed cleanup without replaying hooks. Chat and continue retry under lock. Legacy `_resend` and `_resend.discard` entries require manual recovery.
+- **Stop generation**: `chat:abort` closes the upstream connection via `AbortSignal`. A replacement restores the original on cancellation or disconnect before a provider terminal event. A later stop leaves the terminal outcome intact. Ordinary sends retain partial text.
 - **Plugin action streaming** — `plugin-action:run` / `plugin-action:abort` client envelopes drive the `POST /api/plugins/:pluginName/run-prompt` route over WebSocket; the server emits `plugin-action:delta` (per-chunk progress), `plugin-action:done` (final `{ content, usage, chapterUpdated, appendedTag }` payload), `plugin-action:error` (RFC 9457 Problem Details), or `plugin-action:aborted` (skips the chapter append and the `post-response` dispatch). The HTTP fallback returns the final JSON only with no streaming progress.
-- **Story subscription** — `subscribe` message starts 1-second server-side polling of a story's chapter directory; pushes `chapters:updated` on count change and `chapters:content` on last-chapter content change
+- **Story subscription**: `subscribe` starts one-second polling of the story directory. The server pushes `chapters:updated` on count change and `chapters:content` when the last chapter, its content, state diff or incomplete reason changes
 - **Frontend composable** — `useWebSocket.ts` singleton manages connection, auth handshake, and exponential backoff reconnection (1s → 30s cap)
 - **Graceful degradation** — `useChatApi.ts` uses WebSocket when connected, falls back to HTTP POST; `useChapterNav.ts` disables polling when WebSocket is active, resumes on disconnect
 - **Idle timeout** — an authenticated connection that sends nothing for 60 seconds is closed with code 4002; the timer does not run while a generation or a story subscription is active
@@ -447,6 +447,20 @@ Key files:
 - `writer/routes/ws.ts` — WebSocket upgrade handler and message dispatching
 - `writer/lib/chat-shared.ts` — Shared chat logic (extracted from HTTP handler, reused by WebSocket)
 - `reader-src/src/composables/useWebSocket.ts` — Frontend WebSocket connection management
+
+### Replacement outcomes
+
+These rules apply when a resend replaces an existing chapter. A resend without chapters uses ordinary send semantics. Require nonblank model content and story text after stream hooks, excluding reasoning and user envelopes.
+
+| Provider evidence | Result with body text |
+|---|---|
+| Stop, completion, `[DONE]` or token limit | Commit normally. |
+| Content filter | Commit with `content_filter`. |
+| EOF or read failure before a terminal event | Commit with `interrupted` unless cancelled. |
+| Unknown finish or missing/other incomplete reason | Commit with `provider_incomplete`. |
+| Explicit error or precommit failure | Restore the original or block writes pending recovery. |
+
+No usable body also restores the original. `NNN-incomplete.json` binds the reason to the chapter revision outside Markdown and usage. HTTP results, `chat:done`, chapter reads and `chapters:content` expose `incompleteReason` for partial answers. Atomic append and insertion stage a `.next` binding across the rename. Continue appends in place. A full rewrite clears status.
 
 ### Security Patterns
 

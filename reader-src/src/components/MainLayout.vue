@@ -39,7 +39,8 @@ async function handleResend(message: string) {
   if (!ctx.series || !ctx.story) return;
 
   const success = await resendMessage(ctx.series, ctx.story, message);
-  if (success) {
+  const current = getBackendContext();
+  if (success && current.series === ctx.series && current.story === ctx.story) {
     await reloadToLast();
   }
 }

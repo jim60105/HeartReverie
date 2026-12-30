@@ -2,7 +2,10 @@
 
 // ── Story & Chapter Data ──
 
+export type IncompleteReason = "content_filter" | "interrupted" | "provider_incomplete";
+
 export interface ChapterData {
+  incompleteReason?: IncompleteReason;
   number: number;
   content: string;
   stateDiff?: StateDiffPayload;
@@ -783,6 +786,7 @@ export interface WsChatDeltaMessage {
 
 /** Server-to-client: generation complete. */
 export interface WsChatDoneMessage {
+  incompleteReason?: IncompleteReason;
   type: "chat:done";
   id: string;
   usage?: TokenUsageRecord | null;
@@ -807,6 +811,7 @@ export interface WsChaptersUpdatedMessage {
 
 /** Server-to-client: chapter content changed. */
 export interface WsChaptersContentMessage {
+  incompleteReason?: IncompleteReason;
   type: "chapters:content";
   series: string;
   story: string;

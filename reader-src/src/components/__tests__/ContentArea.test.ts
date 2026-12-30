@@ -17,6 +17,8 @@ import { nextTick, ref } from "vue";
 import { mount } from "@vue/test-utils";
 import ContentArea from "@/components/ContentArea.vue";
 
+const chapters = ref<import("@/types").ChapterData[]>([]);
+const currentIndex = ref(0);
 const currentContentRef = ref<string | null>(null);
 const isLastChapterRef = ref(false);
 const renderEpochRef = ref(0);
@@ -25,6 +27,8 @@ const pluginsSettledRef = ref(true);
 
 vi.mock("@/composables/useChapterNav", () => ({
   useChapterNav: () => ({
+    chapters,
+    currentIndex,
     currentContent: currentContentRef,
     isLastChapter: isLastChapterRef,
     renderEpoch: renderEpochRef,
@@ -40,11 +44,42 @@ vi.mock("@/composables/usePlugins", () => ({
 
 describe("ContentArea", () => {
   beforeEach(() => {
+    chapters.value = [];
+    currentIndex.value = 0;
     currentContentRef.value = null;
     isLastChapterRef.value = false;
     renderEpochRef.value = 0;
     pluginsReadyRef.value = true;
     pluginsSettledRef.value = true;
+  });
+
+  it("shows the selected chapter reason separately from identical narrative text", async () => {
+    currentContentRef.value = "story";
+    chapters.value = [
+      { number: 1, content: "story", incompleteReason: "interrupted" },
+      { number: 2, content: "story" },
+    ];
+    const wrapper = mount(ContentArea, {
+      global: {
+        stubs: {
+          ChapterContent: {
+            props: ["rawMarkdown"],
+            template: "<article>{{ rawMarkdown }}</article>",
+          },
+        },
+      },
+    });
+    const original = wrapper.get('[role="status"]').text();
+    expect(original).toBeTruthy();
+    expect(wrapper.get("article").text()).toBe("story");
+    currentIndex.value = 1;
+    await nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    chapters.value[1]!.incompleteReason = "content_filter";
+    await nextTick();
+    expect(wrapper.get('[role="status"]').text()).not.toBe(original);
+    expect(wrapper.get("article").text()).toBe("story");
+    wrapper.unmount();
   });
 
   it("WHEN currentContent is empty THEN welcome empty-state is rendered", () => {
