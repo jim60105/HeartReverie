@@ -21,7 +21,7 @@ patch_from() {
 - [x] 2.2 Add to `CHANGELOG.md`, at the end of `### Fixed` below `## [Unreleased]`:
 
   ```markdown
-  - **Failed requests say why.** When sending, resending or continuing fails, the reason from the server follows the message, for example that the content filter of the provider cut off the answer.
+  - **Failed requests say why.** When sending, resending or continuing fails, the reason from the server follows the message, for example the answer of a provider that refused the request.
   - **The prompt editor no longer hides a failed save.** It shows the reason and the refused expressions, and your edits stay. When restoring the default template fails, it says so as well and no longer drops your edits.
   ```
 
