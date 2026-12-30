@@ -187,9 +187,9 @@ function applyHookCoercions(raw: Record<string, unknown>, pluginLog: Logger): vo
  *
  * See the original docstring in plugin-validators.ts for the full ruleset.
  */
-export function validateHookDeclarations(manifest: PluginManifest): boolean {
+export function validateHookDeclarations(manifest: PluginManifest, pluginDir: string): boolean {
   if (manifest.hooks === undefined) return true;
-  const pluginLog = log.withContext({ baseData: { plugin: manifest.name } });
+  const pluginLog = log.withContext({ baseData: { plugin: manifest.name, dir: pluginDir } });
   if (!Array.isArray(manifest.hooks)) {
     pluginLog.error("Plugin manifest 'hooks' must be an array — skipping plugin");
     return false;

@@ -57,6 +57,7 @@ import {
   validateFrontendImports,
   validateFrontendStyles,
   validateHookDeclarations,
+  validateManifestTypes,
 } from "./plugin-validators.ts";
 import { auditSettingsSchema, type SettingsAudit } from "./plugin-settings-audit.ts";
 import { parseManifestFile } from "./plugin-loader-manifest.ts";
@@ -178,8 +179,9 @@ export class PluginLoader {
       const manifest = await parseManifestFile(pluginDir, manifestPath, entry.name, log);
       if (manifest === null) continue;
 
-      // Validate hooks declarations
-      if (!validateHookDeclarations(manifest)) continue;
+      // Refuse wrong field types and hook declarations
+      if (!validateManifestTypes(manifest, pluginDir)) continue;
+      if (!validateHookDeclarations(manifest, pluginDir)) continue;
 
       // Log override when external plugin replaces built-in
       if (this.#plugins.has(manifest.name)) {

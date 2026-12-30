@@ -184,22 +184,43 @@ export function createApp(deps: AppDeps): Hono {
   // Mount plugin-registered API routes (sync phase: registers route handlers)
   // Note: if registerRoutes is async (e.g. dynamic imports), call initPluginRoutes() after createApp.
   const registrars = deps.pluginManager.getPluginRouteRegistrars?.() ?? [];
-  for (const { name, registerRoutes } of registrars) {
+  for (const { name, registerRoutes, dir } of registrars) {
     const basePath = `/api/plugins/${name}`;
     const pluginLog = createLogger("plugin", { baseData: { plugin: name } });
-    const result = registerRoutes({
-      app,
-      basePath,
-      logger: pluginLog,
-      getSettings: () => deps.pluginManager.getPluginSettings(name),
-      saveSettings: (s: Record<string, unknown>) => deps.pluginManager.savePluginSettings(name, s),
-      config: deps.config,
+    // A route cannot be removed from the app again, so this handler hides those that the plugin has
+    // added before its registerRoutes() failed. The routes of the core above are not affected.
+    let routesDisabled = false;
+    app.use(`${basePath}/*`, async (c, next) => {
+      if (routesDisabled) {
+        return c.json(problemJson("Not Found", 404, "Resource not found"), 404);
+      }
+      await next();
     });
-    // Track async registrars for initPluginRoutes
-    if (result instanceof Promise) {
-      const pending = pendingPluginInits.get(app) ?? [];
-      pending.push(result);
-      pendingPluginInits.set(app, pending);
+    const disableRoutes = (err: unknown): void => {
+      routesDisabled = true;
+      pluginLog.error("Plugin registerRoutes() failed — its routes are disabled", {
+        dir,
+        error: errorMessage(err),
+      });
+    };
+    try {
+      const result = registerRoutes({
+        app,
+        basePath,
+        logger: pluginLog,
+        getSettings: () => deps.pluginManager.getPluginSettings(name),
+        saveSettings: (s: Record<string, unknown>) =>
+          deps.pluginManager.savePluginSettings(name, s),
+        config: deps.config,
+      });
+      // Track async registrars for initPluginRoutes
+      if (result instanceof Promise) {
+        const pending = pendingPluginInits.get(app) ?? [];
+        pending.push(result.catch(disableRoutes));
+        pendingPluginInits.set(app, pending);
+      }
+    } catch (err: unknown) {
+      disableRoutes(err);
     }
   }
 

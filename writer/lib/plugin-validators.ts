@@ -17,6 +17,7 @@
  * Barrel module for pure plugin-manifest validators extracted from
  * `PluginManager`. Each validator lives in its own focused sibling file:
  *
+ * - `plugin-validators-manifest.ts`        — `validateManifestTypes`
  * - `plugin-validators-hooks.ts`           — `validateHookDeclarations`
  * - `plugin-validators-action-buttons.ts`  — `validateActionButtons`
  * - `plugin-validators-frontend-styles.ts` — `validateFrontendStyles`
@@ -27,6 +28,7 @@
  * modules are also importable directly when tree-shaking matters.
  */
 
+export { validateManifestTypes } from "./plugin-validators-manifest.ts";
 export { validateHookDeclarations } from "./plugin-validators-hooks.ts";
 export { validateActionButtons } from "./plugin-validators-action-buttons.ts";
 export { validateFrontendStyles } from "./plugin-validators-frontend-styles.ts";
