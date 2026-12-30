@@ -4,10 +4,10 @@
 
 ### Requirement: Reader-only mode refuses every change
 
-While `HEARTREVERIE_READER_ONLY` is `1`, one guard SHALL answer every HTTP request that passes the passphrase check with 403 and a Problem Details body of the type `reader-only`, unless its method is `GET` or `HEAD` or it is one of three checks: `POST /api/templates/lint`, `POST /api/templates/preview` and `POST /api/stories/:series/:name/preview-prompt`. The guard SHALL also cover routes of plugins. With any other value, it SHALL refuse nothing.
+While `HEARTREVERIE_READER_ONLY` is `1`, one guard SHALL answer every HTTP request that passes the passphrase check with 403 and a Problem Details body of the type `reader-only`, unless its method is `GET` or `HEAD` or it is a check: `POST /api/templates/lint`, `POST /api/templates/preview` and `POST /api/stories/:series/:name/preview-prompt`. It SHALL cover the routes of plugins, but not the settings routes of the core, which answer 404. With any other value, it SHALL refuse nothing.
 
 #### Scenario: Core route that writes or generates
-- **WHEN** a client sends `PUT`, `POST` or `DELETE` to any route of the core that is none of the three checks, in reader-only mode
+- **WHEN** a client sends `PUT`, `POST` or `DELETE` to any route of the core that is neither a settings route of a plugin nor one of the three checks, in reader-only mode
 - **THEN** the server SHALL answer 403 with the type `reader-only`, and no file SHALL change
 
 #### Scenario: Route of a plugin
