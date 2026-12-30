@@ -22,7 +22,8 @@ import { createLogger } from "../lib/logger.ts";
 import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import type { Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
-import { readTemplate } from "../lib/prompt-file.ts";
+import { readTemplate, selectTemplate } from "../lib/prompt-file.ts";
+import { isReaderOnly } from "../lib/reader-only.ts";
 
 export { readTemplate };
 
@@ -33,6 +34,23 @@ export function registerPromptRoutes(
   deps: Pick<AppDeps, "safePath" | "pluginManager" | "buildPromptFromStory" | "config">,
 ): void {
   const { safePath, pluginManager, buildPromptFromStory, config } = deps;
+
+  app.get("/api/prompt-status", async (c) => {
+    let source: "default" | "custom" | "unavailable" = "unavailable";
+    try {
+      const stored = await readTemplate(config);
+      if (stored.content.trim()) source = stored.source;
+    } catch {
+      // Status never exposes the read error or attempts another template.
+    }
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      readerOnly: isReaderOnly(),
+      restrictedSyntax: true,
+      source,
+      promptRemapped: config.PROMPT_REMAPPED === true,
+    });
+  });
 
   app.get("/api/template", async (c) => {
     try {
@@ -135,36 +153,16 @@ export function registerPromptRoutes(
     }
 
     try {
-      // Resolve template: body override > custom file > system.md
-      let templateOverride: string | undefined;
-      if (typeof template === "string") {
-        templateOverride = template;
-      } else {
-        try {
-          const tpl = await readTemplate(config);
-          if (tpl.source === "custom") {
-            templateOverride = tpl.content;
-          }
-        } catch (err: unknown) {
-          if (!isNotFound(err)) {
-            log.error(`[prompt] Template read failed: ${errorMessage(err)}`);
-            return c.json(
-              problemJson("Internal Server Error", 500, "Failed to read prompt template"),
-              500,
-            );
-          }
-          // NotFound → use default rendering
-        }
-      }
-
+      const selected = await selectTemplate(config, template);
       const { messages, previousContext, isFirstRound, ventoError, misspelledVariables } =
-        await buildPromptFromStory(series, name, storyDir, message, templateOverride);
+        await buildPromptFromStory(series, name, storyDir, message, selected.template);
 
       if (ventoError) {
         return c.json({ type: "vento-error", ...ventoError }, 422);
       }
 
       const pluginVars = await pluginManager.getPromptVariables();
+      c.header("X-HeartReverie-Prompt-Source", selected.source);
       return c.json({
         messages,
         fragments: Object.keys(pluginVars.variables),

@@ -39,11 +39,13 @@ import {
   resolveTargetChapterNumber,
 } from "./story-chapter-io.ts";
 import type { HookDispatcher } from "./hooks.ts";
+import { validateSystemTemplate } from "./template.ts";
 import type {
   BuildPromptResult,
   ChapterEntry,
   ChatMessage,
   ContinuePromptResult,
+  PromptTemplate,
   RenderOptions,
   RenderResult,
 } from "../types.ts";
@@ -103,7 +105,7 @@ export async function buildPromptFromStory(
   name: string,
   storyDir: string,
   message: string,
-  template?: string,
+  template?: PromptTemplate,
   extraVariables?: Record<string, unknown>,
   correlationId?: string,
   replacementChapterNumber?: number,
@@ -126,6 +128,17 @@ export async function buildPromptFromStory(
   });
 
   const isFirstRound: boolean = chapters.every((ch) => ch.content.trim() === "");
+  const refusal = template !== undefined && validateSystemTemplate(template);
+  if (refusal) {
+    return {
+      messages: [],
+      previousContext: [],
+      isFirstRound,
+      ventoError: refusal,
+      chapterFiles,
+      chapters,
+    };
+  }
 
   // Compute target chapter number + previous content for plugin context.
   // `previousContent` is the *unstripped* content of the chapter immediately
@@ -174,7 +187,7 @@ export async function buildPromptFromStory(
     chapterNumber,
     previousContent,
     chapterCount: totalChapterCount,
-    templateOverride: typeof template === "string" ? template : undefined,
+    templateOverride: template,
     extraVariables,
   });
 
@@ -204,7 +217,7 @@ export async function buildContinuePromptFromStory(
   series: string,
   name: string,
   storyDir: string,
-  template?: string,
+  template?: PromptTemplate,
   correlationId?: string,
 ): Promise<ContinuePromptResult> {
   const { stripPromptTags, renderSystemPrompt, hookDispatcher } = deps;
@@ -236,6 +249,18 @@ export async function buildContinuePromptFromStory(
       "Latest chapter is empty; nothing to continue",
       400,
     );
+  }
+
+  const refusal = template !== undefined && validateSystemTemplate(template);
+  if (refusal) {
+    return {
+      messages: [],
+      ventoError: refusal,
+      targetChapterNumber,
+      existingContent,
+      userMessageText,
+      assistantPrefill,
+    };
   }
 
   // previousContext = chapters 1..n-1 (exclude the chapter we are continuing).
@@ -281,7 +306,7 @@ export async function buildContinuePromptFromStory(
     chapterNumber: targetChapterNumber,
     previousContent,
     chapterCount: totalChapterCount,
-    templateOverride: typeof template === "string" ? template : undefined,
+    templateOverride: template,
   });
 
   if (ventoError) {

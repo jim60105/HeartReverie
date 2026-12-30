@@ -116,6 +116,7 @@ test({
       READER_DIR: "/nonexistent-reader",
       PLAYGROUND_DIR: playgroundDir,
       ROOT_DIR: tmpDir,
+      PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
       LLM_API_BASE_URL: "https://openrouter.example/api/v1",
       LLM_API_MODE: "chat-completions",
       LLM_MODEL: "test-model",

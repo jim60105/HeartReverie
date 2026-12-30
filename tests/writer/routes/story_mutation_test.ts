@@ -87,7 +87,7 @@ async function fixture() {
       PLAYGROUND_DIR: root,
       ROOT_DIR: root,
       READER_DIR: root,
-      PROMPT_FILE: join(root, "system.md"),
+      PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
       LLM_API_BASE_URL: "https://example.test",
       LLM_API_MODE: "chat-completions",
       llmDefaults: { model: "m" },

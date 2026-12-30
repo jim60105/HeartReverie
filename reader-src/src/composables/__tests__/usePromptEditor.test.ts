@@ -117,6 +117,20 @@ describe("usePromptEditor — load semantics", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["loadTemplate", "resetTemplate"] as const)(
+    "preserves edits made during %s",
+    async (action) => {
+      makeFetch();
+      const e = await freshEditor();
+      await e.loadTemplate();
+      const pending = e[action]();
+      e.cards.value[1]!.body = "new draft";
+      await pending;
+      expect(e.cards.value[1]!.body).toBe("new draft");
+      expect(e.isDirty.value).toBe(true);
+    },
+  );
+
   it("happy-path load enters cards mode and populates originalCards/originalRawSource", async () => {
     makeFetch({ content: PARSEABLE });
     const e = await freshEditor();
@@ -357,6 +371,23 @@ describe("usePromptEditor — save", () => {
     const sent = JSON.parse((putCall![1] as FetchInit).body!) as { content: string };
     expect(sent.content).toBe(newRaw);
     expect(e.originalRawSource.value).toBe(newRaw);
+    expect(e.isDirty.value).toBe(false);
+  });
+
+  it("compares cards with the submitted raw text after switching modes during a save", async () => {
+    makeFetch();
+    const e = await freshEditor();
+    await e.loadTemplate();
+    e.toggleRawFallback();
+    const initial = e.rawSource.value;
+    e.rawSource.value = initial.replace("You are helpful.", "submitted");
+    const pending = e.save();
+    e.rawSource.value = initial;
+    e.toggleRawFallback();
+    await pending;
+    expect(e.mode.value).toBe("cards");
+    expect(e.isDirty.value).toBe(true);
+    e.cards.value[0]!.body = "submitted";
     expect(e.isDirty.value).toBe(false);
   });
 

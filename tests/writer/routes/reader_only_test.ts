@@ -96,6 +96,15 @@ test("reader-only mode over HTTP", async (t) => {
 
   await t.step("refuses every route that is not listed as a check", () =>
     withMode("1", async () => {
+      const status = await app.request("/api/prompt-status", {
+        headers: { "X-Passphrase": "test-pass" },
+      });
+      assertEquals(await status.json(), {
+        readerOnly: true,
+        restrictedSyntax: true,
+        source: "unavailable",
+        promptRemapped: false,
+      });
       const allowed = new Set<string>();
       for (const { method, route, path } of writes) {
         const { status, refused } = await request(app, method, path);

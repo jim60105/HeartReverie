@@ -12,8 +12,8 @@ defineProps<VentoErrorCardProps>();
       <ul v-if="expressions?.length" class="vento-error-expressions">
         <li v-for="(expression, i) in expressions" :key="i">{{ expression }}</li>
       </ul>
-      <div v-if="source" class="vento-error-source">
-        檔案: {{ source }}<template v-if="line"> (行 {{ line }})</template>
+      <div v-if="source || line" class="vento-error-source">
+        <template v-if="source">檔案: {{ source }}</template><template v-if="line"> (行 {{ line }})</template>
       </div>
       <div v-if="suggestion" class="vento-error-suggestion">
         💡 {{ suggestion }}

@@ -27,6 +27,7 @@ import type { Hono } from "@hono/hono";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
 import { createStoryEngine } from "../../../writer/lib/story.ts";
+import { createTemplateEngine } from "../../../writer/lib/template.ts";
 
 async function makeRequest(
   app: Hono,
@@ -66,6 +67,7 @@ test({
         READER_DIR: "/nonexistent-reader",
         PLAYGROUND_DIR: tmpDir,
         ROOT_DIR: "/nonexistent-root",
+        PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
         LLM_API_BASE_URL: "https://openrouter.ai/api/v1",
         LLM_API_MODE: "chat-completions",
         LLM_MODEL: "test-model",
@@ -208,6 +210,7 @@ test({
           READER_DIR: "/nonexistent-reader",
           PLAYGROUND_DIR: tmpDir,
           ROOT_DIR: "/nonexistent-root",
+          PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
           LLM_API_BASE_URL: "https://openrouter.ai/api/v1",
           LLM_API_MODE: "chat-completions",
           LLM_MODEL: "test-model",
@@ -246,6 +249,7 @@ test({
           getBuiltinDir: () => "/nonexistent-plugins",
           getPromptVariables: async () => ({ variables: {}, fragments: [] }),
           getStripTagPatterns: () => null,
+          getDynamicVariables: async () => ({}),
         } as unknown as PluginManager,
         hookDispatcher: hd,
         buildPromptFromStory: (overrides.buildPromptFromStory ??
@@ -297,6 +301,99 @@ test({
         return originalFetch(url, _opts);
       }) as typeof fetch;
     }
+
+    await t.step(
+      "preview, chat and continue use the selected bytes and never promote client data",
+      async () => {
+        process.env.PASSPHRASE = "test-pass";
+        const root = await makeTempDir();
+        const dir = join(root, "s", "n");
+        const bundled = join(root, "system.md");
+        const custom = join(root, "custom.md");
+        const deps = makeDeps({ _tmpDir: root });
+        const pm = deps.pluginManager;
+        const engine = createTemplateEngine(pm);
+        const selected = '{{ message "user" }}chosen {{ 6 * 7 }}{{ /message }}';
+        const story = createStoryEngine(
+          pm,
+          deps.safePath,
+          async (...args) => {
+            // Replace the file after selection, immediately before the real renderer runs.
+            await fs.writeFile(bundled, '{{ message "user" }}changed{{ /message }}');
+            return engine.renderSystemPrompt(...args);
+          },
+          deps.hookDispatcher,
+        );
+        const app = createApp({
+          ...deps,
+          ...story,
+          config: { ...deps.config, ROOT_DIR: root, PROMPT_FILE: custom },
+        });
+        const sent: string[] = [];
+        globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+          sent.push(JSON.parse(String(init?.body)).messages[0].content);
+          return new Response(
+            'data: {"choices":[{"delta":{"content":"answer"}}]}\n\ndata: [DONE]\n\n',
+          );
+        }) as typeof fetch;
+        const post = (path: string, template?: unknown) =>
+          makeRequest(app, "POST", "/api/stories/s/n/" + path, { message: "test", template });
+        const forged = { source: "default", content: '{{ message "user" }}forged{{ /message }}' };
+        try {
+          await fs.mkdir(dir, { recursive: true });
+          await fs.writeFile(bundled, selected);
+          const preview = await post("preview-prompt", forged);
+          assertEquals(preview.headers["x-heartreverie-prompt-source"], "default");
+          assertEquals(preview.body.messages, [{ role: "user", content: "chosen 42" }]);
+          for (const path of ["chat", "chat/continue"]) {
+            await fs.writeFile(bundled, selected);
+            assertEquals((await post(path, path === "chat" ? forged : "ignored")).status, 200);
+            assertEquals(sent.shift(), "chosen 42");
+          }
+          await fs.writeFile(custom, '{{ message "user" }}custom{{ /message }}');
+          const stored = await post("preview-prompt");
+          assertEquals(stored.headers["x-heartreverie-prompt-source"], "custom");
+          assertEquals(stored.body.messages[0].content, "custom");
+          assertEquals(
+            (await post("chat", '{{ message "user" }}explicit{{ /message }}')).status,
+            200,
+          );
+          assertEquals(sent.shift(), "explicit");
+          let assembled = false;
+          deps.hookDispatcher.register("prompt-assembly", async () => {
+            assembled = true;
+          });
+          for (const text of ["", "  \n", selected, "{{ user_input |> trim |> forbidden }}"]) {
+            await fs.writeFile(custom, text);
+            for (const path of ["preview-prompt", "chat", "chat/continue"]) {
+              const result = await post(path, forged);
+              assertEquals(result.status, 422);
+              assertEquals(result.body.type, "vento-error");
+              if (text.includes("forbidden"))
+                assertMatch(result.body.expressions[0], /position 0:.*forbidden/);
+            }
+            await fs.rm(custom);
+            for (const path of ["preview-prompt", "chat"]) {
+              assertEquals((await post(path, text)).status, 422);
+            }
+          }
+          await fs.mkdir(custom);
+          for (const path of ["preview-prompt", "chat", "chat/resend", "chat/continue"]) {
+            const result = await post(path);
+            assertEquals(result.status, 500);
+            assert(!JSON.stringify(result.body).includes(root));
+          }
+          await fs.rmdir(custom);
+          await fs.rm(bundled);
+          assertEquals((await post("chat")).status, 500);
+          assertEquals(assembled, false);
+          assertEquals(sent, []);
+        } finally {
+          globalThis.fetch = originalFetch;
+          await fs.rm(root, { recursive: true });
+        }
+      },
+    );
 
     await t.step("returns 400 when message exceeds max length", async () => {
       const tmpDir = await makeTempDir({ prefix: "chat-maxlen-" });

@@ -42,6 +42,14 @@ The backend SHALL persist the user's custom prompt template to a file at the pat
 - **WHEN** a client sends `GET /api/template` and no file exists at `PROMPT_FILE`
 - **THEN** the server SHALL return `{ "content": "<system.md content>", "source": "default" }`
 
+#### Scenario: Missing and unreadable are different
+- **WHEN** the selected file raises a read error other than absence
+- **THEN** preview and generation SHALL fail without calling the provider or switching templates; the editor SHALL report the read failure
+
+#### Scenario: Empty override
+- **WHEN** the selected custom file or explicit override contains no nonblank text
+- **THEN** preview and generation SHALL return a template error without using default text, and the editor SHALL still allow correction of the custom file
+
 ### Requirement: readTemplate prompt-file helper canonical home is a library module
 
 `readTemplate` SHALL reside canonically in the library module `writer/lib/prompt-file.ts` and keep its prior signature and read-with-fallback behaviour: read `config.PROMPT_FILE`, fall back to `system.md` under `config.ROOT_DIR` on `ENOENT` reporting `source: "default"`, and rethrow any other error. `writer/routes/prompt.ts` SHALL retain a re-export so existing importers resolve it without call-site changes.
@@ -79,6 +87,14 @@ The chat route SHALL read the prompt template from the server-side file (`PROMPT
 #### Scenario: Chat with template body override
 - **WHEN** a client sends `POST /api/stories/:series/:name/chat` with a `template` field in the body
 - **THEN** the server SHALL use the provided template text (existing behavior preserved)
+
+#### Scenario: Source of a preview
+- **WHEN** an author previews an explicit draft or uses the stored template
+- **THEN** the response SHALL identify `override`, `custom` or `default` according to the source actually selected, including when the configured file was missing
+
+#### Scenario: Selected default changes during assembly
+- **WHEN** the selected default is replaced on disk between selection and rendering
+- **THEN** that request SHALL render the already selected content and report its matching source
 
 ### Requirement: Template writes use atomic write with backup and symlink rejection
 

@@ -19,6 +19,7 @@
  */
 
 import { ApiError, apiFetch } from "@/lib/api";
+import type { VentoErrorCardProps, PromptPreviewResult } from "@/types";
 
 export type TemplateKind = "system" | "plugin-fragment" | "lore" | "prompt-message-body";
 export type LoreScope = "global" | "series" | "story";
@@ -118,7 +119,8 @@ export interface PreviewMessages {
   kind: "messages";
   messages: Array<{ role: string; content: string }>;
   variables?: Record<string, unknown> & { injected?: string[] };
-  ventoError?: { message: string; line?: number; column?: number };
+  ventoError?: VentoErrorCardProps & { column?: number };
+  misspelledVariables?: PromptPreviewResult["misspelledVariables"];
   fixtureUsed?: string;
 }
 
@@ -126,7 +128,7 @@ export interface PreviewMarkdown {
   kind: "markdown";
   content: string;
   variables?: Record<string, unknown> & { injected?: string[] };
-  ventoError?: { message: string; line?: number; column?: number };
+  ventoError?: VentoErrorCardProps & { column?: number };
   fixtureUsed?: string;
 }
 

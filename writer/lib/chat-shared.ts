@@ -51,8 +51,8 @@ import {
 } from "./chapter-set-aside.ts";
 import { normaliseAppendContent } from "./chat-chapter-io.ts";
 import { streamLlmAndPersist } from "./chat-stream-and-persist.ts";
-import { errorMessage, isNotFound } from "./errors.ts";
-import { readTemplate } from "./prompt-file.ts";
+import { errorMessage } from "./errors.ts";
+import { selectTemplate } from "./prompt-file.ts";
 import type { ChatMessage, ContinuePromptResult, LlmConfig } from "../types.ts";
 import { resolveStoryLlmConfig, StoryConfigValidationError } from "./story-config.ts";
 import { withRecoveredStory } from "./story-mutation.ts";
@@ -126,24 +126,6 @@ async function resolveLlmConfigOrThrow(
   }
 }
 
-async function resolveTemplateOverride(
-  template: string | undefined,
-  config: ChatOptions["config"],
-  reqLog: Logger,
-): Promise<string | undefined> {
-  if (typeof template === "string") return template;
-  try {
-    const tpl = await readTemplate(config);
-    if (tpl.source === "custom") return tpl.content;
-  } catch (err: unknown) {
-    if (!isNotFound(err)) {
-      reqLog.error(`[chat] Failed to read system prompt: ${errorMessage(err)}`);
-    }
-    // NotFound is expected — proceed with default
-  }
-  return undefined;
-}
-
 /**
  * Execute a chat request: resolve template, build prompt, call LLM with
  * streaming, write to file incrementally, and run lifecycle hooks. Thin
@@ -185,7 +167,7 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
 
   noteApiKeyMissing(reqLog);
   const storyDir = ensureSafeStoryDir(safePath, series, name);
-  const templateOverride = await resolveTemplateOverride(template, config, log);
+  const { template: templateOverride } = await selectTemplate(config, template);
 
   const buildPrompt = async (replacementChapterNumber?: number) => {
     const { messages, ventoError, chapterFiles, chapters } = await buildPromptFromStory(
@@ -281,7 +263,6 @@ export async function executeContinue(options: ContinueOptions): Promise<Continu
   const {
     series,
     name,
-    template,
     config,
     safePath,
     hookDispatcher,
@@ -299,7 +280,7 @@ export async function executeContinue(options: ContinueOptions): Promise<Continu
 
   noteApiKeyMissing(reqLog);
   const storyDir = ensureSafeStoryDir(safePath, series, name);
-  const templateOverride = await resolveTemplateOverride(template, config, log);
+  const { template: templateOverride } = await selectTemplate(config);
 
   return await withRecoveredStory(safePath, series, name, async () => {
     await checkChapterFiles(storyDir);

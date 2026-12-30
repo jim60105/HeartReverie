@@ -1097,8 +1097,8 @@ test("an interrupted resend is recovered", async (t) => {
       executeContinue({
         series: "s",
         name: "n",
-        template: "t",
         config: {
+          PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
           PLAYGROUND_DIR: other.playground,
           llmDefaults: { model: "m" },
         } as unknown as AppConfig,

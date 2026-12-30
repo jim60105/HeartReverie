@@ -39,6 +39,7 @@ import { computed, ref, watch } from "vue";
 import type { MessageCard, ParameterPill, UsePromptEditorReturn } from "@/types";
 import { useStorySelector } from "@/composables/useStorySelector";
 import { apiFetch } from "@/lib/api";
+import { usePromptStatus } from "./usePromptStatus";
 import { parseSystemTemplate, serializeMessageCards } from "@/lib/template-parser";
 
 // ── Singleton module-level state ──
@@ -112,8 +113,13 @@ const saveDisabledReason = computed<string | null>(() => {
 
 // ── Actions ──
 
-function applyParseResult(source: string): void {
+function applyParseResult(source: string, preserveDraft: boolean): void {
   const result = parseSystemTemplate(source);
+  originalRawSource.value = source;
+  originalCards.value = result.cards ? cloneCards(result.cards) : [];
+  if (preserveDraft) return;
+  pendingCardsBeforeRaw.value = null;
+  rawSnapshotForRoundTrip.value = "";
   if (result.parseError !== null || result.cards === null) {
     parseError.value = result.parseError;
     useRawFallback.value = true;
@@ -122,27 +128,44 @@ function applyParseResult(source: string): void {
     // Cards array left empty so save guard correctly blocks an empty save
     // if the user toggles back to cards without fixing the source.
     cards.value = [];
-    originalCards.value = [];
     return;
   }
   cards.value = result.cards;
-  originalCards.value = cloneCards(result.cards);
   rawSource.value = source;
   parseError.value = null;
   topLevelContentDropped.value = result.topLevelContentDropped;
   useRawFallback.value = false;
 }
 
-async function loadTemplate(): Promise<void> {
+const loadError = ref<string | null>(null);
+let loadSequence = 0;
+function beginLoad() {
+  const sequence = ++loadSequence;
+  const draft = useRawFallback.value ? rawSource.value : cloneCards(cards.value);
+  return { sequence, draft };
+}
+
+function loadTemplate(): Promise<void> {
+  return finishLoad(beginLoad());
+}
+
+async function finishLoad({
+  sequence: request,
+  draft,
+}: ReturnType<typeof beginLoad>): Promise<void> {
+  loadError.value = null;
   try {
-    const res = await apiFetch("/api/template", { throwOnError: false });
-    if (!res.ok) return;
+    const res = await apiFetch("/api/template");
     const data: { content: string; source: "custom" | "default" } = await res.json();
+    if (request !== loadSequence) return;
     isCustom.value = data.source === "custom";
-    originalRawSource.value = data.content;
-    applyParseResult(data.content);
+    const edited =
+      typeof draft === "string"
+        ? !useRawFallback.value || draft !== rawSource.value
+        : useRawFallback.value || !cardsEqual(draft, cards.value);
+    applyParseResult(data.content, edited);
   } catch {
-    // Ignore fetch errors
+    if (request === loadSequence) loadError.value = "無法讀取系統模板，請檢查檔案與讀取權限。";
   }
 }
 
@@ -168,6 +191,7 @@ async function save(): Promise<void> {
     }
   }
 
+  const submittedCards = useRawFallback.value ? null : cloneCards(cards.value);
   isSaving.value = true;
   try {
     await apiFetch("/api/template", {
@@ -176,13 +200,11 @@ async function save(): Promise<void> {
       body: JSON.stringify({ content: body }),
       errorMessage: "Failed to save template",
     });
-    // Refresh both snapshots: originalRawSource always, originalCards in
-    // cards mode. The saved-event regression guard requires raw-mode saves
-    // to also leave the editor clean.
+    loadSequence++;
+    loadError.value = null;
+    void usePromptStatus().refresh();
     originalRawSource.value = body;
-    if (!useRawFallback.value) {
-      originalCards.value = cloneCards(cards.value);
-    }
+    originalCards.value = submittedCards ?? parseSystemTemplate(body).cards ?? [];
     isCustom.value = true;
   } finally {
     isSaving.value = false;
@@ -190,8 +212,10 @@ async function save(): Promise<void> {
 }
 
 async function resetTemplate(): Promise<void> {
+  const request = beginLoad();
   await apiFetch("/api/template", { method: "DELETE" });
-  await loadTemplate();
+  void usePromptStatus().refresh();
+  await finishLoad(request);
 }
 
 /**
@@ -354,6 +378,7 @@ export function usePromptEditor(): UsePromptEditorReturn {
     isSaving,
     isDirty,
     parseError,
+    loadError,
     topLevelContentDropped,
     saveDisabledReason,
     save,

@@ -67,7 +67,6 @@ export interface ChatResult {
 export interface ContinueOptions {
   readonly series: string;
   readonly name: string;
-  readonly template?: string;
   readonly config: AppConfig;
   readonly safePath: SafePathFn;
   readonly hookDispatcher: HookDispatcher;

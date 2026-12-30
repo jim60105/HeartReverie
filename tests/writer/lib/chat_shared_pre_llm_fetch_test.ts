@@ -60,7 +60,8 @@ function buildConfig(tmpDir: string): AppConfig {
       maxCompletionTokens: 4096,
     },
     THEME_DIR: "./themes/",
-    PROMPT_FILE: "nonexistent",
+    PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
+    PROMPT_REMAPPED: false,
   };
 }
 

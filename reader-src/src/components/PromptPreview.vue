@@ -26,7 +26,6 @@ defineExpose({ fetchPreview });
 /** Why there is nothing to render, or `null`. */
 function missingInput(): string | null {
   if (!props.series || !props.story) return "尚未選擇故事，無法預覽";
-  // For an empty override the server would render the default template.
   if (props.template !== undefined && props.template.trim() === "") return "範本沒有內容，無法預覽";
   return null;
 }
@@ -75,6 +74,8 @@ async function fetchPreview() {
         const err = await res.json();
         detail = err.message || err.detail || detail;
         if (Array.isArray(err.expressions)) detail = [detail, ...err.expressions].join("\n");
+        if (err.line) detail += "\n第 " + err.line + " 行";
+        if (err.suggestion) detail += "\n" + err.suggestion;
       } catch {
         /* non-JSON error response */
       }
@@ -90,6 +91,10 @@ async function fetchPreview() {
     messages.value = Array.isArray(data.messages) ? data.messages : [];
 
     const metaParts: string[] = [`Messages: ${messages.value.length}`];
+    const source = res.headers?.get("X-HeartReverie-Prompt-Source");
+    if (source === "override") metaParts.unshift("預覽來源：編輯中的草稿");
+    if (source === "default") metaParts.unshift("預覽來源：內建模板");
+    if (source === "custom") metaParts.unshift("預覽來源：自訂模板");
     if (data.fragments?.length) metaParts.push(`Plugins: ${data.fragments.join(", ")}`);
     if (data.variables) metaParts.push(`Chapters: ${data.variables.previous_context ?? ""}`);
     metaInfo.value = metaParts.join(" | ");

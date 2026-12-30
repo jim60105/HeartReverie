@@ -252,6 +252,10 @@ The final image MUST contain every file the application needs: `writer/`, `reade
 - **WHEN** `.env` contains `PROMPT_FILE=playground/_prompts/night.md` or a path below `/app/` or `/dev/`
 - **THEN** the script SHALL NOT set this variable, so that the value of `.env` reaches the server
 
+#### Scenario: Host-only prompt override
+- **WHEN** the helper replaces an absolute host `PROMPT_FILE` with the container default
+- **THEN** it SHALL signal the override to the server and report which setting changed without printing host paths or secrets. A preserved container or relative prompt path SHALL clear that signal
+
 ## Acceptance Criteria
 
 1. `podman build -t heartreverie:latest .` completes successfully

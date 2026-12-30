@@ -62,6 +62,7 @@ function makeDeps(tmpDir: string, buildContinuePromptFromStory: BuildContinuePro
       READER_DIR: "/nonexistent-reader",
       PLAYGROUND_DIR: tmpDir,
       ROOT_DIR: "/nonexistent-root",
+      PROMPT_FILE: join(import.meta.dirname, "../../fixtures/prompt.md"),
       LLM_API_BASE_URL: "https://openrouter.ai/api/v1",
       LLM_API_MODE: "chat-completions",
       LLM_MODEL: "test-model",
@@ -186,7 +187,9 @@ test({
             "data: [DONE]\n\n",
           ]);
           try {
-            const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat/continue", {});
+            const res = await makeRequest(app, "POST", "/api/stories/s1/n1/chat/continue", {
+              template: "{{ process }}",
+            });
             assertEquals(res.status, 200);
             assertEquals(res.body!.chapter, 1);
             assertEquals(res.body!.content, original + " added");

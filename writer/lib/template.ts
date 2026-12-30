@@ -19,9 +19,17 @@ import { join } from "node:path";
 import vento from "ventojs";
 import reservedNames from "ventojs/core/reserved.js";
 import type { Environment as VentoEnvironment } from "ventojs/core/environment.js";
-import type { ChatMessage, RenderOptions, RenderResult, TemplateEngine } from "../types.ts";
+import type {
+  ChatMessage,
+  PromptTemplate,
+  RenderOptions,
+  RenderResult,
+  TemplateEngine,
+  VentoError,
+} from "../types.ts";
 import type { PluginManager } from "./plugin-manager.ts";
 import { PLAYGROUND_DIR, ROOT_DIR } from "./config.ts";
+import { trustedDefault } from "./prompt-file.ts";
 import { buildVentoError } from "./errors.ts";
 import { generateLoreVariables, resolveLoreVariables } from "./lore.ts";
 import { createLogger } from "./logger.ts";
@@ -179,6 +187,23 @@ export function validateTemplate(templateStr: string): string[] {
   return errors;
 }
 
+/** Check before assembly hooks, then recheck at render time: hooks can change globals. */
+export function validateSystemTemplate(template: PromptTemplate): VentoError | null {
+  const restricted = typeof template === "string";
+  const text = restricted ? template : template[trustedDefault];
+  const tooLong = restricted && text.length > 500_000;
+  const title = "Template Validation Error";
+  if (tooLong || !text.trim()) {
+    const message = tooLong ? "Template exceeds maximum length" : "Template cannot be blank";
+    return { title, message, detail: message };
+  }
+  if (!restricted) return null;
+  const expressions = validateTemplate(text);
+  if (!expressions.length) return null;
+  const message = "Template contains unsafe expressions that cannot be executed";
+  return { title, message, detail: message, expressions };
+}
+
 export function createTemplateEngine(pluginManager: PluginManager): TemplateEngine {
   const ventoEnv: VentoEnvironment = vento({ dataVarname: DATA_VARIABLE });
   ventoEnv.use(messageTagPlugin());
@@ -199,36 +224,13 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
       extraVariables,
     }: RenderOptions = {},
   ): Promise<RenderResult> {
-    const systemTemplatePath: string = join(ROOT_DIR, "system.md");
-
-    // Validate user-provided templates to prevent SSTI
-    if (templateOverride) {
-      if (templateOverride.length > 500_000) {
-        return {
-          messages: [],
-          error: {
-            title: "Template Validation Error",
-            message: "Template exceeds maximum length",
-            detail: "Template exceeds maximum length",
-          },
-        };
-      }
-      const templateErrors = validateTemplate(templateOverride);
-      if (templateErrors.length > 0) {
-        return {
-          messages: [],
-          error: {
-            title: "Template Validation Error",
-            message: "Template contains unsafe expressions that cannot be executed",
-            detail: "Template contains unsafe expressions that cannot be executed",
-            expressions: templateErrors,
-          },
-        };
-      }
-    }
-
-    const systemTemplate: string =
-      templateOverride || (await fs.readFile(systemTemplatePath, "utf8"));
+    const template = templateOverride ?? {
+      [trustedDefault]: await fs.readFile(join(ROOT_DIR, "system.md"), "utf8"),
+    };
+    const error = validateSystemTemplate(template);
+    if (error) return { messages: [], error };
+    const restricted = typeof template === "string";
+    const systemTemplate = restricted ? template : template[trustedDefault];
 
     // Resolve lore: raw passages + first-pass variables (snapshot for rendering context)
     const loreResolution = await resolveLoreVariables(PLAYGROUND_DIR, series, story);
@@ -392,7 +394,7 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
         roleCounts,
       });
       log.debug("Template render details", {
-        templatePath: templateOverride ? "(override)" : systemTemplatePath,
+        templatePath: restricted ? "(override)" : "system.md",
         variableNames: [
           ...Object.keys(loreVars),
           ...Object.keys(renderedPluginVariables),
@@ -411,13 +413,13 @@ export function createTemplateEngine(pluginManager: PluginManager): TemplateEngi
     } catch (err: unknown) {
       log.error("Template rendering failed", {
         error: errorMessage(err),
-        templatePath: templateOverride ? "(override)" : systemTemplatePath,
+        templatePath: restricted ? "(override)" : "system.md",
       });
       return {
         messages: [],
         error: buildVentoError(
           err instanceof Error ? err : new Error(String(err)),
-          systemTemplatePath,
+          join(ROOT_DIR, "system.md"),
         ),
       };
     }
