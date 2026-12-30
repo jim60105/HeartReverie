@@ -337,7 +337,7 @@ The frontend hook-dispatcher SHALL pass a register context with shape `{ registe
 
 ### Requirement: `plugin-settings:changed` broadcast
 
-A successful `PUT /api/plugins/:name/settings` SHALL cause the reader to emit a `plugin-settings:changed` event with payload `{ name, settings }`, and SHALL NOT emit it for non-2xx responses. The settings store SHALL refresh its cached entry for `name` from the payload without a follow-up fetch. The chapter renderer SHALL debounce 50 ms and re-dispatch `frontend-render` and `display-strip-tags` for the currently-mounted chapter when the changed plugin contributes to either hook.
+A successful `PUT /api/plugins/:name/settings` SHALL make the reader emit `plugin-settings:changed` with `{ name, settings }`, in which top-level `writeOnly` fields are `null`; a failed one SHALL NOT. The settings store SHALL refresh its cached entry for `name` from it without a fetch. The chapter renderer SHALL debounce 50 ms and re-dispatch `frontend-render` and `display-strip-tags` for the currently-mounted chapter when the changed plugin contributes to either hook.
 
 #### Scenario: Settings save triggers re-render
 
@@ -346,6 +346,10 @@ A successful `PUT /api/plugins/:name/settings` SHALL cause the reader to emit a 
 - **THEN** the chapter view updates within 100 ms without a page reload
 - **AND** the settings store SHALL refresh its cached entry from the event payload with no follow-up fetch and bump the reactive revision counter
 - **AND** the action-button strip SHALL re-fetch `/api/plugins/action-buttons`
+
+#### Scenario: New value of a write-only field
+- **WHEN** the user types a new value into a field with `writeOnly: true` and saves it successfully
+- **THEN** the `PUT` request SHALL contain the value, and the payload of the event SHALL contain `null` for the field
 
 #### Scenario: Failed save does not broadcast
 

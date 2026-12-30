@@ -363,7 +363,7 @@ The sidebar SHALL discover plugins declaring `settingsSchema` via `/api/plugins`
 #### Scenario: Plugin with settings appears in sidebar with zh-TW label
 
 - **WHEN** the user navigates to any `/settings/*` route and a loaded plugin (e.g. `chapter-bookmark`) declares `settingsSchema` and a manifest `displayName` of `"章節書籤"`
-- **THEN** the sidebar SHALL display a `<router-link>` under the "插件" section whose visible text is `章節書籤`
+- **THEN** the sidebar SHALL display a `<router-link>` under the "外掛" section whose visible text is `章節書籤`
 - **AND** the link's `:to` SHALL resolve to `/settings/plugins/chapter-bookmark` (using the plugin slug `name`, not `displayName`)
 - **AND** the link's Vue `:key` SHALL be the slug `name`
 - **AND** `reader-src/src/components/SettingsLayout.vue` SHALL construct each `PluginTab` view-model by reading `displayName` from the `/api/plugins` payload
