@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **BREAKING: `GET /api/plugins` masks write-only settings.** A top-level field that the plugin declares as `writeOnly`, such as a password, is now `null` in the list, as it already was in `GET /api/plugins/:name/settings`. If your plugin needs such a value, use it in the backend, because its frontend can no longer read the saved one.
 - **BREAKING: plugin settings that cannot be read are no longer overwritten.** While `config.json` exists but is damaged or cannot be read, the plugin runs with its defaults, the reader shows a notification, and reading or saving the settings through the API answers 409. `GET /api/plugins` marks the plugin with `settingsUnreadable`, and `saveSettings()` in a backend plugin throws an error. Saving used to replace the file, and the old values were lost.
 - **BREAKING: a resend that you stop or that fails no longer keeps its text.** The old chapter comes back instead. Sending and continuing still keep the text generated so far.
+- **BREAKING: a plugin with a wrong type in its manifest is refused.** `backendModule` and `frontendModule` have to be strings. `promptFragments` and `parameters` have to be lists of objects, with a string `name` for each parameter and only strings as `file` and `variable` of a fragment. If one of your own plugins no longer loads, the log names its directory and the field.
 
 ### Fixed
 
@@ -80,6 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A template with many unclosed tags no longer blocks the server.** Checking a long text with thousands of `{{` and no `}}` took seconds, and nothing else was answered meanwhile. The check now needs a few milliseconds and accepts and refuses the same templates as before.
 - **Failed requests say why.** When sending, resending or continuing fails, the reason from the server follows the message, for example the answer of a provider that refused the request.
 - **The prompt editor no longer hides a failed save.** It shows the reason and the refused expressions, and your edits stay. When restoring the default template fails, it says so as well and no longer drops your edits.
+- **A broken plugin no longer keeps the server from starting.** A wrong field in `plugin.json` or an error while the plugin registers its routes used to end the start. Now the server refuses that plugin, or disables only its routes, says so in the log and starts with everything else. A built-in plugin of the same name stays loaded.
 
 ### Security
 
