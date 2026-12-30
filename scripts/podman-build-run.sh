@@ -40,6 +40,7 @@ echo "=== Installing plugin packages: $PLUGINS_DIR ==="
 echo ""
 echo "=== Checking the paths in .env ==="
 CONTAINER_PATHS=()
+prompt_remapped=0
 for entry in \
   THEME_DIR=/app/themes \
   PROMPT_FILE=/app/playground/_prompts/system.md \
@@ -48,10 +49,14 @@ for entry in \
   name="${entry%%=*}"
   # The last value counts, as for podman. The server on the host ignores the
   # quotes and the spaces, so a path that has them is in use there.
-  value="$(sed -nE "s/^[[:space:]]*$name=[[:space:]]*[\"'\`]?//p" "$PROJECT_DIR/.env" | tail -n 1)"
+  value="$(sed -nE "s/^[[:space:]]*$name=[[:space:]]*[\"'\`]?/=/p" "$PROJECT_DIR/.env" | tail -n 1)"
+  value="${value#=}"
   if [[ "$value" == /* && "$value" != /app/* && "$value" != /dev/* ]]; then
     echo "⚠️ The container uses $entry, because the path in .env belongs to the host"
     CONTAINER_PATHS+=(-e "$entry")
+    if [[ $name == PROMPT_FILE ]]; then
+      prompt_remapped=1
+    fi
   fi
 done
 
@@ -78,6 +83,7 @@ podman run -d \
   -e PLAYGROUND_DIR=/app/playground \
   -e READER_DIR=/app/reader-dist \
   -e PLUGIN_DIR=/app/external-plugins \
+  -e HEARTREVERIE_PROMPT_REMAPPED="$prompt_remapped" \
   "${CONTAINER_PATHS[@]}" \
   -v "$PROJECT_DIR/playground:/app/playground:z" \
   -v "$PROJECT_DIR/plugins:/app/plugins:z" \

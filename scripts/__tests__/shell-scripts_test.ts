@@ -113,7 +113,11 @@ test("podman-build-run.sh keeps the paths and the port of the container", async 
     assertEquals(run({ PORT: "9001" }).status, 0);
     const args = (await fs.readFile(join(root, "bin", "run-args"), "utf8")).split("\n");
     const env = args.filter((_, i) => args[i - 1] === "-e");
-    assertEquals(env.map((entry) => entry.split("=")[0]).sort(), [...PATHS].sort());
+    assertEquals(env.includes("HEARTREVERIE_PROMPT_REMAPPED=0"), true);
+    assertEquals(
+      env.map((entry) => entry.split("=")[0]).sort(),
+      [...PATHS, "HEARTREVERIE_PROMPT_REMAPPED"].sort(),
+    );
     assertEquals(args.indexOf("--env-file") < args.indexOf("-e"), true);
 
     // The values must match the port and the directories that the script maps.
@@ -139,10 +143,18 @@ test("podman-build-run.sh replaces the absolute host paths of .env", async (t) =
     assertEquals(status, 0, stderr);
     const args = (await fs.readFile(join(root, "bin", "run-args"), "utf8")).split("\n");
     const env = args.slice(args.indexOf("--env-file")).filter((_, i, a) => a[i - 1] === "-e");
-    const paths = env.filter((entry) => !PATHS.includes(entry.split("=")[0] ?? ""));
+    const signal = "HEARTREVERIE_PROMPT_REMAPPED=";
+    const paths = env.filter(
+      (entry) => !PATHS.includes(entry.split("=")[0] ?? "") && !entry.startsWith(signal),
+    );
+    const replaced = paths.some((entry) => entry.startsWith("PROMPT_FILE="));
+    assertEquals(
+      env.filter((entry) => entry.startsWith(signal)),
+      [signal + Number(replaced)],
+    );
     // The notice names each variable that is replaced, and nothing prints a value of `.env`.
     assertEquals(stdout.match(/\w+=\/app\/[^\s,]+/g) ?? [], paths);
-    assertEquals(stdout.includes("/home/user"), false);
+    assertEquals((stdout + stderr).includes("/home/user"), false);
     return paths;
   };
   try {
@@ -151,6 +163,8 @@ test("podman-build-run.sh replaces the absolute host paths of .env", async (t) =
     await t.step("an absolute path becomes the default of the container", async () => {
       const paths = await pathsFor(
         "THEME_DIR=/home/user/themes",
+        "HEARTREVERIE_PROMPT_REMAPPED=0",
+        "PROMPT_FILE=/app/local.md",
         "PROMPT_FILE='/home/user/night.md'",
         "LOG_FILE= /home/user/audit.jsonl",
         "LLM_LOG_FILE=playground/llm.jsonl",
@@ -175,6 +189,20 @@ test("podman-build-run.sh replaces the absolute host paths of .env", async (t) =
         "MY_THEME_DIR=/home/user/themes",
       );
       assertEquals(paths, []);
+    });
+
+    await t.step("the last prompt wins independently of other remapped paths", async () => {
+      for (const path of ["/app/local.md", "/dev/null", "playground/night.md", ""]) {
+        assertEquals(
+          await pathsFor(
+            "HEARTREVERIE_PROMPT_REMAPPED=1",
+            "PROMPT_FILE=/home/user/old.md",
+            "THEME_DIR=/home/user/themes",
+            "PROMPT_FILE=" + path,
+          ),
+          ["THEME_DIR=/app/themes"],
+        );
+      }
     });
 
     await t.step("a missing .env stops the script before it touches the container", async () => {
