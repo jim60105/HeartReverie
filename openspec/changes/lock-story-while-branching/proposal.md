@@ -2,7 +2,7 @@
 
 ## Why
 
-`POST /api/stories/:series/:name/branch` is the only route that works with the chapters of a story without looking at the generation lock. During a generation it copies a half-written chapter into the new story, and during a resend it can miss the last chapter. The spec allowed this, because branching only reads the source story.
+`POST /api/stories/:series/:name/branch` copies the chapters of a story without looking at the generation lock. During a generation it copies a half-written chapter into the new story, and during a resend it can miss the last chapter. The spec allowed this, because branching only reads the source story.
 
 ## What Changes
 
