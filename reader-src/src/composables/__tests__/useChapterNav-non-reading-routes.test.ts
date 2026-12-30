@@ -3,7 +3,7 @@
 import { nextTick, reactive, ref } from "vue";
 import { useChapterNav } from "@/composables/useChapterNav";
 
-const mocks = vi.hoisted(() => ({ path: "/", replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ path: "/", name: "", replace: vi.fn() }));
 
 const route = reactive<{ params: Record<string, string> }>({ params: {} });
 
@@ -12,7 +12,7 @@ vi.mock("@/router", () => ({
   default: {
     currentRoute: {
       get value() {
-        return { path: mocks.path };
+        return { path: mocks.path, name: mocks.name };
       },
     },
     replace: mocks.replace,
@@ -31,7 +31,7 @@ const chapters = (count: number) =>
   Array.from({ length: count }, (_, i) => ({ number: i + 1, content: `chapter ${i + 1}` }));
 
 describe("useChapterNav on a page that is no reading page", () => {
-  it.each(["/settings/lore", "/tools/new-character"])("%s stays open", async (path) => {
+  it.each(["/settings/lore", "/tools/new-series"])("%s stays open", async (path) => {
     const respond = (count: number) =>
       vi.stubGlobal(
         "fetch",
@@ -91,6 +91,27 @@ describe("useChapterNav on a page that is no reading page", () => {
       expect(nav.folderName.value).toBe("series / read");
       expect(nav.currentIndex.value).toBe(4);
       for (const [target] of mocks.replace.mock.calls) expect(target.params).toEqual(params);
+    },
+  );
+
+  it.each(["settings", "tools"])(
+    "still follows the chapters of a series named %s",
+    async (name) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => Promise.resolve(Response.json(chapters(3)))),
+      );
+      const nav = useChapterNav();
+      mocks.path = `/${name}/story/chapter/1`;
+      mocks.name = "chapter";
+      await nav.loadFromBackend(name, "story");
+      mocks.replace.mockClear();
+      nav.next();
+      await nextTick();
+      mocks.name = "";
+      expect(mocks.replace).toHaveBeenCalledWith(
+        expect.objectContaining({ params: { series: name, story: "story", chapter: "2" } }),
+      );
     },
   );
 });
