@@ -79,6 +79,7 @@ interface Scenario {
   prefill?: string;
   gap?: boolean;
   missing?: boolean;
+  blank?: boolean;
   ws?: boolean;
 }
 
@@ -189,6 +190,57 @@ async function request(app: Hono, path: string, data: Record<string, unknown>, m
   return { body, source: res.headers.get("X-HeartReverie-Prompt-Source") };
 }
 
+/** Catch transient files and same-byte rewrites even when the route handles the error. */
+async function previewStory(app: Hono, story: string, data: Record<string, unknown>) {
+  const writes: string[] = [];
+  const original: Partial<typeof fs> = {};
+  const mutators = [
+    "appendFile",
+    "chmod",
+    "chown",
+    "copyFile",
+    "cp",
+    "lchmod",
+    "lchown",
+    "link",
+    "lutimes",
+    "mkdir",
+    "mkdtemp",
+    "rename",
+    "rm",
+    "rmdir",
+    "symlink",
+    "truncate",
+    "unlink",
+    "utimes",
+    "writeFile",
+  ] as const;
+  function refuse(name: string): never {
+    writes.push(name);
+    throw new Error(`Unexpected fs.${name} during preview`);
+  }
+  const open = fs.open;
+  try {
+    for (const name of mutators) {
+      if (typeof fs[name] !== "function") continue;
+      Object.assign(original, { [name]: fs[name] });
+      Object.assign(fs, { [name]: async () => refuse(name) });
+    }
+    fs.open = async (path, flags, mode) => {
+      if (typeof flags === "number") {
+        const { O_WRONLY, O_RDWR, O_CREAT, O_TRUNC, O_APPEND } = fs.constants;
+        if (flags & (O_WRONLY | O_RDWR | O_CREAT | O_TRUNC | O_APPEND)) refuse("open");
+      } else if (flags && !["r", "rs", "sr"].includes(flags)) refuse("open");
+      return open(path, flags, mode);
+    };
+    const response = await request(app, `/api/stories/series/${story}/preview-prompt`, data);
+    assertEquals(writes, []);
+    return response;
+  } finally {
+    Object.assign(fs, original, { open });
+  }
+}
+
 /** The WS final frame has no chapter text; check the correlated deltas against the file. */
 async function resendWs(app: Hono, message: string) {
   const server = serveHttp((req, env) => app.fetch(req, env), { hostname: "127.0.0.1", port: 0 });
@@ -276,10 +328,14 @@ async function exercise(root: string, mode: LlmApiMode, s: Scenario, model: stri
     "PUT",
   );
 
-  const target = s.missing ? 1 : s.gap ? 9 : 3;
+  const firstRound = s.missing || s.blank;
+  const target = firstRound ? 1 : s.gap ? 9 : 3;
   const file = `00${target}.md`;
   const story = join(data, "series", "story");
-  if (!s.missing) {
+  if (s.blank) {
+    await fs.mkdir(story, { recursive: true });
+    await fs.writeFile(join(story, "001.md"), "");
+  } else if (!s.missing) {
     for (const name of s.last === undefined ? ["story"] : ["story", "prior"]) {
       const dir = join(data, "series", name);
       await fs.mkdir(dir, { recursive: true });
@@ -292,10 +348,10 @@ async function exercise(root: string, mode: LlmApiMode, s: Scenario, model: stri
   const message = continuing ? "old request" : "new request";
   const input = continuing ? "OLD REQUEST" : "NEW REQUEST";
   const dataIn = { message, template: s.source === "override" ? `override${template}` : undefined };
-  const entries = s.missing ? [] : history;
+  const entries = firstRound ? [] : history;
   const prefix = expected(s, target, entries, input);
   const before = await snapshot(root);
-  const preview = await request(app, "/api/stories/series/story/preview-prompt", dataIn);
+  const preview = await previewStory(app, "story", dataIn);
   assertEquals(preview.source, s.source);
   if (s.last === undefined) {
     assertEquals(preview.body.messages, prefix);
@@ -303,7 +359,7 @@ async function exercise(root: string, mode: LlmApiMode, s: Scenario, model: stri
     // An ordinary preview still includes the last chapter, even ahead of a replacement.
     const fullHistory = s.prefill === "" ? history : [...history, s.prefill ?? "Discarded ending"];
     assertEquals(preview.body.messages, expected(s, target + 1, fullHistory, input));
-    const earlier = await request(app, "/api/stories/series/prior/preview-prompt", dataIn);
+    const earlier = await previewStory(app, "prior", dataIn);
     assertEquals(earlier.body.messages, s.gap ? expected(s, 3, history, input) : prefix);
   }
   assertEquals(await snapshot(root), before);
@@ -326,7 +382,7 @@ async function exercise(root: string, mode: LlmApiMode, s: Scenario, model: stri
     assertEquals(body.incompleteReason, undefined);
   }
   verifyRequests(trace, s, model, turns);
-  const files = s.missing ? { [file]: persisted } : { ...prior, [file]: persisted };
+  const files = firstRound ? { [file]: persisted } : { ...prior, [file]: persisted };
   assertEquals(
     (await fs.readdir(story)).filter((name) => name.endsWith(".md")).sort(),
     Object.keys(files).sort(),
@@ -364,6 +420,7 @@ const cases: Record<string, Scenario> = {
   },
   "WS resend": { action: "resend", source: "custom", ws: true, last: `${wrapper}Discarded ending` },
   "first send": { action: "chat", source: "custom", missing: true },
+  "first send with blank chapter": { action: "chat", source: "custom", blank: true },
   "first resend": { action: "resend", source: "custom", missing: true },
 };
 
