@@ -27,26 +27,34 @@ const listId = computed(() => `dl-${props.path || "root"}`);
 <template>
   <div class="widget combobox-widget">
     <p v-if="fetchError" class="widget-fetch-error">{{ fetchError }}（已使用預設選項）</p>
-    <input
-      :id="inputId"
-      type="text"
-      class="field-input"
-      :value="value"
-      :list="listId"
-      autocomplete="off"
-      @input="onInput"
-    />
-    <datalist :id="listId">
-      <option v-for="opt in options" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-    </datalist>
-    <button v-if="canFetchManually" type="button" class="themed-btn fetch-options" @click="fetchManually">
-      取得選項
-    </button>
+    <div class="options-row">
+      <input
+        :id="inputId"
+        type="text"
+        class="field-input"
+        :value="value"
+        :list="listId"
+        autocomplete="off"
+        @input="onInput"
+      />
+      <datalist :id="listId">
+        <option v-for="opt in options" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+      </datalist>
+      <button v-if="canFetchManually" type="button" class="themed-btn fetch-options" @click="fetchManually">
+        取得選項
+      </button>
+    </div>
     <WidgetErrors :errors="errors" :path="path" />
   </div>
 </template>
 
 <style scoped>
+.options-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
 .widget-fetch-error {
   margin: 0 0 0.25rem;
   color: var(--text-italic, #c44);

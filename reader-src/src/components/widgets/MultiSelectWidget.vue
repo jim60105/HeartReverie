@@ -118,6 +118,9 @@ const inputId = computed(() => `f-${props.path || "root"}`);
   flex: 1;
   min-width: 0;
 }
+.ms-options + .fetch-options {
+  margin-top: 0.5rem;
+}
 .widget-fetch-error {
   margin: 0 0 0.25rem;
   color: var(--text-italic, #c44);

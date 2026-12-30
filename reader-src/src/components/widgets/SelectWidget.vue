@@ -32,18 +32,26 @@ const inputId = computed(() => `f-${props.path || "root"}`);
 <template>
   <div class="widget select-widget">
     <p v-if="fetchError" class="widget-fetch-error">{{ fetchError }}（已使用預設選項）</p>
-    <select :id="inputId" class="field-input" :value="value" @change="onChange">
-      <option value="" disabled>— 請選擇 —</option>
-      <option v-for="opt in shownOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-    </select>
-    <button v-if="canFetchManually" type="button" class="themed-btn fetch-options" @click="fetchManually">
-      取得選項
-    </button>
+    <div class="options-row">
+      <select :id="inputId" class="field-input" :value="value" @change="onChange">
+        <option value="" disabled>— 請選擇 —</option>
+        <option v-for="opt in shownOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+      </select>
+      <button v-if="canFetchManually" type="button" class="themed-btn fetch-options" @click="fetchManually">
+        取得選項
+      </button>
+    </div>
     <WidgetErrors :errors="errors" :path="path" />
   </div>
 </template>
 
 <style scoped>
+.options-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
 .widget-fetch-error {
   margin: 0 0 0.25rem;
   color: var(--text-italic, #c44);
