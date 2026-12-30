@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-31
+
 ### Fixed
 
-- Resending a chapter works again when a plugin rebuilds `current-status.yaml` while the prompt is prepared, as the `state` plugin does. A failed or cancelled resend restores the chapter and the previous status. Before, the story refused every write with `Story recovery required`, even after a restart. Stories blocked for this reason recover at the next writable start or the next write, without manual repair.
+- Resending the last chapter works again when a plugin updates `current-status.yaml` while the prompt is prepared, as the `state` plugin does. Before, the resend failed and the story then refused every message and edit with `Story recovery required`, even after a restart.
+- A resend that fails or is cancelled in this situation restores the previous chapter and status.
+- Stories blocked by this problem recover after the upgrade, when the server starts or at the next write. You do not need to move or delete any files. Servers in reader-only mode do not run this recovery.
 
 ## [1.0.1] - 2026-12-30
 
@@ -411,7 +415,8 @@ Initial public release of **HeartReverie 浮心夜夢** — an AI-driven interac
 
 ---
 
-[Unreleased]: https://github.com/jim60105/HeartReverie/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/jim60105/HeartReverie/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/jim60105/HeartReverie/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/jim60105/HeartReverie/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/jim60105/HeartReverie/compare/v0.14.0...v1.0.0
 [0.14.0]: https://github.com/jim60105/HeartReverie/compare/v0.13.0...v0.14.0
