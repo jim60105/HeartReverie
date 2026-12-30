@@ -851,7 +851,7 @@ Continue-route failures SHALL be translated exactly like `POST /chat`: `ChatAbor
 
 ### Requirement: Continue endpoint middleware and template policy
 
-The continue route SHALL apply the existing `validateParams` middleware for path-traversal safety on `:series` and `:name` and a rate limit as strict as that of `POST /chat`, counted separately. It SHALL NOT pass a `template` field to `executeContinue()`: the prompt build SHALL always use the resolved `playground/_prompts/system.md` (or the default `system.md`), because Continue is invoked from the reading flow rather than the prompt-editor preview flow.
+The continue route SHALL apply the existing `validateParams` middleware for path-traversal safety on `:series` and `:name` and a rate limit as strict as that of `POST /chat`, counted separately. It SHALL NOT pass a `template` field to `executeContinue()`: the prompt build SHALL always use the resolved `PROMPT_FILE` (or the default `system.md`), because Continue is invoked from the reading flow rather than the prompt-editor preview flow.
 
 #### Scenario: Path traversal on continue is rejected
 
@@ -871,7 +871,7 @@ The continue route SHALL apply the existing `validateParams` middleware for path
 
 #### Scenario: Continue ignores template overrides
 - **WHEN** a client sends a `template` field in the continue request body
-- **THEN** the server SHALL ignore it and build the prompt from the resolved `playground/_prompts/system.md` (or the default `system.md`)
+- **THEN** the server SHALL ignore it and build the prompt from the resolved `PROMPT_FILE` (or the default `system.md`)
 - **AND** the prompt-editor preview SHALL keep using `POST /api/stories/:series/:name/preview-prompt`, which accepts a `template` override
 
 ### Requirement: Parameters declared by plugins
@@ -988,3 +988,35 @@ While `HEARTREVERIE_READER_ONLY` is `1`, one guard SHALL answer every HTTP reque
 #### Scenario: Missing passphrase
 - **WHEN** a request below `/api/` that the guard would refuse has no passphrase, and its path is not `/api/ws`, which the passphrase check lets through
 - **THEN** the server SHALL answer 401
+
+### Requirement: Authenticated mode and prompt notices
+
+Authenticated clients SHALL be able to distinguish reader-only mode, restricted custom syntax, stored prompt selection and a container path override without receiving filesystem paths or prompt text in status metadata.
+
+#### Scenario: Restricted reader
+- **WHEN** an authenticated reader opens the app in reader-only mode
+- **THEN** a persistent notice SHALL identify the restriction before any write attempt. Reading, exporting and allowed checks SHALL remain available and write denials SHALL remain in force on both transports
+
+#### Scenario: Template state
+- **WHEN** the reader loads or an editor saves or resets the system template
+- **THEN** the notice SHALL distinguish custom, default fallback and unavailable source, signal any container remapping and identify the restricted expression policy for editable templates
+
+#### Scenario: No access
+- **WHEN** a caller requests status without a valid passphrase
+- **THEN** the server SHALL answer 401 without disclosing status
+
+### Requirement: Restricted template diagnostics
+
+The editor and chat reader SHALL display rejected filter and variable diagnostics from existing template checks as plain text. Restricted constructs SHALL remain rejected. Optional missing names and spelling hints SHALL retain their nonblocking behavior.
+
+#### Scenario: Forbidden filter or variable
+- **WHEN** a custom system template uses an unsupported pipe filter, internal identifier or reserved global
+- **THEN** lint, save, preview and chat SHALL identify the offending token and position without evaluating it. Chat SHALL report the same rejection over HTTP and WebSocket without contacting a provider
+
+#### Scenario: Hint rather than refusal
+- **WHEN** a permitted identifier is absent and meets the spelling-hint rules
+- **THEN** the preview SHALL display the suggestion and keep the rendered result; valid guarded optional variables SHALL remain usable
+
+#### Scenario: Correction
+- **WHEN** a subsequent preview or chat succeeds
+- **THEN** the previous rejection SHALL no longer be shown
