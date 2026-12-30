@@ -15,9 +15,11 @@
 
 /** Last-chapter replacement under the story generation lock, or before listen on restart. */
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
+import { type BigIntStats, constants } from "node:fs";
 import fs, { type FileHandle } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import type { IncompleteReason } from "../types.ts";
+import { markerBody, markerPath, parseMarker } from "./chapter-incomplete.ts";
 import { createLogger } from "./logger.ts";
 import { isValidParam } from "./middleware.ts";
 import {
@@ -50,13 +52,14 @@ import { stageResendUsage, USAGE_FILENAME } from "./usage.ts";
 export { RecoveryConflict };
 const log = createLogger("file");
 const OUTPUT = "replacement";
+const MARKER = "incomplete";
 const USAGE = "usage";
 
 /** The chat pipeline holds this capability only after preparation has succeeded. */
 export interface ResendTransaction {
   chapter: number;
   open(): Promise<FileHandle>;
-  commit(): Promise<void>;
+  commit(reason?: IncompleteReason, signal?: AbortSignal): Promise<void>;
 }
 
 /** Bound diagnostics; never log raw records, file contents or exception paths. */
@@ -81,6 +84,9 @@ class Replacement {
   readonly home: string;
   readonly work: string;
   readonly output: string;
+  readonly marker: string;
+  readonly markerPin: string;
+  #revision?: BigIntStats;
   readonly names: string[];
   readonly chapter: number;
 
@@ -91,7 +97,9 @@ class Replacement {
     this.home = join(store.root, record.series, record.story);
     this.work = join(store.dir, record.tx);
     this.output = join(this.home, record.replacement);
-    this.names = originals(record.chapter, record.original);
+    this.marker = markerPath(this.home, record.chapter);
+    this.markerPin = join(this.work, MARKER);
+    this.names = originals(record.chapter, record.original, record.marker !== undefined);
     this.chapter = record.chapter;
   }
 
@@ -138,7 +146,14 @@ class Replacement {
       }
       const occupant = pos.atHome ? null : await lookup(home);
       if (occupant) {
-        const staged = home === this.output ? r.output : name === USAGE_FILENAME ? r.usage : null;
+        const staged =
+          home === this.output
+            ? r.output
+            : home === this.marker
+              ? r.marker
+              : name === USAGE_FILENAME
+                ? r.usage
+                : null;
         requireSafe(r.phase === "pending" && staged);
         requireSafe(identity(occupant) === (typeof staged === "string" ? staged : staged.id));
       }
@@ -154,6 +169,21 @@ class Replacement {
       if (r.phase === "restored") requireSafe(!output.atHome);
       if (r.original !== r.replacement && !output.atHome) requireSafe(!(await lookup(this.output)));
     }
+    const marker = r.marker
+      ? await locations(this.marker, this.markerPin, r.finalMarker ?? r.marker)
+      : null;
+    if (marker) {
+      if (marker.inWork) remaining.delete(MARKER);
+      if (r.phase === "pending") requireSafe(marker.inWork);
+      if (ready || r.phase === "restored") requireSafe(!marker.atHome);
+      if (r.phase === "committed") {
+        requireSafe(marker.atHome === !!r.finalMarker);
+        if (r.finalMarker) {
+          const live = await verifyFile(this.marker, r.finalMarker, marker.inWork ? 2 : 1);
+          requireSafe(parseMarker(live.bytes, r.chapter, await lookup(this.output)));
+        } else requireSafe(!(await lookup(this.marker)));
+      }
+    }
     const usagePath = join(this.home, USAGE_FILENAME);
     const usageSlot = join(this.work, USAGE);
     const usage =
@@ -161,7 +191,7 @@ class Replacement {
     if (usage?.inWork) remaining.delete(USAGE);
     if (ready && usage) requireSafe(usage.atHome && !usage.inWork);
     requireSafe(remaining.size === 0);
-    return { old, output, usage, usagePath, usageSlot, control, work };
+    return { old, output, marker, usage, usagePath, usageSlot, control, work };
   }
 
   /** Set aside without overwriting even a destination that appeared after preflight. */
@@ -202,17 +232,51 @@ class Replacement {
     await linkKnown(pin, this.output, staged.evidence);
     await this.guard();
     const live = await verifyFile(this.output, staged.evidence, 2);
-    return await openKnown(this.output, live.stat, constants.O_WRONLY | constants.O_APPEND);
+    const file = await openKnown(this.output, live.stat, constants.O_WRONLY | constants.O_APPEND);
+    try {
+      this.#revision = await file.stat({ bigint: true });
+      return file;
+    } catch (err) {
+      await file.close();
+      throw err;
+    }
+  }
+
+  /** Stage and sync the complete binding before making either new file authoritative. */
+  async publishMarker(reason: IncompleteReason): Promise<Evidence> {
+    const r = this.record;
+    requireSafe(r.marker && this.#revision && identity(this.#revision) === r.output);
+    const staged = await verifyFile(this.markerPin, r.marker);
+    requireSafe(staged.stat.size === 0n);
+    const file = await openKnown(this.markerPin, staged.stat, constants.O_WRONLY);
+    try {
+      await file.writeFile(markerBody(r.chapter, this.#revision, reason));
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    const written = await verifyFile(this.markerPin, r.marker);
+    requireSafe(parseMarker(written.bytes, r.chapter, this.#revision) === reason);
+    await linkKnown(this.markerPin, this.marker, written.evidence);
+    return written.evidence;
   }
 
   /** A phase switch is irrevocable, even if the subsequent directory sync fails. */
-  async commit(): Promise<void> {
+  async commit(reason?: IncompleteReason, signal?: AbortSignal): Promise<void> {
     await this.inventory(true);
+    const finalMarker = reason ? await this.publishMarker(reason) : undefined;
     await this.sync();
     const final = (await verifyFile(this.output, this.record.output, 2)).evidence;
-    const committed: Journal = { ...this.record, phase: "committed", final };
+    if (finalMarker) await verifyFile(this.marker, finalMarker, 2);
+    else requireSafe(!(await lookup(this.marker)));
+    const committed: Journal = { ...this.record, phase: "committed", final, finalMarker };
     try {
-      await publish(this.store, committed, this.record);
+      await publish(
+        this.store,
+        committed,
+        this.record,
+        reason === "interrupted" ? signal : undefined,
+      );
     } catch (err) {
       // A rename may have succeeded despite a reported error. Never infer rollback from the error.
       const durable = await readRecord(this.store, recordName(committed.series, committed.story));
@@ -229,8 +293,10 @@ class Replacement {
 
   /** Undo only pending output and replay missing or half-finished restores. */
   async restore(): Promise<void> {
-    const { old, output, usage, usagePath, usageSlot, control } = await this.inventory();
+    const { old, output, marker, usage, usagePath, usageSlot, control } = await this.inventory();
     if (control.paired) await this.unlink(control.temp, control.evidence, control.path);
+    if (marker?.atHome && this.record.marker)
+      await this.unlink(this.marker, this.record.marker, this.markerPin);
     if (output.atHome) await this.unlink(this.output, this.record.output, join(this.work, OUTPUT));
     if (usage && this.record.usage) {
       if (usage.atHome)
@@ -249,7 +315,7 @@ class Replacement {
 
   /** Validate the entire remaining subset, then remove individual entries and the record last. */
   async cleanup(): Promise<void> {
-    const { work, output } = await this.inventory();
+    const { work, output, marker } = await this.inventory();
     const r = this.record;
     if (work) {
       if (r.final) {
@@ -258,9 +324,16 @@ class Replacement {
           const slot = join(this.work, name);
           if (!expected || !(await lookup(slot))) continue;
           await verifyFile(this.output, r.final, output.inWork ? 2 : 1);
+          if (r.finalMarker) await verifyFile(this.marker, r.finalMarker, marker?.inWork ? 2 : 1);
           await this.unlink(slot, expected);
         }
       }
+      if (marker?.inWork && r.marker)
+        await this.unlink(
+          this.markerPin,
+          r.finalMarker ?? r.marker,
+          r.finalMarker ? this.marker : undefined,
+        );
       if (output.inWork)
         await this.unlink(
           join(this.work, OUTPUT),
@@ -331,9 +404,13 @@ export async function prepareReplacement(
   );
   const entries = [];
   let ledger: string | null = null;
+  let revision: BigIntStats | undefined;
   for (const name of originals(chapter, original)) {
     const found = await inspect(join(home, name));
     requireSafe(!found || found.stat.nlink === 1n);
+    if (name === original) revision = found?.stat;
+    if (found && join(home, name) === markerPath(home, chapter))
+      requireSafe(parseMarker(found.bytes, chapter, revision));
     entries.push(found?.evidence ?? null);
     if (found && name === USAGE_FILENAME) ledger = stageResendUsage(found.bytes, chapter);
   }
@@ -344,6 +421,7 @@ export async function prepareReplacement(
   const work = join(store.dir, tx);
   const workId = await makePrivateDir(work);
   const output = await createFile(join(work, OUTPUT), "", true);
+  const marker = await createFile(join(work, MARKER), "");
   const usage = ledger === null ? null : await createFile(join(work, USAGE), ledger, true);
   await syncDir(work);
   await syncDir(store.dir);
@@ -362,6 +440,7 @@ export async function prepareReplacement(
     originals: entries,
     usage,
     output: output.id,
+    marker: marker.id,
     phase: "pending",
     final: null,
   };

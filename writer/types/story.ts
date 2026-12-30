@@ -21,6 +21,11 @@
  */
 
 /**
+ * The provider outcome of a retained partial replacement.
+ */
+export type IncompleteReason = "content_filter" | "interrupted" | "provider_incomplete";
+
+/**
  * A single chat message belonging to the upstream LLM `messages` array.
  *
  * Roles are constrained to the OpenAI-compatible Chat Completions allow-list

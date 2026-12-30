@@ -16,9 +16,33 @@
 import { assertEquals } from "@std/assert";
 import { test } from "../../_support/harness.ts";
 import {
+  readAnswerEnd,
   parseChatCompletionsFrame,
   parseResponsesFrame,
 } from "../../../writer/lib/llm-stream-frames.ts";
+
+test("answer ends distinguish token limits, unknown causes and absent marks", () => {
+  for (const [reason, expected] of [
+    ["stop", "complete"],
+    ["length", "complete"],
+    ["content_filter", "content_filter"],
+    ["other", "provider_incomplete"],
+    ["", null],
+    [null, null],
+    ["error", null],
+  ] as const)
+    assertEquals(readAnswerEnd({ choices: [{ finish_reason: reason }] }), expected);
+  for (const [reason, expected] of [
+    ["max_output_tokens", "complete"],
+    ["content_filter", "content_filter"],
+    [undefined, "provider_incomplete"],
+    ["other", "provider_incomplete"],
+  ] as const)
+    assertEquals(
+      readAnswerEnd({ type: "response.incomplete", response: { incomplete_details: { reason } } }),
+      expected,
+    );
+});
 
 const EMPTY = { content: "", reasoning: "", reasoningKind: null, usage: null, error: null };
 

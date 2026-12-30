@@ -239,6 +239,7 @@ export async function executeChat(options: ChatOptions): Promise<ChatResult> {
     return {
       chapter: result.chapterNumber ?? 0,
       content: result.chapterContentAfter ?? result.content,
+      ...(result.incompleteReason && { incompleteReason: result.incompleteReason }),
       usage: result.usage,
     };
   };

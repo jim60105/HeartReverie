@@ -129,7 +129,12 @@ async function runChat(
       signal,
       replaceLastChapter,
     });
-    conn.wsSend(ws, { type: "chat:done", id, usage: result.usage });
+    conn.wsSend(ws, {
+      type: "chat:done",
+      id,
+      usage: result.usage,
+      incompleteReason: result.incompleteReason,
+    });
   } catch (err: unknown) {
     const t = translateChatError(err, "Failed to process chat request");
     const logMessage =

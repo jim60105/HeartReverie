@@ -780,9 +780,57 @@ test({
         assertEquals((await fs.readdir(storyDir)).sort(), ["001.md", "002.md"]);
         assertEquals(await fs.readFile(join(storyDir, "002.md"), "utf8"), "old");
 
+        for (const [finish_reason, reason] of [
+          ["content_filter", "content_filter"],
+          ["unknown", "provider_incomplete"],
+          [null, "interrupted"],
+        ]) {
+          mockLLMFetch([
+            `data: ${JSON.stringify({ choices: [{ delta: { content: "cut" }, finish_reason }] })}\n`,
+          ]);
+          const { status, body } = await resend("retry");
+          assertEquals(
+            [status, body.chapter, body.incompleteReason, body.usage],
+            [200, 2, reason, null],
+          );
+          assertMatch(body.content, /cut$/);
+        }
+        const controller = new AbortController();
+        globalThis.fetch = (async () =>
+          new Response(
+            new ReadableStream(
+              {
+                start(c) {
+                  c.enqueue(
+                    new TextEncoder().encode(
+                      'data: {"choices":[{"delta":{"content":"discard"}}]}\n',
+                    ),
+                  );
+                },
+                pull(c) {
+                  controller.abort();
+                  c.close();
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+          )) as unknown as typeof fetch;
+        const stopped = await app.fetch(
+          new Request("http://localhost/api/stories/s1/n1/chat/resend", {
+            method: "POST",
+            headers: { "x-passphrase": "test-pass", "Content-Type": "application/json" },
+            body: JSON.stringify({ message: "retry" }),
+            signal: controller.signal,
+          }),
+        );
+        assertEquals(stopped.status, 499);
+        assertMatch(await fs.readFile(join(storyDir, "002.md"), "utf8"), /cut$/);
         mockLLMFetch(['data: {"choices":[{"delta":{"content":"new"}}]}\n\n', "data: [DONE]\n\n"]);
         const res = await resend("Hello");
-        assertEquals([res.status, res.body.chapter], [200, 2]);
+        assertEquals(
+          [res.status, res.body.chapter, res.body.incompleteReason],
+          [200, 2, undefined],
+        );
         assertMatch(await fs.readFile(join(storyDir, "002.md"), "utf8"), /new/);
       } finally {
         globalThis.fetch = originalFetch;

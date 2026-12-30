@@ -67,8 +67,8 @@ export type StreamConsumeResult = {
  *   throwing `ChatAbortError` post-stream).
  * - Mid-stream provider errors (`error` field on a payload or
  *   `finish_reason: "error"`) bubble up as `ChatError("llm-stream", …, 502)`.
- * - Any other stream-consumption exception is rethrown after emitting
- *   the structured `LLM error` log entry.
+ * - For replacements, read failures end delivery. Other exceptions are rethrown
+ *   after logging the stream error.
  *
  * `aiContent` accumulates ONLY content deltas — reasoning bytes are
  * accounted for via `reasoningLength` and (for chapter modes) written
@@ -93,7 +93,7 @@ export async function consumeLlmStream(args: {
   const file = args.file;
   const replacesChapter =
     args.writeMode.kind === "write-new-chapter" && !!args.writeMode.replacement;
-  let complete = false;
+  let mustSync = false;
   try {
     const {
       apiResponse,
@@ -189,8 +189,13 @@ export async function consumeLlmStream(args: {
         return;
       }
       if (typeof raw !== "object" || raw === null) return;
-      // Whatever follows, an answer that the content filter has cut off stays cut off.
-      if (answerEnd !== "content-filter") answerEnd = readAnswerEnd(raw) ?? answerEnd;
+      const end = readAnswerEnd(raw);
+      if (
+        answerEnd === null ||
+        end === "content_filter" ||
+        (end === "provider_incomplete" && answerEnd === "complete")
+      )
+        answerEnd = end;
 
       const frame =
         transport === "responses" ? parseResponsesFrame(raw) : parseChatCompletionsFrame(raw);
@@ -239,7 +244,7 @@ export async function consumeLlmStream(args: {
           inThinkBlock = false;
           notifyDelta("\n</think>\n\n");
         }
-        sawModelContent = true;
+        sawModelContent ||= !replacesChapter || /\S/.test(contentDelta);
         await persistChunk(contentDelta);
       }
       if (frame.usage !== null) {
@@ -252,33 +257,34 @@ export async function consumeLlmStream(args: {
       const decoder = new TextDecoder();
       let buffer = "";
 
-      while (true) {
+      const stopped = () => replacesChapter && answerEnd === null && signal?.aborted;
+      while (!stopped()) {
         let chunk: Awaited<ReturnType<typeof reader.read>>;
         try {
           chunk = await reader.read();
         } catch (err) {
-          // The final mark decides about the new version. A stop or a lost connection comes too late.
-          if (replacesChapter && answerEnd !== null) break;
-          if (signal?.aborted === true) {
-            aborted = true;
-            break;
-          }
-          throw err;
+          // Only a failed upstream read can count as interrupted delivery.
+          if (replacesChapter) break;
+          if (!signal?.aborted) throw err;
+          aborted = true;
+          break;
         }
-        if (chunk.done) break;
-
+        if (stopped()) break;
+        if (chunk.done) {
+          await handleSseLine(buffer + decoder.decode());
+          break;
+        }
         buffer += decoder.decode(chunk.value, { stream: true });
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
-
         for (const line of lines) {
+          if (stopped()) break;
           await handleSseLine(line);
         }
       }
-
-      await handleSseLine(buffer);
-      complete = replacesChapter && !aborted && answerEnd === "complete";
-      if (complete) await closeThinkBlockOnExit();
+      if (stopped()) aborted = true;
+      mustSync = replacesChapter && !aborted;
+      if (mustSync) await closeThinkBlockOnExit();
     } catch (err: unknown) {
       if (err instanceof ChatError) {
         throw err;
@@ -296,7 +302,7 @@ export async function consumeLlmStream(args: {
       throw err;
     } finally {
       try {
-        if (!complete) await closeThinkBlockOnExit();
+        if (!mustSync) await closeThinkBlockOnExit();
       } catch (cleanupErr) {
         reqLog.warn("close-think-block failed during streaming finally", {
           error: errorMessage(cleanupErr),
@@ -305,13 +311,13 @@ export async function consumeLlmStream(args: {
     }
 
     // The old chapter is deleted next. Some file systems report a full disk or quota only now.
-    if (complete) await file?.sync();
+    if (mustSync) await file?.sync();
 
     return { aiContent, sawModelContent, answerEnd, aborted, reasoningLength, tokenUsage };
   } finally {
     // A replacement is not ready to commit until close has succeeded.
     await file?.close().catch((err: unknown) => {
-      if (complete) throw err;
+      if (mustSync) throw err;
       args.reqLog.warn("Failed to close chapter file", { error: errorMessage(err) });
     });
   }

@@ -62,6 +62,24 @@ import {
 } from "./chat-chapter-io.ts";
 import { consumeLlmStream } from "./chat-stream.ts";
 
+// Probe assembled content only; never rewrite or trim the saved answer.
+function hasStoryBody(text: string): boolean {
+  const tags = /<(\/?)(think|thinking|user_message)(?:\s[^<>]*)?>/gi;
+  let start = 0;
+  let envelope = "";
+  let depth = 0;
+  for (const match of text.matchAll(tags)) {
+    const tag = match[2]!.toLowerCase();
+    if (depth === 0) {
+      if (match[1] || text.slice(start, match.index).trim()) return true;
+      envelope = tag;
+    }
+    if (tag === envelope) depth += match[1] ? -1 : 1;
+    start = match.index + match[0].length;
+  }
+  return depth === 0 && !!text.slice(start).trim();
+}
+
 const log = createLogger("llm");
 const fileLog = createLogger("file");
 
@@ -238,27 +256,10 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
     throw new ChatAbortError("Generation aborted by client");
   }
 
-  // ── A replacement has to be complete, because the old chapter is deleted ──
   const replacesChapter = writeMode.kind === "write-new-chapter" && writeMode.replacement;
-  const cutOff =
-    answerEnd === "content-filter"
-      ? "The content filter of the AI service cut off the answer"
-      : answerEnd === null && sawModelContent
-        ? "The answer of the AI service was cut off"
-        : null;
-  if (replacesChapter && cutOff !== null) {
-    llmLog.info("LLM error", {
-      type: "error",
-      errorCode: "stream-error",
-      latencyMs: Math.round(performance.now() - llmStartTime),
-      error: cutOff,
-      partialLength: aiContent.length,
-      reasoningLength,
-    });
-    throw new ChatError("llm-stream", cutOff, 502);
-  }
-
-  if (!sawModelContent) {
+  const incompleteReason =
+    replacesChapter && answerEnd !== "complete" ? (answerEnd ?? "interrupted") : undefined;
+  if (!sawModelContent || (replacesChapter && !hasStoryBody(aiContent))) {
     const noContentLatency = Math.round(performance.now() - llmStartTime);
     reqLog.error("No content in AI response", { model: llmConfig.model });
     llmLog.info("LLM error", {
@@ -279,6 +280,7 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
     contentLength: fullContent.length,
     chapter: targetNum,
     mode: writeMode.kind,
+    incompleteReason,
     transport: served.transport,
   });
   reqLog.debug("LLM response content", { content: fullContent });
@@ -311,6 +313,8 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
   const { content: chapterContentAfter, insertedCount } = await finalizeStreamMode({
     writeMode,
     target,
+    incompleteReason,
+    signal,
     aiContent,
     fullContent,
     usage,
@@ -323,6 +327,7 @@ export async function streamLlmAndPersist(args: StreamLlmArgs): Promise<StreamLl
 
   return {
     content: aiContent,
+    ...(incompleteReason && { incompleteReason }),
     usage,
     chapterPath,
     chapterNumber: targetNum,

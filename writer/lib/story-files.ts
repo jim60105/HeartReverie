@@ -16,6 +16,7 @@
 import { constants } from "node:fs";
 import fs, { type FileHandle } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { chapterReason, markerPath } from "./chapter-incomplete.ts";
 import { isAlreadyExists, isNotFound } from "./errors.ts";
 import { directory, lookup, openKnown, RecoveryConflict, requireSafe } from "./resend-journal.ts";
 
@@ -47,15 +48,23 @@ export async function checkChapterFiles(home: string, through = Infinity): Promi
     if (isNotFound(err)) return;
     throw err;
   }
-  const chapters = new Set<number>();
+  const chapters = new Map<number, string>();
+  const marked = new Set<number>();
   for (const name of names) {
-    const match = /^(\d+)(\.md|-state(?:-diff)?\.yaml)$/.exec(name);
+    const match = /^(\d+)(\.md|-state(?:-diff)?\.yaml|-incomplete\.json(?:\.next)?)$/.exec(name);
     if (match) {
       const n = Number(match[1]);
       if (n > through) continue;
       if (match[2] === ".md") {
         requireSafe(Number.isSafeInteger(n) && !chapters.has(n));
-        chapters.add(n);
+        chapters.set(n, name);
+      } else if (match[2]!.startsWith("-incomplete")) {
+        requireSafe(
+          Number.isSafeInteger(n) &&
+            n > 0 &&
+            markerPath(home, n) === join(home, name.replace(/\.next$/, "")),
+        );
+        marked.add(n);
       }
     } else if (
       !["current-status.yaml", "_usage.json", "_usage.json.bak", "_config.json"].includes(name)
@@ -63,6 +72,10 @@ export async function checkChapterFiles(home: string, through = Infinity): Promi
       continue;
     }
     await checkedFile(join(home, name));
+  }
+  for (const n of marked) {
+    const file = chapters.get(n);
+    await chapterReason(home, n, file ? await checkedFile(join(home, file)) : null, true);
   }
 }
 

@@ -22,6 +22,7 @@
  * accumulator, this module only interprets a single event.
  */
 
+import type { IncompleteReason } from "../types/story.ts";
 import type { LLMStreamChunk } from "../types/llm.ts";
 
 /** Token usage reported by a single stream event; every field is `null` when absent. */
@@ -47,7 +48,7 @@ export interface LlmStreamFrame {
 }
 
 /** How the provider ended its answer. The token limit counts as `complete`. */
-export type AnswerEnd = "complete" | "content-filter";
+export type AnswerEnd = "complete" | Exclude<IncompleteReason, "interrupted">;
 
 /**
  * The final mark in one parsed SSE payload of either transport, or `null` when it has none. Some
@@ -61,11 +62,13 @@ export function readAnswerEnd(raw: object): AnswerEnd | null {
   if (event.type === "response.completed") return "complete";
   if (event.type === "response.incomplete") {
     const cause = event.response?.incomplete_details?.reason;
-    return cause === "content_filter" ? "content-filter" : "complete";
+    if (cause === "max_output_tokens") return "complete";
+    return cause === "content_filter" ? cause : "provider_incomplete";
   }
   const reason: unknown = event.choices?.[0]?.finish_reason;
-  if (typeof reason !== "string" || reason === "") return null;
-  return reason === "content_filter" ? "content-filter" : "complete";
+  if (typeof reason !== "string" || !reason.trim() || reason === "error") return null;
+  if (reason === "length" || reason === "stop") return "complete";
+  return reason === "content_filter" ? reason : "provider_incomplete";
 }
 
 /** Shared empty frame; every normaliser spreads it and overrides what it read. */

@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import type { TokenUsageRecord } from "./llm.ts";
-import type { StateDiffPayload } from "./story.ts";
+import type { IncompleteReason, StateDiffPayload } from "./story.ts";
 import type { ProblemDetail } from "./app.ts";
 
 // ── Client → Server ──
@@ -119,6 +119,7 @@ export interface WsChatDeltaMessage {
 /** Server-to-client: generation complete. */
 export interface WsChatDoneMessage {
   readonly type: "chat:done";
+  readonly incompleteReason?: IncompleteReason;
   readonly id: string;
   readonly usage?: TokenUsageRecord | null;
 }
@@ -148,6 +149,7 @@ export interface WsChaptersUpdatedMessage {
 /** Server-to-client: chapter content changed. */
 export interface WsChaptersContentMessage {
   readonly type: "chapters:content";
+  readonly incompleteReason?: IncompleteReason;
   readonly series: string;
   readonly story: string;
   readonly chapter: number;

@@ -19,7 +19,7 @@ import { constants, type BigIntStats } from "node:fs";
 import fs, { type FileHandle } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import process from "node:process";
-import { ChatError } from "./chat-types.ts";
+import { ChatAbortError, ChatError } from "./chat-types.ts";
 import { isNotFound } from "./errors.ts";
 import { isValidParam, RESEND_ROOT } from "./middleware.ts";
 import { USAGE_FILENAME } from "./usage.ts";
@@ -58,6 +58,9 @@ export interface Journal {
   originals: (Evidence | null)[];
   usage: Evidence | null;
   output: string;
+  // Absent only in signed journals written before incomplete resends.
+  marker?: string;
+  finalMarker?: Evidence;
   phase: "pending" | "committed" | "restored";
   final: Evidence | null;
 }
@@ -288,7 +291,7 @@ export function recordName(series: string, story: string): string {
 }
 
 /** Exact fixed inventory. No filename supplied by a story manifest is used. */
-export function originals(chapter: number, original: string): string[] {
+export function originals(chapter: number, original: string, includeMarker = true): string[] {
   const padded = String(chapter).padStart(3, "0");
   return [
     original,
@@ -296,6 +299,7 @@ export function originals(chapter: number, original: string): string[] {
     `${padded}-state-diff.yaml`,
     "current-status.yaml",
     USAGE_FILENAME,
+    ...(includeMarker ? [`${padded}-incomplete.json`] : []),
   ];
 }
 
@@ -328,10 +332,13 @@ export async function readRecord(store: Authority, name: string) {
   );
   requireSafe(record.replacement === `${String(chapter).padStart(3, "0")}.md`);
   requireSafe(
-    record.originals.length === originals(chapter, original).length && record.originals[0],
+    record.originals.length === originals(chapter, original, record.marker !== undefined).length &&
+      record.originals[0],
   );
   requireSafe(phase === "pending" || phase === "committed" || phase === "restored");
   requireSafe(phase === "committed" ? record.final?.id === record.output : record.final === null);
+  if (record.finalMarker)
+    requireSafe(phase === "committed" && record.finalMarker.id === record.marker);
   const temp = join(store.dir, record.temp);
   const paired = file.stat.nlink === 2n;
   if (paired) {
@@ -355,6 +362,7 @@ export async function publish(
   store: Authority,
   record: Journal,
   previous?: Journal,
+  signal?: AbortSignal,
 ): Promise<void> {
   const path = join(store.dir, recordName(record.series, record.story));
   const temp = join(store.dir, previous ? `${randomUUID()}.tmp` : record.temp);
@@ -363,6 +371,10 @@ export async function publish(
   if (previous) {
     requireSafe(!(await current(store, previous)).paired);
     await verifyFile(temp, evidence);
+    if (signal?.aborted) {
+      await fs.unlink(temp);
+      throw new ChatAbortError("Generation aborted by client");
+    }
     await fs.rename(temp, path);
   } else {
     await linkKnown(temp, path, evidence);

@@ -20,7 +20,21 @@
 | GET | `/api/stories/:series/:story/chapters/:n` | 讀取單一章節 |
 | PUT | `/api/stories/:series/:story/chapters/:n` | 寫入章節 |
 | POST | `/api/stories/:series/:story/chat` | 串流發起 LLM 回合 |
-| POST | `/api/stories/:series/:story/chat/resend` | 重新生成最後一章；生成未完成時保留原本的章節 |
+| POST | `/api/stories/:series/:story/chat/resend` | 重送訊息並取代最後一章。若故事沒有章節，則視為首次發送。 |
+
+### 重送結果
+
+重送成功時，HTTP 200 回傳 `chapter`、`content` 與 `usage`。WebSocket 會回傳一次 `chat:done`，附上原請求的 `id` 與 `usage`。若服務未提供完整用量，`usage` 為 `null`。兩種回應都可能包含 `incompleteReason`，表示伺服器已用收到的正文取代原稿。
+
+| `incompleteReason` | 原因 |
+|---|---|
+| `content_filter` | AI 服務因內容過濾而停止生成。 |
+| `interrupted` | 上游串流結束或讀取失敗，伺服器未收到結束訊號。 |
+| `provider_incomplete` | AI 服務回報其他未完成狀態，或未說明原因。 |
+
+正常結束或達到輸出上限時，回應不含此欄位。單章查詢、`chapters?include=content` 的各章資料和 `chapters:content` 都沿用同一欄位。即使正文相同，收到新資料時也要更新狀態。若省略此欄位，請清除舊標記。
+
+若沒有正文或服務明確回報錯誤，伺服器會還原舊稿。用戶端在結束訊號前取消或斷線時，伺服器也會還原舊稿。結束訊號抵達後，取消不會撤銷已收到的回應。
 
 ## Story Image Serving
 

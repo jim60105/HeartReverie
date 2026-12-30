@@ -23,6 +23,16 @@ import {
   recoverSetAside,
   setAsideLastChapter,
 } from "../../../writer/lib/chapter-set-aside.ts";
+import { randomUUID } from "node:crypto";
+import {
+  authority,
+  createFile,
+  directory,
+  inspect,
+  makePrivateDir,
+  publish,
+} from "../../../writer/lib/resend-journal.ts";
+import { readChapterContent } from "../../../writer/lib/story-chapter-io.ts";
 import { ChatError, executeChat, executeContinue } from "../../../writer/lib/chat-shared.ts";
 import {
   clearGenerationActive,
@@ -358,7 +368,7 @@ test("a resend replaces the last chapter when it completes", async (t) => {
   for (const [mark, options] of Object.entries(marks)) {
     await t.step(`the answer ends with ${mark}`, async () => {
       const story = await createStory(STORY);
-      await resend({ ...story, ...options });
+      assertEquals((await resend({ ...story, ...options })).result.incompleteReason, undefined);
       const after = await read(story.storyDir);
       assert(after["002.md"]!.includes("new"));
       assertEquals((await fs.stat(join(story.storyDir, "002.md"))).nlink, 1);
@@ -383,6 +393,137 @@ test("a resend replaces the last chapter when it completes", async (t) => {
   });
 });
 
+test("partial delivery keeps arbitrary body bytes and the strongest terminal evidence", async () => {
+  const story = await createStory(STORY);
+  const body = "  ?!\n";
+  const split = (input: string) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          for (const byte of new TextEncoder().encode(input)) c.enqueue(Uint8Array.of(byte));
+          c.close();
+        },
+      }),
+    );
+  for (const [apiMode, respond, expected] of [
+    ["chat-completions", () => new Response(sse(body) + finish("")), "interrupted"],
+    ["chat-completions", () => breaksAfter(sse(body)), "interrupted"],
+    ["responses", () => new Response(responsesText(body)), "interrupted"],
+    [
+      "chat-completions",
+      () => new Response(sse(body) + finish("custom") + DONE),
+      "provider_incomplete",
+    ],
+    [
+      "responses",
+      () => split(responsesText(body) + event({ type: "response.incomplete" }).trimEnd()),
+      "provider_incomplete",
+    ],
+    [
+      "responses",
+      () =>
+        new Response(
+          responsesText(body) +
+            event({
+              type: "response.incomplete",
+              response: { incomplete_details: { reason: "custom" } },
+            }) +
+            event({ type: "response.completed" }),
+        ),
+      "provider_incomplete",
+    ],
+    [
+      "chat-completions",
+      () => split(sse(body) + finish("custom") + finish("content_filter").trimEnd()),
+      "content_filter",
+    ],
+  ] as const) {
+    const { result, seen } = await resend({ ...story, apiMode, respond });
+    assertEquals([result.content, result.incompleteReason, result.usage], [body, expected, null]);
+    assertEquals(seen, WITHOUT_LAST);
+    assertEquals(JSON.parse((await read(story.storyDir))["_usage.json"]!), [usage(1)]);
+    assertEquals(await readChapterContent(story.storyDir, "002.md"), {
+      number: 2,
+      content: body,
+      incompleteReason: expected,
+    });
+  }
+  await resend(story);
+  assertEquals((await read(story.storyDir))["002-incomplete.json"], undefined);
+});
+
+test("no usable story text restores the previous partial answer", async () => {
+  const story = await createStory(STORY);
+  await resend({ ...story, respond: () => new Response(filteredChat) });
+  const original = await read(story.storyDir);
+  const hooks = new HookDispatcher();
+  hooks.register("pre-write", async (ctx) => {
+    ctx.preContent = "user preamble";
+  });
+  hooks.register("response-stream", async (ctx) => {
+    if (ctx.chunk === "erase") ctx.chunk = "";
+    if (ctx.chunk === " ") ctx.chunk = "synthetic";
+  });
+  for (const input of [
+    sse(" "),
+    sse("\n\t"),
+    sse("erase"),
+    "data: broken\n",
+    event({ choices: [{ delta: { reasoning: "only" } }] }),
+    sse("<thi") + sse("nk>thought</think>\n<THINKING>open"),
+    sse("<user_message>q</user_message>"),
+    sse('<user_message source="x">q</user_message>'),
+    sse("<thinking>reason</thinking>") + finish("content_filter"),
+  ]) {
+    const err = await assertRejects(
+      () => resend({ ...story, hooks, respond: () => new Response(input + DONE) }),
+      ChatError,
+    );
+    assertEquals(err.code, "no-content");
+    assertEquals(await read(story.storyDir), original);
+  }
+  const mixed = "<think>reason</think>...";
+  assertEquals(
+    (await resend({ ...story, respond: () => new Response(sse(mixed)) })).result.content,
+    mixed,
+  );
+});
+
+test("marker write failure and precommit stop restore the previous partial", async () => {
+  const story = await createStory(STORY);
+  await resend({ ...story, respond: () => new Response(filteredChat) });
+  const original = await read(story.storyDir);
+  for (const cancel of [true, false]) {
+    const controller = new AbortController();
+    await withFs(
+      "open",
+      async (open, args) => {
+        const file = (await open.apply(fs, args)) as fs.FileHandle;
+        if (String(args[0]).endsWith("/incomplete") && Number(args[1]) & fs.constants.O_WRONLY) {
+          if (cancel) controller.abort();
+          else
+            file.writeFile = async () => {
+              throw new Error("marker write failed");
+            };
+        }
+        return file;
+      },
+      () =>
+        assertRejects(
+          () =>
+            resend({
+              ...story,
+              signal: controller.signal,
+              respond: () => new Response(sse("cut")),
+            }),
+          Error,
+          cancel ? "aborted" : "marker write failed",
+        ),
+    );
+    assertEquals(await read(story.storyDir), original);
+  }
+});
+
 test("a resend that does not complete leaves the story as it was", async (t) => {
   const cases: Record<string, (abort: AbortController) => Partial<Resend>> = {
     "the provider refuses the request": () => ({
@@ -395,16 +536,28 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
       respond: () =>
         new Response(`${sse("partial")}data: {"error":{"message":"overloaded"}}\n\n${DONE}`),
     }),
-    "the answer ends without a mark of its end": () => ({
-      respond: () => new Response(sse("partial")),
+    "empty filter": () => ({ respond: () => new Response(finish("content_filter") + DONE) }),
+    "explicit error after partial": () => ({
+      respond: () => new Response(filteredChat + finish("error")),
     }),
-    "every chunk has an empty finish reason": () => ({
-      respond: () => new Response(sse("partial") + finish("")),
-    }),
-    "the connection is lost": () => ({ respond: () => breaksAfter(sse("partial")) }),
-    "the Responses API sends no final event": () => ({
+    "response.failed": () => ({
       apiMode: "responses",
-      respond: () => new Response(responsesText("partial")),
+      respond: () => new Response(filteredResponses + event({ type: "response.failed" })),
+    }),
+    "response error": () => ({
+      apiMode: "responses",
+      respond: () => new Response(filteredResponses + event({ type: "error" })),
+    }),
+    "local delta failure": () => ({
+      respond: () => new Response(sse("partial")),
+      onDelta: () => {
+        throw new Error("connection lost");
+      },
+    }),
+    "abort before a buffered terminal": (abort) => ({
+      signal: abort.signal,
+      respond: () => new Response(filteredChat),
+      onDelta: () => abort.abort(),
     }),
     "the answer is empty": () => ({ respond: () => new Response(DONE) }),
     "the user aborts after some text": (abort) => ({
@@ -434,7 +587,9 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
       apiMode: "responses",
       respond: () => new Response(filteredResponses + DONE),
     }),
-    "no text at all": () => ({ respond: () => new Response(finish("content_filter") + DONE) }),
+    "sticky over unknown and stop": () => ({
+      respond: () => new Response(filteredChat + finish("unknown") + finish("stop")),
+    }),
     "a lost connection afterwards": () => ({ respond: () => breaksAfter(filteredChat) }),
     "a stop afterwards": (abort) => ({
       respond: () => breaksAfter(filteredChat + DONE, () => abort.abort()),
@@ -444,13 +599,17 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
   for (const [kind, options] of Object.entries(filtered)) {
     await t.step(`the content filter cuts the answer off: ${kind}`, async () => {
       const story = await createStory(STORY);
-      const err = await assertRejects(
-        () => resend({ ...story, ...options(new AbortController()) }),
-        ChatError,
-        "content filter",
+      const { result } = await resend({ ...story, ...options(new AbortController()) });
+      assertEquals(result, {
+        chapter: 2,
+        content: "partial",
+        usage: null,
+        incompleteReason: "content_filter",
+      });
+      assertEquals(
+        (await readChapterContent(story.storyDir, "002.md")).incompleteReason,
+        "content_filter",
       );
-      assertEquals([err.code, err.httpStatus], ["llm-stream", 502]);
-      assertEquals(await read(story.storyDir), STORY);
     });
   }
 
@@ -463,7 +622,11 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
       for (const replaceLastChapter of [false, true]) {
         const story = await createStory({}); // Without a chapter, a resend is a message as well.
         const respond = () => new Response(text);
-        await resend({ ...story, apiMode, respond, replaceLastChapter });
+        assertEquals(
+          (await resend({ ...story, apiMode, respond, replaceLastChapter })).result
+            .incompleteReason,
+          undefined,
+        );
         assert((await read(story.storyDir))["001.md"]!.includes("partial"));
       }
     }
@@ -585,7 +748,7 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
 
   await t.step("the next request retries a failed restore", async () => {
     const story = await createStory(STORY);
-    const respond = () => new Response(sse("partial"));
+    const respond = () => new Response(sse("partial") + finish("error"));
     await withFs(
       "link",
       async (original, args) => {
@@ -596,7 +759,7 @@ test("a resend that does not complete leaves the story as it was", async (t) => 
       () => assertRejects(() => resend({ ...story, respond }), RecoveryConflict),
     );
     assertNotEquals(await read(story.storyDir), STORY);
-    await assertRejects(() => resend({ ...story, respond }), ChatError, "cut off");
+    await assertRejects(() => resend({ ...story, respond }), ChatError);
     assertEquals(await read(story.storyDir), STORY);
   });
 
@@ -642,6 +805,57 @@ async function failCleanup(original: FsFunction, args: unknown[]) {
     throw new Error("busy");
   return await original.apply(fs, args);
 }
+
+test("a pre-marker signed journal with the original five slots restores on upgrade", async () => {
+  const { playground, storyDir } = await createStory({ "001.md": "legacy" });
+  const store = await authority(playground, true);
+  const storyId = await directory(storyDir);
+  const original = await inspect(join(storyDir, "001.md"));
+  assert(store && storyId && original);
+  const tx = randomUUID();
+  const work = join(store.dir, tx);
+  const workId = await makePrivateDir(work);
+  const output = await createFile(join(work, "replacement"), "");
+  await publish(store, {
+    version: 1,
+    server: store.id,
+    series: "s",
+    story: "n",
+    storyId,
+    tx,
+    workId,
+    temp: `${tx}.pending`,
+    chapter: 1,
+    original: "001.md",
+    replacement: "001.md",
+    originals: [original.evidence, null, null, null, null],
+    usage: null,
+    output: output.id,
+    phase: "pending",
+    final: null,
+  });
+  await fs.rename(join(storyDir, "001.md"), join(work, "001.md"));
+  await recoverSetAside(playground, "s", "n");
+  assertEquals(await read(storyDir), { "001.md": "legacy" });
+});
+
+test("ordinary send must remove an orphan before reusing its chapter number", async () => {
+  const story = await createStory({ "001.md": "old" });
+  await resend({ ...story, respond: () => new Response(filteredChat) });
+  await fs.unlink(join(story.storyDir, "001.md"));
+  const send = () => resend({ ...story, replaceLastChapter: false });
+  await withFs(
+    "unlink",
+    async (original, args) => {
+      if (String(args[0]).endsWith("-incomplete.json")) throw new Error("orphan");
+      return original.apply(fs, args);
+    },
+    () => assertRejects(send, Error, "orphan"),
+  );
+  assertEquals(Object.keys(await read(story.storyDir)), ["001-incomplete.json"]);
+  await send();
+  assertEquals(await read(story.storyDir), { "001.md": "new" });
+});
 
 test("an interrupted resend is recovered", async (t) => {
   /** Stop every further mutation at a boundary. Read-only cleanup checks may still run. */
@@ -716,6 +930,32 @@ test("an interrupted resend is recovered", async (t) => {
         },
       );
 
+  await t.step(
+    "loss during partial-to-partial replacement preserves exactly the winning binding",
+    async () => {
+      for (let n = 0; ; n++) {
+        const story = await createStory({ "002.md": "old" });
+        await resend({ ...story, respond: () => new Response(filteredChat) });
+        const outcome = await interruptedAfter(n, async () => {
+          const tx = await setAsideLastChapter(story.playground, "s", "n");
+          assert(tx);
+          const file = await tx.open();
+          await file.writeFile("cut");
+          await file.sync();
+          await file.close();
+          await tx.commit("interrupted");
+        });
+        await recoverAllSetAside(story.playground);
+        const { content, incompleteReason } = await readChapterContent(story.storyDir, "002.md");
+        assertEquals(
+          [content, incompleteReason],
+          outcome.committed ? ["cut", "interrupted"] : ["partial", "content_filter"],
+        );
+        if (!outcome.interrupted) break;
+      }
+    },
+  );
+
   await t.step("a hidden story is recovered independently of public listings", async () => {
     const { playground, storyDir } = await createStory(STORY);
     const hidden = join(playground, "s", ".hidden");
@@ -769,6 +1009,7 @@ test("an interrupted resend is recovered", async (t) => {
               choices: [],
               usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
             }) +
+            finish("content_filter") +
             DONE,
         );
       await withFs("unlink", failCleanup, async () => {
@@ -778,6 +1019,10 @@ test("an interrupted resend is recovered", async (t) => {
           RecoveryConflict,
         );
       });
+      assertEquals(
+        (await readChapterContent(story.storyDir, "002.md")).incompleteReason,
+        "content_filter",
+      );
       const committed = await read(story.storyDir);
       assertEquals(committed["002.md"], "new");
       assertEquals(committed["current-status.yaml"], "plugin");
