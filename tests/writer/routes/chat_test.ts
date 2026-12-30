@@ -359,6 +359,10 @@ test({
             200,
           );
           assertEquals(sent.shift(), "explicit");
+          let assembled = false;
+          deps.hookDispatcher.register("prompt-assembly", async () => {
+            assembled = true;
+          });
           for (const text of ["", "  \n", selected, "{{ user_input |> trim |> forbidden }}"]) {
             await fs.writeFile(custom, text);
             for (const path of ["preview-prompt", "chat", "chat/continue"]) {
@@ -382,6 +386,7 @@ test({
           await fs.rmdir(custom);
           await fs.rm(bundled);
           assertEquals((await post("chat")).status, 500);
+          assertEquals(assembled, false);
           assertEquals(sent, []);
         } finally {
           globalThis.fetch = originalFetch;

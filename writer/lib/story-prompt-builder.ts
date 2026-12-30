@@ -39,6 +39,7 @@ import {
   resolveTargetChapterNumber,
 } from "./story-chapter-io.ts";
 import type { HookDispatcher } from "./hooks.ts";
+import { validateSystemTemplate } from "./template.ts";
 import type {
   BuildPromptResult,
   ChapterEntry,
@@ -127,6 +128,17 @@ export async function buildPromptFromStory(
   });
 
   const isFirstRound: boolean = chapters.every((ch) => ch.content.trim() === "");
+  const refusal = template !== undefined && validateSystemTemplate(template);
+  if (refusal) {
+    return {
+      messages: [],
+      previousContext: [],
+      isFirstRound,
+      ventoError: refusal,
+      chapterFiles,
+      chapters,
+    };
+  }
 
   // Compute target chapter number + previous content for plugin context.
   // `previousContent` is the *unstripped* content of the chapter immediately
@@ -237,6 +249,18 @@ export async function buildContinuePromptFromStory(
       "Latest chapter is empty; nothing to continue",
       400,
     );
+  }
+
+  const refusal = template !== undefined && validateSystemTemplate(template);
+  if (refusal) {
+    return {
+      messages: [],
+      ventoError: refusal,
+      targetChapterNumber,
+      existingContent,
+      userMessageText,
+      assistantPrefill,
+    };
   }
 
   // previousContext = chapters 1..n-1 (exclude the chapter we are continuing).
