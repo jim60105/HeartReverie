@@ -11,7 +11,7 @@
 - **THEN** the check SHALL find the tags, with their content and position, that the pattern `/\{\{([\s\S]*?)\}\}/g` finds
 
 #### Scenario: Comparison with Vento
-- **WHEN** the check accepts a template with braces, quotes, backticks, comments, filters or line breaks in any order, and its last tag is closed
+- **WHEN** the check accepts a template with braces, quotes, backticks, comments, filters, line breaks or allowed tags in any order, and its last tag is closed
 - **THEN** every tag that the tokenizer of Vento returns, together with its filters, SHALL be one that the check has seen
 
 #### Scenario: Many tags without an end

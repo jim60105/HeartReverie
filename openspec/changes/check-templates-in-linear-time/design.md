@@ -5,7 +5,7 @@
 - `validateTemplate()` is the only protection against code in templates, because Vento compiles tags to JavaScript. A tag that Vento sees and the check does not see would run unchecked.
 - Vento 2.3.1 finds the end of a tag with its own tokenizer (`ventojs/core/tokenizer.js`), which knows strings, template literals and braces. The check deliberately uses the simpler rule: from `{{` to the next `}}`. Where the two differ, the check sees a shorter tag, which is then refused unless it is safe by itself.
 - When the last tag of a text has no end, the check does not look at it. Vento throws "Unclosed tag" for such a text, so nothing runs.
-- The expressions that run for each found tag need linear time. In 5,229,043 templates of up to six parts from the list in the test, the check accepted 5,026,651. In none of them did Vento find a finished tag that the check had not seen.
+- The expressions that run for each found tag need linear time. In 5,229,043 templates of up to six parts from the first list in the test, the check accepted 5,026,651. In none of them did Vento find a finished tag that the check had not seen.
 - `TAG` in `writer/lib/template-lint-check.ts` is the same pattern. It runs only for a text that Vento has compiled, so every `{{` has an end, and it is not quadratic there.
 
 ## Goals / Non-Goals
@@ -23,7 +23,7 @@
 
 **A generator that the test can call.** `templateTags()` is exported, so that the test compares it with the pattern directly: for all 88,573 texts of up to ten characters from `{`, `}` and `x`. No other character affects the search.
 
-**Compare with the tokenizer of Vento itself.** For every accepted text of up to five parts, each tag of Vento, joined with its filters, has to be a tag that the check has seen. A Vento update that finds tags differently fails this test.
+**Compare with the tokenizer of Vento itself.** For every accepted text of up to five parts, taken once from the signs that matter to the tokenizer and once from the pieces of the allowed tags such as `/if` and `message "user"`, each tag of Vento, joined with its filters, has to be a tag that the check has seen. A Vento update that finds tags differently fails this test.
 
 ## Risks / Trade-offs
 
@@ -34,10 +34,10 @@
 ````diff
 diff --git a/tests/writer/lib/template_tags_test.ts b/tests/writer/lib/template_tags_test.ts
 new file mode 100644
-index 0000000..2e5fc83
+index 0000000..e7d8011
 --- /dev/null
 +++ b/tests/writer/lib/template_tags_test.ts
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,67 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +//
 +// `validateTemplate()` is a security boundary: a tag that Vento compiles must be a tag that the
@@ -71,9 +71,14 @@ index 0000000..2e5fc83
 +});
 +
 +test("Vento finds no tag in an accepted template that the check did not see", () => {
-+  const parts = ["{{", "}}", "a", "#", "-", '"', "`", "|>trim", "{", "}", "/", "\\", "\n"];
++  const signs = ["{{", "}}", "a", "#", "-", '"', "`", "|>trim", "{", "}", "/", "\\", "\n"];
++  // The tags that the check allows, whole and cut into pieces.
++  const words = [
++    ...["{{", "}}", " ", "-", '"', "if ", "/if", "else", "for a of ", "message ", '"user"', "echo"],
++    ...["{{#", "#}}", "|>trim", "a"],
++  ];
 +  let compared = 0;
-+  for (const text of texts(parts, 5)) {
++  for (const text of [...texts(signs, 5), ...texts(words, 5)]) {
 +    if (validateTemplate(text).length > 0) continue;
 +    const tokens = tokenize(text);
 +    // The last tag has no end: Vento refuses the template with "Unclosed tag".
