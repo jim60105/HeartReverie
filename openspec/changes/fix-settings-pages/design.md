@@ -36,6 +36,7 @@ The test doubles of the router in nine existing test files get a `currentRoute`,
 A person reviews these texts in the running reader; no requirement covers their wording:
 
 - The description of `empty` in the completion list of a template editor.
+- 「這個外掛沒有設定項目，或伺服器為唯讀模式」 on the settings page, when the server answers 404.
 - 「外掛」 in the sidebar of the settings, in the messages about the schema version, and on the settings page of a plugin.
 
 ### Patch: tests
@@ -284,7 +285,7 @@ index 0a75285..59326ac 100644
 
 ````diff
 diff --git a/reader-src/src/components/PluginSettingsPage.vue b/reader-src/src/components/PluginSettingsPage.vue
-index 2d15711..b2f37d5 100644
+index 2d15711..121e4a7 100644
 --- a/reader-src/src/components/PluginSettingsPage.vue
 +++ b/reader-src/src/components/PluginSettingsPage.vue
 @@ -128,7 +128,7 @@ async function loadSchema(): Promise<void> {
@@ -292,7 +293,7 @@ index 2d15711..b2f37d5 100644
      });
      if (!res.ok) {
 -      generalError.value = res.status === 404 ? "此插件沒有設定項目" : `載入設定結構失敗 (${res.status})`;
-+      generalError.value = res.status === 404 ? "這個外掛沒有設定項目" : `載入設定結構失敗 (${res.status})`;
++      generalError.value = res.status === 404 ? "這個外掛沒有設定項目，或伺服器為唯讀模式" : `載入設定結構失敗 (${res.status})`;
        return;
      }
      schema.value = await res.json();

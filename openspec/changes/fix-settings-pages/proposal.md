@@ -12,7 +12,7 @@ Two errors on the settings pages, and a few wrong texts:
 
 - The reader changes the address to a chapter only while a reading page is open. Settings and tools pages stay open when a story is loaded or new chapters arrive.
 - The event `plugin-settings:changed` carries `null` for write-only fields. `getSettings()` therefore never returns their value. **BREAKING** for a plugin frontend that read the value after a save.
-- All texts of the reader say 「外掛」. The description of `empty` is right.
+- All texts of the reader say 「外掛」. The description of `empty` is right. The settings page of a plugin that answers 404 no longer claims that the plugin has no settings, because a read-only server answers 404 as well.
 - The documentation says that the event is also sent when an unreadable settings file has been set aside, and that the value of a write-only field stays masked after a save.
 
 ## Capabilities
