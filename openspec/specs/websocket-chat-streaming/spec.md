@@ -203,7 +203,7 @@ All response messages emitted by the server in response to `chat:continue` (`cha
 
 ### Requirement: Frontend WS chat request lifecycle preserves client-observable behavior under the shared wrapper
 
-When the `useChatApi` WebSocket wrappers for `chat:send`, `chat:resend`, and `chat:continue` are consolidated behind the shared `wsRequest` helper, every client-observable behavior SHALL be preserved exactly with byte-identical envelopes and correlation fields. Messages SHALL be correlated by `msg.id` (chat family) or `msg.correlationId` (plugin-action family), ignoring non-matching messages. The per-function zh-TW user-facing error strings SHALL be preserved verbatim.
+When the `useChatApi` WebSocket wrappers for `chat:send`, `chat:resend`, and `chat:continue` are consolidated behind the shared `wsRequest` helper, every client-observable behavior SHALL be preserved exactly with byte-identical envelopes and correlation fields. Messages SHALL be correlated by `msg.id` (chat family) or `msg.correlationId` (plugin-action family), ignoring non-matching messages. The per-function zh-TW error strings SHALL be kept; the reason of the server may follow them.
 
 #### Scenario: Correlation guard ignores non-matching ids
 
@@ -237,7 +237,8 @@ When the `useChatApi` WebSocket wrappers for `chat:send`, `chat:resend`, and `ch
 
 #### Scenario: Per-function zh-TW error strings preserved
 - **WHEN** a `chat:send`, `chat:resend`, `chat:continue`, or plugin-action request fails
-- **THEN** the wrapper SHALL surface its original zh-TW string verbatim (e.g. "發送失敗", "連線中斷", "請求逾時", and the resend/continue/plugin variants) without normalization
+- **THEN** the wrapper SHALL surface its original zh-TW string (e.g. "發送失敗", "連線中斷", "請求逾時", and the resend/continue/plugin variants) without normalization
+- **AND** after a `chat:error`, the `detail` of the message SHALL follow the string as the requirement "Reason of a failed chat request" of `chat-input` says
 
 ### Requirement: Resend message over WebSocket
 

@@ -54,10 +54,29 @@ function toTemplateError(problem: unknown): VentoErrorCardProps | null {
   };
 }
 
-/** Reads the reason from the response to a chat request that failed. */
-async function readTemplateError(res: Response): Promise<VentoErrorCardProps | null> {
-  if (res.status !== 422) return null;
-  return toTemplateError(await res.json().catch(() => null));
+/**
+ * Sets the refs that tell why a chat request failed. The server's `detail`
+ * follows the label, unless the card of the template error tells the reason.
+ */
+function showFailure(label: string, detail: unknown, template: VentoErrorCardProps | null): void {
+  templateError.value = template;
+  errorMessage.value =
+    template === null && typeof detail === "string" && detail !== ""
+      ? `${label}：${detail}`
+      : label;
+}
+
+/**
+ * Like `showFailure()`, with the reason from the response to the request.
+ * Rejects with an `AbortError` when the user stops the request meanwhile.
+ */
+async function showFailedResponse(label: string, res: Response): Promise<void> {
+  const body: unknown = await res.json().catch((err: unknown) => {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    return null;
+  });
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  showFailure(label, detail, res.status === 422 ? toTemplateError(body) : null);
 }
 
 /**
@@ -312,8 +331,7 @@ async function sendMessage(series: string, story: string, message: string): Prom
         return true;
       },
       onError: (msg) => {
-        errorMessage.value = "發送失敗";
-        templateError.value = toTemplateError(msg.ventoError);
+        showFailure("發送失敗", msg.detail, toTemplateError(msg.ventoError));
         dispatchNotification("chat:error", { id });
         return false;
       },
@@ -348,8 +366,7 @@ async function sendMessage(series: string, story: string, message: string): Prom
     );
 
     if (!res.ok) {
-      errorMessage.value = "發送失敗";
-      templateError.value = await readTemplateError(res);
+      await showFailedResponse("發送失敗", res);
       dispatchNotification("chat:error", {});
       return false;
     }
@@ -422,8 +439,7 @@ async function resendMessage(series: string, story: string, message: string): Pr
         return true;
       },
       onError: (msg) => {
-        errorMessage.value = "重送失敗";
-        templateError.value = toTemplateError(msg.ventoError);
+        showFailure("重送失敗", msg.detail, toTemplateError(msg.ventoError));
         dispatchNotification("chat:error", { id });
         return false;
       },
@@ -458,8 +474,7 @@ async function resendMessage(series: string, story: string, message: string): Pr
     );
 
     if (!res.ok) {
-      errorMessage.value = "重送失敗";
-      templateError.value = await readTemplateError(res);
+      await showFailedResponse("重送失敗", res);
       dispatchNotification("chat:error", {});
       return false;
     }
@@ -525,8 +540,7 @@ async function continueLastChapter(series: string, story: string): Promise<boole
         return true;
       },
       onError: (msg) => {
-        errorMessage.value = "續寫失敗";
-        templateError.value = toTemplateError(msg.ventoError);
+        showFailure("續寫失敗", msg.detail, toTemplateError(msg.ventoError));
         dispatchNotification("chat:error", { id });
         return false;
       },
@@ -558,8 +572,7 @@ async function continueLastChapter(series: string, story: string): Promise<boole
     );
 
     if (!res.ok) {
-      errorMessage.value = "續寫失敗";
-      templateError.value = await readTemplateError(res);
+      await showFailedResponse("續寫失敗", res);
       dispatchNotification("chat:error", {});
       return false;
     }

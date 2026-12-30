@@ -151,10 +151,10 @@ defineExpose({ appendText });
         @paste="onPaste"
         @input="onInput"
       ></textarea>
+      <p v-if="errorMessage" class="chat-error" role="alert">{{ errorMessage }}</p>
       <div class="chat-actions">
         <slot name="tools" />
         <span class="chat-spacer"></span>
-        <span v-if="errorMessage" class="chat-error">{{ errorMessage }}</span>
         <button
           class="themed-btn chat-btn chat-btn-continue"
           :disabled="continueDisabled"
@@ -242,7 +242,12 @@ defineExpose({ appendText });
 .chat-error {
   color: #ff6b6b;
   font-size: 0.875rem;
-  align-self: center;
+  margin: 8px 0 0;
+  /* The answer of an AI service can be long. */
+  max-height: 8em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .chat-btn {

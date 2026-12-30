@@ -13,18 +13,18 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Run `bun run test:frontend`. Verify that 11 tests fail: six about "the detail of", two in `useChatApi-continue.test.ts`, "keeps the edits when the server refuses the save or the reset", "shows why a save failed until the next save" and "shows why a reset failed, and the message can be closed".
+- [x] 1.1 Apply the patch `tests`. Run `bun run test:frontend`. Verify that 11 tests fail: six about "the detail of", two in `useChatApi-continue.test.ts`, "keeps the edits when the server refuses the save or the reset", "shows why a save failed until the next save" and "shows why a reset failed, and the message can be closed".
 
 ## 2. Code
 
-- [ ] 2.1 Apply the patch `code`. Verify that `bun run test:frontend` has 0 failures.
-- [ ] 2.2 Add to `CHANGELOG.md`, at the end of `### Fixed` below `## [Unreleased]`:
+- [x] 2.1 Apply the patch `code`. Verify that `bun run test:frontend` has 0 failures.
+- [x] 2.2 Add to `CHANGELOG.md`, at the end of `### Fixed` below `## [Unreleased]`:
 
   ```markdown
-  - **Failed requests say why.** When sending, resending or continuing fails, the reason from the server follows the message, for example that the content filter of the provider cut off the answer.
+  - **Failed requests say why.** When sending, resending or continuing fails, the reason from the server follows the message, for example the answer of a provider that refused the request.
   - **The prompt editor no longer hides a failed save.** It shows the reason and the refused expressions, and your edits stay. When restoring the default template fails, it says so as well and no longer drops your edits.
   ```
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass. The lint command prints warnings that were there before; only its exit code counts.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass. The lint command prints warnings that were there before; only its exit code counts.

@@ -78,6 +78,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **`scripts/serve.sh` runs from any checkout.** It no longer expects the project in `~/repos/HeartReverie`, and it respects `PORT`, `PLUGIN_DIR`, `PLAYGROUND_DIR` and `READER_DIR` from your shell.
 - **A branch no longer contains a half-written chapter.** While a story is being generated, "從此分支" is refused with a message, like editing. While the copy runs, that story refuses new generations, changes to its chapters and a second branch.
 - **A template with many unclosed tags no longer blocks the server.** Checking a long text with thousands of `{{` and no `}}` took seconds, and nothing else was answered meanwhile. The check now needs a few milliseconds and accepts and refuses the same templates as before.
+- **Failed requests say why.** When sending, resending or continuing fails, the reason from the server follows the message, for example the answer of a provider that refused the request.
+- **The prompt editor no longer hides a failed save.** It shows the reason and the refused expressions, and your edits stay. When restoring the default template fails, it says so as well and no longer drops your edits.
 
 ### Security
 

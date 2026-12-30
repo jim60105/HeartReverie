@@ -4,7 +4,7 @@
 
 ### Requirement: Failed save or reset is shown
 
-When saving or resetting the template fails, `PromptEditor.vue` SHALL show the reason in an element with `role="alert"` until the next save or reset, or until the user closes it. It SHALL include the `expressions` that the server has refused. The text in the editor and `isDirty` SHALL stay unchanged.
+When saving or resetting the template fails, `PromptEditor.vue` SHALL show the reason in an element with `role="alert"` until the next save or reset, or until the user closes it. It SHALL include the `expressions` that the server has refused, and SHALL show everything as plain text. The text in the editor and `isDirty` SHALL stay unchanged.
 
 #### Scenario: Server refuses the template
 - **WHEN** `PUT /api/template` answers with an error that has a `detail` and a list `expressions`

@@ -190,14 +190,7 @@ async function save(): Promise<void> {
 }
 
 async function resetTemplate(): Promise<void> {
-  try {
-    await apiFetch("/api/template", {
-      method: "DELETE",
-      throwOnError: false,
-    });
-  } catch {
-    // Ignore delete errors
-  }
+  await apiFetch("/api/template", { method: "DELETE" });
   await loadTemplate();
 }
 

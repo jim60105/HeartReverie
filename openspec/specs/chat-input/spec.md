@@ -64,7 +64,7 @@ The reader frontend SHALL render a `ChatInput.vue` below the story content with 
 
 ### Requirement: Submit behavior
 
-`ChatInput.vue` SHALL emit a `send` event on submit; the parent or a `useChatApi()` composable SHALL perform the API call. With WebSocket active it SHALL send `{ type: "chat:send", id, series, story, message }` and stream `chat:delta` into `streamingContent`; otherwise it SHALL `POST /api/stories/:series/:name/chat` with `X-Passphrase`. `isLoading` SHALL disable inputs and swap Send for Stop, success SHALL emit `sent`, and errors SHALL show generic text.
+`ChatInput.vue` SHALL emit a `send` event on submit; the parent or a `useChatApi()` composable SHALL perform the API call. With WebSocket active it SHALL send `{ type: "chat:send", id, series, story, message }` and stream `chat:delta` into `streamingContent`; otherwise it SHALL `POST /api/stories/:series/:name/chat` with `X-Passphrase`. `isLoading` SHALL disable inputs and swap Send for Stop, success SHALL emit `sent`, and errors SHALL show a generic message.
 
 #### Scenario: Successful message submission via WebSocket
 - **WHEN** the user types a message, clicks submit, and WebSocket is connected
@@ -96,12 +96,12 @@ The reader frontend SHALL render a `ChatInput.vue` below the story content with 
 
 #### Scenario: Error during WebSocket submission shows generic message
 - **WHEN** the server sends `{ type: "chat:error", id, detail }` over WebSocket
-- **THEN** the component SHALL display a generic, user-friendly error message via a reactive `errorMessage` ref and SHALL NOT expose the raw server error detail
+- **THEN** the component SHALL display a generic, user-friendly error message via a reactive `errorMessage` ref, followed by the `detail` as the requirement "Reason of a failed chat request" says
 - **AND** the requirement "Reason of a template error" SHALL apply when the message carries a `ventoError`
 
 #### Scenario: Error during HTTP submission shows generic message
 - **WHEN** the chat HTTP API returns an error (e.g., HTTP 500)
-- **THEN** the component SHALL display a generic, user-friendly error message via a reactive `errorMessage` ref and SHALL NOT expose the raw server error response
+- **THEN** the component SHALL display a generic, user-friendly error message via a reactive `errorMessage` ref, followed by the `detail` of the response as the requirement "Reason of a failed chat request" says
 - **AND** the requirement "Reason of a template error" SHALL apply when the response describes a template error
 
 #### Scenario: Network error shows generic message
@@ -310,14 +310,13 @@ All API calls (WebSocket messages, POST requests for chat, resend and continue) 
 
 ### Requirement: continueLastChapter result handling
 
-On success (`chat:done` or HTTP 200) `continueLastChapter` SHALL call `useUsage().pushRecord(usage)` with the returned record, or `useUsage().load(series, story)` when the response omits `usage`, and resolve `true`. On error it SHALL set a generic zh-TW `errorMessage` without exposing raw `detail`, dispatch a `notification` frontend hook shaped like the send path, and resolve `false`; on abort it SHALL resolve `false` without setting `errorMessage`.
+On success (`chat:done` or HTTP 200) `continueLastChapter` SHALL call `useUsage().pushRecord(usage)` with the returned record, or `useUsage().load(series, story)` when the response omits `usage`, and resolve `true`. On error it SHALL set `errorMessage` as the requirement "Reason of a failed chat request" says, dispatch a `notification` frontend hook shaped like the send path, and resolve `false`; on abort it SHALL resolve `false` without setting `errorMessage`.
 
 #### Scenario: Error surfaces generic message
 
 - **GIVEN** a continue request that fails with `chat:error` (or HTTP 502)
 - **WHEN** the failure arrives
-- **THEN** `errorMessage.value` SHALL be set to a generic Traditional-Chinese error string and SHALL NOT contain the raw server `detail` text; the function SHALL resolve `false`; AND `isLoading.value` SHALL be `false`
-- **AND** the generic message SHALL be e.g. `"續寫失敗"`
+- **THEN** `errorMessage.value` SHALL start with a generic Traditional-Chinese message, e.g. `"續寫失敗"`, followed by the reason that the server has sent; the function SHALL resolve `false`; AND `isLoading.value` SHALL be `false`
 - **AND** the handler SHALL dispatch `frontendHooks.dispatch("notification", { event: "chat:error", … })` with the same shape as the send path
 
 #### Scenario: Abort resolves false without error message
@@ -451,7 +450,7 @@ When sending, resending or continuing fails because the prompt template cannot b
 #### Scenario: Failure over WebSocket
 - **WHEN** a `chat:error` for a send, resend or continue request carries a `ventoError` with a `message`
 - **THEN** `templateError` SHALL contain its `message`, `source`, `line`, `suggestion` and `expressions`, as far as they are present
-- **AND** `errorMessage` SHALL contain the same generic message as for other failures
+- **AND** `errorMessage` SHALL contain only the generic message, because the card shows the reason
 
 #### Scenario: Failure over the HTTP fallback
 - **WHEN** the response to a send, resend or continue request has the status 422 and its body has the type `vento-error` or a type that starts with `multi-message:`
@@ -484,3 +483,27 @@ When sending, resending or continuing fails because the prompt template cannot b
 #### Scenario: Controls disabled during resend
 - **WHEN** a resend operation is in progress (`isLoading` is `true`)
 - **THEN** the textarea, send button, and resend button SHALL all be disabled with a loading indicator on the resend button
+
+### Requirement: Reason of a failed chat request
+
+When the server refuses or ends a send, resend or continue request with an error, `useChatApi()` SHALL set `errorMessage` to the message of that request, followed by `：` and the `detail` that the server has sent. Without a `detail`, and when `templateError` is set, `errorMessage` SHALL contain only the message. `ChatInput.vue` SHALL show it as plain text, because the reason can contain text of the provider.
+
+#### Scenario: Error over WebSocket
+- **WHEN** a `chat:error` with the `detail` "the reason" answers a send, resend or continue request
+- **THEN** `errorMessage` SHALL end with `：the reason`
+
+#### Scenario: Error over the HTTP fallback
+- **WHEN** the response to such a request has an error status and a JSON body with the `detail` "the reason"
+- **THEN** `errorMessage` SHALL end with `：the reason`
+
+#### Scenario: No reason
+- **WHEN** the answer has no `detail`, or its body is not JSON
+- **THEN** `errorMessage` SHALL contain only the message of the request
+
+#### Scenario: Stop while the response is read
+- **WHEN** the user stops the request while the body of an error response is still being read
+- **THEN** the function SHALL resolve `false` and SHALL NOT set `errorMessage`
+
+#### Scenario: Markup in the reason
+- **WHEN** the reason contains HTML
+- **THEN** `ChatInput.vue` SHALL show its characters and SHALL NOT create elements from it
