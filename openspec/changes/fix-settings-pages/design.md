@@ -23,9 +23,11 @@
 
 **Check the route inside `syncRoute()`.** It is the only function that writes the address of a chapter, so one condition covers the watcher, `reloadToLast()` and `refreshAfterEdit()`. A flag that `loadFromBackend()` passes to the watcher would cover only the first.
 
-**Mask where the event is sent.** The page has the schema. The stores and listeners behind the event need no change. `null` is used even when the user has cleared the field, as in the answers of the server.
+**Mask where the event is sent.** The page has the schema. The stores and listeners behind the event need no change. `null` is used even when the user has cleared the field, so a plugin cannot tell the two apart.
 
-The test doubles of the router in nine existing test files get a `currentRoute`, because `syncRoute()` now reads it.
+The test doubles of the router in ten existing test files get a `currentRoute`, because `syncRoute()` now reads it.
+
+Two tests go beyond the patch `tests`: a second save sends the typed value again, and going back to the last page after another story was loaded restores that page.
 
 ## Risks / Trade-offs
 
