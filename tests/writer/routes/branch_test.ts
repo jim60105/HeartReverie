@@ -14,13 +14,19 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import fs from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import process from "node:process";
 import { assertEquals } from "@std/assert";
+import { stub } from "@std/testing/mock";
 import { makeTempDir, test } from "../../_support/harness.ts";
 import { createApp } from "../../../writer/app.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
+import {
+  clearGenerationActive,
+  isGenerationActive,
+  tryMarkGenerationActive,
+} from "../../../writer/lib/generation-registry.ts";
 import type { Hono } from "@hono/hono";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
@@ -281,6 +287,75 @@ test({
         });
         assertEquals(res.status, 201);
         assertEquals(res.body.copiedChapters, [1]);
+      });
+
+      await t.step("a generation in the source story refuses the branch", async () => {
+        const branch = () =>
+          makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+            fromChapter: 1,
+            newName: "fork-locked",
+          });
+        assertEquals(tryMarkGenerationActive("series1", "story1"), true);
+        try {
+          const res = await branch();
+          assertEquals(res.status, 409);
+          assertEquals(res.body.detail, "Generation in progress for this story");
+          assertEquals((await fs.readdir(join(tmpDir, "series1"))).includes("fork-locked"), false);
+        } finally {
+          clearGenerationActive("series1", "story1");
+        }
+        assertEquals((await branch()).status, 201);
+      });
+
+      await t.step("the copy holds the generation lock of the source story", async () => {
+        // Every access to the files of the source story, and whether the lock was held for it.
+        const accesses: { path: string; locked: boolean }[] = [];
+        const record = (path: unknown) => {
+          if (String(path).startsWith(srcDir)) {
+            const locked = isGenerationActive("series1", "story1");
+            accesses.push({ path: relative(srcDir, String(path)), locked });
+          }
+        };
+        const { copyFile, readdir, readFile } = fs;
+        const stubs = [
+          stub(fs, "copyFile", (...args) => {
+            record(args[0]);
+            return copyFile(...args);
+          }),
+          stub(fs, "readdir", ((...args: Parameters<typeof readdir>) => {
+            record(args[0]);
+            return readdir(...args);
+          }) as typeof readdir),
+          stub(fs, "readFile", ((...args: Parameters<typeof readFile>) => {
+            record(args[0]);
+            return readFile(...args);
+          }) as typeof readFile),
+        ];
+        try {
+          const branch = (newName: string) =>
+            makeRequest(app, "POST", "/api/stories/series1/story1/branch", {
+              fromChapter: 1,
+              newName,
+            });
+          assertEquals((await branch("fork-lock")).status, 201);
+          assertEquals(
+            accesses.filter(({ locked }) => !locked),
+            [],
+          );
+          // The list of the chapters, a chapter and its state were all read under the lock.
+          for (const path of ["", "001.md", "001-state.yaml"]) {
+            assertEquals(
+              accesses.some((access) => access.path === path),
+              true,
+            );
+          }
+          assertEquals(isGenerationActive("series1", "story1"), false);
+          // The destination exists now: an error releases the lock too.
+          assertEquals((await branch("fork-lock")).status, 409);
+          assertEquals(isGenerationActive("series1", "story1"), false);
+        } finally {
+          for (const s of stubs) s.restore();
+        }
       });
     } finally {
       await fs.rm(tmpDir, { recursive: true });

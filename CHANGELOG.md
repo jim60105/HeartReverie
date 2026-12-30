@@ -76,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **The template editor no longer requests a preview after it is closed.**
 - **The quick start works with rootless Podman.** The commands in the README now create the story directory and map your user ID, so the server can write to it.
 - **`scripts/serve.sh` runs from any checkout.** It no longer expects the project in `~/repos/HeartReverie`, and it respects `PORT`, `PLUGIN_DIR`, `PLAYGROUND_DIR` and `READER_DIR` from your shell.
+- **A branch no longer contains a half-written chapter.** While a story is being generated, "從此分支" is refused with a message, like editing. While the copy runs, that story refuses new generations, changes to its chapters and a second branch.
 
 ### Security
 

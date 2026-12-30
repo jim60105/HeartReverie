@@ -13,17 +13,17 @@ patch_from() {
 
 ## 1. Regression test
 
-- [ ] 1.1 Apply the patch `tests`. Run `bun test --no-env-file --isolate tests/writer/routes/branch_test.ts`. Verify that exactly two steps fail: "a generation in the source story refuses the branch" and "the copy holds the generation lock of the source story".
+- [x] 1.1 Apply the patch `tests`. Run `bun test --no-env-file --isolate tests/writer/routes/branch_test.ts`. Verify that exactly two steps fail: "a generation in the source story refuses the branch" and "the copy holds the generation lock of the source story".
 
 ## 2. Code
 
-- [ ] 2.1 Apply the patch `code`. Verify that `bun test --no-env-file --isolate tests/writer/routes/branch_test.ts tests/writer/routes/branch_coverage_test.ts` has 0 failures.
-- [ ] 2.2 Add to `CHANGELOG.md`, at the end of `### Fixed` below `## [Unreleased]`:
+- [x] 2.1 Apply the patch `code`. Verify that `bun test --no-env-file --isolate tests/writer/routes/branch_test.ts tests/writer/routes/branch_coverage_test.ts` has 0 failures.
+- [x] 2.2 Add to `CHANGELOG.md`, at the end of `### Fixed` below `## [Unreleased]`:
 
   ```markdown
-  - **A branch no longer contains a half-written chapter.** While a story is being generated, "從此分支" is refused with a message, like editing. While the copy runs, no generation can start in that story.
+  - **A branch no longer contains a half-written chapter.** While a story is being generated, "從此分支" is refused with a message, like editing. While the copy runs, that story refuses new generations, changes to its chapters and a second branch.
   ```
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check` and `bun run test:backend` pass.

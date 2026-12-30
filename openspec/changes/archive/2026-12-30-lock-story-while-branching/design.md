@@ -27,6 +27,9 @@ The largest part of the patch only indents the copy by one more level. `git diff
 ## Risks / Trade-offs
 
 - [A long copy refuses a generation of the same story for that time] → The copy of a story takes much less than a second, and the message says that another generation is in progress. An own message would need a second kind of lock.
+- [Edits, rewinds, deletions of the last chapter and a second branch of the same story are refused during the copy too, although nothing is generated] → They use the same lock. The changelog names it.
+
+The tests in the repository go further than the patch below. The test of the lock also records the reads of the chapter list and of the chapters, because `copyChapterFile()` does not use `fs.copyFile`. `branch_coverage_test.ts` checks that the lock is free after a chapter number out of range, a destination that cannot be created and a failed copy.
 
 ### Patch: tests
 
