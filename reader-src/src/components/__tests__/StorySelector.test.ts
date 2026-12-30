@@ -84,7 +84,9 @@ describe("StorySelector", () => {
     await create.trigger("click");
     await flushPromises();
     expect(wrapper.get("[role='alert']").text()).toContain("read-only server");
+    expect(selectedStoryRef.value).toBe("");
     expect(navigateToStoryMock).not.toHaveBeenCalled();
+    expect(loadFromBackendMock).not.toHaveBeenCalled();
     expect((wrapper.get("input[type='text']").element as HTMLInputElement).value).toBe("new-story");
 
     await create.trigger("click");

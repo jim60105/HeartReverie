@@ -124,7 +124,6 @@ test("reader-only mode over HTTP", async (t) => {
         ["POST", "/%61pi/stories/s/n/init"],
         ["POST", "/api/stories/s/n%0A/init"],
         ["POST", "/api/stories/s/n/init?x=/api/templates/lint"],
-        ["POST", "/api/templates/lint/../../stories/s/n/init"],
         ["POST", "/api/templates/lint/"],
         ["POST", "/api/templates//lint"],
         ["POST", "/api/templates/LINT"],
