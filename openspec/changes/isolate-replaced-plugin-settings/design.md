@@ -12,6 +12,8 @@ Handle startup refusal of an observed external candidate with the same directory
 
 ### Track candidate identity
 
+If a configured external root cannot be enumerated for a non-ENOENT reason, candidate identity is unknown. In `PluginLoader.scanDir` isolate every existing built-in entry for that scan before returning, log the discovery failure without settings data and allow normal discovery on the next start. No external root, or a root confirmed absent, keeps ordinary built-in behavior.
+
 Add `fallbackSettings?: true` to the built-in entry view in `writer/lib/plugin-loader.ts` and `plugin-settings.ts`. When scanning an external directory, mark the existing built-in entry for that exact directory name before `parseManifestFile` or any early return, including invalid names inside the manifest, bad hooks and malformed files. Only mark actual same-name candidates. Keep that marked entry in `#replaced`; a valid external entry never inherits it. `refuse` must restore the marked built-in before any fallback registration calls `getSettings`. Keep `plugin-manager.ts` fragment validation, registration staging, removal when both fail and the active schema audit. Do not merge schema metadata from a refused plugin.
 
 ### Safe view and write barrier

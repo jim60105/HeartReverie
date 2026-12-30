@@ -93,6 +93,10 @@ The rules that the plugin manager derives from a `settingsSchema` (schema versio
 - **WHEN** saved fields contain secrets, nested objects, legacy aliases or names also declared by the built-in schema
 - **THEN** neither runtime settings nor list, settings, validation, warnings or logs SHALL expose these saved fields or use them to fill masked values
 
+#### Scenario: External discovery failed
+- **WHEN** a configured external directory cannot be enumerated for a reason other than absence
+- **THEN** built-ins SHALL use the isolated fallback view and refuse shared settings writes until successful discovery, without leaking saved values
+
 ### Requirement: Setting an unreadable settings file aside
 
 `POST /api/plugins/:name/settings/set-aside` SHALL refuse ambiguous ownership with HTTP 409. Otherwise it SHALL rename an unreadable `config.json` to `config.json.bak-<time>` in the same directory and answer with `{ "backup": <file name> }`. It SHALL leave a readable or missing file alone and answer with `{ "backup": null }`.

@@ -8,6 +8,8 @@ Run commands from the core repository root in an isolated checkout. Use temporar
 - [ ] 1.2 Use the single disk-view projection for loading and validation in `plugin-settings.ts`. Update the ambiguous ownership cases in `plugin-manager-schema-load.test.ts` while retaining normal masking, previous-name and schema-version tests. Verify nested, overlapping, aliased, unknown and write-only sentinels never reach built-in callbacks, even without an external schema. Check boolean false survives; missing, string and true values must not override defaults.
 - [ ] 1.3 Run `bun test --no-env-file --isolate ./tests/writer/lib/plugin-manager_refusal_test.ts ./tests/writer/lib/plugin-manager-schema-load.test.ts -t "a built-in plugin stays loaded|settings follow the manifest"` with synthetic fixtures only. Expect both refusal and schema groups to pass.
 
+- [ ] 1.4 In `plugin-manager_refusal_test.ts` inject an external directory enumeration permission error, then a successful restart. Verify protected defaults and explicit false on failure, no shared writes, and normal ownership after discovery. Contrast an absent external root.
+
 ## 2. Protect responses and storage
 
 - [ ] 2.1 Guard direct `saveSettings`, `commit` and `setAsideUnreadable`, expose the flag through `plugin-manager.ts` and map conflict precedence in `writer/routes/plugin-settings.ts` and `plugins.ts`. In `plugin-settings-file_test.ts` and `plugins_test.ts` inspect list, GET, metadata, validation, PUT and set-aside including no-schema, unreadable and reader-only cases. Verify action visibility respects explicit false.
