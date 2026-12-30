@@ -204,6 +204,26 @@ test("a restart replaces a rebuilt status file with the one from before the rese
       });
 });
 
+test("a running resend stops at an unsafe entry in place of the status file", async (t) => {
+  const entries: Record<string, (path: string, sentinel: string) => Promise<unknown>> = {
+    link: (path, sentinel) => fs.symlink(sentinel, path),
+    directory: (path) => fs.mkdir(path),
+    "two links": (path, sentinel) => fs.link(sentinel, path),
+  };
+  for (const [kind, create] of Object.entries(entries))
+    for (const step of ["open", "commit"] as const)
+      await t.step(`${kind} before ${step}`, async () => {
+        const { base, root, home, sentinel } = await fixture();
+        const tx = await setAsideLastChapter(root, "a", "b");
+        assert(tx);
+        if (step === "commit") await (await tx.open()).close();
+        await create(join(home, "current-status.yaml"), sentinel);
+        const before = await snapshot(base);
+        await assertRejects(() => tx[step](), RecoveryConflict);
+        assertEquals(await snapshot(base), before);
+      });
+});
+
 test("legacy paths are never evidence, even in an otherwise clean story", async (t) => {
   for (const leaf of ["_resend", "_resend.discard"])
     for (const kind of ["empty", "forged", "link", "dangling"])
