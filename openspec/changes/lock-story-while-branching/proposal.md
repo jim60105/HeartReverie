@@ -7,7 +7,7 @@
 ## What Changes
 
 - Branching during a generation in the source story answers 409, like editing and rewinding. The reader already shows the reason.
-- The copy holds the lock. A generation that starts in the source story while the copy runs is refused, like a second generation.
+- The copy holds the lock. A generation that starts in the source story while the copy runs is refused, like a second generation. So are changes to its chapters and a second branch.
 - The spec of the chapter routes names the function that the route for deleting the last chapter really uses, `tryMarkGenerationActive`. This is a correction of the text; the code already works that way.
 
 ## Capabilities
@@ -22,7 +22,7 @@ None.
 
 ## Impact
 
-`writer/routes/branch.ts`, `tests/writer/routes/branch_test.ts`, `CHANGELOG.md`.
+`writer/routes/branch.ts`, `tests/writer/routes/branch_test.ts`, `tests/writer/routes/branch_coverage_test.ts`, `CHANGELOG.md`.
 
 ## Batch:
 
