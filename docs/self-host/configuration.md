@@ -24,7 +24,7 @@
 
 `scripts/podman-build-run.sh` 以 `.env` 最後一次設定的 `PROMPT_FILE` 為準。若主機的絕對路徑不在 `/app/` 或 `/dev/` 下，腳本會改用 `/app/playground/_prompts/system.md`，並設定 `HEARTREVERIE_PROMPT_REMAPPED=1`。其餘情況設為 `0`。這項標記只供讀取器顯示通知，不會變更權限。
 
-若讀取器顯示路徑已變更，請把模板放在已掛載的目錄，再將 `PROMPT_FILE` 改成相對路徑，例如 `playground/_prompts/night.md`，重新啟動容器。若替換後的路徑已有自訂檔案，伺服器會讀取該檔案。檔案不存在時才改用內建模板。
+若讀取器顯示路徑已變更，請把模板放在已掛載的目錄，再將 `PROMPT_FILE` 改成相對路徑，例如 `playground/_prompts/night.md`。接著重新執行 `scripts/podman-build-run.sh`，讓腳本讀取新設定並重新建立容器。若替換後的路徑已有自訂檔案，伺服器會讀取該檔案。檔案不存在時才改用內建模板。
 
 ### PLUGIN_DIR 使用方式
 
