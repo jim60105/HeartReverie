@@ -358,7 +358,7 @@ test("a built-in plugin stays loaded when the external one is refused", async (t
   }
 });
 
-test("a built-in plugin stays loaded when discovery lacks permission", async () => {
+test("a built-in plugin stays loaded when external discovery fails", async () => {
   const root = await makeTempDir({ prefix: "pm-discovery-" });
   const builtin = join(root, "builtin");
   const external = join(root, "external");
@@ -402,6 +402,29 @@ test("a built-in plugin stays loaded when discovery lacks permission", async () 
     }
   } finally {
     denied.restore();
+  }
+  const relative = await start("relative/external");
+  assertEquals(await relative.getPluginSettings(NAME), { note: "safe", enabled: false });
+  await assertRejects(
+    () => relative.savePluginSettings(NAME, {}),
+    PluginSettingsAmbiguousOwnerError,
+  );
+
+  const incomplete = join(root, "incomplete");
+  await fs.mkdir(join(incomplete, NAME), { recursive: true });
+  await fs.mkdir(join(incomplete, "other"));
+  const warn = stub(console, "warn", () => {});
+  try {
+    const missing = await start(incomplete);
+    assertEquals(await missing.getPluginSettings(NAME), { note: "safe", enabled: false });
+    assertEquals(await missing.getPluginSettings("unrelated"), JSON.parse(content));
+    const warnings = warn.calls.map((c) => c.args.join(" ")).join("\n");
+    assert(warnings.includes(join(incomplete, NAME, "plugin.json")));
+    assert(warnings.includes("ENOENT"));
+    assert(!warnings.includes(join(incomplete, "other")));
+    assert(!warnings.includes("sentinel-discovery"));
+  } finally {
+    warn.restore();
   }
   const absent = await start(join(root, "absent"));
   assertEquals(await absent.getPluginSettings(NAME), JSON.parse(content));

@@ -104,6 +104,7 @@ export class PluginManager {
     // Scan external plugins (override built-in on name collision)
     if (this.#externalDir) {
       if (!isAbsolute(this.#externalDir)) {
+        this.#loader.isolateBuiltinSettings();
         log.warn("PLUGIN_DIR must be an absolute path — skipping external plugins", {
           path: this.#externalDir,
         });

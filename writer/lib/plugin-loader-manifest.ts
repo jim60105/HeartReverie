@@ -21,18 +21,15 @@
  * match guard pipeline. Returns the parsed manifest or `null` if any step
  * rejects the file.
  *
- * Logging behavior matches the original inline implementation precisely:
- *
- * - Missing `plugin.json` (any read failure) → silent skip,
- *   no warn log. This is the common case for directories that are not
- *   plugins.
+ * - Missing `plugin.json` (any read failure) → silent skip unless the
+ *   directory shadows a built-in and blocks settings writes.
  * - All other rejections (invalid JSON, non-object payload, missing/invalid
  *   `name` field, or `name` not matching the directory name) emit a `warn`
  *   log identical to the one previously inlined in `scanDir`.
  */
 
 import fs from "node:fs/promises";
-import { errorMessage } from "./errors.ts";
+import { errorCode, errorMessage } from "./errors.ts";
 import type { Logger } from "./logger.ts";
 import type { PluginManifest } from "../types.ts";
 
@@ -47,12 +44,18 @@ export async function parseManifestFile(
   manifestPath: string,
   dirName: string,
   log: Logger,
+  replacingBuiltin: boolean,
 ): Promise<PluginManifest | null> {
   let raw: string;
   try {
     raw = await fs.readFile(manifestPath, "utf8");
-  } catch {
-    // No plugin.json — skip silently (common for non-plugin subdirectories).
+  } catch (err: unknown) {
+    if (replacingBuiltin) {
+      log.warn("Cannot read external manifest; built-in settings are protected", {
+        path: manifestPath,
+        code: errorCode(err),
+      });
+    }
     return null;
   }
 

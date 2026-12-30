@@ -116,8 +116,7 @@ export function isValidPluginName(name: unknown): name is string {
 /**
  * Encapsulates plugin manifest discovery and backend-module loading.
  *
- * Holds mutable references to the manager-owned state maps; mutations are
- * always confined to `scanDir`, `loadBackendModule` and `refuse`.
+ * Holds mutable references to the manager-owned state maps.
  */
 export class PluginLoader {
   readonly #plugins: Map<string, PluginEntry>;
@@ -139,6 +138,13 @@ export class PluginLoader {
     this.#getSettings = getSettings;
   }
 
+  /** Failed discovery leaves no built-in able to rule out a collision. */
+  isolateBuiltinSettings(): void {
+    for (const plugin of this.#plugins.values()) {
+      if (plugin.source === "built-in") plugin.fallbackSettings = true;
+    }
+  }
+
   /**
    * Scan a directory for plugin subdirectories containing `plugin.json`.
    * Invalid / non-conforming manifests are skipped with a warn log and leave
@@ -154,12 +160,7 @@ export class PluginLoader {
         // Directory doesn't exist yet — that's fine
         return;
       }
-      if (source === "external") {
-        // Discovery failed, so no built-in can rule out a collision.
-        for (const plugin of this.#plugins.values()) {
-          if (plugin.source === "built-in") plugin.fallbackSettings = true;
-        }
-      }
+      if (source === "external") this.isolateBuiltinSettings();
       log.warn("Failed to read plugin directory", { dir, code: errorCode(err) });
       return;
     }
@@ -170,9 +171,8 @@ export class PluginLoader {
       // Even a missing or malformed manifest can leave settings behind.
       // #replaced retains this same entry for failures after the scan.
       const existing = this.#plugins.get(entry.name);
-      if (source === "external" && existing?.source === "built-in") {
-        existing.fallbackSettings = true;
-      }
+      const replacingBuiltin = source === "external" && existing?.source === "built-in";
+      if (replacingBuiltin) existing.fallbackSettings = true;
 
       if (!isValidPluginName(entry.name)) {
         log.warn("Skipping plugin with invalid name", {
@@ -185,7 +185,13 @@ export class PluginLoader {
       const pluginDir = join(dir, entry.name);
       const manifestPath = join(pluginDir, "plugin.json");
 
-      const manifest = await parseManifestFile(pluginDir, manifestPath, entry.name, log);
+      const manifest = await parseManifestFile(
+        pluginDir,
+        manifestPath,
+        entry.name,
+        log,
+        replacingBuiltin,
+      );
       if (manifest === null) continue;
 
       // Refuse wrong field types and hook declarations

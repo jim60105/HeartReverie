@@ -161,7 +161,7 @@
 
 ### 同名外掛共用設定檔
 
-若伺服器拒絕載入外部外掛而沿用同名的內建外掛，`getSettings()` 會從註冊階段起採用內建外掛的預設值。共用檔案中只有 `"enabled": false` 能覆寫預設值。若伺服器因權限等問題無法列出 `PLUGIN_DIR` 的內容，所有內建外掛都適用這項限制。未指定目錄或目錄不存在時不受影響。
+若伺服器拒絕載入外部外掛而沿用同名的內建外掛，`getSettings()` 會從註冊階段起採用內建外掛的預設值。共用檔案中只有 `"enabled": false` 能覆寫預設值。若 `PLUGIN_DIR` 為相對路徑，或伺服器因權限等問題無法列出目錄內容，所有內建外掛都適用這項限制。未指定目錄或指定的絕對路徑不存在時不受影響。
 
 設定 API 沿用內建外掛的 `settingsSchema`。驗證時不會從共用檔案還原密碼或套用舊欄位名稱。`saveSettings()` 會擲回 `PluginSettingsAmbiguousOwnerError`。`PUT /settings` 與 `POST /settings/set-aside` 會回傳 HTTP 409，`type` 為 `plugin-settings:ambiguous-owner`。若檔案無法讀取，`GET /settings` 與 `PUT /settings` 仍優先回傳 `plugin-settings:unreadable`。
 
