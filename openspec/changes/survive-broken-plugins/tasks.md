@@ -31,7 +31,7 @@ patch_from() {
   and at the end of `### Fixed` below `## [Unreleased]`:
 
   ```markdown
-  - **A broken plugin no longer keeps the server from starting.** A wrong field in `plugin.json` or an error while the plugin registers its routes used to end the start. Now the server refuses that plugin, or disables only its routes, says so in the log and starts with everything else. A built-in plugin of the same name stays loaded.
+  - **A broken plugin no longer keeps the server from starting.** A wrong field in `plugin.json` or an error while the plugin registers its routes used to end the start. Now the server refuses that plugin, or disables only its routes, says so in the log and starts with everything else. When it refuses an external plugin, a built-in one of the same name stays loaded.
   ```
 
 ## 4. Acceptance

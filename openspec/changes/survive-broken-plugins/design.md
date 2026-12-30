@@ -37,10 +37,10 @@
 ````diff
 diff --git a/tests/writer/lib/plugin-manager_wrong-types_test.ts b/tests/writer/lib/plugin-manager_wrong-types_test.ts
 new file mode 100644
-index 0000000..cfa6ecd
+index 0000000..7302b37
 --- /dev/null
 +++ b/tests/writer/lib/plugin-manager_wrong-types_test.ts
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,91 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +
 +import fs from "node:fs/promises";
@@ -114,6 +114,7 @@ index 0000000..cfa6ecd
 +      // The parameter list reads the manifests of all plugins.
 +      assert(pm.getParameters().length > 0);
 +      assertEquals(errors.length, 1);
++      assertStringIncludes(errors[0]!, `"plugin":"demo"`);
 +      assertStringIncludes(errors[0]!, `'${field}'`);
 +      assertStringIncludes(errors[0]!, JSON.stringify(dir));
 +    });
@@ -133,10 +134,10 @@ index 0000000..cfa6ecd
 +});
 diff --git a/tests/writer/routes/plugin_route_failure_test.ts b/tests/writer/routes/plugin_route_failure_test.ts
 new file mode 100644
-index 0000000..850a167
+index 0000000..2ed10e7
 --- /dev/null
 +++ b/tests/writer/routes/plugin_route_failure_test.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,84 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +
 +import process from "node:process";
@@ -211,6 +212,7 @@ index 0000000..850a167
 +    const errors = errorStub.calls.map((call) => call.args.map(String).join(" "));
 +    assertEquals(errors.length, 2);
 +    for (const [index, name] of ["throwing", "rejecting"].entries()) {
++      assertStringIncludes(errors[index]!, `"plugin":"${name}"`);
 +      assertStringIncludes(errors[index]!, `/plugins/${name}`);
 +      assertStringIncludes(errors[index]!, "broken on purpose");
 +    }
@@ -440,7 +442,7 @@ index 4e8ae1a..94ed99f 100644
 +- `registerRoutes` 拋出例外或回傳的 `Promise` 被 reject 時，系統會記錄錯誤與 plugin 目錄，並停用該 plugin 的所有自訂路由（一律回應 404），包含失敗前已註冊的路由。Hook、設定頁與其他 plugin 不受影響，伺服器仍會啟動。
  - 路由命名建議冪等的 REST 風格（`proxy/...`、`generate`、`status` 等），避免與既有 `settings`／`settings-schema`／`run-prompt` 等系統路徑衝突。
 diff --git a/docs/plugin-dev/discovery-and-loading.md b/docs/plugin-dev/discovery-and-loading.md
-index caa12f3..28fde13 100644
+index caa12f3..b661eb8 100644
 --- a/docs/plugin-dev/discovery-and-loading.md
 +++ b/docs/plugin-dev/discovery-and-loading.md
 @@ -22,8 +22,12 @@
@@ -448,7 +450,7 @@ index caa12f3..28fde13 100644
  - `displayName` 為必填欄位，必須為字串，trim 後不得為空字串
  - Plugin 名稱不得包含 `..`、`\0`、`/`、`\` 等路徑穿越字元
 +- `backendModule` 與 `frontendModule` 若有宣告，必須為字串
-+- `promptFragments` 若有宣告，必須為物件陣列，物件中的 `file` 與選填的 `variable` 必須為字串
++- `promptFragments` 若有宣告，必須為物件陣列，物件中的 `file` 與 `variable` 若有宣告，必須為字串
 +- `parameters` 若有宣告，必須為物件陣列，每個物件都要有字串型別的 `name`
 +- `hooks` 若有宣告，必須符合 [Hook 宣告的規則](hooks.md)
  

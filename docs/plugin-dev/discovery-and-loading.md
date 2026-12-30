@@ -23,7 +23,7 @@
 - `displayName` 為必填欄位，必須為字串，trim 後不得為空字串
 - Plugin 名稱不得包含 `..`、`\0`、`/`、`\` 等路徑穿越字元
 - `backendModule` 與 `frontendModule` 若有宣告，必須為字串
-- `promptFragments` 若有宣告，必須為物件陣列，物件中的 `file` 與選填的 `variable` 必須為字串
+- `promptFragments` 若有宣告，必須為物件陣列，物件中的 `file` 與 `variable` 若有宣告，必須為字串
 - `parameters` 若有宣告，必須為物件陣列，每個物件都要有字串型別的 `name`
 - `hooks` 若有宣告，必須符合 [Hook 宣告的規則](hooks.md)
 

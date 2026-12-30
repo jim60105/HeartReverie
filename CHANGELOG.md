@@ -81,7 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A template with many unclosed tags no longer blocks the server.** Checking a long text with thousands of `{{` and no `}}` took seconds, and nothing else was answered meanwhile. The check now needs a few milliseconds and accepts and refuses the same templates as before.
 - **Failed requests say why.** When sending, resending or continuing fails, the reason from the server follows the message, for example the answer of a provider that refused the request.
 - **The prompt editor no longer hides a failed save.** It shows the reason and the refused expressions, and your edits stay. When restoring the default template fails, it says so as well and no longer drops your edits.
-- **A broken plugin no longer keeps the server from starting.** A wrong field in `plugin.json` or an error while the plugin registers its routes used to end the start. Now the server refuses that plugin, or disables only its routes, says so in the log and starts with everything else. A built-in plugin of the same name stays loaded.
+- **A broken plugin no longer keeps the server from starting.** A wrong field in `plugin.json` or an error while the plugin registers its routes used to end the start. Now the server refuses that plugin, or disables only its routes, says so in the log and starts with everything else. When it refuses an external plugin, a built-in one of the same name stays loaded.
 
 ### Security
 

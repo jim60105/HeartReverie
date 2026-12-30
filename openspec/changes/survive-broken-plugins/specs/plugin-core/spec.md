@@ -4,7 +4,7 @@
 
 ### Requirement: Wrong types in a manifest refuse only their plugin
 
-The loader SHALL refuse a plugin when its manifest has a `backendModule` or `frontendModule` that is no string, a `promptFragments` that is no array of objects or has an entry whose `file` or `variable` is no string, or a `parameters` that is no array of objects with a string `name`. In these four fields and in `file` and `variable`, `null` SHALL count as absent. The server SHALL start with all other plugins.
+The loader SHALL refuse a plugin when its manifest has a `backendModule` or `frontendModule` that is no string, a `promptFragments` that is no array of objects or has an entry with a `file` or `variable` that is no string, or a `parameters` that is no array of objects with a string `name`. In these four fields and in `file` and `variable`, `null` SHALL count as absent. The server SHALL start with all other plugins.
 
 #### Scenario: Wrong type
 - **WHEN** the manifest of a plugin contains `"backendModule": 5`, `"promptFragments": [null]` or `"parameters": [{ "name": 5 }]`
