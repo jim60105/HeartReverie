@@ -146,7 +146,7 @@ plugins/                  # Built-in plugins (manifest-driven) + shared utils
   thinking/               # Fold <thinking>/<think> tags into collapsible details
   user-message/           # User message lifecycle: wrap, strip from context/display
 tests/                    # Backend tests (run by `bun test`)
-  _support/               # harness.ts (test registration with steps, temporary directories, child scripts) and ws-client.ts
+  _support/               # harness.ts (test registration with steps, temporary directories, child scripts), playground-guard.ts and ws-client.ts
   fixtures/               # Shared test fixtures (plugins, stories, themes)
   writer/
     lib/                  # Backend library tests (*_test.ts)
@@ -298,7 +298,7 @@ chore: maintenance tasks
 
 Scoped variants are used when appropriate: `feat(plugins):`, `fix(reader):`.
 
-Commit messages are written in English. Do **not** add `Co-authored-by` trailers — attribute the work in the message body if it matters.
+Commit messages are written in English. Commit with `git commit -s`, which adds the `Signed-off-by` line. Do **not** add `Co-authored-by` trailers — attribute the work in the message body if it matters.
 
 ### Before finalizing a change
 
@@ -463,6 +463,7 @@ The project uses a spec-driven development workflow managed by OpenSpec skills i
 ## Important Constraints
 
 - Do **NOT** read or modify files under `playground/` — they contain user story data
+- A backend test must not touch `playground/` either. `tests/_support/playground-guard.ts`, which `bunfig.toml` loads before every test file, moves `PLAYGROUND_DIR` to a temporary directory and fails a test file that uses the story data through the default import of `node:fs/promises`. Bun reads `bunfig.toml` only from the working directory, so start the backend tests from the repository root. The guard does not see `node:fs`, named imports, `Bun.write()` or child processes: in test files, use the default import of `node:fs/promises` for files, and give a child process that loads `.env` or writes to relative paths a temporary directory as its working directory
 - Do **NOT** commit `.env` or `.certs/` — they are gitignored
 - Run tests: `bun run test` (backend + frontend), `bun run test:backend`, `bun run test:frontend`; plugin tests separately: `bun test --no-env-file --isolate ./tests/plugins`
 - The frontend **has a build step**: `bun run build:reader` — edit sources in `reader-src/`, built output goes to `reader-dist/`
