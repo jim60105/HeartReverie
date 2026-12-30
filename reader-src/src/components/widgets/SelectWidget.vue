@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 import { computed } from "vue";
 import type { WidgetProps } from "./types";
 import WidgetErrors from "./WidgetErrors.vue";
@@ -7,7 +8,7 @@ import { useFieldOptions, withSelected } from "./useFieldOptions";
 const props = defineProps<WidgetProps>();
 const emit = defineEmits<(e: "update:modelValue", value: string) => void>();
 
-const { options, fetchError } = useFieldOptions(props.schema);
+const { options, fetchError, canFetchManually, fetchManually } = useFieldOptions(props.schema);
 
 const value = computed(() => {
   const v = props.modelValue;
@@ -35,6 +36,9 @@ const inputId = computed(() => `f-${props.path || "root"}`);
       <option value="" disabled>— 請選擇 —</option>
       <option v-for="opt in shownOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
     </select>
+    <button v-if="canFetchManually" type="button" class="themed-btn fetch-options" @click="fetchManually">
+      取得選項
+    </button>
     <WidgetErrors :errors="errors" :path="path" />
   </div>
 </template>

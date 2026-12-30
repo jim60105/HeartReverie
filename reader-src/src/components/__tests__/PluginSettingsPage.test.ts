@@ -275,6 +275,201 @@ describe("PluginSettingsPage", () => {
     expect(wrapper.find("button[type='submit']").attributes("disabled")).toBeUndefined();
   });
 
+  function dynamicForm(settings: Record<string, unknown>) {
+    const plan: FetchPlan = {
+      schema: {
+        type: "object",
+        "x-actions": [
+          { id: "test", label: "Test", url: "/api/test", reloadOptionsOnSuccess: true },
+        ],
+        properties: {
+          enabled: { type: "boolean", default: true },
+          visible: { type: "boolean" },
+          note: { type: "string" },
+          models: {
+            type: "array",
+            "x-show-when": { field: "visible", equals: true },
+            items: { type: "string", "x-options-url": "/api/plugins/demo/proxy/models" },
+          },
+          engine: { type: "string", "x-options-url": "/api/plugins/demo/proxy/engines" },
+        },
+      },
+      settings: { visible: true, models: ["missing", "saved"], ...settings },
+    };
+    const { putFn } = installFetch(plan);
+    const inner = globalThis.fetch;
+    const lookups: Array<[string, string | null]> = [];
+    const action = vi.fn(() => makeResponse(200, { ok: true }));
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/test") return action();
+      if (url.includes("/proxy/")) {
+        lookups.push([
+          url.split("/").at(-1)!,
+          new Headers(init?.headers).get("X-HeartReverie-Options-Intent"),
+        ]);
+        return makeResponse(200, { options: [{ value: `suggestion-${lookups.length}` }] });
+      }
+      const response = await inner(url, init);
+      if (init?.method === "PUT" && response.ok) {
+        const { _changedPaths, ...saved } = JSON.parse(String(init.body));
+        plan.settings = saved;
+      }
+      return response;
+    });
+    return { lookups, action, putFn, plan };
+  }
+
+  function expectAutomaticRefresh(requests: Array<[string, string | null]>) {
+    expect(requests).toHaveLength(2);
+    expect(requests).toContainEqual(["engines", null]);
+    expect(requests).toContainEqual(["models", null]);
+  }
+
+  it("persists unknown and re-entered values in selection order across refresh and reload", async () => {
+    const { lookups, putFn } = dynamicForm({ enabled: true });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    const draft = wrapper.get(".ms-entry input");
+    await draft.setValue("  Custom  ");
+    await draft.trigger("keydown", { key: "Enter" });
+    await wrapper.get("#f-note").setValue("edited");
+    expectAutomaticRefresh(lookups);
+    await wrapper.get(".action-item button").trigger("click");
+    await flushPromises();
+    expectAutomaticRefresh(lookups.slice(2));
+    expect(wrapper.get<HTMLInputElement>("input[value=Custom]").element.checked).toBe(true);
+    await wrapper.get("input[value=saved]").setValue(false);
+    expect(wrapper.find("input[value=saved]").exists()).toBe(false);
+    await draft.setValue("saved");
+    await wrapper.get(".ms-entry button").trigger("click");
+    expect(putFn).not.toHaveBeenCalled();
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    const models = ["missing", "Custom", "saved"];
+    expect(putFn).toHaveBeenCalledWith(expect.objectContaining({ note: "edited", models }));
+    wrapper.unmount();
+
+    const reloaded = mount(PluginSettingsPage);
+    await flushPromises();
+    const checked = reloaded
+      .findAll<HTMLInputElement>(".ms-options input")
+      .filter((box) => box.element.checked);
+    expect(checked.map((box) => box.element.value)).toEqual(models);
+    await reloaded.get("input[value=Custom]").setValue(false);
+    await reloaded.get("form").trigger("submit");
+    await flushPromises();
+    expect(putFn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ models: ["missing", "saved"] }),
+    );
+    reloaded.unmount();
+  });
+
+  it("gates remounts and actions on both enabled flags without saving or losing edits", async () => {
+    const { lookups, action, putFn, plan } = dynamicForm({ enabled: false });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    await wrapper.get("#f-visible").setValue(false);
+    expect(wrapper.find(".ms-entry").exists()).toBe(false);
+    await wrapper.get("#f-visible").setValue(true);
+    await wrapper.get(".ms-entry input").setValue("pending");
+    await wrapper.get(".ms-entry button").trigger("click");
+    await wrapper.get(".multi-select-widget .fetch-options").trigger("click");
+    await flushPromises();
+    expect(lookups).toEqual([["models", "manual"]]);
+    expect(wrapper.get<HTMLInputElement>("#f-enabled").element.checked).toBe(false);
+    expect(putFn).not.toHaveBeenCalled();
+    await wrapper.get("#f-enabled").setValue(true);
+    await wrapper.get(".action-item button").trigger("click");
+    await flushPromises();
+    expect(action).toHaveBeenCalledTimes(1);
+    plan.put = { status: 500, body: {} };
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(lookups).toEqual([["models", "manual"]]);
+    plan.put = undefined;
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expectAutomaticRefresh(lookups.slice(1));
+    lookups.length = 0;
+    await wrapper.get("#f-enabled").setValue(false);
+    await wrapper.get(".action-item button").trigger("click");
+    await flushPromises();
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(lookups).toEqual([]);
+    expect(wrapper.get<HTMLInputElement>("input[value=pending]").element.checked).toBe(true);
+    await wrapper.get("#f-enabled").setValue(true);
+    expectAutomaticRefresh(lookups);
+    wrapper.unmount();
+  });
+
+  it("keeps lookups manual when write-only masking hides the saved switch", async () => {
+    const { lookups, plan, putFn } = dynamicForm({ enabled: null });
+    const fields = plan.schema!.properties as Record<string, unknown>;
+    fields.enabled = { type: "boolean", writeOnly: true };
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    await wrapper.get("#f-enabled").setValue(true);
+    await wrapper.get(".action-item button").trigger("click");
+    await flushPromises();
+    expect(lookups).toEqual([]);
+    await wrapper.get(".multi-select-widget .fetch-options").trigger("click");
+    await flushPromises();
+    expect(lookups).toEqual([["models", "manual"]]);
+    expect(putFn).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("waits for settings and stays idle after a failed load", async () => {
+    const { lookups } = dynamicForm({});
+    let finish!: (response: Response) => void;
+    replaceSettings(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    expect(lookups).toEqual([]);
+    finish(makeResponse(500, {}));
+    await flushPromises();
+    expect(wrapper.find(".error-message").exists()).toBe(true);
+    expect(lookups).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it("serializes resets and pauses action refresh until a reset succeeds", async () => {
+    const { lookups, action } = dynamicForm({ enabled: true });
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    lookups.length = 0;
+    let finish!: (response: Response) => void;
+    const load = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    replaceSettings(load);
+    const reset = wrapper.get<HTMLButtonElement>(".form-actions button[type=button]");
+    await reset.trigger("click");
+    await reset.trigger("click");
+    expect(load).toHaveBeenCalledTimes(1);
+    await wrapper.get(".action-item button").trigger("click");
+    await flushPromises();
+    finish(makeResponse(500, {}));
+    await flushPromises();
+    await wrapper.get(".action-item button").trigger("click");
+    await flushPromises();
+    expect(action).toHaveBeenCalledTimes(2);
+    expect(lookups).toEqual([]);
+    await reset.trigger("click");
+    finish(makeResponse(200, { enabled: true, visible: true }));
+    await flushPromises();
+    expectAutomaticRefresh(lookups);
+    wrapper.unmount();
+  });
+
   it.each([
     [true, true, 2],
     [true, false, 1],
@@ -300,7 +495,7 @@ describe("PluginSettingsPage", () => {
       let optionRequests = 0;
       vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
         if (url === "/api/test") return Promise.resolve(makeResponse(200, { ok }));
-        if (url !== "/api/options") return inner(url, init);
+        if (url !== new URL("/api/options", location.href).href) return inner(url, init);
         optionRequests++;
         const value = `option-${optionRequests}`;
         return Promise.resolve(makeResponse(200, { options: [{ value, label: value }] }));

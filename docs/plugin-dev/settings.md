@@ -98,7 +98,23 @@
 
 字串與陣列以外的欄位沿用自己的輸入元件，不會抓取選項。`number` 與 `integer` 欄位連 `enum` 也不會顯示成選單，需要選單時請改用 `type: "string"`，再由外掛轉換成數字。
 
-已儲存的值不在抓到的選項裡時，選單與多選清單仍會列出它，使用者可以改選或取消勾選。
+多選清單若有 `items.x-options-url` 且未宣告 `items.enum`，使用者可在「自訂選項」輸入字串。清單仍以 `string[]` 儲存，載入失敗時也能新增。宣告 `items.enum` 後無法自由輸入，閱讀器也會排除不在 `items.enum` 內的遠端建議。更新選項時，選單與多選清單會保留未列出的選取值，直到使用者改選或取消勾選。
+
+閱讀器成功載入設定後，若已儲存的設定與表單草稿的頂層 `enabled` 都不為 `false`，就會在欄位出現時自動查詢選項。沒有啟用開關的外掛也適用。恢復這項條件時，每個顯示中的動態欄位會各查詢一次。自動查詢不帶 `X-HeartReverie-Options-Intent`。
+
+請勿將 `enabled` 標記為 `writeOnly`。若伺服器將啟用狀態遮蔽為 `null`，閱讀器無法確認外掛是否已啟用，因此只提供手動查詢。
+
+使用者按下欄位的「取得選項」時，即使外掛已停用，閱讀器也會單獨查詢該欄位。以下是 `x-options-url` 為 `/api/plugins/demo/proxy/models` 時的手動請求範例。
+
+```http
+GET /api/plugins/demo/proxy/models HTTP/1.1
+X-Passphrase: pp
+X-HeartReverie-Options-Intent: manual
+```
+
+兩種請求都須通過通關密語驗證，且不會送出表單草稿。閱讀器只允許同源的 HTTP 或 HTTPS 網址，不跟隨重新導向。端點應回傳 `{"options":[{"value":"found","label":"Found"}]}` 格式的 JSON。若查詢失敗，欄位會顯示錯誤並改用 `enum` 選項。
+
+外掛實作選項代理端點時，請依已儲存且套用預設值後的頂層 `enabled` 判斷。若值為 `false` 且請求沒有 `X-HeartReverie-Options-Intent` 或值不等於 `manual`，所有選項代理端點都必須直接回傳 HTTP 200 與 `{"options":[]}`，即使有快取或要求重新整理也不得查詢上游。值為 `manual` 時，外掛可使用已儲存的連線設定查詢。此標頭只表示使用者主動要求查詢，仍須遵守驗證與唯讀模式限制。查詢不得啟用外掛或儲存設定。測試連線仍由原本的動作端點處理。
 
 #### 動作按鈕
 
@@ -128,7 +144,7 @@
 | `url` | **必填**。請求的路徑 |
 | `method` | HTTP 方法，預設為 `POST`。閱讀器一律附上請求內容，因此不能使用 `GET` 與 `HEAD` |
 | `bodyFields` | 要送出的頂層設定欄位。閱讀器從表單讀取尚未儲存的值，組成 JSON 物件送出；省略時送出 `{}` |
-| `reloadOptionsOnSuccess` | 設為 `true` 時，動作成功後重新抓取所有 `x-options-url` 的選項 |
+| `reloadOptionsOnSuccess` | 設為 `true` 時，動作成功後會重新查詢符合自動查詢條件的欄位。停用時仍可執行動作，但不會因此查詢選項 |
 
 `writeOnly` 欄位在使用者重新輸入之前沒有值，`bodyFields` 會送出空字串，路由應改用已儲存的設定。重新抓取選項時，伺服器端讀到的也是已儲存的設定，剛測試過的新網址要等儲存後才會影響選項。
 
@@ -207,7 +223,7 @@ Phase 1 內建 widget 集合（priority 高 → 低）：
 | `number` | `type: number\|integer` |
 | `text` | fallback |
 
-**Phase 1 不允許 plugin 註冊自訂 widget**；前端 `register(context)` 不會新增 widget API。`x-options-url` 維持原樣，由 `select` / `multi-select` / `combobox` 在掛載時抓取選項（passphrase 標頭一併送出），`x-actions` 中設有 `reloadOptionsOnSuccess: true` 的動作成功後會再抓取一次；失敗時降級到 `enum` 並顯示 inline 錯誤。
+**Phase 1 不允許外掛註冊自訂欄位元件**，前端 `register(context)` 不提供註冊元件的 API。`select`、`multi-select` 與 `combobox` 的查詢規則見[動態選項][dynamic-options]。
 
 `x-show-when` 在前端評估：條件為 false 時欄位以 `v-if` 從 DOM 移除；模型值仍保留在 form 狀態中，重新顯示時恢復。隱藏欄位的 path 會從 `_changedPaths` 中排除，使其違規不會阻擋存檔。
 
