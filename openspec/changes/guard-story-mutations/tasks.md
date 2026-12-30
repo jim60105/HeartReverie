@@ -9,6 +9,8 @@ Run commands from the core repository root in an isolated checkout. Use temporar
 - [ ] 1.3 Wrap initialization, edit, delete-last, rewind and branch in `routes/chapters.ts` and `branch.ts`. Pause after acquisition to test source and destination conflicts, verify no partial branch and prove a recovered edit survives restart.
 - [ ] 1.4 Guard story config, story lore PUT/DELETE and story-scoped template writes in `story-config.ts`, `lore.ts` and `templates-write.ts` under `writer/routes/`. Exercise each in the mutation test including parent creation; verify global and series operations remain independent. Document the 409 recovery conflict and affected operations in `docs/reference/api.md`.
 
+- [ ] 1.5 Apply the actual-target checks in design to chapter stream opens, plugin writes, branch traversal, config and nested lore paths. In `story_mutation_test.ts` place links to another locked story at parent and leaf positions. Verify 409 or correlated refusal, unchanged source and target bytes, no branch and no leaked lock.
+
 ## 2. Align the replacement target
 
 - [ ] 2.1 Pass the optional target through `writer/types/story.ts`, `writer/lib/story.ts`, `story-prompt-builder.ts` and `executeChat`. In `tests/writer/lib/chat_resend_test.ts` use a real named fragment and dynamic provider, record chapter-aware hooks and inspect provider messages, persisted chapter and usage for gaps, an empty predecessor and a trailing empty target. Expect identical N throughout.

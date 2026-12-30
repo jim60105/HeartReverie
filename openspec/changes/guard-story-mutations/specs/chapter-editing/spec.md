@@ -22,6 +22,10 @@ The server SHALL hold the story generation lock through recovery and each core m
 - **WHEN** a reader-only request would otherwise run recovery
 - **THEN** the server SHALL enforce existing denials before recovery and leave the story untouched
 
+#### Scenario: Linked write target
+- **WHEN** a chapter, nested lore parent, companion or branch copy source links into a different story
+- **THEN** the operation SHALL refuse the linked path without modifying either story or copying linked content
+
 ### Requirement: One chapter number throughout resend
 
 For a resend the original highest chapter number SHALL determine the rendered fragment variable, plugin chapter context and replacement number over HTTP and WebSocket. With no chapter the same request SHALL take the normal first-send path.
