@@ -37,3 +37,7 @@ The chat route SHALL read the prompt template from the server-side file (`PROMPT
 #### Scenario: Source of a preview
 - **WHEN** an author previews an explicit draft or uses the stored template
 - **THEN** the response SHALL identify `override`, `custom` or `default` according to the source actually selected, including when the configured file was missing
+
+#### Scenario: Selected default changes during assembly
+- **WHEN** the selected default is replaced on disk between selection and rendering
+- **THEN** that request SHALL render the already selected content and report its matching source
