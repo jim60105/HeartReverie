@@ -402,6 +402,23 @@ describe("PluginSettingsPage", () => {
     wrapper.unmount();
   });
 
+  it("keeps lookups manual when write-only masking hides the saved switch", async () => {
+    const { lookups, plan, putFn } = dynamicForm({ enabled: null });
+    const fields = plan.schema!.properties as Record<string, unknown>;
+    fields.enabled = { type: "boolean", writeOnly: true };
+    const wrapper = mount(PluginSettingsPage);
+    await flushPromises();
+    await wrapper.get("#f-enabled").setValue(true);
+    await wrapper.get(".action-item button").trigger("click");
+    await flushPromises();
+    expect(lookups).toEqual([]);
+    await wrapper.get(".multi-select-widget .fetch-options").trigger("click");
+    await flushPromises();
+    expect(lookups).toEqual([["models", "manual"]]);
+    expect(putFn).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("waits for settings and stays idle after a failed load", async () => {
     const { lookups } = dynamicForm({});
     let finish!: (response: Response) => void;

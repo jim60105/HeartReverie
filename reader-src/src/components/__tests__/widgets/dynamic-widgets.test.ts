@@ -347,6 +347,22 @@ describe("MultiSelectWidget", () => {
     expect(input.element.value).toBe("");
   });
 
+  it("rejects remote choices outside the item enum but allows removing a legacy value", async () => {
+    mockFetchJson({ options: [{ value: "other" }, { value: "fixed" }, { value: "legacy" }] });
+    const { wrapper, emitted } = mountWidget(MultiSelectWidget, {
+      schema: { type: "array", items: { ...remote, enum: ["fixed"] } },
+      modelValue: ["legacy"],
+    });
+    await flushPromises();
+    expect(wrapper.find("input[value=other]").exists()).toBe(false);
+    await wrapper.get("input[value=legacy]").setValue(false);
+    expect(emitted()?.at(-1)).toEqual([[]]);
+    await wrapper.setProps({ modelValue: [] });
+    expect(wrapper.find("input[value=legacy]").exists()).toBe(false);
+    await wrapper.get("input[value=fixed]").setValue(true);
+    expect(emitted()?.at(-1)).toEqual([["fixed"]]);
+  });
+
   it("does not open an item enum even when the service returns no suggestions", async () => {
     mockFetchJson({ options: [] });
     const { wrapper } = mountWidget(MultiSelectWidget, {

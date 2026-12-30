@@ -79,7 +79,12 @@ const formContext = reactive({
     return settings.value;
   },
   get savedEnabled() {
-    return originalSettings.value.enabled !== false;
+    const enabled = originalSettings.value.enabled;
+    // A masked switch can hide a saved false. Keep lookups manual until its state is known.
+    if (enabled === null) {
+      return !schemaProperties.value.some(([key, field]) => key === "enabled" && field.writeOnly === true);
+    }
+    return enabled !== false;
   },
   optionsReady: false,
   optionsRevision: 0,

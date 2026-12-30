@@ -26,7 +26,15 @@ const value = computed<string[]>(() => {
   if (Array.isArray(v)) return v.map((x) => String(x));
   return [];
 });
-const shownOptions = computed(() => withSelected(options.value, value.value));
+const shownOptions = computed(() => {
+  const items = itemsSchema.value;
+  const allowed = items.enum;
+  // A proxy can suggest values the schema would reject. Keep legacy selections removable.
+  const choices = items["x-options-url"] && Array.isArray(allowed)
+    ? options.value.filter((option) => allowed.includes(option.value))
+    : options.value;
+  return withSelected(choices, value.value);
+});
 
 function add(): void {
   const entry = draft.value.trim();
