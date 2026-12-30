@@ -128,7 +128,7 @@ async function loadSchema(): Promise<void> {
       throwOnError: false,
     });
     if (!res.ok) {
-      generalError.value = res.status === 404 ? "此插件沒有設定項目" : `載入設定結構失敗 (${res.status})`;
+      generalError.value = res.status === 404 ? "這個外掛沒有設定項目，或伺服器為唯讀模式" : `載入設定結構失敗 (${res.status})`;
       return;
     }
     schema.value = await res.json();
@@ -467,7 +467,7 @@ onMounted(() => {
     <template v-else-if="schema">
       <!-- Legacy warnings banner (read-only) -->
       <div v-if="legacyWarnings.length" class="legacy-warnings-banner" role="status">
-        <p class="banner-title">⚠ 此插件的磁碟設定有 {{ legacyWarnings.length }} 個欄位不符合目前的 schema：</p>
+        <p class="banner-title">⚠ 這個外掛的設定檔有 {{ legacyWarnings.length }} 個欄位不符合目前的 schema：</p>
         <ul class="banner-list">
           <li v-for="(w, i) in legacyWarnings" :key="i">
             <code>{{ w.path }}</code>：{{ formatValidationError(w) }}

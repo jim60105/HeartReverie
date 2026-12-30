@@ -33,7 +33,8 @@ import { TEMPLATE_FILTERS, type TemplateFilter } from "@/lib/template";
 import type { VariableEntry } from "@/lib/template-api";
 
 const HELPER_DOCS: Record<TemplateFilter, string> = {
-  empty: "若值為 null/undefined/空字串/空陣列/空物件則回傳指定預設值，否則回傳原值。",
+  empty:
+    "檢查值是否為空，結果為 true 或 false。空字串、只含空白的字串、空陣列、0、false、null 與 undefined 都算是空的，物件則不算。",
   escape: "將值轉換為 HTML 實體（&、<、>、\"、' → &amp; 等）。",
   unescape: "將 HTML 實體還原為原始字元。",
   trim: "移除字串前後的空白與換行。",
