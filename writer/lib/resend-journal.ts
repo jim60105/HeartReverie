@@ -219,6 +219,26 @@ export async function createFile(path: string, body: string, shared = false): Pr
 
 const initializing = new Map<string, Promise<Authority | null>>();
 
+/** A setgid data volume can add 02000 even to a requested 0700. Never chmod existing storage. */
+export async function makePrivateDir(path: string): Promise<string> {
+  await fs.mkdir(path, { mode: 0o700 });
+  const stat = await lookup(path);
+  requireSafe(stat);
+  requireSafe(stat.isDirectory() && Number(stat.uid) === process.geteuid?.());
+  if ((Number(stat.mode) & 0o7777) !== 0o700) {
+    const dir = await openKnown(path, stat, constants.O_DIRECTORY | constants.O_RDONLY);
+    try {
+      await dir.chmod(0o700);
+      await dir.sync();
+    } finally {
+      await dir.close();
+    }
+  }
+  const id = await directory(path, true);
+  requireSafe(id && id === identity(stat));
+  return id;
+}
+
 /** Never initialize a directory that already existed without a valid server identity. */
 async function load(root: string, create: boolean): Promise<Authority | null> {
   if (!(await directory(root))) return null;
@@ -227,9 +247,7 @@ async function load(root: string, create: boolean): Promise<Authority | null> {
   let id = await directory(dir, true);
   if (!id) {
     if (!create) return null;
-    await fs.mkdir(dir, { mode: 0o700 });
-    id = await directory(dir, true);
-    requireSafe(id);
+    id = await makePrivateDir(dir);
     await createFile(path, randomBytes(32).toString("hex"));
     await syncDir(dir);
     await syncDir(root);
@@ -244,10 +262,13 @@ async function load(root: string, create: boolean): Promise<Authority | null> {
 /** Share initialization across stories, never cache trust across requests. */
 export async function authority(dataRoot: string, create = false): Promise<Authority | null> {
   const root = resolve(dataRoot);
-  const active = initializing.get(root);
-  if (active) return await active;
-  if (!create) return await load(root, false);
-  const promise = load(root, true);
+  // A creator must also wait for a read already probing an absent root. Otherwise
+  // the reader could see mkdir before the creator has published the identity.
+  while (initializing.has(root)) {
+    const active = await initializing.get(root);
+    if (active || !create) return active ?? null;
+  }
+  const promise = load(root, create);
   initializing.set(root, promise);
   try {
     return await promise;

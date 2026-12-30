@@ -32,6 +32,7 @@ import {
   type Journal,
   linkKnown,
   lookup,
+  makePrivateDir,
   openKnown,
   originals,
   publish,
@@ -332,9 +333,7 @@ export async function setAsideLastChapter(
   requireSafe(store);
   const tx = randomUUID();
   const work = join(store.dir, tx);
-  await fs.mkdir(work, { mode: 0o700 });
-  const workId = await directory(work, true);
-  requireSafe(workId);
+  const workId = await makePrivateDir(work);
   const output = await createFile(join(work, OUTPUT), "", true);
   const usage = ledger === null ? null : await createFile(join(work, USAGE), ledger, true);
   await syncDir(work);

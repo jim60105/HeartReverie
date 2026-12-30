@@ -24,7 +24,7 @@ import {
   setAsideLastChapter,
 } from "../../../writer/lib/chapter-set-aside.ts";
 import { createSafePath, isValidParam, RESEND_ROOT } from "../../../writer/lib/middleware.ts";
-import { recordName } from "../../../writer/lib/resend-journal.ts";
+import { authority, recordName } from "../../../writer/lib/resend-journal.ts";
 
 /** Capture names, content, identity and aliases without following a link, even a dangling one. */
 async function snapshot(dir: string) {
@@ -208,6 +208,45 @@ test("preparation rejects malformed plans without touching unrelated chapters or
       await assertRejects(() => setAsideLastChapter(root, "a", "b"));
       assertEquals(await snapshot(base), before);
     });
+});
+
+test("a setgid volume still produces private recovery directories", async () => {
+  const { root, home, store } = await fixture();
+  await fs.chmod(root, 0o2770);
+  const before = await snapshot(home);
+  await setAsideLastChapter(root, "a", "b");
+  assertEquals((await fs.lstat(store)).mode & 0o7777, 0o700);
+  await recoverSetAside(root, "a", "b");
+  assertEquals(await snapshot(home), before);
+});
+
+test("an in-flight read of an absent private root and the first creator both succeed", async () => {
+  const { root, store } = await fixture();
+  const lstat = fs.lstat;
+  let probing = false;
+  let creator: Promise<unknown> | undefined;
+  Object.assign(fs, {
+    lstat: async (path: string, options: object) => {
+      if (path === root && probing) throw new Error("competing probe before identity publication");
+      if (path === store && !creator) {
+        probing = true;
+        creator = authority(root, true);
+        try {
+          return await lstat(path, options);
+        } finally {
+          probing = false;
+        }
+      }
+      return await lstat(path, options);
+    },
+  });
+  try {
+    assertEquals(await authority(root), null);
+    assert(await creator);
+    assert(await authority(root));
+  } finally {
+    fs.lstat = lstat;
+  }
 });
 
 test("concurrent stories share initialization, without adopting unrelated scratch", async () => {
