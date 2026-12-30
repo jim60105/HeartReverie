@@ -61,8 +61,8 @@ const TABLE: Record<string, Formatter> = {
   schema_version_mismatch: (params) => {
     const v = p(params, "version") || p(params, "schemaVersion");
     return v
-      ? `此插件宣告的 schema 版本（${v}）不受支援，請更新引擎或插件`
-      : "插件 schema 版本不受支援";
+      ? `此外掛宣告的 schema 版本（${v}）不受支援，請更新引擎或外掛`
+      : "外掛的 schema 版本不受支援";
   },
 };
 

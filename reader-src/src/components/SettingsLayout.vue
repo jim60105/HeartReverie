@@ -129,7 +129,7 @@ void drawerRef;
             {{ tab.title }}
           </router-link>
           <template v-if="pluginTabs.length">
-            <span class="sidebar-divider">插件</span>
+            <span class="sidebar-divider">外掛</span>
             <router-link
               v-for="pt in pluginTabs"
               :key="pt.pluginName"

@@ -341,7 +341,7 @@ logger.error('Operation failed', { error: err.message });
 | `story:switch` | 使用者切換系列／故事時觸發 | `{ series, story, previousSeries, previousStory }` — 首次載入時 `previousSeries`／`previousStory` 為 `null`；資訊用途，不可取消 |
 | `chapter:change` | 目前顯示的章節變動時觸發（包含跳章、翻頁、重新載入至最後一章） | `{ chapter, index, previousIndex }` — `chapter` 為對應 `ChapterData.number`，`previousIndex` 為 `null` 代表首次載入；資訊用途，不可取消 |
 
-前端 plugin 的 `register(hooks, context)` 可透過 `hooks.getSettings(name?)` 或 `context.getSettings(name?)` 同步讀取最近一次解析的設定快照；省略 `name` 時讀取自身 plugin。回傳物件為 frozen snapshot，plugin 不應修改。儲存設定後，`PluginSettingsPage` 會發出 `plugin-settings:changed` 事件，reader 會更新設定快取並在 50 ms debounce 後重新渲染目前章節，讓 `frontend-render` 與 DOM 相關 hook 在不重新整理頁面的情況下看到新設定。
+前端 plugin 的 `register(hooks, context)` 可透過 `hooks.getSettings(name?)` 或 `context.getSettings(name?)` 同步讀取最近一次解析的設定快照；省略 `name` 時讀取自身 plugin。回傳物件為 frozen snapshot，plugin 不應修改。使用者儲存設定，或在設定檔無法讀取時選擇保留舊檔並改用預設值後，`PluginSettingsPage` 會發出 `plugin-settings:changed` 事件，reader 會更新設定快取並在 50 ms debounce 後重新渲染目前章節，讓 `frontend-render` 與 DOM 相關 hook 在不重新整理頁面的情況下看到新設定。
 | `action-button:click` | 使用者點選 `PluginActionBar` 中由 plugin 貢獻的按鈕時觸發；async dispatch 並依 `originPluginName` 過濾 | `{ buttonId, pluginName, series, name, storyDir, lastChapterIndex, runPluginPrompt, notify, reload }`，詳見「[動作按鈕（Action Buttons）](action-buttons.md)」 |
 
 前端的標籤清除已改為宣告式設定，透過 `displayStripTags` manifest 欄位處理，不再需要前端模組。

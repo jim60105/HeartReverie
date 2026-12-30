@@ -24,7 +24,7 @@ vi.mock("vue-router", () => ({
 }));
 
 vi.mock("@/router", () => ({
-  default: { push: vi.fn(), replace: vi.fn() },
+  default: { currentRoute: { value: { path: "/" } }, push: vi.fn(), replace: vi.fn() },
 }));
 
 const mockWsIsConnected = ref(false);

@@ -128,7 +128,7 @@ async function loadSchema(): Promise<void> {
       throwOnError: false,
     });
     if (!res.ok) {
-      generalError.value = res.status === 404 ? "此插件沒有設定項目" : `載入設定結構失敗 (${res.status})`;
+      generalError.value = res.status === 404 ? "這個外掛沒有設定項目，或伺服器為唯讀模式" : `載入設定結構失敗 (${res.status})`;
       return;
     }
     schema.value = await res.json();
@@ -274,6 +274,15 @@ function notifyFailure(title: string, reason: string): void {
   });
 }
 
+/** Replaces the values of the `writeOnly` fields with `null`, like the answers of the server. */
+function maskWriteOnly(values: Record<string, unknown>): Record<string, unknown> {
+  const masked = { ...values };
+  for (const [key, property] of schemaProperties.value) {
+    if (property.writeOnly === true && key in masked) masked[key] = null;
+  }
+  return masked;
+}
+
 async function save(): Promise<void> {
   saving.value = true;
   try {
@@ -307,7 +316,7 @@ async function save(): Promise<void> {
       originalSettings.value = sent;
       emitEvent("plugin-settings:changed", {
         name: pluginName,
-        settings: { ...sent },
+        settings: maskWriteOnly(sent),
       });
     } else {
       notifyFailure(
@@ -458,7 +467,7 @@ onMounted(() => {
     <template v-else-if="schema">
       <!-- Legacy warnings banner (read-only) -->
       <div v-if="legacyWarnings.length" class="legacy-warnings-banner" role="status">
-        <p class="banner-title">⚠ 此插件的磁碟設定有 {{ legacyWarnings.length }} 個欄位不符合目前的 schema：</p>
+        <p class="banner-title">⚠ 這個外掛的設定檔有 {{ legacyWarnings.length }} 個欄位不符合目前的 schema：</p>
         <ul class="banner-list">
           <li v-for="(w, i) in legacyWarnings" :key="i">
             <code>{{ w.path }}</code>：{{ formatValidationError(w) }}

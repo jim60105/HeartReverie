@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, triggerRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import router from "@/router";
+import { isReadingRoute } from "@/router/isReadingRoute";
 import type {
   ChapterChangeContext,
   ChapterData,
@@ -268,8 +269,11 @@ async function pollBackend(): Promise<void> {
   }
 }
 
-/** Push the current chapter to the URL. */
+/** Push the current chapter to the URL, unless a settings or tools page is open. */
 function syncRoute(): void {
+  const { name, path } = router.currentRoute.value;
+  // The path alone would also match the chapters of a series named "settings" or "tools".
+  if (name !== "story" && name !== "chapter" && !isReadingRoute(path)) return;
   if (!currentSeries.value || !currentStory.value) return;
   if (chapters.value.length === 0) return;
   router.replace({

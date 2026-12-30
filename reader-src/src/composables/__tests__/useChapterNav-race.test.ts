@@ -19,6 +19,7 @@ vi.mock("vue-router", () => ({
 
 vi.mock("@/router", () => ({
   default: {
+    currentRoute: { value: { path: "/" } },
     push: vi.fn(),
     replace: vi.fn().mockResolvedValue(undefined),
   },

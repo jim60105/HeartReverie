@@ -11,10 +11,7 @@ vi.mock("vue-router", () => ({
 
 // Mock the router module
 vi.mock("@/router", () => ({
-  default: {
-    push: vi.fn(),
-    replace: vi.fn(),
-  },
+  default: { currentRoute: { value: { path: "/" } }, push: vi.fn(), replace: vi.fn() },
 }));
 
 // Mock useWebSocket

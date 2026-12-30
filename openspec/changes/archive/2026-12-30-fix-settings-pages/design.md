@@ -21,11 +21,13 @@
 
 ## Decisions
 
-**Check the route inside `syncRoute()`.** It is the only function that writes the address of a chapter, so one condition covers the watcher, `reloadToLast()` and `refreshAfterEdit()`. A flag that `loadFromBackend()` passes to the watcher would cover only the first.
+**Check the route inside `syncRoute()`.** It is the only function that writes the address of a chapter, so one condition covers the watcher, `reloadToLast()` and `refreshAfterEdit()`. A flag that `loadFromBackend()` passes to the watcher would cover only the first. The routes `story` and `chapter` always count as reading pages, because `isReadingRoute()` rejects the paths of a series named `settings` or `tools`. The patch `code` checks only the path.
 
-**Mask where the event is sent.** The page has the schema. The stores and listeners behind the event need no change. `null` is used even when the user has cleared the field, as in the answers of the server.
+**Mask where the event is sent.** The page has the schema. The stores and listeners behind the event need no change. `null` is used even when the user has cleared the field, so a plugin cannot tell the two apart.
 
-The test doubles of the router in nine existing test files get a `currentRoute`, because `syncRoute()` now reads it.
+The test doubles of the router in ten existing test files get a `currentRoute`, because `syncRoute()` now reads it.
+
+The tests go beyond the patch `tests` in three points: a second save sends the typed value again, going back to the last page after another story was loaded restores that page, and the chapters of a series named `settings` or `tools` still change the address. They use `/tools/new-series`, an existing page, in place of `/tools/new-character`.
 
 ## Risks / Trade-offs
 

@@ -13,18 +13,18 @@ patch_from() {
 
 ## 1. Regression tests
 
-- [ ] 1.1 Apply the patch `tests`. Run `bun run test:frontend`. Verify that exactly three tests fail: "does not pass a new value of a write-only field to the plugins", "/settings/lore stays open" and "/tools/new-character stays open".
+- [x] 1.1 Apply the patch `tests`. Run `bun run test:frontend`. Verify that exactly three tests fail: "does not pass a new value of a write-only field to the plugins", "/settings/lore stays open" and "/tools/new-character stays open".
 
 ## 2. Code
 
-- [ ] 2.1 Apply the patches `code` and `docs`. Verify that `bun run test:frontend` has 0 failures, and that `git grep -n 插件 -- reader-src/src` prints nothing.
-- [ ] 2.2 In `CHANGELOG.md` below `## [Unreleased]`, find the entry "**BREAKING: `GET /api/plugins` masks write-only settings.**" in `### Changed` and add this sentence at its end:
+- [x] 2.1 Apply the patches `code` and `docs`. Verify that `bun run test:frontend` has 0 failures, and that `git grep -n 插件 -- reader-src/src` prints nothing.
+- [x] 2.2 In `CHANGELOG.md` below `## [Unreleased]`, find the entry "**BREAKING: `GET /api/plugins` masks write-only settings.**" in `### Changed` and add this sentence at its end:
 
   ```markdown
   `getSettings()` in the frontend returns `null` for such a field, too, even right after you have saved a new value.
   ```
 
-- [ ] 2.3 Add at the end of `### Fixed` below `## [Unreleased]`:
+- [x] 2.3 Add at the end of `### Fixed` below `## [Unreleased]`:
 
   ```markdown
   - **A settings page stays open when you load another story.** Loading a story from the header could throw you out of the settings or the tools and into a chapter.
@@ -32,4 +32,4 @@ patch_from() {
 
 ## 3. Acceptance
 
-- [ ] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass. The lint command prints warnings that were there before; only its exit code counts.
+- [x] 3.1 `bun run typecheck`, `bun run lint`, `bun run fmt:check`, `bun run test:backend`, `bun run test:frontend` and `bun run build:reader` pass. The lint command prints warnings that were there before; only its exit code counts.

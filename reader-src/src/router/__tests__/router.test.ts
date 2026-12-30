@@ -16,7 +16,7 @@ vi.mock("@/router", () => ({
     replace: vi.fn(),
     currentRoute: {
       get value() {
-        return { params: mockRouteParams.value };
+        return { path: "/", params: mockRouteParams.value };
       },
     },
   },
