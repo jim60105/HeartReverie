@@ -17,7 +17,7 @@ vi.mock("@/router", () => ({
 // Mock useWebSocket
 const mockWsIsConnected = ref(false);
 const mockWsSend = vi.fn();
-const mockWsOnMessage = vi.fn(() => vi.fn());
+const mockWsOnMessage: ReturnType<typeof vi.fn> = vi.fn(() => vi.fn());
 
 vi.mock("@/composables/useWebSocket", () => ({
   useWebSocket: () => ({
@@ -154,6 +154,79 @@ describe("useChapterNav", () => {
   it("folderName is initially empty", async () => {
     const nav = await getNav();
     expect(nav.folderName.value).toBe("");
+  });
+
+  it("polling adds and clears status when the chapter text is identical", async () => {
+    vi.useFakeTimers();
+    try {
+      const chapter = { number: 1, content: "same" };
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValueOnce(Response.json([chapter]))
+          .mockResolvedValueOnce(Response.json([1]))
+          .mockResolvedValueOnce(Response.json({ ...chapter, incompleteReason: "interrupted" }))
+          .mockResolvedValueOnce(Response.json([1]))
+          .mockResolvedValueOnce(Response.json(chapter)),
+      );
+      const nav = await getNav();
+      await nav.loadFromBackend("s", "t");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(nav.chapters.value[0]?.incompleteReason).toBe("interrupted");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(nav.chapters.value[0]?.incompleteReason).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a newer push survives an older reload and clears without a text change", async () => {
+    mockWsIsConnected.value = true;
+    const chapter = { number: 1, content: "same", incompleteReason: "interrupted" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => Response.json([chapter])),
+    );
+    const nav = await getNav();
+    await nav.loadFromBackend("s", "t");
+    expect(nav.chapters.value[0]?.incompleteReason).toBe("interrupted");
+    const push = mockWsOnMessage.mock.calls.find(([event]) => event === "chapters:content")![1];
+    const payload = { series: "s", story: "t", chapter: 1, content: "same" };
+    const reload = nav.reloadToLast();
+    push({ ...payload, incompleteReason: "content_filter" });
+    await reload;
+    expect(nav.chapters.value[0]?.incompleteReason).toBe("content_filter");
+    push({ ...payload, story: "other" });
+    expect(nav.chapters.value[0]?.incompleteReason).toBe("content_filter");
+    push(payload);
+    expect(nav.chapters.value[0]?.incompleteReason).toBeUndefined();
+  });
+
+  it("an older deletion snapshot cannot undo a newer subscription reload", async () => {
+    mockWsIsConnected.value = true;
+    const first = { number: 1, content: "same", incompleteReason: "interrupted" };
+    const second = { number: 2, content: "same" };
+    let release!: (response: Response) => void;
+    const delayed = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json([first, second]))
+        .mockReturnValueOnce(delayed)
+        .mockResolvedValueOnce(Response.json([first, second])),
+    );
+    const nav = await getNav();
+    await nav.loadFromBackend("s", "t", 2);
+    const update = mockWsOnMessage.mock.calls.find(([event]) => event === "chapters:updated")![1];
+    const older = update({ series: "s", story: "t", count: 1 });
+    await update({ series: "s", story: "t", count: 2 });
+    release(Response.json([first]));
+    await older;
+    expect(nav.chapters.value[nav.currentIndex.value]).toEqual(second);
   });
 
   describe("WebSocket integration", () => {

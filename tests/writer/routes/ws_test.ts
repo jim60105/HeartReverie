@@ -31,6 +31,8 @@ import { createApp } from "../../../writer/app.ts";
 import { serveHttp } from "../../../writer/runtime/http.ts";
 import { createSafePath, verifyPassphrase } from "../../../writer/lib/middleware.ts";
 import { HookDispatcher } from "../../../writer/lib/hooks.ts";
+import { markerBody } from "../../../writer/lib/chapter-incomplete.ts";
+import { isGenerationActive } from "../../../writer/lib/generation-registry.ts";
 import { getLiveWsConnectionCount } from "../../../writer/routes/ws.ts";
 import type { AppConfig, AppDeps, BuildPromptResult } from "../../../writer/types.ts";
 import type { PluginManager } from "../../../writer/lib/plugin-manager.ts";
@@ -282,6 +284,18 @@ test({
           await fs.rename(join(storyDir, "001.md.tmp"), join(storyDir, "001.md"));
           const updatedContent = await readUntilType(ws, "chapters:content", 5, 2500);
           assertEquals(updatedContent.content, "Changed content");
+          const marker = join(storyDir, "001-incomplete.json");
+          const stat = await fs.stat(join(storyDir, "001.md"), { bigint: true });
+          await fs.writeFile(marker, markerBody(1, stat, "interrupted"));
+          assertEquals(
+            (await readUntilType(ws, "chapters:content", 5, 2500)).incompleteReason,
+            "interrupted",
+          );
+          await fs.unlink(marker);
+          assertEquals(
+            (await readUntilType(ws, "chapters:content", 5, 2500)).incompleteReason,
+            undefined,
+          );
 
           ws.close();
           await waitForClose(ws);
@@ -408,6 +422,73 @@ test({
           }
         },
       );
+      await t.step(
+        "chat:resend sends one correlated partial outcome or restores on error, abort and disconnect",
+        async () => {
+          const series = "partial";
+          const story = "stream";
+          const dir = join(tmpDir, series, story);
+          await fs.mkdir(dir, { recursive: true });
+          const path = join(dir, "001.md");
+          const ws = await openWs(port);
+          const previous = globalThis.fetch;
+          try {
+            await authenticate(ws);
+            for (const [id, finish_reason, expected] of [
+              ["first", "content_filter", undefined],
+              ["filter", "content_filter", "content_filter"],
+              ["other", "custom", "provider_incomplete"],
+              ["lost", null, "interrupted"],
+              ["empty", "stop", undefined],
+              ["abort", null, undefined],
+              ["disconnect", null, undefined],
+            ] as const) {
+              const cancel = id === "abort" || id === "disconnect";
+              globalThis.fetch = (async (_url: unknown, init?: RequestInit) =>
+                new Response(
+                  new ReadableStream({
+                    start(c) {
+                      c.enqueue(
+                        new TextEncoder().encode(
+                          `data: ${JSON.stringify({ choices: [{ delta: { content: id === "empty" ? "" : id }, finish_reason }] })}\n`,
+                        ),
+                      );
+                      if (cancel) init?.signal?.addEventListener("abort", () => c.close());
+                      else c.close();
+                    },
+                  }),
+                )) as typeof fetch;
+              ws.send(JSON.stringify({ type: "chat:resend", id, series, story, message: "retry" }));
+              if (id !== "empty")
+                assertEquals(await readMessage(ws), { type: "chat:delta", id, content: id });
+              if (id === "disconnect") {
+                ws.close();
+                await waitForClose(ws);
+                for (let i = 0; i < 100 && isGenerationActive(series, story); i++)
+                  await new Promise((r) => setTimeout(r, 10));
+                assertEquals(isGenerationActive(series, story), false);
+              } else {
+                if (cancel) ws.send(JSON.stringify({ type: "chat:abort", id }));
+                const result = await readMessage(ws);
+                assertEquals(
+                  [result.type, result.id, result.incompleteReason],
+                  [
+                    cancel ? "chat:aborted" : id === "empty" ? "chat:error" : "chat:done",
+                    id,
+                    expected,
+                  ],
+                );
+                if (expected) assertEquals(result.usage, null);
+              }
+              assertEquals(await fs.readFile(path, "utf8"), cancel || id === "empty" ? "lost" : id);
+            }
+          } finally {
+            globalThis.fetch = previous;
+            ws.close();
+          }
+        },
+      );
+
       await t.step("chat:resend: invalid params returns error", async () => {
         const ws = await openWs(port);
         await authenticate(ws);

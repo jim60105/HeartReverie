@@ -34,7 +34,7 @@
 
 import fs from "node:fs/promises";
 import { basename } from "node:path";
-import type { PostResponsePayload, TokenUsageRecord } from "../types.ts";
+import type { IncompleteReason, PostResponsePayload, TokenUsageRecord } from "../types.ts";
 import type { HookDispatcher } from "./hooks.ts";
 import type { Logger } from "./logger.ts";
 import { atomicWriteChapter } from "./story.ts";
@@ -180,7 +180,7 @@ async function finalizeAppendToExisting(
     appendTag === null ? `\n${normalised}\n` : `\n<${appendTag}>\n${normalised}\n</${appendTag}>\n`;
   const existingChapter = await fs.readFile(chapterPath, "utf8");
   const newChapterContent = existingChapter + wrapped;
-  await atomicWriteChapter(storyDir, basename(chapterPath), newChapterContent);
+  await atomicWriteChapter(storyDir, basename(chapterPath), newChapterContent, "retain");
   const chapterContentAfter = await fs.readFile(chapterPath, "utf8");
 
   reqFileLog.info("Chapter file appended (plugin-action)", {
@@ -424,7 +424,7 @@ async function finalizeInsertIntoChapter(
   const resolved = resolveInsertions(entries, paragraphs);
   const spliced = applyInsertions(chapterSnapshot, resolved);
 
-  await atomicWriteChapter(storyDir, basename(chapterPath), spliced);
+  await atomicWriteChapter(storyDir, basename(chapterPath), spliced, "retain");
   const chapterContentAfter = await fs.readFile(chapterPath, "utf8");
 
   reqFileLog.info("Chapter file inserted (plugin-action)", {
@@ -471,6 +471,8 @@ async function finalizeInsertIntoChapter(
 export async function finalizeStreamMode(args: {
   writeMode: WriteMode;
   target: ChapterTarget;
+  incompleteReason?: IncompleteReason;
+  signal?: AbortSignal;
   aiContent: string;
   fullContent: string;
   usage: TokenUsageRecord | null;
@@ -509,7 +511,7 @@ export async function finalizeStreamMode(args: {
 
   switch (writeMode.kind) {
     case "write-new-chapter":
-      await writeMode.replacement?.commit();
+      await writeMode.replacement?.commit(args.incompleteReason, args.signal);
       return { content: await finalizeWriteNewChapter(common), insertedCount: 0 };
     case "append-to-existing-chapter":
       return {

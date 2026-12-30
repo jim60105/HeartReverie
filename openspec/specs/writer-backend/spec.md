@@ -936,7 +936,7 @@ The writer backend SHALL register `GET /api/themes` and `GET /api/themes/:id` in
 
 ### Requirement: Chat resend endpoint
 
-The server SHALL expose `POST /api/stories/:series/:name/chat/resend`. It SHALL accept the same body as `POST /api/stories/:series/:name/chat` and answer with the same results and errors. The generated text SHALL replace the last chapter, as the requirements of `chapter-editing` about resends describe.
+The server SHALL expose `POST /api/stories/:series/:name/chat/resend` with the chat body and errors. It SHALL apply the replacement policy of `chapter-editing` and add `incompleteReason` to successful results only for accepted incomplete replacements.
 
 #### Scenario: Successful resend
 - **WHEN** a client sends `{ "message": "retry" }` to the endpoint for a story with two chapters and the generation completes
@@ -949,6 +949,10 @@ The server SHALL expose `POST /api/stories/:series/:name/chat/resend`. It SHALL 
 #### Scenario: Invalid message
 - **WHEN** `message` is missing, empty or not a string
 - **THEN** the server SHALL return HTTP 400 and change no file
+
+#### Scenario: Incomplete HTTP result
+- **WHEN** a replacement with usable body text commits after filtering, interrupted delivery or another provider incomplete reason
+- **THEN** HTTP 200 SHALL include the chapter, content, usage and `incompleteReason` equal to `content_filter`, `interrupted` or `provider_incomplete` respectively
 
 ### Requirement: Error details in responses
 An unexpected error of the server SHALL reach the client only as a generic message, over HTTP together with a status code, and its details SHALL only be logged. The error text of the LLM provider is no such detail: the server SHALL forward it, as the requirements "Upstream error diagnostics and app attribution" and "Mid-stream provider error detection" describe.

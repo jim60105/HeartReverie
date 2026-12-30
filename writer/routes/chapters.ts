@@ -20,14 +20,20 @@ import { errorMessage, isAlreadyExists, isNotFound, problemJson } from "../lib/e
 import { createLogger } from "../lib/logger.ts";
 import { ensureSharedFileMode } from "../lib/shared-file-mode.ts";
 import { atomicWriteChapter, listChapterFiles, readStateDiff } from "../lib/story.ts";
-import { deleteLastChapter, resolveChapterName } from "../lib/story-chapter-io.ts";
+import { chapterReason } from "../lib/chapter-incomplete.ts";
+import {
+  deleteLastChapter,
+  invalidateChapterState,
+  readChapterContent,
+  resolveChapterName,
+} from "../lib/story-chapter-io.ts";
 import { mutateStory } from "../lib/story-mutation.ts";
 import { RecoveryConflict } from "../lib/resend-journal.ts";
 import { isGenerationActive } from "../lib/generation-registry.ts";
 import { checkChapterFiles, checkedFile } from "../lib/story-files.ts";
 import { pruneUsage } from "../lib/usage.ts";
 import type { Hono } from "@hono/hono";
-import type { AppDeps, StateDiffPayload } from "../types.ts";
+import type { AppDeps } from "../types.ts";
 
 const log = createLogger("file");
 
@@ -53,11 +59,11 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
       }
 
       // Batch mode: read all chapter contents in one response
-      const results: { number: number; content: string; stateDiff?: StateDiffPayload }[] = [];
+      const results = [];
       for (const file of chapterFiles) {
-        const content = await fs.readFile(join(dirPath, file), "utf8");
-        const stateDiff = await readStateDiff(dirPath, parseInt(file, 10), log);
-        results.push({ number: parseInt(file, 10), content, stateDiff });
+        const chapter = await readChapterContent(dirPath, file);
+        const stateDiff = await readStateDiff(dirPath, chapter.number, log);
+        results.push({ ...chapter, stateDiff });
       }
       return c.json(results);
     } catch (err: unknown) {
@@ -83,10 +89,9 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
     }
 
     try {
-      const filePath = join(dirPath, await resolveChapterName(dirPath, num));
-      const content = await fs.readFile(filePath, "utf8");
+      const chapter = await readChapterContent(dirPath, await resolveChapterName(dirPath, num));
       const stateDiff = await readStateDiff(dirPath, num, log);
-      return c.json({ number: num, content, stateDiff });
+      return c.json({ ...chapter, stateDiff });
     } catch (err: unknown) {
       if (isNotFound(err)) {
         return c.json(problemJson("Not Found", 404, "Chapter not found"), 404);
@@ -180,25 +185,13 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
 
       await checkChapterFiles(dirPath);
       try {
-        await atomicWriteChapter(dirPath, chapterFile, content);
+        await atomicWriteChapter(dirPath, chapterFile, content, "edit");
         log.info("Chapter edited", {
           op: "write",
           path: filePath,
           chapter: num,
           bytes: content.length,
         });
-
-        // Cache invalidation: delete state/diff from edited chapter onward
-        const stateFiles: Promise<unknown>[] = [];
-        for (const entry of await fs.readdir(dirPath, { withFileTypes: true })) {
-          if (!entry.isFile()) continue;
-          const stateMatch = entry.name.match(/^(\d+)-state(?:-diff)?\.yaml$/);
-          if (stateMatch && parseInt(stateMatch[1]!, 10) >= num) {
-            stateFiles.push(fs.rm(join(dirPath, entry.name)).catch(() => {}));
-          }
-        }
-        stateFiles.push(fs.rm(join(dirPath, "current-status.yaml")).catch(() => {}));
-        await Promise.allSettled(stateFiles);
 
         return c.json({ number: num, content });
       } catch (err: unknown) {
@@ -265,20 +258,9 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
         }
       }
 
-      // Clean up state/diff files for rewound chapters
-      const stateCleanup: Promise<unknown>[] = [];
-      for (const entry of await fs.readdir(dirPath, { withFileTypes: true })) {
-        if (!entry.isFile()) continue;
-        const stateMatch = entry.name.match(/^(\d+)-state(?:-diff)?\.yaml$/);
-        if (stateMatch && parseInt(stateMatch[1]!, 10) > num) {
-          stateCleanup.push(fs.rm(join(dirPath, entry.name)).catch(() => {}));
-        }
-      }
-      stateCleanup.push(fs.rm(join(dirPath, "current-status.yaml")).catch(() => {}));
-      await Promise.allSettled(stateCleanup);
-
-      // Keep usage records aligned with remaining chapters.
+      await invalidateChapterState(dirPath, num + 1);
       await pruneUsage(dirPath, num);
+      for (const n of deleted) await chapterReason(dirPath, n, null, true);
 
       deleted.sort((a, b) => a - b);
       return c.json({ deleted });
@@ -296,6 +278,7 @@ export function registerChapterRoutes(app: Hono, deps: Pick<AppDeps, "safePath">
 
     return await mutateStory(c, safePath, series, name, async () => {
       try {
+        await checkChapterFiles(dirPath, 1);
         const filePath = join(dirPath, await resolveChapterName(dirPath, 1));
         await checkedFile(filePath);
         await fs.mkdir(dirPath, { recursive: true, mode: 0o775 });

@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { incompleteNotice } from "@/lib/incomplete";
 import { useChapterNav } from "@/composables/useChapterNav";
 import { usePlugins } from "@/composables/usePlugins";
 import ChapterContent from "./ChapterContent.vue";
 import Sidebar from "./Sidebar.vue";
 
 const {
+  chapters,
+  currentIndex,
   currentContent,
   isLastChapter,
   renderEpoch,
 } = useChapterNav();
 const { pluginsReady, pluginsSettled } = usePlugins();
 
+const reason = computed(() => chapters.value[currentIndex.value]?.incompleteReason);
 const contentRef = ref<HTMLElement | null>(null);
 
 // Relocate plugin-rendered .plugin-sidebar elements from content to sidebar.
@@ -109,6 +113,9 @@ watch(
 
 <template>
   <div ref="contentRef" class="content-wrapper">
+    <p v-if="reason" class="incomplete-notice" role="status">
+      {{ incompleteNotice[reason] }}
+    </p>
     <ChapterContent
       v-if="pluginsSettled && currentContent"
       :raw-markdown="currentContent"
@@ -151,6 +158,15 @@ watch(
   .content-wrapper {
     grid-template-columns: 1fr;
   }
+}
+
+.incomplete-notice {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-inline-start: 0.25rem solid currentColor;
+  color: var(--text-main);
+  background: var(--item-bg);
 }
 
 .welcome-content {

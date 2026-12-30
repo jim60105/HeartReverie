@@ -13,8 +13,8 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import fs from "node:fs/promises";
-import { join } from "node:path";
+import type { IncompleteReason } from "../types.ts";
+import { readChapterContent } from "../lib/story-chapter-io.ts";
 import type { WSContext } from "@hono/hono/ws";
 import { isValidParam } from "../lib/middleware.ts";
 import { listChapterFiles, readStateDiff } from "../lib/story.ts";
@@ -49,10 +49,15 @@ export async function handleSubscribe(
   conn.clearSubscription();
 
   let prevCount = -1;
-  let prevLastContent = "";
+  let prevLastContent: string | undefined;
+  let prevChapter: number | undefined;
+  let prevReason: IncompleteReason | undefined;
+  let polling = false;
   let prevStateDiffJson: string | undefined;
 
   const intervalId = setInterval(async () => {
+    if (polling) return;
+    polling = true;
     try {
       let chapterFiles: string[];
       try {
@@ -68,6 +73,7 @@ export async function handleSubscribe(
 
       if (count !== prevCount) {
         prevCount = count;
+        prevChapter = undefined;
         conn.wsSend(ws, { type: "chapters:updated", series, story, count });
       }
 
@@ -75,7 +81,7 @@ export async function handleSubscribe(
         const lastFile = chapterFiles[count - 1]!;
         const lastNum = parseInt(lastFile, 10);
         try {
-          const content = await fs.readFile(join(storyDir, lastFile), "utf8");
+          const { content, incompleteReason } = await readChapterContent(storyDir, lastFile);
 
           // Try to load stateDiff for the last chapter. The shared helper
           // stays silent on an absent sidecar (NotFound) and logs only real
@@ -87,7 +93,14 @@ export async function handleSubscribe(
           });
 
           const diffJson = stateDiff ? JSON.stringify(stateDiff) : undefined;
-          if (content !== prevLastContent || diffJson !== prevStateDiffJson) {
+          if (
+            lastNum !== prevChapter ||
+            content !== prevLastContent ||
+            diffJson !== prevStateDiffJson ||
+            incompleteReason !== prevReason
+          ) {
+            prevChapter = lastNum;
+            prevReason = incompleteReason;
             prevLastContent = content;
             prevStateDiffJson = diffJson;
 
@@ -98,6 +111,7 @@ export async function handleSubscribe(
               chapter: lastNum,
               content,
               stateDiff,
+              incompleteReason,
             });
           }
         } catch (err: unknown) {
@@ -107,7 +121,8 @@ export async function handleSubscribe(
       }
     } catch (err: unknown) {
       logWsError("poll", err);
-      // Ignore errors in polling
+    } finally {
+      polling = false;
     }
   }, 1_000);
 

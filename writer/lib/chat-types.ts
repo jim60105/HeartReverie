@@ -26,6 +26,7 @@ import type {
   BuildContinuePromptFn,
   BuildPromptFn,
   ChatMessage,
+  IncompleteReason,
   LlmConfig,
   SafePathFn,
   TokenUsageRecord,
@@ -56,6 +57,7 @@ export interface ChatOptions {
 
 /** Successful chat result. */
 export interface ChatResult {
+  readonly incompleteReason?: IncompleteReason;
   readonly chapter: number;
   readonly content: string;
   readonly usage: TokenUsageRecord | null;
@@ -267,6 +269,7 @@ export interface StreamLlmArgs {
 
 /** Result of `streamLlmAndPersist`. */
 export interface StreamLlmResult {
+  readonly incompleteReason?: IncompleteReason;
   readonly content: string;
   readonly usage: TokenUsageRecord | null;
   readonly chapterPath: string | null;

@@ -34,6 +34,9 @@
  *   "what chapter number gets written next" rule.
  */
 
+import { constants } from "node:fs";
+import { chapterReason, markerBody, markerPath } from "./chapter-incomplete.ts";
+import { createFile, lookup, openKnown, requireSafe, syncDir } from "./resend-journal.ts";
 import { checkedFile, writeTemporary } from "./story-files.ts";
 import fs from "node:fs/promises";
 import { join } from "node:path";
@@ -42,7 +45,7 @@ import { createLogger, type Logger } from "./logger.ts";
 import { ensureSharedFileMode } from "./shared-file-mode.ts";
 import { errorMessage, isNotFound } from "./errors.ts";
 import { pruneUsage } from "./usage.ts";
-import type { ChapterEntry, StateDiffPayload } from "../types.ts";
+import type { ChapterEntry, IncompleteReason, StateDiffPayload } from "../types.ts";
 
 const log = createLogger("file");
 
@@ -132,6 +135,23 @@ export async function resolveChapterName(dir: string, chapter: number): Promise<
   return (
     files.find((name) => parseInt(name, 10) === chapter) ?? `${String(chapter).padStart(3, "0")}.md`
   );
+}
+
+/** Bind metadata to the handle supplying the content, even across a concurrent rename. */
+export async function readChapterContent(dir: string, name: string) {
+  const path = join(dir, name);
+  const number = parseInt(name, 10);
+  const stat = await fs.lstat(path, { bigint: true });
+  requireSafe(stat.isFile());
+  const file = await openKnown(path, stat, constants.O_RDONLY);
+  try {
+    const revision = await file.stat({ bigint: true });
+    const content = await file.readFile("utf8");
+    const incompleteReason = await chapterReason(dir, number, revision);
+    return { number, content, incompleteReason };
+  } finally {
+    await file.close();
+  }
 }
 
 /**
@@ -243,8 +263,20 @@ export async function deleteLastChapter(dirPath: string): Promise<DeleteLastChap
 
   // Keep usage records aligned with the remaining chapters.
   await pruneUsage(dirPath, lastNum - 1);
+  await chapterReason(dirPath, lastNum, null, true);
 
   return { ok: true, deleted: lastNum };
+}
+
+/** Invalidate cached state from the first changed chapter onward. */
+export async function invalidateChapterState(dir: string, first: number): Promise<void> {
+  const paths = [join(dir, "current-status.yaml")];
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const match = entry.name.match(/^(\d+)-state(?:-diff)?\.yaml$/);
+    if (match && Number(match[1]) >= first) paths.push(join(dir, entry.name));
+  }
+  await Promise.allSettled(paths.map((path) => fs.rm(path)));
 }
 
 /**
@@ -262,17 +294,39 @@ export async function atomicWriteChapter(
   dirPath: string,
   chapterFile: string,
   content: string,
+  binding?: "retain" | "edit" | IncompleteReason,
 ): Promise<void> {
   const tmpName = `${chapterFile}.tmp-${crypto.randomUUID()}`;
   const tmpPath = join(dirPath, tmpName);
   const finalPath = join(dirPath, chapterFile);
-  await checkedFile(finalPath);
+  const chapter = parseInt(chapterFile, 10);
+  const old = await checkedFile(finalPath);
+  const prior = await chapterReason(dirPath, chapter, old, true);
+  const reason = binding === "retain" ? prior : binding === "edit" ? undefined : binding;
   await writeTemporary(tmpPath, content);
   let renamed = false;
   try {
     await ensureSharedFileMode(tmpPath);
+    // Keep both bindings across the rename. Readers select by the open chapter inode.
+    if (reason) {
+      const staged = await checkedFile(tmpPath);
+      requireSafe(staged);
+      const next = `${markerPath(dirPath, chapter)}.next`;
+      const temp = `${tmpPath}.marker`;
+      await createFile(temp, markerBody(chapter, staged, reason), true);
+      requireSafe(!(await lookup(next)));
+      await fs.rename(temp, next);
+      await syncDir(dirPath);
+    }
     await fs.rename(tmpPath, finalPath);
     renamed = true;
+    // Invalidate edited state before marker cleanup can fail on a published revision.
+    if (binding === "edit" || (prior && !reason)) await invalidateChapterState(dirPath, chapter);
+    if (prior || reason) {
+      await syncDir(dirPath);
+      const live = await checkedFile(finalPath);
+      requireSafe(live && (await chapterReason(dirPath, chapter, live, "published")) === reason);
+    }
   } finally {
     if (!renamed) {
       try {
@@ -297,8 +351,8 @@ export async function copyChapterFile(
   dstDir: string,
   chapterFile: string,
 ): Promise<void> {
-  const content = await fs.readFile(join(srcDir, chapterFile), "utf8");
-  await atomicWriteChapter(dstDir, chapterFile, content);
+  const { content, incompleteReason } = await readChapterContent(srcDir, chapterFile);
+  await atomicWriteChapter(dstDir, chapterFile, content, incompleteReason);
 }
 
 /**
