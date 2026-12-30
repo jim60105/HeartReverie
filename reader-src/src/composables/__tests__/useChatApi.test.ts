@@ -58,6 +58,22 @@ describe("useChatApi", () => {
     expect(api.errorMessage.value).toBe("");
   });
 
+  it("preserves refusal evidence until the next chat", async () => {
+    const api = await getChatApi();
+    const evidence = {
+      message: "rejected",
+      expressions: ["position 3: {{ a |> badFilter }}"],
+      line: 4,
+      suggestion: "trim",
+    };
+    mockFetch({ type: "vento-error", ...evidence }, 422);
+    expect(await api.sendMessage("s", "n", "hello")).toBe(false);
+    expect(api.templateError.value).toMatchObject(evidence);
+    mockFetch({});
+    expect(await api.sendMessage("s", "n", "fixed")).toBe(true);
+    expect(api.templateError.value).toBeNull();
+  });
+
   it("sendMessage calls fetch with POST method", async () => {
     mockFetch({}, 200);
     const api = await getChatApi();

@@ -23,6 +23,7 @@ describe("PromptPreview", () => {
   it("fetches and renders preview with metadata", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
+      headers: new Headers({ "X-HeartReverie-Prompt-Source": "override" }),
       json: async () => ({
         messages: [
           { role: "system", content: "system body" },
@@ -49,6 +50,7 @@ describe("PromptPreview", () => {
     expect(cards[0]!.text()).toContain("system body");
     expect(cards[1]!.classes()).toContain("message-card--user");
     expect(cards[1]!.text()).toContain("user body");
+    expect(wrapper.find(".preview-meta").text()).toContain("草稿");
     expect(wrapper.find(".preview-meta").text()).toContain("Messages: 2");
     expect(wrapper.find(".preview-meta").text()).toContain("Plugins: plugin-a");
     expect(wrapper.find(".preview-meta").text()).toContain("Chapters: 4");
@@ -143,7 +145,12 @@ describe("PromptPreview", () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
       status: 422,
-      json: async () => ({ message: "not allowed", expressions: ["{{ a.b }}", "{{ c() }}"] }),
+      json: async () => ({
+        message: "not allowed",
+        expressions: ["{{ a.b }}", "{{ c() }}"],
+        line: 4,
+        suggestion: "<b>trim</b>",
+      }),
     });
     vi.stubGlobal("fetch", fetchMock);
     const wrapper = mount(PromptPreview, {
@@ -155,10 +162,19 @@ describe("PromptPreview", () => {
       template: "edited",
     });
     expect(wrapper.find(".preview-error").text()).toContain("{{ c() }}");
+    expect(wrapper.text()).toContain("第 4 行");
+    expect(wrapper.text()).toContain("<b>trim</b>");
+    expect(wrapper.find("b").exists()).toBe(false);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ messages: [{ role: "user", content: "corrected" }] }),
+    );
 
     await wrapper.setProps({ message: " hello\n", template: "edited again" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await wrapper.get(".preview-refresh").trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("not allowed");
+    expect(wrapper.text()).toContain("corrected");
     expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({
       message: "hello",
       template: "edited again",

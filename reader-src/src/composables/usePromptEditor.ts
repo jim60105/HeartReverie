@@ -39,6 +39,7 @@ import { computed, ref, watch } from "vue";
 import type { MessageCard, ParameterPill, UsePromptEditorReturn } from "@/types";
 import { useStorySelector } from "@/composables/useStorySelector";
 import { apiFetch } from "@/lib/api";
+import { usePromptStatus } from "./usePromptStatus";
 import { parseSystemTemplate, serializeMessageCards } from "@/lib/template-parser";
 
 // ── Singleton module-level state ──
@@ -133,16 +134,20 @@ function applyParseResult(source: string): void {
   useRawFallback.value = false;
 }
 
+const loadError = ref<string | null>(null);
+let loadSequence = 0;
 async function loadTemplate(): Promise<void> {
+  const request = ++loadSequence;
+  loadError.value = null;
   try {
-    const res = await apiFetch("/api/template", { throwOnError: false });
-    if (!res.ok) return;
+    const res = await apiFetch("/api/template");
     const data: { content: string; source: "custom" | "default" } = await res.json();
+    if (request !== loadSequence) return;
     isCustom.value = data.source === "custom";
     originalRawSource.value = data.content;
     applyParseResult(data.content);
   } catch {
-    // Ignore fetch errors
+    if (request === loadSequence) loadError.value = "無法讀取系統模板，請檢查檔案與讀取權限。";
   }
 }
 
@@ -168,6 +173,7 @@ async function save(): Promise<void> {
     }
   }
 
+  const submittedCards = useRawFallback.value ? null : cloneCards(cards.value);
   isSaving.value = true;
   try {
     await apiFetch("/api/template", {
@@ -176,13 +182,11 @@ async function save(): Promise<void> {
       body: JSON.stringify({ content: body }),
       errorMessage: "Failed to save template",
     });
-    // Refresh both snapshots: originalRawSource always, originalCards in
-    // cards mode. The saved-event regression guard requires raw-mode saves
-    // to also leave the editor clean.
+    loadSequence++;
+    loadError.value = null;
+    void usePromptStatus().refresh();
     originalRawSource.value = body;
-    if (!useRawFallback.value) {
-      originalCards.value = cloneCards(cards.value);
-    }
+    if (submittedCards) originalCards.value = submittedCards;
     isCustom.value = true;
   } finally {
     isSaving.value = false;
@@ -191,6 +195,7 @@ async function save(): Promise<void> {
 
 async function resetTemplate(): Promise<void> {
   await apiFetch("/api/template", { method: "DELETE" });
+  void usePromptStatus().refresh();
   await loadTemplate();
 }
 
@@ -354,6 +359,7 @@ export function usePromptEditor(): UsePromptEditorReturn {
     isSaving,
     isDirty,
     parseError,
+    loadError,
     topLevelContentDropped,
     saveDisabledReason,
     save,

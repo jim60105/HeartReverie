@@ -160,7 +160,6 @@ async function runLint(): Promise<void> {
   }
   if (props.lazyLint && !userHasInteracted.value) return;
   const source = v.state.doc.toString();
-  if (source === lastLintedSource) return;
   lastLintedSource = source;
   const body = buildLintBody(source);
   if (!body) {
@@ -169,7 +168,7 @@ async function runLint(): Promise<void> {
     forceLinting(v);
     return;
   }
-  const seq = ++lintSeq;
+  const seq = lintSeq;
   try {
     const res = await lintTemplate(body);
     // Discard responses that arrived out of order. Newer lint runs win.
@@ -192,6 +191,9 @@ async function runLint(): Promise<void> {
 }
 
 function scheduleLint(): void {
+  // An older response may arrive during the debounce interval.
+  lintSeq++;
+  lastLintedSource = null;
   if (lintTimer) clearTimeout(lintTimer);
   lintTimer = setTimeout(() => {
     lintTimer = null;
@@ -260,6 +262,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  lintSeq++;
   if (lintTimer) clearTimeout(lintTimer);
   view.value?.destroy();
   view.value = null;
@@ -272,7 +275,6 @@ watch(() => props.source, (next) => {
   v.dispatch({
     changes: { from: 0, to: v.state.doc.length, insert: next },
   });
-  lastLintedSource = null;
   scheduleLint();
 });
 
@@ -287,19 +289,16 @@ watch(() => props.readOnly, (next) => {
 });
 
 watch(() => props.templatePath, () => {
-  lastLintedSource = null;
   scheduleLint();
 });
 
 watch(() => props.kind, () => {
-  lastLintedSource = null;
   scheduleLint();
 });
 
 watch(
   () => [props.role, props.scope, props.series, props.story, props.pluginName],
   () => {
-    lastLintedSource = null;
     scheduleLint();
   },
 );
@@ -314,7 +313,6 @@ watch(() => props.disableLint, (next) => {
     emit("lint", []);
     forceLinting(v);
   } else {
-    lastLintedSource = null;
     scheduleLint();
   }
 });

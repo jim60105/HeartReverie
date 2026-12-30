@@ -299,6 +299,7 @@ export interface UsePromptEditorReturn {
   isSaving: Ref<boolean>;
   isDirty: ComputedRef<boolean>;
   parseError: Ref<string | null>;
+  loadError: Ref<string | null>;
   topLevelContentDropped: Ref<boolean>;
   saveDisabledReason: ComputedRef<string | null>;
 

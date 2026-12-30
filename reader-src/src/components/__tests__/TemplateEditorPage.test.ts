@@ -32,7 +32,9 @@ vi.mock("@/composables/useNotification", () => ({
   useNotification: () => ({ notify: notifyMock }),
 }));
 
+import { pendingResponse } from "@/__tests__/setup";
 import TemplateEditorPage from "@/components/TemplateEditorPage.vue";
+import { usePromptStatus } from "@/composables/usePromptStatus";
 
 function jsonResponse(body: unknown, status = 200) {
   return Promise.resolve({
@@ -63,6 +65,97 @@ describe("TemplateEditorPage", () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("shows fixture refusals as text and keeps the corrected result with a hint", async () => {
+    const preview = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          kind: "messages",
+          messages: [],
+          ventoError: {
+            message: "bad filter",
+            expressions: ["position 7: <img>"],
+            line: 3,
+            suggestion: "trim",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          kind: "messages",
+          messages: [{ role: "user", content: "corrected" }],
+          misspelledVariables: [{ name: "usr_input", suggestion: "user_input" }],
+        }),
+      );
+    setupFetch({
+      "GET /api/templates": () =>
+        jsonResponse({ entries: [{ templatePath: "system.md", kind: "system", editable: true }] }),
+      "GET /api/templates/variables": () => jsonResponse({ variables: [] }),
+      "GET /api/templates/source": () => jsonResponse({ source: "draft" }),
+      "POST /api/templates/lint": () => jsonResponse({ diagnostics: [] }),
+      "POST /api/templates/preview": preview,
+    });
+    const w = mount(TemplateEditorPage);
+    await flushPromises();
+    expect(w.text()).toContain("position 7: <img>");
+    expect(w.find("img").exists()).toBe(false);
+    expect(w.text()).toContain("trim");
+    const editor = w.getComponent({ name: "VentoCodeEditorStub" });
+    expect(editor.props("source")).toBe("draft");
+    editor.vm.$emit("update:source", "new draft");
+    await w.get('input[value="default"]').trigger("change");
+    await flushPromises();
+    expect(w.text()).not.toContain("bad filter");
+    expect(w.text()).toContain("corrected");
+    expect(w.text()).toContain("user_input");
+    w.unmount();
+  });
+
+  it("ignores obsolete file loads and preserves edits made while a system save is pending", async () => {
+    const load = pendingResponse();
+    const save = pendingResponse();
+    const status = {
+      source: "custom",
+      readerOnly: false,
+      restrictedSyntax: true,
+      promptRemapped: false,
+    };
+    const source = vi
+      .fn()
+      .mockReturnValueOnce(load.promise)
+      .mockResolvedValueOnce(Response.json({ source: "current" }));
+    setupFetch({
+      "GET /api/templates": () =>
+        jsonResponse({ entries: [{ templatePath: "system.md", kind: "system", editable: true }] }),
+      "GET /api/templates/variables": () => jsonResponse({ variables: [] }),
+      "GET /api/templates/source": source,
+      "POST /api/templates/lint": () => jsonResponse({ diagnostics: [] }),
+      "POST /api/templates/preview": () => jsonResponse({ kind: "messages", messages: [] }),
+      "PUT /api/templates": () => save.promise,
+      "GET /api/prompt-status": () => jsonResponse(status),
+    });
+    const w = mount(TemplateEditorPage);
+    await flushPromises();
+    w.getComponent({ name: "TemplateFileTree" }).vm.$emit("select", "system.md");
+    await flushPromises();
+    load.resolve(Response.json({ source: "obsolete" }));
+    await flushPromises();
+    const editor = w.getComponent({ name: "VentoCodeEditorStub" });
+    expect(editor.props("source")).toBe("current");
+    editor.vm.$emit("update:source", "submitted");
+    await nextTick();
+    await w.get(".te-save-btn").trigger("click");
+    await flushPromises();
+    await w.get(".modal .themed-btn--primary").trigger("click");
+    editor.vm.$emit("update:source", "not submitted");
+    save.resolve(Response.json({ ok: true }));
+    await flushPromises();
+    expect(editor.props("source")).toBe("not submitted");
+    expect(w.get(".te-save-btn").attributes("disabled")).toBeUndefined();
+    expect(usePromptStatus().status.value).toEqual(status);
+    w.unmount();
   });
 
   it("blocks save when lint reports errors", async () => {

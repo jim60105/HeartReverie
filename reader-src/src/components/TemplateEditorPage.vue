@@ -16,6 +16,8 @@
 -->
 <script setup lang="ts">
 import { errorMessage } from "@/lib/errors";
+import { usePromptStatus } from "@/composables/usePromptStatus";
+import VentoErrorCard from "./VentoErrorCard.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { createPatch } from "diff";
 import TemplateFileTree from "./TemplateFileTree.vue";
@@ -132,31 +134,49 @@ async function refreshVariables(): Promise<void> {
   }
 }
 
+let selection = 0;
+let previewRequest = 0;
+let lintRequest = 0;
+
 async function selectEntry(templatePath: string): Promise<void> {
   if (dirty.value) {
     const ok = globalThis.confirm("尚有未儲存的變更，確定要切換模板？");
     if (!ok) return;
   }
-  selectedPath.value = templatePath;
+  const request = ++selection;
+  previewRequest++;
+  lintRequest++;
+  if (previewTimer) clearTimeout(previewTimer);
+  previewLoading.value = false;
+  showDiffModal.value = false;
+  selectedPath.value = null;
   diagnostics.value = [];
   preview.value = null;
   previewError.value = null;
   try {
     const { source } = await fetchTemplateSource(templatePath);
+    if (closed || request !== selection) return;
+    selectedPath.value = templatePath;
     editorSource.value = source;
     baselineSource.value = source;
     dirty.value = false;
   } catch (err: unknown) {
+    if (closed || request !== selection) return;
     const msg = err instanceof TemplateApiError ? err.message : String(err);
     notify({ title: `載入模板失敗：${msg}`, level: "error" });
-    editorSource.value = "";
-    baselineSource.value = "";
-    dirty.value = false;
+    previewError.value = "載入模板失敗：" + msg;
+    return;
   }
   await runLintAndPreview();
 }
 
 function onSourceUpdate(next: string): void {
+  previewRequest++;
+  lintRequest++;
+  previewLoading.value = false;
+  preview.value = null;
+  previewError.value = null;
+  diagnostics.value = [];
   editorSource.value = next;
   dirty.value = next !== baselineSource.value;
   schedulePreview();
@@ -182,12 +202,12 @@ onBeforeUnmount(() => {
 });
 
 async function runLintAndPreview(): Promise<void> {
-  await runLint();
-  await runPreview();
+  if (await runLint()) await runPreview();
 }
 
-async function runLint(): Promise<void> {
-  if (!selectedPath.value) return;
+async function runLint(): Promise<boolean> {
+  if (!selectedPath.value) return false;
+  const request = ++lintRequest;
   try {
     const res = await lintTemplate({
       templatePath: selectedPath.value,
@@ -195,8 +215,10 @@ async function runLint(): Promise<void> {
       series: series.value || undefined,
       story: story.value || undefined,
     });
+    if (closed || request !== lintRequest) return false;
     diagnostics.value = res.diagnostics;
   } catch (err) {
+    if (closed || request !== lintRequest) return false;
     diagnostics.value = [{
       ruleId: "lint.network-error",
       severity: "warning",
@@ -205,6 +227,7 @@ async function runLint(): Promise<void> {
       message: errorMessage(err),
     }];
   }
+  return true;
 }
 
 function parseInlineFixture(): Record<string, unknown> | null {
@@ -226,8 +249,10 @@ function parseInlineFixture(): Record<string, unknown> | null {
 async function runPreview(): Promise<void> {
   // A lint answer that arrives after the page is closed ends up here, too.
   if (closed || !selectedPath.value) return;
+  const request = ++previewRequest;
+  previewLoading.value = false;
+  preview.value = null;
   if (errorCount.value > 0) {
-    preview.value = null;
     previewError.value = "Lint 有錯誤，預覽已暫停";
     return;
   }
@@ -246,12 +271,12 @@ async function runPreview(): Promise<void> {
       series: series.value || undefined,
       story: story.value || undefined,
     });
-    preview.value = res;
+    if (!closed && request === previewRequest) preview.value = res;
   } catch (err) {
-    preview.value = null;
+    if (closed || request !== previewRequest) return;
     previewError.value = errorMessage(err);
   } finally {
-    previewLoading.value = false;
+    if (request === previewRequest) previewLoading.value = false;
   }
 }
 
@@ -312,7 +337,7 @@ async function onSaveRequest(): Promise<void> {
 async function handleSave(): Promise<void> {
   if (!selectedPath.value || isReadOnly.value || saving.value) return;
   // Always re-lint before save.
-  await runLint();
+  if (!(await runLint())) return;
   if (errorCount.value > 0) {
     notify({
       title: `請先修復 ${errorCount.value} 個錯誤`,
@@ -338,15 +363,18 @@ async function handleSave(): Promise<void> {
 }
 
 async function confirmSave(): Promise<void> {
-  if (!selectedPath.value) return;
+  if (!selectedPath.value || saving.value) return;
+  const templatePath = selectedPath.value;
+  const source = editorSource.value;
+  const target = selection;
+  const system = selectedEntry.value?.kind === "system";
   saving.value = true;
   try {
-    const res = await writeTemplate({
-      templatePath: selectedPath.value,
-      source: editorSource.value,
-    });
-    baselineSource.value = editorSource.value;
-    dirty.value = false;
+    const res = await writeTemplate({ templatePath, source });
+    if (system) void usePromptStatus().refresh();
+    if (closed || target !== selection) return;
+    baselineSource.value = source;
+    dirty.value = editorSource.value !== source;
     showDiffModal.value = false;
     notify({
       title: "已儲存",
@@ -355,6 +383,7 @@ async function confirmSave(): Promise<void> {
     });
     await runLintAndPreview();
   } catch (err) {
+    if (closed || target !== selection) return;
     if (err instanceof TemplateApiError) {
       if (err.status === 422) {
         notify({
@@ -513,7 +542,18 @@ watch([series, story], async () => {
           <div v-if="previewLoading" class="te-preview-loading">載入中…</div>
           <div v-else-if="previewError" class="te-preview-error">{{ previewError }}</div>
           <template v-else-if="preview">
+            <VentoErrorCard
+              v-if="preview.ventoError"
+              :message="preview.ventoError.message"
+              :source="preview.ventoError.source"
+              :line="preview.ventoError.line"
+              :expressions="preview.ventoError.expressions"
+              :suggestion="preview.ventoError.suggestion"
+            />
             <template v-if="preview.kind === 'messages'">
+              <div v-for="hint in preview.misspelledVariables" :key="hint.name">
+                變數 <code>{{ hint.name }}</code> 不存在，會輸出空白。建議改用 <code>{{ hint.suggestion }}</code>。
+              </div>
               <div
                 v-for="(msg, idx) in preview.messages"
                 :key="idx"
@@ -524,7 +564,7 @@ watch([series, story], async () => {
                 </header>
                 <pre class="preview-msg-body">{{ msg.content }}</pre>
               </div>
-              <div v-if="!preview.messages.length" class="te-preview-empty">（無訊息）</div>
+              <div v-if="!preview.messages.length && !preview.ventoError" class="te-preview-empty">（無訊息）</div>
             </template>
             <template v-else>
               <pre class="preview-markdown">{{ preview.content }}</pre>

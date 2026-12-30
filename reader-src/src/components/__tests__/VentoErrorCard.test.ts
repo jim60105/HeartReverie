@@ -26,6 +26,11 @@ describe("VentoErrorCard", () => {
     expect(wrapper.text()).toContain("42");
   });
 
+  it("keeps a line number when the server supplies no file name", () => {
+    const wrapper = mount(VentoErrorCard, { props: { message: "filter refused", line: 17 } });
+    expect(wrapper.text()).toContain("17");
+  });
+
   it("renders suggestion", () => {
     const wrapper = mount(VentoErrorCard, {
       props: { message: "err", suggestion: "Try this" },

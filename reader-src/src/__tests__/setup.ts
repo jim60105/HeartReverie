@@ -98,3 +98,12 @@ export function stubLocalStorage(): Storage {
   vi.stubGlobal("localStorage", storage);
   return storage;
 }
+
+/** Resolve a mocked fetch after the next user action. */
+export function pendingResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}

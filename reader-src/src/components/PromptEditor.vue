@@ -35,6 +35,7 @@ const {
   isCustom,
   isSaving,
   parseError,
+  loadError,
   topLevelContentDropped,
   saveDisabledReason,
   save,
@@ -75,7 +76,7 @@ async function loadCatalog(): Promise<void> {
 }
 
 onMounted(async () => {
-  await loadTemplate();
+  if (!isDirty.value) await loadTemplate();
   await loadCatalog();
 });
 
@@ -191,6 +192,7 @@ function insertVariableInRaw(varName: string) {
       </div>
     </div>
 
+    <div v-if="loadError" class="editor-banner editor-banner--error" role="alert">{{ loadError }}</div>
     <div v-if="actionError" class="editor-banner editor-banner--error" role="alert">
       <span class="banner-text">{{ actionError }}</span>
       <button
