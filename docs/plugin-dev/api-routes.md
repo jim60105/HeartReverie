@@ -59,4 +59,5 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
 - 路由只能掛載於自家 `basePath` 之下；註冊在 `basePath` 之外的 path 雖然技術上可達，但會遭路徑檢查或前端 `/plugins/...` 命名空間阻擋。Plugin 應永遠以 `${basePath}/...` 為前綴。
 - 所有 `/api/plugins/:name/*` 路徑共用全域 passphrase 認證——plugin 不需自行驗證 passphrase。
 - `registerRoutes` 拋出例外或回傳的 `Promise` 被 reject 時，系統會記錄錯誤與 plugin 目錄，並停用該 plugin 的所有自訂路由（一律回應 404），包含失敗前已註冊的路由。Hook、設定頁與其他 plugin 不受影響，伺服器仍會啟動。
+- 伺服器處於唯讀模式（`HEARTREVERIE_READER_ONLY=1`）時，系統只會放行 plugin 的 `GET` 與 `HEAD` 請求，其他請求在到達 plugin 之前就會回應 403。因此 `GET` 路由不應修改資料或觸發生成。
 - 路由命名建議冪等的 REST 風格（`proxy/...`、`generate`、`status` 等），避免與既有 `settings`／`settings-schema`／`run-prompt` 等系統路徑衝突。

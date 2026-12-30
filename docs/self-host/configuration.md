@@ -55,6 +55,10 @@ podman run -d --name heartreverie \
 
 外掛探索與載入順序、安全約束請見[外掛開發者 → 外部外掛][external-plugins]。
 
+## 唯讀模式
+
+設定 `HEARTREVERIE_READER_ONLY=1` 後，伺服器只提供閱讀、匯出與檢查，拒絕修改內容與生成。詳細範圍請見[設定字典 → 唯讀模式][reader-only]。
+
 ## 日誌
 
 | 變數 | 預設值 | 說明 |
@@ -66,4 +70,5 @@ podman run -d --name heartreverie \
 [project]: https://github.com/jim60105/HeartReverie
 [reference]: ../reference/configuration.md
 [hrp]: https://gitgud.io/jim60105/HeartReverie_Plugins
+[reader-only]: ../reference/configuration.md?id=唯讀模式
 [external-plugins]: ../plugin-dev/external-plugins.md
