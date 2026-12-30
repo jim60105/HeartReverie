@@ -41,7 +41,11 @@ export interface FormContextValue {
   schemaMeta: SchemaMeta | null;
   basePath: string;
   rootModel: Record<string, unknown>;
-  /** A new value makes the widgets fetch the options of their `x-options-url` again. */
+  /** Options require a successful settings load, even for an explicit request. */
+  optionsReady: boolean;
+  /** Automatic lookups require both this saved flag and the live root model. */
+  savedEnabled: boolean;
+  /** A new value refreshes eligible dynamic fields. */
   optionsRevision: number;
 }
 

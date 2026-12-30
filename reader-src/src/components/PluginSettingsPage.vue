@@ -49,6 +49,7 @@ const legacyWarnings = ref<ValidationError[]>([]);
 const errors = ref<ValidationError[]>([]);
 const warnings = ref<ValidationError[]>([]);
 const loading = ref(true);
+const resetting = ref(false);
 const saving = ref(false);
 const generalError = ref("");
 /** Type of the answer while the server can neither read nor overwrite the settings file. */
@@ -74,7 +75,13 @@ const formContext = reactive({
   errors: errors.value,
   schemaMeta: schemaMeta.value,
   basePath: "",
-  rootModel: settings.value as Record<string, unknown>,
+  get rootModel() {
+    return settings.value;
+  },
+  get savedEnabled() {
+    return originalSettings.value.enabled !== false;
+  },
+  optionsReady: false,
   optionsRevision: 0,
 }) as unknown as FormContextValue;
 provide(FormContextKey, formContext);
@@ -91,13 +98,6 @@ watch(
   (v) => {
     (formContext as { schemaMeta: SchemaMeta | null }).schemaMeta = v;
   },
-);
-watch(
-  settings,
-  (v) => {
-    (formContext as { rootModel: Record<string, unknown> }).rootModel = v;
-  },
-  { deep: true },
 );
 
 const schemaProperties = computed<Array<[string, JsonSchema]>>(() => {
@@ -118,7 +118,7 @@ const isDirty = computed(() => {
 });
 
 const hasBlockingErrors = computed(() => errors.value.length > 0);
-const saveDisabled = computed(() => saving.value || hasBlockingErrors.value);
+const saveDisabled = computed(() => saving.value || resetting.value || hasBlockingErrors.value);
 
 async function loadSchema(): Promise<void> {
   schema.value = null;
@@ -139,6 +139,7 @@ async function loadSchema(): Promise<void> {
 
 /** Replaces the form with the saved settings. Returns why that failed, or `null`. */
 async function loadSettings(): Promise<string | null> {
+  formContext.optionsReady = false;
   settingsUnreadable.value = false;
   try {
     const res = await apiFetch(`/api/plugins/${pluginName}/settings`, {
@@ -158,6 +159,7 @@ async function loadSettings(): Promise<string | null> {
     discardValidation();
     settings.value = clone;
     originalSettings.value = JSON.parse(JSON.stringify(clone));
+    formContext.optionsReady = true;
     return null;
   } catch {
     return "網路錯誤";
@@ -341,7 +343,9 @@ async function reset(): Promise<void> {
     if (!ok) return;
   }
   discardValidation();
+  resetting.value = true;
   const failure = await loadSettings();
+  resetting.value = false;
   // The edits are gone as well when the user has left the page.
   if (failure !== null && !unmounted) {
     notifyFailure("重設失敗", `無法讀取已儲存的設定（${failure}），表單仍保留目前的編輯`);
@@ -537,7 +541,7 @@ onMounted(() => {
           <button type="submit" class="save-btn themed-btn" :disabled="saveDisabled">
             {{ saving ? "儲存中…" : "儲存" }}
           </button>
-          <button type="button" class="action-btn themed-btn" :disabled="saving" @click="reset">
+          <button type="button" class="action-btn themed-btn" :disabled="saving || resetting" @click="reset">
             重設為已儲存值
           </button>
           <button type="button" class="action-btn themed-btn" :disabled="saving" @click="cancel">

@@ -18,6 +18,8 @@ export interface MountWidgetOpts {
   errors?: ValidationError[];
   path?: string;
   rootModel?: Record<string, unknown>;
+  optionsReady?: boolean;
+  savedEnabled?: boolean;
   schemaMeta?: {
     schemaVersion: number;
     pathRoots: string[];
@@ -44,6 +46,8 @@ export function mountWidget(
     },
     basePath: "",
     rootModel: opts.rootModel ?? {},
+    optionsReady: opts.optionsReady ?? true,
+    savedEnabled: opts.savedEnabled ?? true,
     optionsRevision: 0,
   }) as unknown as FormContextValue;
 
