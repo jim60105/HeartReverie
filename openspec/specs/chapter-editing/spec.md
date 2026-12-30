@@ -227,7 +227,8 @@ A resend SHALL replace chapter N on either transport only when its transaction c
 
 #### Scenario: What the prompt is built from
 - **WHEN** a resend builds the prompt
-- **THEN** the story directory SHALL contain neither `002.md`, `002-state.yaml`, `002-state-diff.yaml` nor `current-status.yaml`, and `_usage.json` SHALL contain no record of chapter 2
+- **THEN** the story directory SHALL contain neither `002.md`, `002-state.yaml`, `002-state-diff.yaml` nor the `current-status.yaml` from before the resend, and `_usage.json` SHALL contain no record of chapter 2
+- **AND** a plugin MAY rebuild `current-status.yaml` from the remaining chapters
 
 #### Scenario: Story without chapters
 - **WHEN** a resend is requested for a story that has no chapter, over either transport
@@ -315,7 +316,7 @@ A writable server SHALL recover authenticated pending resends before accepting r
 - **THEN** startup, retry and a new resend SHALL preserve every entry and link target without moving or deleting anything in that story
 
 #### Scenario: Invalid inventory
-- **WHEN** an otherwise recognized transaction contains an unexpected entry, changed backup, ambiguous duplicate chapter, unsafe destination or invalid phase
+- **WHEN** an otherwise recognized transaction contains an unexpected entry, changed backup, ambiguous duplicate chapter, unsafe destination other than a rebuilt status file, or invalid phase
 - **THEN** recovery SHALL fail before changing any story file or cleaning any backup, even when the inconsistency occurs at the last item
 
 #### Scenario: Read-only restart
@@ -449,3 +450,27 @@ The reader SHALL identify a committed incomplete chapter and its reason after ei
 #### Scenario: Interrupted marker cleanup
 - **WHEN** a full edit or plugin rewrite publishes a new revision but cleanup of the former incomplete indication fails
 - **THEN** the new revision SHALL read as complete after restart, including when the text is unchanged
+
+### Requirement: The status file may be rebuilt during a resend
+
+While a resend is pending, the server SHALL accept a new `current-status.yaml` in the story directory if it is a regular file with one link. Completion SHALL keep it. Rollback and recovery SHALL replace it with the version from before the resend, or remove it if there was none. This exception SHALL NOT apply to any other file.
+
+#### Scenario: Plugin rebuilds the status and the resend completes
+- **WHEN** a `prompt-assembly` handler writes `current-status.yaml` during a resend that then completes
+- **THEN** the new chapter SHALL be committed and the rebuilt status SHALL stay
+
+#### Scenario: Plugin rebuilds the status and the resend fails
+- **WHEN** a `prompt-assembly` handler writes `current-status.yaml` and the resend then fails or is aborted
+- **THEN** every file of the story SHALL have its content from before the resend, and a following resend SHALL be accepted
+
+#### Scenario: No status before the resend
+- **WHEN** the story had no `current-status.yaml`, a plugin writes one during a resend, and the resend fails
+- **THEN** the story SHALL again have no `current-status.yaml`
+
+#### Scenario: Restart with a rebuilt status
+- **WHEN** a writable server starts with an authenticated pending resend and a rebuilt `current-status.yaml`
+- **THEN** it SHALL restore the story from before the resend and accept further writes
+
+#### Scenario: Unsafe entry at the status path
+- **WHEN** a pending resend finds a link, a directory or a file with several hard links that it did not create at `current-status.yaml`
+- **THEN** recovery SHALL fail without changing any story file or backup
