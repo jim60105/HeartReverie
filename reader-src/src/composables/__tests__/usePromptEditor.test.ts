@@ -552,6 +552,28 @@ describe("usePromptEditor — misc", () => {
     ).toBe(true);
   });
 
+  it("keeps the edits when the server refuses the save or the reset", async () => {
+    makeFetch({ content: PARSEABLE });
+    const e = await freshEditor();
+    await e.loadTemplate();
+    e.cards.value[1]!.body = "my edit";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) =>
+        Promise.resolve(
+          init?.method === "PUT" || init?.method === "DELETE"
+            ? Response.json({ detail: "refused" }, { status: 403 })
+            : Response.json({ content: `${PARSEABLE}\n`, source: "default" }),
+        ),
+      ),
+    );
+    await expect(e.save()).rejects.toThrow("refused");
+    await expect(e.resetTemplate()).rejects.toThrow("refused");
+    expect(e.cards.value[1]!.body).toBe("my edit");
+    expect(e.isDirty.value).toBe(true);
+    expect(e.isSaving.value).toBe(false);
+  });
+
   it("loadParameters re-fetches when story context changes", async () => {
     const fetchMock = makeFetch({ content: PARSEABLE });
     await freshEditor();

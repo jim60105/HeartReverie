@@ -191,6 +191,51 @@ describe("useChatApi additional coverage", () => {
     expect(api.errorMessage.value).toBe("重送失敗");
   });
 
+  describe("reason of a failure", () => {
+    const requests = {
+      sendMessage: ["s", "t", "m"],
+      resendMessage: ["s", "t", "m"],
+      continueLastChapter: ["s", "t"],
+    } as const;
+    const names = Object.keys(requests) as (keyof typeof requests)[];
+    const request = (api: Awaited<ReturnType<typeof getApi>>, name: keyof typeof requests) =>
+      (api[name] as (...args: string[]) => Promise<boolean>)(...requests[name]);
+
+    it.each(names)("%s shows the detail of the WebSocket message", async (name) => {
+      wsConnected.value = true;
+      wsAuthenticated.value = true;
+      const api = await getApi();
+      const pending = request(api, name);
+      const { id } = wsSend.mock.calls[0]![0] as { id: string };
+      wsHandlers["chat:error"]?.({ id, detail: "the reason" });
+      expect(await pending).toBe(false);
+      expect(api.errorMessage.value).toMatch(/.+：the reason$/);
+    });
+
+    it.each(names)("%s shows the detail of the HTTP response", async (name) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => Promise.resolve(Response.json({ detail: "the reason" }, { status: 422 }))),
+      );
+      const api = await getApi();
+      expect(await request(api, name)).toBe(false);
+      expect(api.errorMessage.value).toMatch(/.+：the reason$/);
+    });
+
+    it.each(names)("%s shows nothing when it is stopped while the body arrives", async (name) => {
+      const res = new Response(null, { status: 502 });
+      vi.spyOn(res, "json").mockRejectedValue(new DOMException("aborted", "AbortError"));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => Promise.resolve(res)),
+      );
+      const api = await getApi();
+      expect(await request(api, name)).toBe(false);
+      expect(api.errorMessage.value).toBe("");
+      expect(api.isLoading.value).toBe(false);
+    });
+  });
+
   describe("template errors", () => {
     const requests = {
       sendMessage: ["s", "t", "m"],
@@ -296,7 +341,7 @@ describe("useChatApi additional coverage", () => {
       const api = await getApi();
       expect(await api.sendMessage("s", "t", "m")).toBe(false);
       expect(api.templateError.value).toBeNull();
-      expect(api.errorMessage.value).not.toBe("");
+      expect(api.errorMessage.value).toBe("發送失敗");
     });
 
     it.each([

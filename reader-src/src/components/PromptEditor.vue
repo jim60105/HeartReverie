@@ -22,6 +22,7 @@ import PromptEditorMessageCard from "./PromptEditorMessageCard.vue";
 import type { MessageCard } from "@/types";
 import type { VariableEntry } from "@/lib/template-api";
 import { getVariables } from "@/lib/template-api";
+import { ApiError } from "@/lib/api";
 
 const emit = defineEmits<{ preview: []; saved: [] }>();
 
@@ -82,17 +83,33 @@ watch([selectedSeries, selectedStory], () => {
   void loadCatalog();
 });
 
+/** Why the last save or reset failed. */
+const actionError = ref<string | null>(null);
+
+function describeFailure(label: string, err: unknown): string {
+  const expressions =
+    err instanceof ApiError ? (err.body as { expressions?: unknown } | null)?.expressions : null;
+  const reason = err instanceof Error ? err.message : String(err);
+  return [`${label}：${reason}`, ...(Array.isArray(expressions) ? expressions : [])].join("\n");
+}
+
 async function handleSave() {
+  actionError.value = null;
   try {
     await save();
     emit("saved");
   } catch (err) {
-    console.error("[PromptEditor] save failed", err);
+    actionError.value = describeFailure("儲存失敗，修改內容仍保留在編輯器中", err);
   }
 }
 
 async function handleReset() {
-  await resetTemplate();
+  actionError.value = null;
+  try {
+    await resetTemplate();
+  } catch (err) {
+    actionError.value = describeFailure("無法回復預設範本", err);
+  }
 }
 
 function handlePreview() {
@@ -172,6 +189,18 @@ function insertVariableInRaw(varName: string) {
           預覽 Prompt
         </button>
       </div>
+    </div>
+
+    <div v-if="actionError" class="editor-banner editor-banner--error" role="alert">
+      <span class="banner-text">{{ actionError }}</span>
+      <button
+        type="button"
+        class="banner-dismiss"
+        aria-label="關閉"
+        @click="actionError = null"
+      >
+        ✕
+      </button>
     </div>
 
     <div
@@ -372,6 +401,10 @@ function insertVariableInRaw(varName: string) {
 .banner-text {
   flex: 1;
   min-width: 0;
+  max-height: 10em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .banner-dismiss {

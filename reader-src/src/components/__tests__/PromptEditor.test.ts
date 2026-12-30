@@ -16,6 +16,7 @@
 import { computed, ref } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import PromptEditor from "@/components/PromptEditor.vue";
+import { ApiError } from "@/lib/api";
 import type { MessageCard } from "@/types";
 
 const cards = ref<MessageCard[]>([]);
@@ -245,15 +246,41 @@ describe("PromptEditor — save & reset", () => {
     expect(w.emitted("saved")).toHaveLength(1);
   });
 
-  it("does not emit saved when save() rejects", async () => {
+  it("shows why a save failed until the next save", async () => {
     isDirty.value = true;
-    saveMock.mockRejectedValueOnce(new Error("boom"));
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    saveMock.mockRejectedValueOnce(
+      new ApiError("unsafe <b>template</b>", 422, undefined, undefined, {
+        expressions: ["{{ set x }}", "<img src=x>"],
+      }),
+    );
     const w = mount(PromptEditor);
     await w.find(".toolbar-btn--save").trigger("click");
     await flushPromises();
     expect(w.emitted("saved")).toBeUndefined();
-    errSpy.mockRestore();
+    const alert = w.find('[role="alert"]');
+    expect(alert.text()).toContain("unsafe <b>template</b>");
+    expect(alert.text()).toContain("{{ set x }}");
+    expect(alert.text()).toContain("<img src=x>");
+    expect(alert.find("b, img").exists()).toBe(false);
+
+    await w.find(".toolbar-btn--save").trigger("click");
+    await flushPromises();
+    expect(w.emitted("saved")).toHaveLength(1);
+    expect(w.find('[role="alert"]').exists()).toBe(false);
+  });
+
+  it("shows why a reset failed, and the message can be closed", async () => {
+    isCustom.value = true;
+    resetTemplateMock.mockRejectedValueOnce(new Error("no permission"));
+    const w = mount(PromptEditor);
+    await w
+      .findAll("button")
+      .find((b) => b.text().includes("回復預設"))!
+      .trigger("click");
+    await flushPromises();
+    expect(w.find('[role="alert"]').text()).toContain("no permission");
+    await w.find(".banner-dismiss").trigger("click");
+    expect(w.find('[role="alert"]').exists()).toBe(false);
   });
 
   it("reset button is enabled when isCustom; clicking calls resetTemplate", async () => {

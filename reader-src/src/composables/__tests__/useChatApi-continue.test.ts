@@ -71,7 +71,7 @@ describe("useChatApi.continueLastChapter", () => {
     const api = await getChatApi();
     const result = await api.continueLastChapter("s", "t");
     expect(result).toBe(false);
-    expect(api.errorMessage.value).toBe("續寫失敗");
+    expect(api.errorMessage.value).toContain("nothing to continue");
   });
 
   it("HTTP path: toggles isLoading", async () => {
@@ -172,6 +172,6 @@ describe("useChatApi.continueLastChapter", () => {
     });
     const result = await promise;
     expect(result).toBe(false);
-    expect(api.errorMessage.value).toBe("續寫失敗");
+    expect(api.errorMessage.value).toContain("boom");
   });
 });

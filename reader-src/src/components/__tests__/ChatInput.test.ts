@@ -412,6 +412,13 @@ describe("ChatInput", () => {
     });
   });
 
+  it("shows markup in the reason of a failure as text", () => {
+    errorMessageRef.value = "failed：<img src=x onerror=alert(1)>";
+    const message = mount(ChatInput).get(".chat-error");
+    expect(message.text()).toBe("failed：<img src=x onerror=alert(1)>");
+    expect(message.element.childElementCount).toBe(0);
+  });
+
   it("shows why the template did not render below the generic message", async () => {
     errorMessageRef.value = "generic";
     const wrapper = mount(ChatInput);
