@@ -58,5 +58,5 @@ export async function registerRoutes(ctx: PluginRouteContext): Promise<void> {
 
 - 路由只能掛載於自家 `basePath` 之下；註冊在 `basePath` 之外的 path 雖然技術上可達，但會遭路徑檢查或前端 `/plugins/...` 命名空間阻擋。Plugin 應永遠以 `${basePath}/...` 為前綴。
 - 所有 `/api/plugins/:name/*` 路徑共用全域 passphrase 認證——plugin 不需自行驗證 passphrase。
-- `registerRoutes` 例外或 `Promise` reject 會被記錄但不會阻止伺服器啟動；其他 plugin 仍會繼續初始化。
+- `registerRoutes` 拋出例外或回傳的 `Promise` 被 reject 時，系統會記錄錯誤與 plugin 目錄，並停用該 plugin 的所有自訂路由（一律回應 404），包含失敗前已註冊的路由。Hook、設定頁與其他 plugin 不受影響，伺服器仍會啟動。
 - 路由命名建議冪等的 REST 風格（`proxy/...`、`generate`、`status` 等），避免與既有 `settings`／`settings-schema`／`run-prompt` 等系統路徑衝突。

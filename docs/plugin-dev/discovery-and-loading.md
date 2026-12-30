@@ -22,8 +22,12 @@
 - `name` 必須與所在目錄名稱完全一致（防止 plugin 冒名）
 - `displayName` 為必填欄位，必須為字串，trim 後不得為空字串
 - Plugin 名稱不得包含 `..`、`\0`、`/`、`\` 等路徑穿越字元
+- `backendModule` 與 `frontendModule` 若有宣告，必須為字串
+- `promptFragments` 若有宣告，必須為物件陣列，物件中的 `file` 與 `variable` 若有宣告，必須為字串
+- `parameters` 若有宣告，必須為物件陣列，每個物件都要有字串型別的 `name`
+- `hooks` 若有宣告，必須符合 [Hook 宣告的規則](hooks.md)
 
-驗證失敗時，系統記錄警告並跳過該 plugin，不影響其餘 plugin 的載入。
+驗證失敗時，系統會在 log 記錄原因與 plugin 的目錄或檔案，並跳過該 plugin，不影響其餘 plugin 的載入。
 
 ## 後端模組初始化
 
@@ -73,7 +77,7 @@ export async function getDynamicVariables({
 
 **衝突處理規則：**
 
-- 動態變數不得覆寫核心變數（`previous_context`、`user_input`、`isFirstRound`、`series_name`、`story_name`、`plugin_fragments`、`draft`），否則記錄警告並忽略
+- 動態變數不得覆寫核心變數（`previous_context`、`user_input`、`isFirstRound`、`series_name`、`story_name`、`plugin_fragments`），否則記錄警告並忽略
 - 多個 plugin 提供相同鍵時，先載入的 plugin 優先（first-loaded wins），記錄警告
 - 動態變數的優先順序低於核心變數與典籍變數（spread 在最前方）
 

@@ -16,14 +16,14 @@
 
 - Refusing a plugin because of wrong types in the other fields. The spec of the manifest says that the loader does not check `version`, `description` and `type`.
 - Checking `priority` of a fragment. A wrong value only affects the order.
-- A plugin that never settles the promise of `registerRoutes()`, that throws in a timer, or that ends the process.
+- A plugin that never settles the promise of `registerRoutes()`, that throws in a timer, that registers a path which the router cannot parse, or that ends the process.
 - Removing the hooks of a plugin whose routes fail. They were registered successfully before.
 
 ## Decisions
 
-**One table of checks, run before the replacement step.** `validateManifestTypes()` covers exactly the fields that the server uses without another check. `null` counts as absent, as in the rest of the manifest. The function logs every wrong field, so that an author can fix all of them at once.
+**One table of checks, run before the replacement step.** `validateManifestTypes()` covers exactly the fields that the server uses without another check. `null` counts as absent in them. A fragment without `file` still loads and is skipped, as before. The function logs every wrong field, so that an author can fix all of them at once.
 
-**Disable the routes of the plugin completely.** Half of the routes can be worse than none, for example when a check that the plugin adds last is missing. A middleware for `/api/plugins/:plugin/*`, registered after the core routes and before those of the plugins, answers 404 for a plugin whose registration failed. The settings and the plugin actions are core routes and still work.
+**Disable the routes of the plugin completely.** Half of the routes can be worse than none, for example when a check that the plugin adds last is missing. A middleware for the base path of each plugin, registered after the core routes and before those of the plugin, answers 404 when its registration failed. It uses the same path as the routes of the plugin, so it matches whatever they match. The settings and the plugin actions are core routes and still work.
 
 **Catch the rejection where the promise is created.** `initPluginRoutes()` still waits for all plugins and keeps its signature.
 
@@ -37,10 +37,10 @@
 ````diff
 diff --git a/tests/writer/lib/plugin-manager_wrong-types_test.ts b/tests/writer/lib/plugin-manager_wrong-types_test.ts
 new file mode 100644
-index 0000000..0fa153a
+index 0000000..7302b37
 --- /dev/null
 +++ b/tests/writer/lib/plugin-manager_wrong-types_test.ts
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,91 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +
 +import fs from "node:fs/promises";
@@ -98,6 +98,7 @@ index 0000000..0fa153a
 +    ["promptFragments", {}],
 +    ["promptFragments", [null]],
 +    ["promptFragments", ["text.md"]],
++    ["promptFragments", [["text.md"]]],
 +    ["promptFragments", [{ file: 5 }]],
 +    ["promptFragments", [{ file: "text.md", variable: {} }]],
 +    ["parameters", "name"],
@@ -113,6 +114,7 @@ index 0000000..0fa153a
 +      // The parameter list reads the manifests of all plugins.
 +      assert(pm.getParameters().length > 0);
 +      assertEquals(errors.length, 1);
++      assertStringIncludes(errors[0]!, `"plugin":"demo"`);
 +      assertStringIncludes(errors[0]!, `'${field}'`);
 +      assertStringIncludes(errors[0]!, JSON.stringify(dir));
 +    });
@@ -132,10 +134,10 @@ index 0000000..0fa153a
 +});
 diff --git a/tests/writer/routes/plugin_route_failure_test.ts b/tests/writer/routes/plugin_route_failure_test.ts
 new file mode 100644
-index 0000000..850a167
+index 0000000..2ed10e7
 --- /dev/null
 +++ b/tests/writer/routes/plugin_route_failure_test.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,84 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +
 +import process from "node:process";
@@ -210,6 +212,7 @@ index 0000000..850a167
 +    const errors = errorStub.calls.map((call) => call.args.map(String).join(" "));
 +    assertEquals(errors.length, 2);
 +    for (const [index, name] of ["throwing", "rejecting"].entries()) {
++      assertStringIncludes(errors[index]!, `"plugin":"${name}"`);
 +      assertStringIncludes(errors[index]!, `/plugins/${name}`);
 +      assertStringIncludes(errors[index]!, "broken on purpose");
 +    }
@@ -225,23 +228,10 @@ index 0000000..850a167
 
 ````diff
 diff --git a/writer/app.ts b/writer/app.ts
-index 196a1c9..46c9074 100644
+index 196a1c9..d2e8f78 100644
 --- a/writer/app.ts
 +++ b/writer/app.ts
-@@ -181,25 +181,47 @@ export function createApp(deps: AppDeps): Hono {
-   registerImageRoutes(app, deps);
-   registerDebugHookRoutes(app, deps.hookDispatcher);
- 
-+  // A route cannot be removed from the app again, so this handler hides those that a plugin has
-+  // added before its registerRoutes() failed. The routes of the core above are not affected.
-+  const pluginsWithoutRoutes = new Set<string>();
-+  app.use("/api/plugins/:plugin/*", async (c, next) => {
-+    if (pluginsWithoutRoutes.has(c.req.param("plugin"))) {
-+      return c.json(problemJson("Not Found", 404, "Resource not found"), 404);
-+    }
-+    await next();
-+  });
-+
+@@ -184,22 +184,43 @@ export function createApp(deps: AppDeps): Hono {
    // Mount plugin-registered API routes (sync phase: registers route handlers)
    // Note: if registerRoutes is async (e.g. dynamic imports), call initPluginRoutes() after createApp.
    const registrars = deps.pluginManager.getPluginRouteRegistrars?.() ?? [];
@@ -256,14 +246,22 @@ index 196a1c9..46c9074 100644
 -      getSettings: () => deps.pluginManager.getPluginSettings(name),
 -      saveSettings: (s: Record<string, unknown>) => deps.pluginManager.savePluginSettings(name, s),
 -      config: deps.config,
--    });
++    // A route cannot be removed from the app again, so this handler hides those that the plugin has
++    // added before its registerRoutes() failed. The routes of the core above are not affected.
++    let routesDisabled = false;
++    app.use(`${basePath}/*`, async (c, next) => {
++      if (routesDisabled) {
++        return c.json(problemJson("Not Found", 404, "Resource not found"), 404);
++      }
++      await next();
+     });
 -    // Track async registrars for initPluginRoutes
 -    if (result instanceof Promise) {
 -      const pending = pendingPluginInits.get(app) ?? [];
 -      pending.push(result);
 -      pendingPluginInits.set(app, pending);
 +    const disableRoutes = (err: unknown): void => {
-+      pluginsWithoutRoutes.add(name);
++      routesDisabled = true;
 +      pluginLog.error("Plugin registerRoutes() failed — its routes are disabled", {
 +        dir,
 +        error: errorMessage(err),
@@ -332,10 +330,10 @@ index 3a0d63c..b44e7e4 100644
      return false;
 diff --git a/writer/lib/plugin-validators-manifest.ts b/writer/lib/plugin-validators-manifest.ts
 new file mode 100644
-index 0000000..dd54a23
+index 0000000..d732983
 --- /dev/null
 +++ b/writer/lib/plugin-validators-manifest.ts
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,71 @@
 +// Copyright (C) 2026 Jim Chen <Jim@ChenJ.im>, licensed under AGPL-3.0-or-later
 +//
 +// This program is free software: you can redistribute it and/or modify
@@ -363,14 +361,17 @@ index 0000000..dd54a23
 +const log = createLogger("plugin");
 +
 +const isString = (value: unknown): boolean => typeof value === "string";
-+/** `null` counts as absent, like everywhere in the manifest. */
++/** `null` counts as absent. */
 +const isOptionalString = (value: unknown): boolean => value == null || isString(value);
 +
 +function isListOf(value: unknown, isEntry: (entry: Record<string, unknown>) => boolean): boolean {
 +  return (
 +    value == null ||
 +    (Array.isArray(value) &&
-+      value.every((entry) => typeof entry === "object" && entry !== null && isEntry(entry)))
++      value.every(
++        (entry) =>
++          typeof entry === "object" && entry !== null && !Array.isArray(entry) && isEntry(entry),
++      ))
 +  );
 +}
 +
@@ -441,20 +442,20 @@ index 4e8ae1a..94ed99f 100644
 +- `registerRoutes` 拋出例外或回傳的 `Promise` 被 reject 時，系統會記錄錯誤與 plugin 目錄，並停用該 plugin 的所有自訂路由（一律回應 404），包含失敗前已註冊的路由。Hook、設定頁與其他 plugin 不受影響，伺服器仍會啟動。
  - 路由命名建議冪等的 REST 風格（`proxy/...`、`generate`、`status` 等），避免與既有 `settings`／`settings-schema`／`run-prompt` 等系統路徑衝突。
 diff --git a/docs/plugin-dev/discovery-and-loading.md b/docs/plugin-dev/discovery-and-loading.md
-index caa12f3..1bcbeb1 100644
+index caa12f3..b661eb8 100644
 --- a/docs/plugin-dev/discovery-and-loading.md
 +++ b/docs/plugin-dev/discovery-and-loading.md
 @@ -22,8 +22,12 @@
  - `name` 必須與所在目錄名稱完全一致（防止 plugin 冒名）
  - `displayName` 為必填欄位，必須為字串，trim 後不得為空字串
  - Plugin 名稱不得包含 `..`、`\0`、`/`、`\` 等路徑穿越字元
-+- `backendModule` 與 `frontendModule` 必須為字串
-+- `promptFragments` 必須為物件陣列，每個物件的 `file` 與 `variable` 必須為字串
-+- `parameters` 必須為物件陣列，每個物件都要有字串型別的 `name`
-+- `hooks` 必須符合 [Hook 宣告的規則](hooks.md)
++- `backendModule` 與 `frontendModule` 若有宣告，必須為字串
++- `promptFragments` 若有宣告，必須為物件陣列，物件中的 `file` 與 `variable` 若有宣告，必須為字串
++- `parameters` 若有宣告，必須為物件陣列，每個物件都要有字串型別的 `name`
++- `hooks` 若有宣告，必須符合 [Hook 宣告的規則](hooks.md)
  
 -驗證失敗時，系統記錄警告並跳過該 plugin，不影響其餘 plugin 的載入。
-+驗證失敗時，系統會在 log 記錄 plugin 與所在目錄，並跳過該 plugin，不影響其餘 plugin 的載入。
++驗證失敗時，系統會在 log 記錄原因與 plugin 的目錄或檔案，並跳過該 plugin，不影響其餘 plugin 的載入。
  
  ## 後端模組初始化
  
