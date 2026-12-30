@@ -13,21 +13,17 @@
 // You should have received a copy of the GNU AFFERO GENERAL PUBLIC LICENSE
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import process from "node:process";
 import { errorMessage, problemJson } from "../lib/errors.ts";
 import type { Context, Hono } from "@hono/hono";
 import type { AppDeps } from "../types.ts";
 import { createLogger } from "../lib/logger.ts";
 import { getHardcodedPathRoots } from "../lib/path-allowlist.ts";
 import { PluginSettingsUnreadableError } from "../lib/plugin-settings.ts";
+import { isReaderOnly } from "../lib/reader-only.ts";
 
 const log = createLogger("plugin");
 
 const SUPPORTED_FORMATS = ["path", "color", "url", "email", "uuid"];
-
-function isReaderOnly(): boolean {
-  return process.env.HEARTREVERIE_READER_ONLY === "1";
-}
 
 /**
  * Per-request guard: settings routes are writer-mode-only. In reader-only

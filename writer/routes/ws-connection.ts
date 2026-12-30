@@ -16,6 +16,7 @@
 import type { WSContext } from "@hono/hono/ws";
 import type { AppDeps, WsServerMessage } from "../types.ts";
 import { createLogger } from "../lib/logger.ts";
+import { readerOnlyProblem, refusesMessage } from "../lib/reader-only.ts";
 import {
   getAuthDeadlineMs,
   IDLE_TIMEOUT_MS,
@@ -176,6 +177,18 @@ export class WsConnection {
     this.#generations.clear();
   }
 
+  /** Refuse a message in reader-only mode, with the error that its sender waits for. */
+  #refuse(ws: WSContext, { id, correlationId }: Record<string, unknown>): void {
+    const problem = readerOnlyProblem();
+    if (typeof correlationId === "string") {
+      this.wsSend(ws, { type: "plugin-action:error", correlationId, problem });
+    } else if (typeof id === "string") {
+      this.wsSend(ws, { type: "chat:error", id, detail: problem.detail });
+    } else {
+      this.wsSend(ws, { type: "error", detail: problem.detail });
+    }
+  }
+
   /** Dispatch an incoming WebSocket message: auth gate, then by type. */
   async onMessage(ws: WSContext, evt: MessageEvent): Promise<void> {
     if (this.#disposed) return;
@@ -256,6 +269,11 @@ export class WsConnection {
     }
 
     log.debug("WebSocket message received", { event: "message", messageType: type as string });
+
+    if (refusesMessage(type)) {
+      this.#refuse(ws, msg);
+      return;
+    }
 
     // Dispatch authenticated messages by type
     switch (type) {

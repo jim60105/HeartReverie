@@ -22,6 +22,7 @@ import { secureHeaders } from "@hono/hono/secure-headers";
 import { bodyLimit } from "@hono/hono/body-limit";
 import { serveStatic } from "./runtime/http.ts";
 import { createLogger } from "./lib/logger.ts";
+import { readerOnlyGuard } from "./lib/reader-only.ts";
 import { registerAuthRoutes } from "./routes/auth.ts";
 import { registerStoriesRoutes } from "./routes/stories.ts";
 import { registerChapterRoutes } from "./routes/chapters.ts";
@@ -161,6 +162,11 @@ export function createApp(deps: AppDeps): Hono {
     return deps.verifyPassphrase(c, next);
   });
 
+  // In reader-only mode, the settings routes answer 404, so they come before the guard. The guard
+  // covers every route below, also those that plugins register, inside and outside of /api/.
+  registerPluginSettingsRoutes(app, deps);
+  app.use("*", readerOnlyGuard);
+
   // Routes
   registerAuthRoutes(app);
   registerStoriesRoutes(app, deps);
@@ -173,7 +179,6 @@ export function createApp(deps: AppDeps): Hono {
   registerLlmDefaultsRoutes(app, deps);
   registerPluginRoutes(app, deps);
   registerPluginIntrospectRoutes(app, deps);
-  registerPluginSettingsRoutes(app, deps);
   registerPluginActionRoutes(app, deps);
   registerPromptRoutes(app, deps);
   registerTemplateRoutes(app, deps);

@@ -22,6 +22,7 @@ const { loadFromBackend } = useChapterNav();
 
 const newStoryName = ref("");
 const isOpen = ref(false);
+const createError = ref("");
 const exportError = ref("");
 const exportingFormat = ref<ExportFormat | "">("");
 
@@ -38,7 +39,13 @@ async function handleCreate() {
   const name = newStoryName.value.trim();
   if (!series || !name) return;
 
-  await createStory(series, name);
+  createError.value = "";
+  try {
+    await createStory(series, name);
+  } catch (err: unknown) {
+    createError.value = err instanceof Error ? err.message : String(err);
+    return;
+  }
   selectedStory.value = name;
   newStoryName.value = "";
   const onReading = isReadingRoute(route.path);
@@ -122,6 +129,10 @@ async function handleExport(format: ExportFormat) {
           </button>
         </div>
 
+        <p v-if="createError" class="selector-error" role="alert">
+          建立故事失敗：{{ createError }}
+        </p>
+
         <label class="field-label export-label">匯出</label>
         <div class="selector-actions export-actions">
           <button
@@ -149,7 +160,7 @@ async function handleExport(format: ExportFormat) {
             TXT
           </button>
         </div>
-        <p v-if="exportError" class="export-error" role="alert">
+        <p v-if="exportError" class="selector-error" role="alert">
           匯出失敗：{{ exportError }}
         </p>
       </div>
@@ -241,7 +252,7 @@ async function handleExport(format: ExportFormat) {
   cursor: not-allowed;
 }
 
-.export-error {
+.selector-error {
   color: #ffb3c1;
   font-size: 0.75rem;
   margin: 4px 0 0;
