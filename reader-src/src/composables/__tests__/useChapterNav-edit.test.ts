@@ -31,7 +31,7 @@ vi.mock("vue-router", () => ({
 }));
 
 vi.mock("@/router", () => ({
-  default: { replace: vi.fn(() => Promise.resolve()) },
+  default: { currentRoute: { value: { path: "/" } }, replace: vi.fn(() => Promise.resolve()) },
 }));
 
 vi.mock("@/composables/useAuth", () => ({

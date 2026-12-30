@@ -82,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Failed requests say why.** When sending, resending or continuing fails, the reason from the server follows the message, for example the answer of a provider that refused the request.
 - **The prompt editor no longer hides a failed save.** It shows the reason and the refused expressions, and your edits stay. When restoring the default template fails, it says so as well and no longer drops your edits.
 - **A broken plugin no longer keeps the server from starting.** A wrong field in `plugin.json` or an error while the plugin registers its routes used to end the start. Now the server refuses that plugin, or disables only its routes, says so in the log and starts with everything else. When it refuses an external plugin, a built-in one of the same name stays loaded.
+- **A settings page stays open when you load another story.** Loading a story from the header could throw you out of the settings or the tools and into a chapter.
 
 ### Security
 

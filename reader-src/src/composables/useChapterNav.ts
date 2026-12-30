@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, triggerRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import router from "@/router";
+import { isReadingRoute } from "@/router/isReadingRoute";
 import type {
   ChapterChangeContext,
   ChapterData,
@@ -268,8 +269,9 @@ async function pollBackend(): Promise<void> {
   }
 }
 
-/** Push the current chapter to the URL. */
+/** Push the current chapter to the URL, unless a settings or tools page is open. */
 function syncRoute(): void {
+  if (!isReadingRoute(router.currentRoute.value.path)) return;
   if (!currentSeries.value || !currentStory.value) return;
   if (chapters.value.length === 0) return;
   router.replace({
