@@ -2,7 +2,7 @@
 
 ## Context
 
-- `chat:error` carries `detail`, and a refused HTTP request carries it in its Problem Details body. The texts come from `ChatError` in `writer/lib/` and are English. For an error of the provider they contain up to 2,000 characters of its answer.
+- `chat:error` carries `detail`, and a refused HTTP request carries it in its Problem Details body. The texts come from `ChatError` in `writer/lib/` and are English. When the provider refuses a request, they contain up to 2,000 characters of its answer. The message of an error in the middle of a stream is passed on in full.
 - `useChatApi.ts` sets 「發送失敗」, 「重送失敗」 or 「續寫失敗」 in six places, three for the WebSocket and three for HTTP, and drops `detail`. A plugin action already shows it.
 - The spec of `continueLastChapter` forbids the raw `detail`. Nothing depends on that: the user of the reader is the owner of the server, and the same text appears for plugin actions.
 - `save()` in `usePromptEditor.ts` throws the `ApiError` and keeps the edits. `handleSave()` in `PromptEditor.vue` only logs it.
@@ -28,9 +28,15 @@
 
 **Reset throws.** `resetTemplate()` rejects when the server refuses, and then neither loads nor changes anything. `PromptEditor.vue` is its only caller.
 
+**Additions to the patches.** The implementation differs from the patches below in these points:
+
+- A click on Stop while the body of an error response is being read is still an abort and shows no message.
+- The test of the refused reset answers `GET /api/template` with another template, so it notices a reload.
+- Tests check that markup in a reason creates no elements, and that a body that is not JSON leaves only the message.
+
 ## Risks / Trade-offs
 
-- [The answer of a provider contains something that the user does not want on the screen] → The server already limits its length and does not include its own key. The log contains the same text.
+- [The answer of a provider contains something that the user does not want on the screen] → The server adds no key of its own, and the log contains the same text. The reader shows it as plain text only, and a long one scrolls.
 
 ## Human review
 
