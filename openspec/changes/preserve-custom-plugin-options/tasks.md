@@ -13,6 +13,8 @@ Run commands from the core repository root in an isolated checkout. Use temporar
 - [ ] 2.2 Replace mount/revision loading in `widgets/useFieldOptions.ts` with design’s eligibility watcher. Add explicit non-submit fetch controls to `SelectWidget.vue`, `ComboboxWidget.vue` and `MultiSelectWidget.vue`. In dynamic widget tests assert one authenticated manual GET for only the requested URL, no intent header on automatic requests, no credential forwarding to foreign origins, abort or ignore stale answers and no edits lost on failure.
 - [ ] 2.3 Document the exact `X-HeartReverie-Options-Intent: manual` contract and disabled proxy empty result in `docs/plugin-dev/settings.md`. Update `docs/author/plugin-settings.md` for offline additions and explicit fetching. Match examples to mocked requests without using any external plugin code.
 
+- [ ] 2.4 In `dynamic-widgets.test.ts` mock a redirecting endpoint for each request path. Verify redirect refusal, no second hop or leaked headers, and an unchanged selection with an inline fetch error.
+
 ## 3. Integration checks
 
 - [ ] 3.1 Run `(cd reader-src && bun --no-env-file --bun x --no-install vitest run dynamic-widgets.test.ts PluginSettingsPage.test.ts widget-registry.test.ts)` and `bun run build:reader`; expect all to pass with no live requests.

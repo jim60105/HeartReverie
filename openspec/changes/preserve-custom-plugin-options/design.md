@@ -12,6 +12,8 @@ Keep the current schema and saved `string[]`. Apply one intent contract to all d
 
 ### Core/plugin contract
 
+Resolve option URLs against `window.location.href` and compare the resulting HTTP(S) origin with `window.location.origin` before invoking `apiFetch`. Use the verified URL and `redirect: "error"` for both request paths. Fetch can forward custom headers across redirects, so reject redirects before a second hop and use the existing inline error and fallback behavior. Do not change unrelated API callers.
+
 Preserve `x-options-url: string` on the string field or its array `items` and the authenticated same-origin `GET` returning `{ options: Array<{ value: string, label: string }> }`. Use existing `apiFetch` and `X-Passphrase`. Automatic requests omit `X-HeartReverie-Options-Intent`. Only an explicit per-field fetch gesture sends `X-HeartReverie-Options-Intent: manual`. No draft values in the URL or request. Never send credentials or the intent header cross-origin. The header conveys intent, not authority; normal authentication and reader-only rules still apply.
 
 For the separate Plugins follow-up: use the saved effective root `enabled` setting. With `enabled === false`, an option endpoint receiving absent or non-`manual` intent must return HTTP 200 `{ "options": [] }` without an upstream query. With literal `manual`, allow the normal authenticated option lookup using saved connection settings. Keep explicit test actions on their existing action endpoint. Apply this rule to every option proxy, independent of cache or refresh. No automatic test, implicit enablement or saves. Core tests use synthetic plugin names and mocked HTTP only.

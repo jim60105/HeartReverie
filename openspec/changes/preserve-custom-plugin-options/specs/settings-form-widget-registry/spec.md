@@ -50,6 +50,10 @@
 - **WHEN** a loaded form with neither enabled flag mounts a dynamic field
 - **THEN** the field SHALL fetch normally
 
+#### Scenario: Foreign origin or redirect
+- **WHEN** an automatic or explicit option lookup resolves off-origin or receives a redirect
+- **THEN** it SHALL send no request to the foreign origin or redirect destination, report a fetch error and preserve the edited selection
+
 ## ADDED Requirements
 
 ### Requirement: Manual entries alongside remote suggestions
