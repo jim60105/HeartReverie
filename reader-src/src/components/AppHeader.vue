@@ -3,12 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useChapterNav } from "@/composables/useChapterNav";
 import { isReadingRoute } from "@/router/isReadingRoute";
-import { usePromptStatus } from "@/composables/usePromptStatus";
 import StorySelector from "./StorySelector.vue";
 import ToolsMenu from "./ToolsMenu.vue";
 
-const { status, failed } = usePromptStatus();
-const sources = { custom: "自訂模板", default: "內建模板（找不到自訂檔案）", unavailable: "模板無法讀取或內容空白" };
 const router = useRouter();
 const route = useRoute();
 
@@ -161,16 +158,6 @@ function openSettings() {
       </nav>
       </template>
     </div>
-    <div class="prompt-status" role="status">
-      <template v-if="status">
-        <strong v-if="status.readerOnly">唯讀模式，無法儲存或生成。可閱讀、匯出與預覽。</strong>
-        <span v-else>可編寫。</span>
-        <span>伺服器使用：{{ sources[status.source] }}。</span>
-        <span v-if="status.promptRemapped">容器已改用預設路徑。</span>
-        <span v-if="status.restrictedSyntax">自訂模板限用部分 Vento 語法。</span>
-      </template>
-      <span v-else-if="failed">無法確認編寫權限與模板來源，仍可閱讀。</span>
-    </div>
   </header>
 </template>
 
@@ -182,12 +169,6 @@ function openSettings() {
   background: var(--header-bg);
   border-bottom: 1px solid var(--header-border);
   padding: 4px 12px;
-}
-
-.prompt-status {
-  font-size: 0.875rem;
-  color: var(--text-name);
-  line-height: 1.5;
 }
 
 .header-row {

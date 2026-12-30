@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- The reader header no longer shows the line about write access and the active prompt. `GET /api/prompt-status` still reports both.
+
 ## [1.0.0] - 2026-12-30
 
 ### Added

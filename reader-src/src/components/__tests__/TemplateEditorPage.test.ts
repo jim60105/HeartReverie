@@ -34,7 +34,6 @@ vi.mock("@/composables/useNotification", () => ({
 
 import { pendingResponse } from "@/__tests__/setup";
 import TemplateEditorPage from "@/components/TemplateEditorPage.vue";
-import { usePromptStatus } from "@/composables/usePromptStatus";
 
 function jsonResponse(body: unknown, status = 200) {
   return Promise.resolve({
@@ -116,12 +115,6 @@ describe("TemplateEditorPage", () => {
   it("ignores obsolete file loads and preserves edits made while a system save is pending", async () => {
     const load = pendingResponse();
     const save = pendingResponse();
-    const status = {
-      source: "custom",
-      readerOnly: false,
-      restrictedSyntax: true,
-      promptRemapped: false,
-    };
     const source = vi
       .fn()
       .mockReturnValueOnce(load.promise)
@@ -134,7 +127,6 @@ describe("TemplateEditorPage", () => {
       "POST /api/templates/lint": () => jsonResponse({ diagnostics: [] }),
       "POST /api/templates/preview": () => jsonResponse({ kind: "messages", messages: [] }),
       "PUT /api/templates": () => save.promise,
-      "GET /api/prompt-status": () => jsonResponse(status),
     });
     const w = mount(TemplateEditorPage);
     await flushPromises();
@@ -154,7 +146,6 @@ describe("TemplateEditorPage", () => {
     await flushPromises();
     expect(editor.props("source")).toBe("not submitted");
     expect(w.get(".te-save-btn").attributes("disabled")).toBeUndefined();
-    expect(usePromptStatus().status.value).toEqual(status);
     w.unmount();
   });
 

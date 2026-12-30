@@ -131,6 +131,17 @@ describe("usePromptEditor — load semantics", () => {
     },
   );
 
+  it("keeps the draft and reports the error when a reload fails", async () => {
+    makeFetch();
+    const e = await freshEditor();
+    await e.loadTemplate();
+    e.cards.value[0]!.body = "draft";
+    vi.stubGlobal("fetch", async () => Response.json({ detail: "read failed" }, { status: 500 }));
+    await e.loadTemplate();
+    expect(e.loadError.value).toBeTruthy();
+    expect(e.cards.value[0]!.body).toBe("draft");
+  });
+
   it("happy-path load enters cards mode and populates originalCards/originalRawSource", async () => {
     makeFetch({ content: PARSEABLE });
     const e = await freshEditor();

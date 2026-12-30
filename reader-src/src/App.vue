@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from "vue";
-import { usePromptStatus } from "@/composables/usePromptStatus";
 import { usePlugins } from "@/composables/usePlugins";
 import { useTheme } from "@/composables/useTheme";
 import { useChapterNav } from "@/composables/useChapterNav";
@@ -16,13 +14,9 @@ const { initPlugins } = usePlugins();
 const { applyOnMount } = useTheme();
 const { loadFromBackend } = useChapterNav();
 const { connect } = useWebSocket();
-const { passphrase, isAuthenticated } = useAuth();
-const { refresh, clear } = usePromptStatus();
-watch([passphrase, isAuthenticated], clear, { flush: "sync" });
-onBeforeUnmount(clear);
+const { passphrase } = useAuth();
 
 async function handleUnlocked() {
-  void refresh();
   await Promise.all([initPlugins(), applyOnMount()]);
 
   // Connect WebSocket after successful auth

@@ -39,7 +39,6 @@ import { computed, ref, watch } from "vue";
 import type { MessageCard, ParameterPill, UsePromptEditorReturn } from "@/types";
 import { useStorySelector } from "@/composables/useStorySelector";
 import { apiFetch } from "@/lib/api";
-import { usePromptStatus } from "./usePromptStatus";
 import { parseSystemTemplate, serializeMessageCards } from "@/lib/template-parser";
 
 // ── Singleton module-level state ──
@@ -202,7 +201,6 @@ async function save(): Promise<void> {
     });
     loadSequence++;
     loadError.value = null;
-    void usePromptStatus().refresh();
     originalRawSource.value = body;
     originalCards.value = submittedCards ?? parseSystemTemplate(body).cards ?? [];
     isCustom.value = true;
@@ -214,7 +212,6 @@ async function save(): Promise<void> {
 async function resetTemplate(): Promise<void> {
   const request = beginLoad();
   await apiFetch("/api/template", { method: "DELETE" });
-  void usePromptStatus().refresh();
   await finishLoad(request);
 }
 

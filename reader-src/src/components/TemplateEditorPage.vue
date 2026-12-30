@@ -16,7 +16,6 @@
 -->
 <script setup lang="ts">
 import { errorMessage } from "@/lib/errors";
-import { usePromptStatus } from "@/composables/usePromptStatus";
 import VentoErrorCard from "./VentoErrorCard.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { createPatch } from "diff";
@@ -367,11 +366,9 @@ async function confirmSave(): Promise<void> {
   const templatePath = selectedPath.value;
   const source = editorSource.value;
   const target = selection;
-  const system = selectedEntry.value?.kind === "system";
   saving.value = true;
   try {
     const res = await writeTemplate({ templatePath, source });
-    if (system) void usePromptStatus().refresh();
     if (closed || target !== selection) return;
     baselineSource.value = source;
     dirty.value = editorSource.value !== source;

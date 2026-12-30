@@ -989,17 +989,17 @@ While `HEARTREVERIE_READER_ONLY` is `1`, one guard SHALL answer every HTTP reque
 - **WHEN** a request below `/api/` that the guard would refuse has no passphrase, and its path is not `/api/ws`, which the passphrase check lets through
 - **THEN** the server SHALL answer 401
 
-### Requirement: Authenticated mode and prompt notices
+### Requirement: Authenticated mode and prompt status
 
 Authenticated clients SHALL be able to distinguish reader-only mode, restricted custom syntax, stored prompt selection and a container path override without receiving filesystem paths or prompt text in status metadata.
 
 #### Scenario: Restricted reader
-- **WHEN** an authenticated reader opens the app in reader-only mode
-- **THEN** a persistent notice SHALL identify the restriction before any write attempt. Reading, exporting and allowed checks SHALL remain available and write denials SHALL remain in force on both transports
+- **WHEN** an authenticated client requests the status in reader-only mode
+- **THEN** the status SHALL identify the restriction. Reading, exporting and allowed checks SHALL remain available and write denials SHALL remain in force on both transports
 
 #### Scenario: Template state
-- **WHEN** the reader loads or an editor saves or resets the system template
-- **THEN** the notice SHALL distinguish custom, default fallback and unavailable source, signal any container remapping and identify the restricted expression policy for editable templates
+- **WHEN** an authenticated client requests the status, including after an editor saves or resets the system template
+- **THEN** the status SHALL distinguish custom, default fallback and unavailable source, signal any container remapping and identify the restricted expression policy for editable templates
 
 #### Scenario: No access
 - **WHEN** a caller requests status without a valid passphrase
