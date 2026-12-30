@@ -93,3 +93,7 @@ The reader SHALL identify a committed incomplete chapter and its reason after ei
 #### Scenario: Navigation and removal
 - **WHEN** a user changes chapter, deletes it, rewinds past it or creates a new chapter at that number
 - **THEN** the indication SHALL NOT follow the chapter number to unrelated text
+
+#### Scenario: Interrupted marker cleanup
+- **WHEN** a full edit or plugin rewrite publishes a new revision but cleanup of the former incomplete indication fails
+- **THEN** the new revision SHALL read as complete after restart, including when the text is unchanged

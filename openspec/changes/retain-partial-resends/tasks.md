@@ -13,6 +13,8 @@ Run commands from the core repository root in an isolated checkout. Use temporar
 - [ ] 2.2 Implement companion reads and lifecycle in `story-chapter-io.ts`, chapter and branch routes and full plugin replacement. Add `tests/writer/routes/incomplete_chapter_test.ts` to check single/batch reload, branch, delete/reuse, rewind, edit, append and replacement. Confirm no metadata in prompts or exported narrative.
 - [ ] 2.3 Wire `incompleteReason` through HTTP results, `writer/types/ws.ts`, `routes/ws-chat.ts` and `ws-subscribe.ts`. In `chat_test.ts` and `ws_test.ts` verify the same partial outcome and one success for each transport, unchanged first-send semantics, reason-only subscription changes and failure without success on cancellation or missing body. Document response fields in `docs/reference/api.md`.
 
+- [ ] 2.4 In `incomplete_chapter_test.ts` inject failure between full chapter publication and marker removal and between deletion and number reuse. Reopen through single, batch and subscription reads. Assert no stale reason even for identical rewritten bytes; verify valid branch and insertion revisions still identify the partial answer.
+
 ## 3. Keep the reader in sync
 
 - [ ] 3.1 Update `reader-src/src/types/index.ts`, `useChatApi.ts`, `useChapterNav.ts` and `ContentArea.vue` for immediate feedback and durable current-chapter indication. Add mocked cases to `useChatApi.test.ts`, `useChapterNav.test.ts` and `ContentArea.test.ts` for correlation, reload, navigation, polling and identical text with changed status. Update `docs/author/writer-ui.md` and `AGENTS.md` with the outcome table and stop behavior.
