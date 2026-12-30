@@ -25,11 +25,11 @@
 
 **Compare with the tokenizer of Vento itself.** For every accepted text of up to five parts, taken once from the signs that matter to the tokenizer and once from the pieces of the allowed tags such as `/if` and `message "user"`, each tag of Vento, joined with its filters, has to be a tag that the check has seen. A Vento update that finds tags differently fails this test.
 
-**Count the tags of long texts.** The short texts hold only a few tags. The test with the time limit therefore also counts 50,000 refused tags and checks a tag of 500,000 characters, so a search that skips one of them fails. Its longest text has single `}` and no `}}`, because a search for `}}` that starts again at each `{{` is quick enough for the shorter one.
+**Count the tags of long texts.** The short texts hold only a few tags. The test with the time limit therefore also counts 50,000 refused tags and checks a tag of 500,000 characters, so a search that skips one of them fails. Its longest text has single `}` and no `}}`, because a search for `}}` that starts again at each `{{` is still quick in a text without any `}`.
 
 ## Risks / Trade-offs
 
-- [The time limit in the test depends on the machine] → The limit is 2 seconds for work that takes a few milliseconds. The old pattern needs about ten.
+- [The time limit in the test depends on the machine] → The limit is 2 seconds for work that takes tens of milliseconds at most. The old pattern needs about ten.
 
 ### Patch: tests
 
